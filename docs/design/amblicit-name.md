@@ -5,6 +5,11 @@ Status: accepted decision with staged implementation. Stages 1 (product prose),
 grammars) are current. Stage 4 is planned. Until it lands, the names it replaces
 remain the current names, and this page lists them.
 
+The [Ambyte name decision](./ambyte-name.md) supersedes this decision. It
+replaces Stage 4: the wire identifiers move from `edict` directly to `ambyte`.
+No Ambyte stage has landed, so the names on this page are still the current
+names.
+
 ## Decision
 
 The language and project are named **Amblicit**, pronounced am-BLISS-it. The
