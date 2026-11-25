@@ -30,15 +30,16 @@ The note asks for approval of four things:
    checks the bytes against it
    ([Typed atoms, nodes and edges](#typed-atoms-nodes-and-edges)).
 
-It also lists [twenty-one open decisions](#open-decisions) with a
+It also lists [twenty-three open decisions](#open-decisions) with a
 recommendation for each, and a [delivery plan](#delivery-plan) whose first
 slice confirms the model's result in the compiler.
 
 > **Important.** An executable model of this design, with a 16-way rope
-> written for it, puts the static bound of `ReplaceRange` at 416,775 steps, 40%
-> of Echo's step ceiling ([Model result](#model-result)). That is a model of a
-> proposal. It is not a compiled minimum, and nothing has been compared with
-> Echo's meter. The first delivery slice confirms it in the compiler.
+> written for it, puts the static bound of `ReplaceRange` at 147,284 steps, 14%
+> of Echo's step ceiling ([Model result](#model-result)). Today's rope has a
+> compiled minimum of 422,569,326. The model is a model of a proposal. It is
+> not a compiled minimum, and nothing has been compared with Echo's meter. The
+> first delivery slice confirms it in the compiler.
 
 ## Why the language has to change
 
@@ -156,25 +157,29 @@ designed for the new rules.
 ## Model result
 
 An executable model of the design is in
-[`ambyte-cost-model`](./ambyte-cost-model/README.md). It is about 3,000 lines of
-Python with no dependencies. One program text, a 16-way rope `ReplaceRange`, is
-evaluated two ways:
+[`ambyte-cost-model`](./ambyte-cost-model/README.md). It is Python with no
+dependencies. One program text, a 16-way rope `ReplaceRange`, is evaluated two
+ways:
 
 - **Concretely:** it runs on an in-memory store of typed atoms, nodes and
   edges, with a meter that charges by the [cost schedule](#cost-schedule) and
   enforces every runtime check this note specifies.
 - **Statically:** it computes the bound a compiler would compute, from the
-  program's structure and never from data. A branch is its predicate plus the
-  per-dimension maximum of its arms, a phased fold is the sum of budget times
-  step cost, and reads are charged declared maxima.
+  program's declared types and structure and never from data. A branch is its
+  predicate plus the per-dimension maximum of its arms, a phased fold is the
+  sum of budget times step cost, and reads are charged declared maxima.
+
+The model follows the cost rules of the
+[reference draft](./ambyte-language-reference.md) as they stood at commit
+`df03c8df`.
 
 ### The bound
 
 | | Static bound | Ceiling | Share |
 | --- | ---: | ---: | ---: |
-| Steps | 416,775 | 1,048,576 | 39.7% |
-| Read bytes | 2,105,146 | 67,108,864 | 3.1% |
-| Built bytes | 1,452,174 | 16,777,216 | 8.7% |
+| Steps | 147,284 | 1,048,576 | 14.0% |
+| Read bytes | 1,983,123 | 67,108,864 | 3.0% |
+| Built bytes | 894,692 | 16,777,216 | 5.3% |
 
 Atom, edge and closure reads count as read bytes. Everything the program
 builds counts against the smaller write ceiling, which is the cautious
@@ -182,75 +187,131 @@ assignment.
 
 | Term | Steps | Read bytes | Built bytes |
 | --- | ---: | ---: | ---: |
-| Line-break scan of the replaced text | 249,002 | 0 | 728,944 |
-| New-node construction | 50,164 | 0 | 393,988 |
-| Path gather | 39,952 | 0 | 190,900 |
-| Closure read | 35,940 | 2,044,606 | 400 |
-| Identity hashing | 33,726 | 0 | 36,000 |
-| Head and buffer | 4,618 | 60,540 | 1,461 |
-| Writes | 1,641 | 0 | 98,093 |
-| Everything else | 1,732 | 0 | 2,388 |
+| Identity hashing | 35,686 | 0 | 207,240 |
+| New-node construction | 34,058 | 0 | 394,001 |
+| Closure read | 31,924 | 1,913,487 | 400 |
+| Path gather | 23,080 | 0 | 190,900 |
+| Leaf reads | 8,331 | 9,096 | 1,202 |
+| Line-break count | 6,212 | 0 | 0 |
+| Head and buffer | 4,586 | 60,540 | 1,461 |
+| Writes | 1,953 | 0 | 98,106 |
+| Everything else | 1,454 | 0 | 1,382 |
 
-The bound holds across the shapes tried:
+Every combination of fan-out 8, 16 and 32 with height 3, 4 and 5 fits. The
+smallest is 72,463 steps at fan-out 8 and height 3; the largest is 347,789
+steps, 6,863,923 read bytes and 2,720,096 built bytes at fan-out 32 and
+height 5.
 
-| Fan-out, height | Steps | Read bytes | Built bytes |
-| --- | ---: | ---: | ---: |
-| 8, 4 | 342,529 | 886,290 | 1,070,430 |
-| 16, 3 | 372,640 | 1,548,442 | 1,263,512 |
-| 16, 4 | 416,775 | 2,105,146 | 1,452,174 |
-| 16, 5 | 464,666 | 2,661,850 | 1,657,860 |
-| 32, 4 | 573,229 | 5,598,251 | 2,535,176 |
+Charging identity hashing per byte, as Echo does today, in place of per word
+gives 163,906 steps.
 
 ### What was tested
 
-Run `python3 -m unittest` in the model's directory. 45 tests pass in about 26
-seconds; the author of this note reran them.
+Run `python3 -m unittest` in the model's directory. 67 tests pass in about 15
+seconds; the author of this note reran them and the report.
 
-- **Correctness.** 1,050 random edits from fixed seeds, on trees from empty to
-  large. After each, the rope's text, byte length, line count, tree invariants
-  and content addresses are compared with a plain byte string.
+- **Correctness.** Random edits from fixed seeds, on trees from empty to
+  large. An independent reference on a plain byte string predicts each edit's
+  outcome, committed or a specific obstruction, and the test asserts the rope
+  agrees. After each edit the rope's text, byte length, line count, tree
+  invariants and content addresses are compared with the reference, and every
+  stored leaf is checked to be valid UTF-8 on its own.
+- **Coverage of the hard cases.** Root splits at heights 1, 2 and 3, deleting
+  and replacing a whole document, a maximal insert into an empty document, and
+  edits that span many leaves all commit with the right text. Edit size is not
+  restricted.
 - **Soundness.** For every executed edit, the runtime charge is at most the
-  static bound in every dimension. The largest observed ratios are 0.911 for
-  steps, 1.000 for read bytes and 0.808 for built bytes.
-- **Fail closed.** 21 cases: a spent phase budget, a per-kind row limit, a
-  malformed atom on read, a non-canonical atom on write, an out-of-range edit,
-  a stale basis and others each produce the declared failure.
+  static bound in every dimension. The largest observed ratios are 0.818 for
+  steps, 1.000 for read bytes and 0.630 for built bytes.
+- **Fail closed.** A spent phase budget, a per-kind row limit, a malformed atom
+  on read, a non-canonical atom on write, an out-of-range edit, a stale basis
+  and others each produce the declared failure.
 - **Layout.** Sizes, bit offsets that cross bytes, `Count` validity, tails and
   one encoding per value.
+- **The tests' own strength.** Six deliberate defects were injected in a
+  scratch copy: refusing large ranges, refusing new roots, cuts inside a
+  character, a dropped arm in the static maximum, a missing root collapse and
+  a missed no-op. Five failed tests immediately; the sixth survived until a
+  test was added for it.
 
-A small edit costs 100,571 to 145,507 steps at run time, because reads are
-charged at declared maxima. The constructed worst case costs 379,725.
+A small edit costs about 60,000 steps at run time, because reads are charged at
+declared maxima. The constructed worst case costs 120,547.
+
+### How the number moved
+
+An earlier version of the model, built against an earlier revision of this
+note, reported 416,775 steps. Bringing it to the current rules gave 147,284.
+No constant was changed to reach that.
+
+| Term | Before | Now | Cause |
+| --- | ---: | ---: | --- |
+| Line-break count | 249,002 | 6,212 | `countByte` replaces a word-at-a-time scan and its per-round state record |
+| New-node construction | 50,164 | 34,058 | operand reads inside an operation's step; one step to unwrap an `Option` |
+| Path gather | 39,952 | 23,080 | operand reads inside an operation's step |
+| Closure read | 35,940 | 31,924 | identifier-only leaf rows; branch validation rises from 2 steps to 26 per row |
+| Identity hashing | 33,726 | 35,686 | the edge list is copied in under the shared-read foreign-call rule |
+| Leaf reads | 0 | 8,331 | two typed leaf reads, each checked with `isUtf8` |
+| Everything else | 7,991 | 7,993 | |
 
 ### What it does not show
 
 - **It is not a compiler.** No number here is a compiled minimum.
 - **It was not compared with Echo.** The hashes model the shape of Echo's
-  content addressing, not its bytes. The closure's deduplication and row order
-  are assumed.
-- **Slack hides errors.** Removing one `if` arm from the static maximum did not
-  break the soundness test on 250 edits. A bound with tens of percent of slack
-  cannot be validated by observation alone, which is why the conformance cases
-  demand exact minima per construct.
-- **The rope differs from today's contract.** The model's README lists every
-  departure. They include the order obstructions are reported in, no-op
-  detection that misses some multi-leaf cases, one identity intrinsic for the
-  head, and the failure reported for a second anchor edge.
-- **The rope has no minimum fill, so capacity is not guaranteed.** Splits
-  leave nodes at least half full, but there are no merges. A valid tree can be
-  fragmented enough that a valid edit is refused with a resource obstruction,
-  at any document size. The bound above is for an operation with that
-  limitation. A fill policy or a separate compaction operation has to remove
-  it before this rope replaces today's.
+  content addressing, not its bytes. The closure's deduplication, its row
+  order and identifier-only rows are assumed from this note.
 - **The agreement between runtime and bound is mostly built in.** Reads, the
   closure, writes and hashing are charged the same declared maxima on both
   sides, which is why the read ratio is exactly 1.000. Only branches and loops
   differ. The soundness test exercises those; it does not independently
   confirm the rest.
+- **The rope differs from today's contract in four ways,** listed in the
+  model's README: obstructions are reported in statement order; a no-op is
+  missed when the range touches three or more leaves, or two leaves with
+  different parents; the head's identifier is one content address; and a
+  second anchor edge is reported as a resource limit.
+- **The rope has no minimum fill, so capacity is not guaranteed.** Splits
+  leave nodes at least half full, but there are no merges. The model shows
+  that the operation's own edits can reach a fragmented tree that refuses a
+  valid insert: at fan-out 4 and height 3, an 80-byte document of 40 two-byte
+  leaves refuses a 4,201-byte insert. The bound above is for an operation with
+  that limitation. A fill policy or a compaction operation has to remove it
+  before this rope replaces today's, and its cost is not in the bound.
+- **The static evaluator relies on the state's types fixing every bound.** It
+  evaluates a loop body once from the abstract initial state. A compiler has
+  to establish that property and cannot assume it.
+- **Linearity is checked only on paths that run.** The model does not check
+  the arena rules statically.
+
+### Where the read bytes go
+
+The closure read is 1,913,487 of the 1,983,123 read bytes, and almost none of
+it is atom content.
+
+| Part of the closure read | Read bytes |
+| --- | ---: |
+| Ranges: occurrences times edge types times 384 | 744,192 |
+| Edge list and selector candidates | 690,995 |
+| Occurrence list | 224,580 |
+| Row list | 130,644 |
+| Selector | 77,178 |
+| Scans | 29,184 |
+| Atoms | 15,738 |
+| Fixed | 976 |
+
+The lists are record shells charged at their declared maxima, as the
+shared-read schedule charges any list of records. The ranges term is large
+because the rope links child `i` with its own edge type, so a read names 17
+edge types.
+
+Identifier-only rows save 131,200 bytes, about 6%. A closure result made of
+layout types, an array of small row structs plus views, would be about 958,058
+bytes, half of today's. That is a sensitivity figure and not part of this
+design ([open decision 22](#open-decisions)).
 
 ### What it changed in this design
 
-Writing a real program against the design found 20 gaps. The ones that changed
-a rule:
+Writing a real program against the design found gaps. The ones that changed a
+rule:
 
 | Finding | Change |
 | --- | --- |
@@ -260,9 +321,10 @@ a rule:
 | Counting a byte took 60% of the steps | `countByte` and `findByte`, charged per word |
 | A trailing partial word needed a byte loop | `wordAt`, zero-padded |
 | A `Count` beside plain arrays allowed two encodings of one node | The rope's branch is a `Vector` of entries; the rule is stated under [Validity](#validity) |
-| The closure had to read 16 child atoms per path node to learn their identifiers | Identifier-only rows |
+| A rebuild read sibling atoms only to learn their identifiers | Identifier-only rows |
 | Row order and what a per-kind limit counts were unspecified | Both are specified |
 | Principle 1 claimed equality that branches and loops break | It is restated |
+| `isUtf8` and a `Vector` literal had no stated cost or form | Both are stated |
 
 ## Decisions already made
 
@@ -469,7 +531,7 @@ The last field of a struct that is stored as an atom can be a tail.
 
 ```text
 struct Leaf {
-  lineBreaks: U64,
+  lineBreaks: U32,
   text: tail Array<U8, max=4096>,
 }
 ```
@@ -478,7 +540,7 @@ A tail is written `tail Array<U8, max=N>`: a sequence of whole bytes, from
 none to `N`. It is a layout form of its own, not the value type `Bytes`. It takes
 whatever bytes follow the fixed fields. Its length is the atom's length minus
 the fixed part, so no length is stored and no padding exists. A `Leaf` holding
-ten bytes of text is an 18-byte atom.
+ten bytes of text is a 14-byte atom.
 
 Rules:
 
@@ -510,9 +572,8 @@ fixed by the type and nothing else:
 | Layout enumeration | the value is listed | 1 step |
 | `Count<N>` where `N + 1` is not a power of two | the value is at most `N` | 1 step |
 | Tagged union | the tag is listed; the bits after the payload are zero; the payload is valid | 1 step, plus one step per 64 unused bits, plus the payload |
-| `Buffer<N>`, `Vector<T, N>` | `end <= N`; the bits past `end` are zero | 1 step, plus one step per 64 bits of capacity |
-| Whole-byte padding | the pad bits are zero | 1 step |
-| Struct with a tail | the atom is at least the fixed size and at most the maximum | 1 step |
+| `Buffer<N>`, `Vector<T, N>` | `end <= N`; the bits past `end` are zero | the check of `Count<N>`, plus one step per 64 bits of capacity, plus the elements' checks |
+| Any type, when validated from bytes | the length fits and the pad bits are zero | 1 step, charged once per validation |
 
 A struct is checked if any field is. Its check is the sum of its fields'
 checks. The cost of validating a type is therefore a compile-time constant.
@@ -953,18 +1014,19 @@ shared-read rule. "Words" means 64-bit words, rounded up.
 | Read a scalar field through a view | 1 | 0 |
 | Make or narrow a view; project a struct, array or tail field | 1 | 0 |
 | `range`, `byteRange` or `get` with runtime bounds | 1 | 0 |
-| `as<T>()` | the checks of `T` | 0 |
-| Compare two views or byte strings | 1 per word of the longer static bound | 0 |
-| Build a struct or array value | 1 per scalar field or element; 1 per word of each field or tail span copied from a view, at its static bound | `bytesof` the value |
-| `copy(v)` | 1 per word | `bytesof` the value |
+| `as<T>()` | 1, plus the checks of `T` | 0 |
+| Compare two views or byte strings | 1, plus 1 per word of the longer static bound | 0 |
+| `isUtf8` on a span | 1 per word of the span's static bound | 0 |
+| Build a struct or array value | 1 per scalar field or element; 1 per word of each field or tail span copied from a view, at its static bound | `bytesof` the value; for a tail, the smaller of its bound and its operands' total static size |
+| `copy(v)` | 1 per word | the static maximum size of the value |
 | Create an arena | 1 | `N * bytesof(T)` |
-| `Arena.push` | the steps to build the element | 0 |
+| `Arena.push` | 1, plus the steps to build the element | 0 |
 | Hold a view in a record, a variant, a list or an `Option` | as a scalar in the shared-read schedule | one cell |
 | Identity intrinsic on a view | the intrinsic's base, plus 1 per word of the view's static bound | the intrinsic's result |
-| Phased fold | sum over phases of budget times step cost, plus 1 per round | sum over phases of budget times step bytes |
-| Typed atom read | the checks of the type, plus the template's base | the type's maximum size |
-| Closure read | per kind: row limit times the kind's checks; plus the template's base and selector terms | per kind: row limit times the kind's maximum size; plus the row, edge and occurrence lists at their declared maxima, as today |
-| Typed atom write | the checks of the type, plus the template's base | `bytesof` the value |
+| Phased fold | sum over phases of budget times step cost, plus 1 per round it can run, plus 1 | sum over phases of budget times step bytes |
+| Typed atom read | 1, plus the checks of the type, plus the template's base | the type's maximum size |
+| Closure read | per kind: row limit times 1 plus the kind's checks, for kinds read with their atoms; plus the template's base and selector terms | per kind: row limit times the kind's maximum size; plus the row, edge and occurrence lists at their declared maxima, as today |
+| Typed atom write | 1, plus the checks of the type, plus the template's base | `bytesof` the value |
 
 Points about the table:
 
@@ -979,10 +1041,14 @@ Points about the table:
   retention bound in [Views](#views) hold.
 - **A defaulted field is a field.** A struct literal that omits it is charged
   as if it were written.
-- **Operand reads are inside the operation's step.** The shared-read schedule
+- **Operand reads are inside every row's steps.** The shared-read schedule
   charges each local read one step and builds a cell for each integer literal.
-  The model charged operand reads separately, which is the more expensive
-  reading; the bound it reports is therefore on the high side for this rule.
+  Under this schedule, reading a local operand or using a literal operand
+  costs nothing beyond the row it appears in.
+- **The leading 1 on validation** is the length and padding check. The checks
+  of the type are the rest.
+- **A `Vector` or `Buffer` literal is zero-filled past its end** by the
+  build, so every built value is canonical.
 - **Branches keep the per-dimension maximum.** It is sound, and with views and
   `select` the arms are small. The compiler does not gain range analysis in
   this design ([open decision 6](#open-decisions)).
@@ -1199,7 +1265,7 @@ design is approved without comment on that item.
 1. **Do the ceilings stand, and which bytes count against which?** Echo's
    limits are 1,048,576 steps, 64 MiB of read bytes and 16 MiB of write bytes.
    The compiler reports one byte figure. *Recommendation:* keep the ceilings;
-   the model fits at 40%, 3% and 9%. Count reads against the read ceiling and
+   the model fits at 14%, 3% and 5%. Count reads against the read ceiling and
    everything built against the write ceiling, as the model does.
 2. **Is slice 1 the gate?** The model says the design fits with room to
    spare. *Recommendation:* still yes. Approve the design as a direction, and
@@ -1264,10 +1330,19 @@ design is approved without comment on that item.
 20. **Identifier-only closure rows.** They change what the closure read
     returns. *Recommendation:* adopt them. Without them a rebuild reads every
     sibling's atom to learn its identifier.
-21. **The rope's fill policy.** The model has no minimum fill and needs a
-    separate compaction operation. A rope with merges reads roughly twice as
-    many rows. This is Jedit's decision. *Recommendation:* no minimum fill,
-    with compaction as its own operation.
+21. **The rope's fill policy.** The model has no minimum fill, and its own
+    edits can reach a tree that refuses a valid insert. A rope with merges
+    reads more rows; a compaction operation is separate work. This is Jedit's
+    decision. *Recommendation:* settle it in slice 9, and do not treat the
+    model's bound as covering it.
+22. **A closure result made of layout types.** The closure's lists of records
+    are most of its read bytes. Rows, edges and occurrences as arrays of small
+    structs would about halve them. *Recommendation:* not now. The bound fits
+    without it, and it widens the largest runtime change.
+23. **Identity hashing per word or per byte.** Echo charges per byte today;
+    this design charges per word. The difference is 16,622 steps in the
+    model. *Recommendation:* per word, since hashing works a block at a time,
+    and confirm against Echo's implementation in slice 5.
 
 ## Prior art
 

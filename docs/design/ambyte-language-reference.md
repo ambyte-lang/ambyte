@@ -387,8 +387,9 @@ returned as a view.
 | `buffer<N>(s)` | `some` `Buffer<N>` holding the span's bytes, or `none` when it is longer than `N` |
 | `copy(v)` | a value equal to what the view covers |
 
-Every built value is a valid value of its type. A tail's bytes are not
-validated beyond their length.
+Every built value is a valid value of its type. A `Buffer` or `Vector` literal
+is zero-filled past its `end`. A tail's bytes are not validated beyond their
+length.
 
 ### Scalar operations
 
@@ -462,7 +463,7 @@ listed keep their shared-read rule.
 | scalar operation, comparison, `select`, `widen`, `narrow`, including reads of local operands and literal operands | 1 | 0 |
 | unwrapping an `Option` with `else`, `default` or `match` | 1 | 0 |
 | `wordAt`, `take` | 1 | 0 |
-| `countByte`, `findByte` | `words` of the span's static size | 0 |
+| `countByte`, `findByte`, `isUtf8` on a span | `words` of the span's static size | 0 |
 | scalar field read; `bits`, `loadBits` | 1 | 0 |
 | view projection; `a[c]`, `get`, `range`, `byteRange`, `content`, `span`, `viewBytes`, `len`, `bitLen` | 1 | 0 |
 | `viewAs<T>(s)` | `1 + checks(T)` | 0 |
@@ -484,6 +485,9 @@ The runtime MUST NOT charge more than these rules bound. Where a rule names a
 static size or a maximum, the runtime charges that size, not the size of the
 data it handled. A branch is charged for the arm that runs and a loop for the
 rounds that run, so a program's runtime charge is at most its static bound.
+
+Every row's steps include reading its local operands and its literal
+operands. The leading 1 in `1 + checks(T)` is the length and padding check.
 
 A phased fold's step cost is the cost of calling its step function, including
 the call. `rounds` is the smaller of `total` and the sum of the phases'
