@@ -21,9 +21,13 @@ note's intent wins and this draft is wrong.
 The words MUST, MUST NOT and MAY state requirements on a conforming compiler or
 runtime.
 
-The design note writes several operations as methods, such as `s.as<T>()`. This
-draft uses prelude functions, such as `viewAs<T>(s)`, because the implemented
-prelude is function-based. The spelling is not settled; the meaning is.
+The design note writes several operations as methods and operators, such as
+`s.as<T>()` and `a & b`. This draft uses prelude functions, such as
+`viewAs<T>(s)` and `bitAnd(a, b)`, for two reasons: the implemented prelude is
+function-based, and new operator tokens do not fit the specification's
+grammar without changing it. A `>>` token, for example, would break nested
+type arguments such as `View<Array<U8, 4>>`. The spelling is not settled; the
+meaning is.
 
 ## Lexical additions
 
@@ -31,22 +35,28 @@ prelude is function-based. The spelling is not settled; the meaning is.
 int-suffix    = "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" ;
 ```
 
-New reserved words: `struct`, `union`, `tail`, `stop`, `total`.
+No new operator tokens and no new reserved words are added.
 
-New operator tokens: `&`, `|`, `^`, `~`, `<<`, `>>`. The existing `&&` and `||`
-keep their meaning.
+`struct`, `union`, `tail`, `on` and `stop` are contextual keywords, in the way
+`failure`, `fails`, `fail` and `expect` already are. Each is a keyword only in
+the position the grammar below names, and an ordinary identifier elsewhere.
 
 ## Grammar
 
+The rules below add to the specification's grammar. A rule written `=/` adds
+alternatives to an existing rule. `bound-ref`, `type-ref`, `type-args`,
+`qual-ident`, `upper-ident`, `ident`, `int-lit`, `expr`, `postfix` and
+`primary` are the specification's.
+
 ```ebnf
-type-decl       =/ struct-decl | layout-enum-decl | union-decl ;
+declaration     =/ struct-decl | layout-enum-decl | union-decl ;
 
 struct-decl     = "struct" , upper-ident , bound-params? ,
                   "{" , struct-field* , "}" ;
 bound-params    = "<" , ident , { "," , ident } , ">" ;
 struct-field    = ident , ":" , ( layout-ref | tail-ref ) ,
                   field-default? , ","? ;
-field-default   = "=" , const-expr ;
+field-default   = "=" , expr ;
 tail-ref        = "tail" , "Array" , "<" , "U8" , "," ,
                   "max" , "=" , bound-ref , ">" ;
 
@@ -75,27 +85,42 @@ view-ref        = "View" , "<" , layout-ref , ">" ;
 span-ref        = "Span" , "<" , "max" , "=" , bound-ref , ">" ;
 arena-ref       = "Arena" , "<" , layout-ref , "," , bound-ref , ">" ;
 
-primary-expr    =/ struct-lit | index-expr | phased-fold ;
-struct-lit      = qual-ident , bound-args? ,
-                  "{" , record-entry-list? , "}" ;
-index-expr      = expr , "[" , const-expr , "]" ;
+type-args       = "<" , type-arg , { "," , type-arg } , ">" ;
+type-arg        = type-ref | bound-ref ;
 
-phased-fold     = "fold" , "(" , expr , "," , "total" , "=" , int-lit , ")" ,
-                  "on" , ident , "fails" , upper-ident ,
+postfix         = primary , { field-access | call-suffix | type-call-suffix
+                            | index-suffix } , phase-suffix? ;
+index-suffix    = "[" , bound-ref , "]" ;
+phase-suffix    = "on" , ident , "fails" , qual-ident ,
                   "{" , phase-arm+ , "}" ;
 phase-arm       = upper-ident , "max" , int-lit , "=>" , qual-ident , ","?
                 | upper-ident , "=>" , "stop" , ","? ;
-
-binary-op       =/ "&" | "|" | "^" | "<<" | ">>" ;
-unary-op        =/ "~" ;
 ```
 
-`=/` adds alternatives to a rule of the specification. `bound-ref`,
-`const-expr`, `record-entry-list`, `qual-ident` and `upper-ident` are the
-specification's.
+Notes on the grammar:
 
-A layout enumeration is distinguished from the existing `enum` by its
-`: bits-ref` clause.
+- **Declarations.** `struct` and `union` are keywords only at the start of a
+  `declaration`, when an `upper-ident` follows.
+- **Layout enumerations.** `enum Name :` begins a layout enumeration. `enum
+  Name {` remains the specification's enumeration.
+- **Struct values have no literal syntax of their own.** A record literal in a
+  position whose expected type is a struct builds that struct, as a record
+  literal under a type annotation does today. A list literal in a position
+  whose expected type is an `Array` builds that array. A union value is
+  written with the specification's `variant-lit`, and a layout enumeration
+  case with the specification's enumeration case syntax. This adds no
+  ambiguity with `if` and `match` blocks.
+- **Defaults.** A `field-default` is an `expr` that the compiler MUST be able
+  to evaluate at compile time.
+- **Type arguments.** `type-args` gains bound arguments, so that
+  `arenaNew<Branch, 13>()` parses with the existing `type-call-suffix`.
+- **Indexing.** `index-suffix` takes a compile-time bound only. Indexing with
+  a runtime value uses `get`.
+- **Phased folds.** A phased fold is a call to `fold` with two arguments, the
+  initial state and the total, followed by a `phase-suffix`. `on` is a keyword
+  only immediately after such a call, and `stop` only as a phase arm's target.
+  A compiler MUST reject a `phase-suffix` after any other expression.
+- **Tails.** `tail` is a keyword only at the start of a struct field's type.
 
 ## Layout
 
@@ -122,8 +147,9 @@ A layout enumeration is distinguished from the existing `enum` by its
 `bytesof(T)` is `sizeof(T)` divided by 8 and rounded up.
 
 A compiler MUST reject a layout type whose size exceeds `2^32 - 1` bits, a
-struct with no fields, and a struct that contains itself directly or through
-other layout types.
+struct with no fields, a struct that contains itself directly or through
+other layout types, a tail that is not a struct's last field, and a struct
+with a tail used as a field, an array element or a union payload.
 
 A struct with a tail has no `sizeof`. Its **fixed size** is the sum of the
 fields before the tail and MUST be a multiple of 8. Its **maximum size** in
@@ -176,7 +202,7 @@ A bit string is a valid value of `T` when:
 | struct | every field is valid |
 | union | the tag is a declared case value, the payload is valid, and every bit after the payload is zero |
 | `Buffer<N>` | `end` is valid and every byte of `bytes` at index `end` or above is zero |
-| `Vector<T, N>` | `end` is valid, every element below `end` is valid, and every bit of `items` at element index `end` or above is zero |
+| `Vector<T, N>` | `end` is valid, every element below `end` is valid, and every bit of `items` at element index `end` or above is zero. Elements at or above `end` are checked for zero only, never as values of `T` |
 
 A byte string is a valid encoding of `T` when its length is `bytesof(T)`, its
 bit string is valid, and its padding bits are zero. For a struct with a tail,
@@ -203,7 +229,7 @@ tag.
 | struct | the sum of its fields' checks |
 | union | 1, plus one per 64 bits of the largest unused region, plus the largest payload's checks |
 | `Buffer<N>` | `checks(Count<N>)`, plus one per 64 bits of capacity |
-| `Vector<T, N>` | `checks(Count<N>)`, plus `N * checks(T)`, plus one per 64 bits of capacity |
+| `Vector<T, N>` | `checks(Count<N>)`, plus `N * checks(T)`, plus one per 64 bits of capacity. This bounds the work for any `end` |
 
 Validating a byte string as `T` costs `1 + checks(T)` steps: one for the length
 and the padding, and the rest for the type. A type with `checks(T) = 0` is
@@ -234,11 +260,17 @@ added as value types with the same operations.
 | Struct field, array element, union payload | no | yes | no | no |
 | Arena element | no | yes | no | no |
 | Lawpack constant | yes | yes | no | no |
-| Effect input, operation input | yes | as bytes | no | no |
+| Operation input | yes | as bytes | no | no |
+| Input of a typed atom effect | yes | as a value or a view | yes | no |
+| Input of any other effect | yes | as bytes | no | no |
 | Effect output | yes | as a view | yes | no |
 | Operation output, obstruction payload, stored atom | yes | as bytes | no | no |
 
 A compiler MUST reject a program that places a type where this table says no.
+
+A linear record, defined under [Linearity](#linearity), follows the Arena
+column in every row. It cannot be a list element or an `Option` payload, so no
+aliasing path leads to an arena through a container.
 
 A layout value in a value position is held by reference and counts as one cell,
 as any shared value does.
@@ -288,19 +320,22 @@ field.
 For every binding `x` of a linear type, on every control path:
 
 1. `x` is **consumed** by passing it as an argument, returning it, placing it
-   in a record literal, using it as the receiver of `arenaPush`, or binding it
-   to another name.
+   in a record literal, spreading it into a record literal, using it as the
+   receiver of `arenaPush`, or binding it to another name.
 2. After `x` is consumed, any use of `x` MUST be rejected.
-3. Reading a field of `x` other than a linear one, and calling `arenaGet` or
-   `arenaLen` on `x` or on a linear field of `x`, do not consume `x`.
-4. Projecting a linear field out of `x` consumes `x`.
-5. In an `if` or a `match`, each arm is checked separately. After the branch,
-   `x` is consumed if any arm consumed it. The handle continues only as part
-   of the branch's result, so an arm that does not consume `x` MUST still
-   yield it there.
-6. A linear value MUST NOT be an operand of `select`, an argument of a `fold`
-   other than as the state or part of it, or captured by more than one
-   argument of one call.
+3. Reading a field of `x` that is not linear, and calling `arenaGet` or
+   `arenaLen` on `x` or on a linear field of `x`, do not consume anything.
+4. Moving a linear field out of a record `x` consumes that field only. The
+   other fields of `x` stay readable. After any field has been moved out, `x`
+   as a whole MUST NOT be passed, returned, spread or rebound.
+5. In an `if` or a `match`, each arm is checked separately. An arm that does
+   not complete, because it returns, fails or ends in a failed `require`, is
+   ignored. After the branch, `x` is consumed if any completing arm consumed
+   it. The handle then continues only as part of the branch's result, so a
+   completing arm that does not consume `x` MUST still yield it there.
+6. A linear value MUST NOT be an operand of `select`, MUST NOT appear in more
+   than one argument of one call, and MUST NOT be passed to `fold` except as
+   the state or a field of it.
 7. A consumed value that is not returned is dropped. Dropping is allowed.
 
 A view of an arena element is not linear. It remains valid after the arena is
@@ -361,9 +396,8 @@ For operands of one scalar type `T` of `N` bits:
 
 | Form | Result |
 | --- | --- |
-| `a & b`, `a \| b`, `a ^ b`, `~a` | bitwise, on `N` bits |
-| `a << c`, `a >> c`, `c` a constant below `N` | logical shift for unsigned types, arithmetic right shift for signed |
-| `shl(a, n)`, `shr(a, n)`, `n: U64` | the shift when `n < N`; zero, or the sign fill for a signed right shift, otherwise |
+| `bitAnd(a, b)`, `bitOr(a, b)`, `bitXor(a, b)`, `bitNot(a)` | bitwise, on `N` bits |
+| `shl(a, n)`, `shr(a, n)`, `n: U64` | the shift when `n < N`: logical for unsigned types, arithmetic right shift for signed. Otherwise zero, or the sign fill for a signed right shift |
 | `wrappingAdd`, `wrappingSub`, `wrappingMul` | the result modulo `2^N` |
 | `select(c, a, b)` | `a` when `c`, else `b`; both operands are evaluated first |
 | `popcount`, `leadingZeros`, `trailingZeros` | a `U64` |
@@ -392,7 +426,8 @@ rest of the operation.
 
 ### Phased folds
 
-`fold(init, total = N) on f fails F { arms }` has the type of `init`. That type
+`fold(init, N) on f fails F { arms }` has the type of `init`. `N` is the
+total. That type
 MUST be a record with a field `f` whose type is an enumeration, and the arms
 MUST name each case of that enumeration exactly once. Each step function MUST
 have the state's type as its parameter and its result.
@@ -417,9 +452,10 @@ These rules define the third schedule. A build that selects it MUST record the
 schedule's capability in the Core module. A program that uses a layout, view,
 arena or phased-fold capability MUST select it.
 
-`words(b)` is `b` bits divided by 64 and rounded up. `max(v)` is the static
-maximum size in bytes of a view's or value's type. Constructs not listed keep
-their shared-read rule.
+`words(x)` is the size of `x` in bits divided by 64 and rounded up; for a type
+with a tail or a span it is taken over its maximum size. `maxBytes(v)` is the
+static maximum size in bytes of a view's or value's type. Constructs not
+listed keep their shared-read rule.
 
 | Construct | Steps | Bytes |
 | --- | --- | --- |
@@ -433,13 +469,13 @@ their shared-read rule.
 | `==`, `!=` on layout values, views or spans | `1 + words` of the larger static size | 0 |
 | struct or array literal | 1 per scalar field or element, plus `words` of each aggregate field or tail operand copied in, at its static size | `bytesof` the value, or the fixed size plus the smaller of the tail's bound and the operands' total static size |
 | union literal, `buffer<N>` | 1, plus `words` of the payload or bytes copied in | `bytesof` the value |
-| `copy(v)`, `bytes(v)` | `words` of the value | `max(v)` |
+| `copy(v)`, `bytes(v)` | `words` of the value | `maxBytes(v)` |
 | `arenaNew<T, N>()` | 1 | `N` times `bytesof(T)`, or `N` times the maximum size for a tailed `T` |
 | `arenaPush(a, v)` | 1, plus the steps to build `v` if it is a literal, or `words(v)` if it is copied from a view | 0 |
 | `arenaGet`, `arenaLen` | 1 | 0 |
 | a view held in a record, variant, list or `Option` | as a scalar in the shared-read schedule | one cell |
 | identity intrinsic with a view argument | the intrinsic's base, plus `words` of the view's static size; other arguments keep the shared-read foreign-call rule | the intrinsic's result |
-| phased fold | the sum over phases of `max` times the step's steps, plus `total + 1` | the sum over phases of `max` times the step's bytes |
+| phased fold | the sum over phases of `max` times the step's steps, plus `rounds + 1` | the sum over phases of `max` times the step's bytes |
 | typed atom read | `1 + checks(T)`, plus the effect's base | the type's maximum size |
 | typed atom write, from a value or a view | `1 + checks(T)`, plus the effect's base | the value's `bytesof`, or its fixed size plus the tail's static bound; no separate `copy` |
 | closure read | for each kind, its row limit times `1 + checks(T)`; plus the effect's base and selector terms | for each kind, its row limit times the kind's maximum size; plus the row, edge and occurrence lists at their declared maxima |
@@ -450,7 +486,9 @@ data it handled. A branch is charged for the arm that runs and a loop for the
 rounds that run, so a program's runtime charge is at most its static bound.
 
 A phased fold's step cost is the cost of calling its step function, including
-the call. `total + 1` covers one dispatch per round and the final `stop`.
+the call. `rounds` is the smaller of `total` and the sum of the phases'
+budgets, which is the most rounds the fold can run. `rounds + 1` covers one
+dispatch per round and the final `stop`.
 
 ## Typed atoms
 
@@ -468,11 +506,9 @@ A typed atom's layout MUST be a struct. It MAY have a tail.
 
 ### Layout digest
 
-The layout digest of a type is a SHA-256 digest over the canonical bytes of
-its [layout descriptor](#layout-descriptor), restricted to the entries
-reachable from that type, with the domain prefix `ambyte.layout/v1`.
-
-Field names, case names and defaults are not part of the digested bytes.
+An atom type's layout digest is the digest of its struct, as
+[Digests](#digests) defines. Field names, case names and defaults are not part
+of the digested bytes.
 
 ### Atom type identifier
 
@@ -522,12 +558,13 @@ section is digested; the names section is not.
 All integers are big-endian. The layout section is:
 
 ```text
-struct Header     { magic: Array<U8, 4>, version: U16, typeCount: U32, memberCount: U32 }
-struct TypeEntry  { kind: U8, sizeBits: U32, a: U32, b: U32, firstMember: U32, memberCount: U32 }
+struct Header      { magic: Array<U8, 4>, version: U16, typeCount: U32, memberCount: U32 }
+struct TypeEntry   { kind: U8, sizeBits: U32, a: U32, b: U32, firstMember: U32, memberCount: U32 }
 struct MemberEntry { type: U32, offsetBits: U32, endBits: U32, value: U64 }
 ```
 
-followed by `typeCount` type entries and `memberCount` member entries.
+followed by `typeCount` type entries and `memberCount` member entries. `magic`
+is the four ASCII bytes `AMBL` and `version` is 1.
 
 | `kind` | Type | `a` | `b` | Members |
 | --- | --- | --- | --- | --- |
@@ -538,17 +575,52 @@ followed by `typeCount` type entries and `memberCount` member entries.
 | 4 | array | element type index | element count | none |
 | 5 | struct | 0 | 0 | one per field |
 | 6 | struct with a tail | tail bound in bytes | 0 | one per fixed field |
-| 7 | layout enumeration | 0 | 0 | one per case, with `value` the case value |
-| 8 | union | tag size in bits | 0 | one per case, with `type` the payload or `0xFFFFFFFF` for none, and `value` the tag |
+| 7 | layout enumeration | 0 | 0 | one per case |
+| 8 | union | tag size in bits | 0 | one per case |
+| 9 | `Buffer<N>` | `N` | 0 | none |
+| 10 | `Vector<T, N>` | element type index | `N` | none |
 
-`sizeBits` is `sizeof` the type, or the fixed size for kind 6. A member's
-`type` is an index into the type entries and MUST be lower than the index of
-the entry that refers to it. `Buffer` and `Vector` are described as their
-structs.
+`sizeBits` is `sizeof` the type, or the fixed size for kind 6.
 
-A descriptor MUST be canonical: types appear in the order of first use in a
-depth-first walk from the lawpack's declared atom layouts and exported layout
-types, each distinct type once, and members in declared order.
+A member entry holds:
+
+| Member of | `type` | `offsetBits`, `endBits` | `value` |
+| --- | --- | --- | --- |
+| struct field | the field's type index | the field's offset and the offset after it | 0 |
+| enumeration case | `0xFFFFFFFF` | 0 and the enumeration's size | the case value |
+| union case | the payload's type index, or `0xFFFFFFFF` for none | the payload's offset and the offset after it; both the tag size when there is none | the tag value |
+
+`Buffer` and `Vector` have their own kinds because their validity differs from
+that of a struct with the same fields: their unused part must be zero.
+
+### Canonical form
+
+Entries describe structure only. Two declarations with equal structure share
+one entry: nominal identity is carried by a type's coordinate, which is part
+of an atom type's identifier and not of the descriptor.
+
+The descriptor for a set of root types is built by a depth-first walk from the
+roots in a stated order, visiting a struct's fields and a union's cases in
+declared order, an enumeration's cases in ascending value order, and an
+array's or vector's element type. A type's entry is emitted after the entries
+it refers to, the first time the walk completes it. Entries are numbered from
+0 in emission order, so every reference points to a lower index. Member
+entries are numbered in the order their owning types are emitted.
+
+A type set has exactly one canonical descriptor for a given root order. A
+reader MUST reject a descriptor that is not canonical.
+
+### Digests
+
+The layout digest of one type is the SHA-256 digest of the bytes
+`ambyte.layout/v1`, a zero byte, and the layout section of the canonical
+descriptor whose only root is that type. It therefore depends on that type's
+structure alone, not on what else a lawpack declares.
+
+A lawpack's descriptor uses its declared atom layouts, in ascending order of
+atom coordinate, as roots.
+
+### Names
 
 The names section maps type indices and member indices to names and default
 values. Its format is not fixed by this draft.
@@ -582,7 +654,7 @@ an oracle; none exists yet.
 | Bytes | most-significant-bit-first packing; zero padding; a tailed struct at its fixed size, at its maximum and one byte over |
 | Validity | each row of the validity table, accepted and rejected; a union with non-zero unused bits; a `Buffer` with a non-zero byte past `end` |
 | Rejections at build time | a struct that contains itself; a tail after a fixed part that is not whole bytes; a constant index or bit range out of bounds; duplicate case values; a view in a struct field; an arena in a list |
-| Linearity | use after `arenaPush`; an arena consumed in one `if` arm and used after; a linear record passed to two arguments; an arena as a `select` operand |
+| Linearity | use after `arenaPush`; an arena consumed in one `if` arm and used after; a linear record passed to two arguments, placed in a list or spread twice; an arena as a `select` operand; a record used whole after one field was moved out; an arm that returns early, accepted |
 | Views | `range`, `byteRange`, `loadBits` and `get` at, below and above their bounds; a view that outlives a dropped arena |
 | Phased folds | a phase at its budget and one over; `total` reached; `stop` on the first round; the over-budget step observed not to run |
 | Cost | every row of the cost table at its exact minimum and refused one below, in steps and in bytes |
@@ -595,7 +667,9 @@ This draft inherits every open decision in the
 [design note](./ambyte-language.md#open-decisions). It adds these, which are
 about precision and not direction:
 
-1. Function or method spelling for the prelude additions.
+1. Function, method or operator spelling for the prelude additions. Operators
+   for the bitwise and shift operations need a change to the specification's
+   precedence levels and a rule for `>>` inside type arguments.
 2. The format of the descriptor's names section.
 3. The hash function of the layout digest. SHA-256 matches lawpack digests;
    Echo's identifiers use BLAKE3.

@@ -231,13 +231,21 @@ charged at declared maxima. The constructed worst case costs 379,725.
   break the soundness test on 250 edits. A bound with tens of percent of slack
   cannot be validated by observation alone, which is why the conformance cases
   demand exact minima per construct.
-- **The rope differs from today's contract** in four ways, listed in the
-  model's README: the order obstructions are reported in, no-op detection
-  across three or more leaves, one identity intrinsic for the head, and the
-  failure reported for a second anchor edge.
-- **The rope has no minimum fill.** Splits leave nodes at least half full, but
-  there are no merges, so repeated deletions can fragment a tree until an edit
-  meets the height bound. A separate compaction operation would be needed.
+- **The rope differs from today's contract.** The model's README lists every
+  departure. They include the order obstructions are reported in, no-op
+  detection that misses some multi-leaf cases, one identity intrinsic for the
+  head, and the failure reported for a second anchor edge.
+- **The rope has no minimum fill, so capacity is not guaranteed.** Splits
+  leave nodes at least half full, but there are no merges. A valid tree can be
+  fragmented enough that a valid edit is refused with a resource obstruction,
+  at any document size. The bound above is for an operation with that
+  limitation. A fill policy or a separate compaction operation has to remove
+  it before this rope replaces today's.
+- **The agreement between runtime and bound is mostly built in.** Reads, the
+  closure, writes and hashing are charged the same declared maxima on both
+  sides, which is why the read ratio is exactly 1.000. Only branches and loops
+  differ. The soundness test exercises those; it does not independently
+  confirm the rest.
 
 ### What it changed in this design
 
@@ -708,7 +716,7 @@ every round.
 A phased fold names the phases and bounds each one.
 
 ```text
-fold(start, total = 88) on state.phase fails Exhausted {
+fold(start, 88) on phase fails Exhausted {
   Descend max 15 => descendStep,
   Pop     max 15 => popStep,
   Base    max 15 => baseStep,
@@ -718,7 +726,8 @@ fold(start, total = 88) on state.phase fails Exhausted {
 }
 ```
 
-- `state.phase` is a field of the state whose type is an enumeration.
+- `phase` is a field of the state whose type is an enumeration, and 88 is the
+  total number of rounds allowed.
 - Each round reads the phase, checks that phase's budget, and then runs its
   step. A step whose budget is spent is not run.
 - A spent budget, or `total` rounds without reaching `stop`, fails the fold
@@ -892,8 +901,7 @@ Three points the read has to fix, because programs depend on them:
   atoms: `kinds: { Branch: 40, Leaf: ids 32 }`. Such a row carries the node's
   identifier and kind and no view, and is charged no atom bytes. A program
   that rebuilds a branch needs the identifiers of the children it does not
-  touch, and has no use for their contents. In the model, child atoms read
-  only for their identifiers are most of the read bytes.
+  touch, and has no use for their contents.
 
 **Static cost.** The compiler cannot know which kind a given row has, so the
 per-kind limits are what bound the read. The read is charged, for each kind,
