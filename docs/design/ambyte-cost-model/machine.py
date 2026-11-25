@@ -91,8 +91,9 @@ class Arena:
             raise LinearityError("arena handle used after push consumed it")
 
 
-def merge(a: object, b: object) -> object:
-    """The static join of two arm results."""
+def merge(a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None) -> object:
+    """The static join of two arm results. Two different arena handles join into a fresh
+    handle (`fresh`): the branch's result is the one live handle after it."""
     if isinstance(a, Never):
         return b
     if isinstance(b, Never):
@@ -100,11 +101,13 @@ def merge(a: object, b: object) -> object:
     if isinstance(a, dict) and isinstance(b, dict):
         if a.keys() != b.keys():
             raise TypeError(f"arms build records of different shapes: {sorted(a)} vs {sorted(b)}")
-        return {k: merge(a[k], b[k]) for k in a}
+        return {k: merge(a[k], b[k], fresh) for k in a}
     if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b):
-        return tuple(merge(x, y) for x, y in zip(a, b))
+        return tuple(merge(x, y, fresh) for x, y in zip(a, b))
+    if isinstance(a, Arena) and isinstance(b, Arena) and a is not b and fresh is not None and a.ty == b.ty:
+        return fresh(a)
     if isinstance(a, SList) and isinstance(b, SList):
-        return SList(merge(a.item, b.item), max(a.max, b.max))
+        return SList(merge(a.item, b.item, fresh), max(a.max, b.max))
     if isinstance(a, SView) and isinstance(b, SView) and a.ty == b.ty:
         return SView(a.ty, max(a.bound, b.bound))
     if isinstance(a, SSpan) and isinstance(b, SSpan):
@@ -127,6 +130,31 @@ def abstract(v: object) -> object:
     if isinstance(v, (SList, SView, SSpan, SAtom, Arena, Never)):
         return v
     return SYM
+
+
+def shape_key(v: object) -> object:
+    """A value's static shape with arena identities forgotten: what a loop round must preserve."""
+    if isinstance(v, dict):
+        return tuple((k, shape_key(x)) for k, x in v.items())
+    if isinstance(v, tuple):
+        return tuple(shape_key(x) for x in v)
+    if isinstance(v, Arena):
+        return ("arena", v.ty, v.cap)
+    if isinstance(v, SList):
+        return ("list", shape_key(v.item), v.max)
+    if isinstance(v, (SView, SSpan, SAtom)):
+        return v
+    return "scalar"
+
+
+class BoundDrift(TypeError):
+    """A loop or phase step returned a state whose static bounds differ from its input's:
+    evaluating the body once from the initial state would then not bound every round."""
+
+
+def _same_shape(start: object, out: object, where: str) -> None:
+    if shape_key(start) != shape_key(merge(start, out, lambda a: a)):
+        raise BoundDrift(f"{where}: a round changes the state's static bounds")
 
 
 Acc = Dict[str, Cost]
@@ -163,6 +191,8 @@ class Machine:
     def __init__(self) -> None:
         self.acc: Acc = {}
         self.term_name = "other"
+        # Sensitivity only: charge identity hashing per byte of a view (Echo) instead of per word.
+        self.hash_per_byte = False
 
     # -- metering --
     def charge(self, steps: int = 0, read: int = 0, built: int = 0) -> None:
@@ -188,22 +218,23 @@ class Machine:
             t = t.add(c)
         return t
 
-    # -- scalars (Ambyte: "Operation on scalars ... 1 step, 0 bytes"; operands are local reads) --
+    # -- scalars (reference "Cost rules": 1 step, operand and literal reads included) --
     def op(self, name: str, *args: object) -> object:
-        self.charge(1 + C.LOCAL_READ * len(args))
+        self.charge(1)
         return self._op(name, args)
 
     def sel(self, c: object, a: object, b: object) -> object:
         return self.op("select", c, a, b)
 
     def checked(self, name: str, a: object, b: object) -> object:
-        """`checkedAdd`/`checkedSub` on U64: an Option, one step (Operations table)."""
-        self.charge(1 + 2 * C.LOCAL_READ)
+        """`checkedAdd`/`checkedSub` on U64: an Option, one step (a scalar operation)."""
+        self.charge(1)
         return self._checked(name, a, b)
 
-    # -- Option and failure (v2: Match own 1, scrutinee read, binder 1; Fail own 1) --
+    # -- Option and failure --
     def unwrap(self, opt: object, code: str) -> object:
-        self.charge(1 + C.LOCAL_READ + 1)
+        """Unwrap an `Option` with `else`: 1 step (reference); the none arm is a v2 Fail (1)."""
+        self.charge(1)
         return self._unwrap(opt, code)
 
     def fail(self, code: str) -> Never:
@@ -213,7 +244,7 @@ class Machine:
     def require(self, cond: object, code: str) -> None:
         self.if_(cond, lambda: None, lambda: self.fail(code))
 
-    # -- records and lists (v2 shells) --
+    # -- records and lists (not in the table: v2 shared-read rules, local reads 1 step each) --
     def rec(self, **fields: object) -> Dict[str, object]:
         self.charge(C.LOCAL_READ * len(fields))
         self.charge_cost(C.record_shell(tuple(fields)))
@@ -246,62 +277,93 @@ class Machine:
         self.charge(C.OWN_STEP + 2 * C.LOCAL_READ)
         return self._lst_append(lst, item)
 
-    # -- views (Ambyte "Reading through a view"; cost rows 2-6) --
+    # -- views (reference "Cost rules": 1 step each unless stated) --
     def field(self, v: object, name: str) -> object:
-        self.charge(1 + C.LOCAL_READ)
+        """A scalar field read through a view (a Vector's `end` included)."""
+        self.charge(1)
         return self._field(v, name)
 
     def sub(self, v: object, name: str) -> object:
-        self.charge(1 + C.LOCAL_READ)
+        """View projection of a struct, array, vector or tail field."""
+        self.charge(1)
         return self._sub_view(v, name)
 
     def aget(self, v: object, i: object) -> object:
-        self.charge(1 + 2 * C.LOCAL_READ)
+        """`get(a, i)` on an array view: Option of element `i`."""
+        self.charge(1)
         return self._aget(v, i)
 
+    def vget(self, v: object, i: object) -> object:
+        """`get(v, i)` on a Vector view: Option of a view of element `i`, none at or past `end`."""
+        self.charge(1)
+        return self._vget(v, i)
+
     def span_len(self, s: object) -> object:
-        self.charge(1 + C.LOCAL_READ)
+        self.charge(1)
         return self._span_len(s)
 
     def span_byte(self, s: object, i: object) -> object:
-        self.charge(1 + 2 * C.LOCAL_READ)
+        """`loadBits(s, 8 * i, 8)`: Option of one byte."""
+        self.charge(1)
         return self._span_byte(s, i)
 
     def byte_range(self, s: object, a: object, b: object) -> object:
-        self.charge(1 + 3 * C.LOCAL_READ)
+        """Option of a sub-span; keeps the parent's static bound."""
+        self.charge(1)
         return self._byte_range(s, a, b)
 
-    def as_u64(self, s: object) -> object:
-        """`s.as<U64>()` (checks of a plain type: its length, 1) then the field read (1)."""
-        self.charge(1 + C.LOCAL_READ + 1)
-        return self._as_u64(s)
+    def take(self, s: object, start: object, width: int) -> object:
+        """Option of `Span<max=width>` of bytes start..start+width-1."""
+        self.charge(1)
+        return self._take(s, start, width)
+
+    def word_at(self, s: object, i: object) -> object:
+        """The U64 at byte 8*i, zero-padded past the end."""
+        self.charge(1)
+        return self._word_at(s, i)
+
+    def count_byte(self, s: object, b: int) -> object:
+        self.charge(L.words(self._bound(s)))
+        return self._count_byte(s, b)
+
+    def find_byte(self, s: object, b: int) -> object:
+        self.charge(L.words(self._bound(s)))
+        return self._find_byte(s, b)
 
     def view_eq(self, a: object, b: object) -> object:
-        """Compare two views: 1 per word of the longer static bound."""
-        self.charge(L.words(max(self._bound(a), self._bound(b))) + 2 * C.LOCAL_READ)
+        """`==` on views or spans: 1 + words of the larger static size."""
+        self.charge(1 + L.words(max(self._bound(a), self._bound(b))))
         return self._view_eq(a, b)
 
     def id_eq(self, a: object, b: object) -> object:
-        """`==` on two 32-byte ids: 1 per word (4) (Ambyte, "Compare two ... byte strings")."""
-        self.charge(L.words(32) + 2 * C.LOCAL_READ)
+        """`==` on two 32-byte ids (byte strings): 1 + 4 words."""
+        self.charge(1 + L.words(32))
         return self._id_eq(a, b)
 
     # -- builds and arenas --
+    def literal_steps(self, ty: object, val: object) -> int:
+        """1 per scalar field or element; nested literals by their own rule; words of a view copied in."""
+        if isinstance(val, (L.View, SView)):
+            return L.words(val.bound)
+        if isinstance(ty, (L.Scalar, L.Count)):
+            return 1
+        if isinstance(ty, L.Array):
+            if not isinstance(val, list) or len(val) != ty.n:
+                raise ValueError(f"{ty.name} literal needs {ty.n} items")
+            return sum(self.literal_steps(ty.elem, x) for x in val)
+        if isinstance(ty, L.Vector):
+            assert isinstance(val, dict)
+            return self.literal_steps(L.Array(ty.elem, ty.n), val["items"]) + 1
+        assert isinstance(ty, L.Struct) and isinstance(val, dict)
+        return sum(self.literal_steps(f, val[name]) for name, f in ty.fields)
+
     def build_cost(self, ty: L.Struct, fields: Dict[str, object], tail: Sequence[object]) -> Cost:
-        """Build a struct: 1 per scalar field or element; 1 per word of each span copied."""
-        steps = 0
-        for name, fty in ty.fields:
-            n = fty.n if isinstance(fty, L.Array) else 1
-            val = fields[name]
-            if isinstance(val, (L.View, SView)):
-                steps += L.words(val.bound) + C.LOCAL_READ  # "1 per word of each field copied from a view"
-                continue
-            steps += n * (1 + C.LOCAL_READ)
-            if isinstance(val, list) and len(val) != n:
-                raise ValueError(f"{ty.name}.{name} needs {n} items")
+        """Struct literal: steps by `literal_steps`, plus words of each tail operand at its static
+        size; bytes: the fixed size plus the smaller of the tail's bound and the operands' total."""
+        steps = self.literal_steps(ty, fields)
         tail_bound = 0
         for span in tail:
-            steps += L.words(self._bound(span)) + C.LOCAL_READ
+            steps += L.words(self._bound(span))
             tail_bound += self._bound(span)
         nbytes = ty.fixed_bytes() + min(tail_bound, ty.tail_max or 0)
         return Cost(steps=steps, built=nbytes)
@@ -316,20 +378,23 @@ class Machine:
 
     def arena_new(self, ty: L.Struct, cap: int) -> Arena:
         self.charge(1, built=cap * ty.max_bytes())
+        return self._new_arena(ty, cap)
+
+    def _new_arena(self, ty: L.Struct, cap: int) -> Arena:
         return Arena(ty, cap)
 
     def push(self, arena: Arena, fields: Dict[str, object], tail: Sequence[object] = ()) -> Tuple[Arena, object]:
+        """`push`: 1, plus the steps to build the literal element; no further bytes."""
         arena.use()
-        c = self.build_cost(arena.ty, fields, tail)
-        self.charge(c.steps + C.LOCAL_READ)  # push: "the steps to build the element and no further bytes"
+        self.charge(1 + self.build_cost(arena.ty, fields, tail).steps)
         return self._push(arena, fields, tail)
 
     def arena_get(self, arena: Arena, i: object) -> object:
         arena.use()
-        self.charge(1 + 2 * C.LOCAL_READ)
+        self.charge(1)
         return self._arena_get(arena, i)
 
-    # -- control --
+    # -- control (not in the table: v2 If own 1 + condition read; plain fold round + 1) --
     def if_(self, cond: object, then: Callable[[], object], other: Callable[[], object]) -> object:
         self.charge(C.OWN_STEP + C.LOCAL_READ)
         return self._if(cond, then, other)
@@ -347,7 +412,10 @@ class Machine:
         total: int,
         code: str,
     ) -> Dict[str, object]:
-        """A phased fold ("Folds with phase budgets") over `state['phase']`."""
+        """A phased fold (reference "Phased folds") over `state['phase']`.
+
+        Static: sum over phases of max x (call + step body), plus `total + 1` dispatches.
+        """
         return self._phased(state, phases, done, total, code)
 
     # -- interpreter-specific hooks --
@@ -393,7 +461,19 @@ class Machine:
     def _byte_range(self, s: object, a: object, b: object) -> object:
         raise NotImplementedError
 
-    def _as_u64(self, s: object) -> object:
+    def _vget(self, v: object, i: object) -> object:
+        raise NotImplementedError
+
+    def _take(self, s: object, start: object, width: int) -> object:
+        raise NotImplementedError
+
+    def _word_at(self, s: object, i: object) -> object:
+        raise NotImplementedError
+
+    def _count_byte(self, s: object, b: int) -> object:
+        raise NotImplementedError
+
+    def _find_byte(self, s: object, b: int) -> object:
         raise NotImplementedError
 
     def _bound(self, v: object) -> int:
@@ -489,7 +569,33 @@ class Concrete(Machine):
 
     def _field(self, v: object, name: str) -> object:
         assert isinstance(v, L.View)
+        if isinstance(v.ty, L.Vector) and name == "end":
+            return v.vec_end()
         return v.scalar(name)
+
+    def _vget(self, v: object, i: object) -> object:
+        assert isinstance(v, L.View) and isinstance(i, int)
+        return v.vec_elem(i) if 0 <= i < v.vec_end() else NONE
+
+    def _take(self, s: object, start: object, width: int) -> object:
+        assert isinstance(s, L.Span) and isinstance(start, int)
+        if not 0 <= start <= start + width <= len(s):
+            return NONE
+        return L.Span(s.base, s.start + start, s.start + start + width, width)
+
+    def _word_at(self, s: object, i: object) -> object:
+        assert isinstance(s, L.Span) and isinstance(i, int)
+        chunk = s.data()[8 * i : 8 * i + 8]
+        return int.from_bytes(chunk + bytes(8 - len(chunk)), "big")
+
+    def _count_byte(self, s: object, b: int) -> object:
+        assert isinstance(s, L.Span)
+        return s.data().count(bytes([b]))
+
+    def _find_byte(self, s: object, b: int) -> object:
+        assert isinstance(s, L.Span)
+        at = s.data().find(bytes([b]))
+        return NONE if at < 0 else at
 
     def _sub_view(self, v: object, name: str) -> object:
         assert isinstance(v, L.View)
@@ -512,10 +618,6 @@ class Concrete(Machine):
         if not 0 <= a <= b <= len(s):
             return NONE
         return L.Span(s.base, s.start + a, s.start + b, s.bound)
-
-    def _as_u64(self, s: object) -> object:
-        assert isinstance(s, L.Span)
-        return int.from_bytes(s.data(), "big") if len(s) == 8 else NONE
 
     def _view_eq(self, a: object, b: object) -> object:
         return _bytes_of(a) == _bytes_of(b)
@@ -571,18 +673,22 @@ class Concrete(Machine):
     ) -> Dict[str, object]:
         used = {p: 0 for p in phases}
         self.phase_use = used
-        for _ in range(total):
-            self.charge(1)  # dispatch: "plus one step per round ... the final stop round included"
+        rounds = 0
+        while True:
+            self.charge(1)  # the dispatch: `total + 1` covers one per round and the final stop
             phase = state["phase"]
             if phase == done:
                 return state
+            if rounds == total:
+                raise Obstruction(code, f"{total} rounds without stop")
             assert isinstance(phase, int)
             budget, step = phases[phase]
             if used[phase] >= budget:
                 raise Obstruction(code, f"phase {phase} budget {budget} spent")
+            rounds += 1
             used[phase] += 1
+            self.charge(C.OWN_STEP + C.LOCAL_READ)  # the call of the step function
             state = step(state)
-        raise Obstruction(code, f"{total} rounds without stop")
 
 
 def _plain(fields: Dict[str, object]) -> Dict[str, L.Value]:
@@ -611,6 +717,42 @@ class Static(Machine):
     """Evaluates by structure on abstract values; the result is the compiler's bound."""
 
     static = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.arenas: List[Arena] = []
+
+    # -- static linearity (reference "Linearity" 1, 2 and 5) --
+    def _new_arena(self, ty: L.Struct, cap: int) -> Arena:
+        a = Arena(ty, cap)
+        self.arenas.append(a)
+        return a
+
+    def _fresh(self, like: Arena) -> Arena:
+        return self._new_arena(like.ty, like.cap)
+
+    def _alive(self) -> List[bool]:
+        return [a.alive for a in self.arenas]
+
+    def _restore(self, snap: List[bool]) -> None:
+        for a, alive in zip(self.arenas, snap):
+            a.alive = alive
+
+    def _arms(self, arms: Sequence[Callable[[], object]]) -> Tuple[List[Acc], object]:
+        """Evaluate each arm from the same linearity state; a handle is dead after the branch
+        if any arm consumed it, and differing result handles join into a fresh one."""
+        before = self._alive()
+        accs: List[Acc] = []
+        out: object = NEVER
+        dead = [False] * len(before)
+        for arm in arms:
+            self._restore(before)
+            acc, value = self._sub_acc(arm)
+            accs.append(acc)
+            dead = [d or not a.alive for d, a in zip(dead, self.arenas)]
+            out = merge(out, value, self._fresh)
+        self._restore([b and not d for b, d in zip(before, dead)])
+        return accs, out
 
     def _sub_acc(self, fn: Callable[[], object]) -> Tuple[Acc, object]:
         saved = self.acc
@@ -672,6 +814,23 @@ class Static(Machine):
     def _field(self, v: object, name: str) -> object:
         return SYM
 
+    def _vget(self, v: object, i: object) -> object:
+        assert isinstance(v, SView) and isinstance(v.ty, L.Vector)
+        return SView(v.ty.elem, (v.ty.elem.bits + 7) // 8)
+
+    def _take(self, s: object, start: object, width: int) -> object:
+        assert isinstance(s, SSpan)
+        return SSpan(width)
+
+    def _word_at(self, s: object, i: object) -> object:
+        return SYM
+
+    def _count_byte(self, s: object, b: int) -> object:
+        return SYM
+
+    def _find_byte(self, s: object, b: int) -> object:
+        return SYM
+
     def _sub_view(self, v: object, name: str) -> object:
         assert isinstance(v, SView) and isinstance(v.ty, L.Struct)
         _, fty = v.ty.offset(name)
@@ -692,9 +851,6 @@ class Static(Machine):
         assert isinstance(s, SSpan)
         return s
 
-    def _as_u64(self, s: object) -> object:
-        return SYM
-
     def _view_eq(self, a: object, b: object) -> object:
         return SYM
 
@@ -705,27 +861,22 @@ class Static(Machine):
         return SView(ty, ty.max_bytes())
 
     def _push(self, arena: Arena, fields: Dict[str, object], tail: Sequence[object]) -> Tuple[Arena, object]:
-        # Linearity is enforced on executed paths by Concrete; a static handle is a token.
-        return arena, SYM
+        arena.alive = False  # push consumes the handle on every path the compiler sees
+        return self._fresh(arena), SYM
 
     def _arena_get(self, arena: Arena, i: object) -> object:
         return SView(arena.ty, arena.ty.max_bytes())
 
     def if_join(self, arms: Sequence[Callable[[], object]]) -> object:
         """Several arms (a `match`): per-dimension maximum, joined values."""
-        accs, out = [], NEVER  # type: Tuple[List[Acc], object]
-        for arm in arms:
-            acc, value = self._sub_acc(arm)
-            accs.append(acc)
-            out = merge(out, value)
+        accs, out = self._arms(arms)
         self._add_max(accs)
         return out
 
     def _if(self, cond: object, then: Callable[[], object], other: Callable[[], object]) -> object:
-        a_acc, a = self._sub_acc(then)
-        b_acc, b = self._sub_acc(other)
-        self._add_max([a_acc, b_acc])
-        return merge(a, b)
+        accs, out = self._arms([then, other])
+        self._add_max(accs)
+        return out
 
     def _loop(self, bound: int, count: object, state: object, body: Callable[[object, object], object]) -> object:
         start = abstract(state)
@@ -733,7 +884,8 @@ class Static(Machine):
         sub.setdefault(self.term_name, Cost()).steps += C.FOLD_ROUND
         self._add_acc(sub, bound)
         self._add_max([{}, {self.term_name: Cost(steps=C.OWN_STEP)}])  # the bound-exceeded Fail arm
-        return merge(start, abstract(out))
+        _same_shape(start, abstract(out), "loop")
+        return merge(start, abstract(out), self._fresh)
 
     def _phased(
         self,
@@ -746,10 +898,14 @@ class Static(Machine):
         start = abstract(state)
         out: object = start
         assert isinstance(start, dict)
+        before = self._alive()
         for _, (budget, step) in phases.items():
+            self._restore(before)
             sub, res = self._sub_acc(lambda step=step: step(dict(start)))  # type: ignore[misc]
+            sub.setdefault(self.term_name, Cost()).steps += C.OWN_STEP + C.LOCAL_READ  # the call
             self._add_acc(sub, budget)
-            out = merge(out, abstract(res))
-        self.charge(total)  # "plus 1 per round", rounds bounded by `total`
+            _same_shape(start, abstract(res), "phased fold")
+            out = merge(out, abstract(res), self._fresh)
+        self.charge(total + 1)  # reference: "plus `total + 1`" dispatches
         assert isinstance(out, dict)
         return out

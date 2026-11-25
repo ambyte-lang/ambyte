@@ -16,13 +16,14 @@ class Sizes(unittest.TestCase):
         s = L.Struct("Buffer50", (("bytes", L.Array(L.U8, 50)), ("end", L.Count(50))))
         self.assertEqual(s.bits, 406)
 
-    def test_rope_branch_is_193_bytes_and_two_checks(self) -> None:
+    def test_rope_branch_is_194_bytes_and_validates_in_26_steps(self) -> None:
+        # U8 + 16 x (U64 + U32) + Count<16> (5 bits); 1 + checks: Count<16> 1 + 24 words
         b = types(Config())["Branch"]
-        self.assertEqual((b.bits, b.max_bytes(), b.atom_checks()), (1544, 193, 2))
+        self.assertEqual((b.bits, b.max_bytes(), b.atom_checks()), (1549, 194, 26))
 
-    def test_fanout_8_branch_pays_for_its_padding_check(self) -> None:
+    def test_fanout_8_branch_validates_in_14_steps(self) -> None:
         b = types(Config(fanout=8))["Branch"]
-        self.assertEqual((b.fixed_bits, b.max_bytes(), b.atom_checks()), (775, 97, 3))
+        self.assertEqual((b.fixed_bits, b.max_bytes(), b.atom_checks()), (780, 98, 14))
 
     def test_leaf_and_head_checks_are_their_length(self) -> None:
         t = types(Config())
@@ -47,7 +48,7 @@ class BitOrder(unittest.TestCase):
 
     def test_round_trip_of_every_rope_type(self) -> None:
         t = types(Config())
-        f = {"count": 3, "height": 2, "cumLength": list(range(16)), "cumBreaks": list(range(16, 32))}
+        f = {"height": 2, "children": {"items": [{"cumLength": i, "cumBreaks": 16 + i} for i in range(3)], "end": 3}}
         atom = L.encode(t["Branch"], f)
         self.assertEqual(L.decode(t["Branch"], atom), (f, b""))
 
@@ -87,6 +88,30 @@ class Validity(unittest.TestCase):
             valid += 1
             self.assertEqual(L.encode(s, fields), atom)  # type: ignore[arg-type]
         self.assertEqual(valid, 8 * 5)
+
+
+class Vectors(unittest.TestCase):
+    V = L.Struct("V", (("v", L.Vector(L.bits_t(2), 2)),))  # 4 item bits, Count<2> in 2 bits, 2 pad
+
+    def test_one_encoding_per_value_exhaustively(self) -> None:
+        valid = 0
+        for byte in range(256):
+            atom = bytes([byte])
+            try:
+                fields, _ = L.decode(self.V, atom)
+            except L.Malformed:
+                continue
+            valid += 1
+            self.assertEqual(L.encode(self.V, fields), atom)  # type: ignore[arg-type]
+        self.assertEqual(valid, 1 + 4 + 16)  # end 0, 1, 2
+
+    def test_a_nonzero_element_past_end_is_malformed(self) -> None:
+        with self.assertRaises(L.Malformed):
+            L.validate(self.V, bytes([0b00_01_01_00]))  # items (0, 1), end 1
+
+    def test_end_above_capacity_is_malformed(self) -> None:
+        with self.assertRaises(L.Malformed):
+            L.validate(self.V, bytes([0b00_00_11_00]))  # end 3
 
 
 class Tails(unittest.TestCase):

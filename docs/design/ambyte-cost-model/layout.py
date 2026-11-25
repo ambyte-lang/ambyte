@@ -70,6 +70,39 @@ class Array:
 
 
 @dataclass(frozen=True)
+class Vector:
+    """`Vector<T, N>` = `struct { items: Array<T, N>, end: Count<N> }` (reference, "Offsets").
+
+    Valid when `end <= N`, every element below `end` is valid and every bit of `items`
+    at element index `end` or above is zero (reference, "Validity"), so one logical
+    value has one encoding.
+    """
+
+    elem: "Layout"
+    n: int
+
+    @property
+    def count(self) -> Count:
+        return Count(self.n)
+
+    @property
+    def items_bits(self) -> int:
+        return self.elem.bits * self.n
+
+    @property
+    def bits(self) -> int:
+        return self.items_bits + self.count.bits
+
+    @property
+    def name(self) -> str:
+        return f"Vector<{self.elem.name},{self.n}>"
+
+    def checks(self) -> int:
+        """checks(Count<N>) + N * checks(T) + one per 64 bits of capacity (reference, "Check cost")."""
+        return self.count.checks() + self.n * self.elem.checks() + (self.items_bits + 63) // 64
+
+
+@dataclass(frozen=True)
 class Struct:
     """A packed nominal struct, optionally ending in `tail Array<U8, max=N>` ("Structs", "Tails")."""
 
@@ -115,17 +148,16 @@ class Struct:
         return sum(t.checks() for _, t in self.fields)
 
     def atom_checks(self) -> int:
-        """Steps to validate a stored atom ("Validity" and "Checked on write and on read").
+        """Steps to validate a byte string as this type: `1 + checks(T)` (reference, "Check cost").
 
-        One step for the length (plain types: "the check is the length: one step";
-        tails: "1 step" and "adds nothing beyond the length"), the field checks, and
-        one step for nonzero-free padding when there is padding.
+        The one step covers the length and the padding; a tail adds nothing beyond the
+        length. (The note's Validity table lists padding as its own step; see README.)
         """
-        return 1 + self.checks() + (1 if self.padded() else 0)
+        return 1 + self.checks()
 
 
 TAIL = Scalar("tail", 0)
-Layout = Union[Scalar, Count, Array, Struct]
+Layout = Union[Scalar, Count, Array, Vector, Struct]
 
 BOOL = Scalar("Bool", 1)
 U8 = Scalar("U8", 8)
@@ -155,11 +187,34 @@ def _encode_into(ty: Layout, value: Value, acc: List[Tuple[int, int]]) -> None:
             raise ValueError(f"{ty.name} needs {ty.n} items")
         for item in value:
             _encode_into(ty.elem, item, acc)
+    elif isinstance(ty, Vector):
+        if not isinstance(value, dict):
+            raise TypeError(f"{ty.name} needs items and end")
+        items, end = value["items"], value["end"]
+        if not isinstance(items, list) or not isinstance(end, int) or not 0 <= end <= ty.n or len(items) > ty.n:
+            raise ValueError(f"{ty.name}: bad items or end")
+        if len(items) < ty.n:
+            items = items + [_zero(ty.elem)] * (ty.n - len(items))
+        for i, item in enumerate(items):
+            if i >= end and item != _zero(ty.elem):
+                raise ValueError(f"{ty.name}: element {i} past end is not zero")
+            _encode_into(ty.elem, item, acc)
+        _encode_into(ty.count, end, acc)
     else:
         if not isinstance(value, dict):
             raise TypeError(f"{ty.name} needs a field map")
         for name, fty in ty.fields:
             _encode_into(fty, value[name], acc)
+
+
+def _zero(ty: "Layout") -> Value:
+    if isinstance(ty, (Scalar, Count)):
+        return 0
+    if isinstance(ty, Array):
+        return [_zero(ty.elem)] * ty.n
+    if isinstance(ty, Vector):
+        return {"items": [_zero(ty.elem)] * ty.n, "end": 0}
+    return {name: _zero(f) for name, f in ty.fields}
 
 
 def encode(ty: Struct, value: Dict[str, Value], tail: bytes = b"") -> bytes:
@@ -199,6 +254,13 @@ def _decode(ty: Layout, buf: bytes, offset: int) -> Value:
         return v
     if isinstance(ty, Array):
         return [_decode(ty.elem, buf, offset + i * ty.elem.bits) for i in range(ty.n)]
+    if isinstance(ty, Vector):
+        end = _decode(ty.count, buf, offset + ty.items_bits)
+        assert isinstance(end, int)
+        w = ty.elem.bits
+        if read_bits(buf, offset + end * w, (ty.n - end) * w) != 0:
+            raise Malformed(f"{ty.name}: bits past end {end} are not zero")
+        return {"items": [_decode(ty.elem, buf, offset + i * w) for i in range(end)], "end": end}
     out: Dict[str, Value] = {}
     at = offset
     for name, fty in ty.fields:
@@ -253,6 +315,15 @@ class View:
     def elem(self, i: int) -> int:
         assert isinstance(self.ty, Array)
         return read_bits(self.base, self.bit + i * self.ty.elem.bits, self.ty.elem.bits)
+
+    def vec_end(self) -> int:
+        assert isinstance(self.ty, Vector)
+        return read_bits(self.base, self.bit + self.ty.items_bits, self.ty.count.bits)
+
+    def vec_elem(self, i: int) -> "View":
+        assert isinstance(self.ty, Vector)
+        e = self.ty.elem
+        return View(self.base, self.bit + i * e.bits, e, (e.bits + 7) // 8)
 
 
 @dataclass(frozen=True)

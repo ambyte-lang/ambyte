@@ -43,7 +43,7 @@ def match_atom(m: Machine, atom: object, arms: Dict[str, Callable[[object], obje
     kind, view = atom  # type: ignore[misc]
     if kind not in arms:
         return m.fail(code)
-    return arms[kind](view)
+    return arms[kind](view)  # an identifier-only row's arm receives None: it has no view
 
 
 def _arm(m: Machine, arms: Dict[str, Callable[[object], object]], kind: str, view: object, code: str) -> Callable[[], object]:
@@ -52,8 +52,9 @@ def _arm(m: Machine, arms: Dict[str, Callable[[object], object]], kind: str, vie
     return lambda: m.fail(code)
 
 
-def read_atom(m: Machine, store: S.Store, node_id: object, kind: str, kinds: Kinds, warp: object) -> object:
-    """node-atom-read, typed: checks(T) + base steps; the type's maximum + 448 read bytes (E1)."""
+def read_atom(m: Machine, store: S.Store, node_id: object, kind: str, kinds: Kinds, warp: object,
+              malformed: str = "FactMalformed") -> object:
+    """node-atom-read, typed: base + 1 + checks(T) steps; the type's maximum + 448 read bytes (E1)."""
     tid, ty = kinds[kind]
     inp = ("record", (("nodeId", ID), ("typeId", ID), ("warpId", ID)))
     m.charge(steps=_v(inp) + ty.atom_checks() + 1, read=ty.max_bytes() + C.ATOM_READ_BYTES)
@@ -64,11 +65,11 @@ def read_atom(m: Machine, store: S.Store, node_id: object, kind: str, kinds: Kin
     if node is None:
         raise Obstruction("FactMissing", "atom read: node missing")
     if node.atom_type != tid:
-        raise Obstruction("FactMalformed", "atom read: wrong atom type")
+        raise Obstruction(malformed, "atom read: wrong atom type")
     try:
         L.validate(ty, node.atom)
     except L.Malformed as e:
-        raise Obstruction("FactMalformed", f"atom read: {e}") from e
+        raise Obstruction(malformed, f"atom read: {e}") from e
     return L.struct_view(ty, node.atom)
 
 
@@ -100,7 +101,7 @@ def outgoing(m: Machine, store: S.Store, node_id: object, edge_type: bytes, mx: 
 @dataclass(frozen=True)
 class ClosureSpec:
     edge_types: Tuple[bytes, ...]
-    kinds: Tuple[Tuple[str, int], ...]  # (kind, row limit)
+    kinds: Tuple[Tuple[str, int, bool], ...]  # (kind, row limit, identifier-only)
     max_depth: int
     max_occurrences: int
     max_edges: int
@@ -109,41 +110,47 @@ class ClosureSpec:
 
 
 def closure_cost(spec: ClosureSpec, kinds: Kinds, helper: Cost) -> Cost:
-    """Echo's closure template with per-kind atom terms (Ambyte "Closure read") (E2-E4)."""
+    out = Cost()
+    for c in closure_terms(spec, kinds, helper).values():
+        out = out.add(c)
+    return out
+
+
+def closure_terms(spec: ClosureSpec, kinds: Kinds, helper: Cost) -> Dict[str, Cost]:
+    """Echo's closure template with per-kind atom terms (reference "closure read") (E2-E4),
+    split into named terms. Identifier-only kinds are charged no atom checks or bytes."""
     g, node, edge = spec.guide, NODE_ROW, EDGE_ROW
     occ = ("record", (("depth", "word"), ("edge", "word"), ("guide", g), ("node", "word")))
     cand = ("record", (("guide", g), ("depth", "word"), ("slot", "word"), ("parent", node), ("child", node)))
-    nodes = sum(limit for _, limit in spec.kinds)
+    nodes = sum(limit for _, limit, _ in spec.kinds)
     inp = ("record", (("edgeTypes", ("list", ID, len(spec.edge_types))), ("guide", g), ("maxDepth", "word"), ("nodeId", ID), ("warpId", ID)))
     out = ("record", (("nodes", ("list", node, nodes)), ("edges", ("list", edge, spec.max_edges)), ("occurrences", ("list", occ, spec.max_occurrences))))
     occs, edges, scans = spec.max_occurrences, spec.max_edges, spec.max_scans
     ranges = occs * len(spec.edge_types)
-    kind_steps = sum(limit * kinds[k][1].atom_checks() for k, limit in spec.kinds)
-    kind_bytes = sum(limit * kinds[k][1].max_bytes() for k, limit in spec.kinds)
-    steps = (
-        _v(inp) + _v(out) + scans + _v(g) + _cs(g)
-        + kind_steps + nodes * (_cs(node) + 2)
-        + occs * (1 + _cs(g) + _cs(occ))
-        + edges * (_cs(edge) + 2 * _cs(g) + 2 * _cs(node) + _cs(cand) + _v(cand) + 2)
-        + scans * helper.steps
-        + ranges
-    )
-    read = (
-        scans * C.CLOSURE_SCAN_BYTES + _cb(g)
-        + kind_bytes + nodes * (C.CLOSURE_NODE_BYTES + _cb(node))
-        + occs * (_cb(g) + _cb(occ))
-        + edges * (_cb(edge) + 2 * _cb(g) + 2 * _cb(node) + _cb(cand))
-        + scans * (helper.built + helper.read)
-        + C.CLOSURE_FIXED_BYTES + ranges * C.CLOSURE_RANGE_BYTES
-    )
-    return Cost(steps=steps, read=read)
+    atoms = [(k, limit) for k, limit, ids in spec.kinds if not ids]
+    kind_steps = sum(limit * kinds[k][1].atom_checks() for k, limit in atoms)
+    kind_bytes = sum(limit * kinds[k][1].max_bytes() for k, limit in atoms)
+    return {
+        "fixed (input, output, guide, 256)": Cost(_v(inp) + _v(out) + _v(g) + _cs(g), _cb(g) + C.CLOSURE_FIXED_BYTES),
+        "atoms (per kind: limit x checks, limit x max size)": Cost(kind_steps, kind_bytes),
+        "row list (rows x (448 + row record))": Cost(nodes * (_cs(node) + 2), nodes * (C.CLOSURE_NODE_BYTES + _cb(node))),
+        "occurrence list (occurrences x (guide + record))": Cost(occs * (1 + _cs(g) + _cs(occ)), occs * (_cb(g) + _cb(occ))),
+        "edge list and candidates (edges x (edge + 2 guides + 2 rows + candidate))": Cost(
+            edges * (_cs(edge) + 2 * _cs(g) + 2 * _cs(node) + _cs(cand) + _v(cand) + 2),
+            edges * (_cb(edge) + 2 * _cb(g) + 2 * _cb(node) + _cb(cand))),
+        "scans (scans x 256, plus 1 step)": Cost(scans, scans * C.CLOSURE_SCAN_BYTES),
+        "selector (scans x helper)": Cost(scans * helper.steps, scans * (helper.built + helper.read)),
+        "ranges (occurrences x edge types x 384)": Cost(ranges, ranges * C.CLOSURE_RANGE_BYTES),
+    }
 
 
 Selector = Callable[[Machine, Dict[str, object]], Dict[str, object]]
 
 
 def static_atom(spec: ClosureSpec, kinds: Kinds) -> SAtom:
-    return SAtom(tuple((k, SView(kinds[k][1], kinds[k][1].max_bytes())) for k, _ in spec.kinds))
+    """A row's atom: a variant with a view per kind read with atoms, and no payload (None)
+    for an identifier-only kind."""
+    return SAtom(tuple((k, None if ids else SView(kinds[k][1], kinds[k][1].max_bytes())) for k, _, ids in spec.kinds))
 
 
 def selector_cost(spec: ClosureSpec, kinds: Kinds, selector: Selector, guide: object) -> Cost:
@@ -173,13 +180,14 @@ def closure(
         item = {"nodeId": SYM, "atom": static_atom(spec, kinds), "depth": SYM, "slot": SYM, "parent": SYM, "guide": {k: SYM for k in guide}}
         return SList(item, spec.max_occurrences)
     assert isinstance(start, bytes)
-    limits = dict(spec.kinds)
+    limits = {k: limit for k, limit, _ in spec.kinds}
+    ids_only = {k for k, _, ids in spec.kinds if ids}
     seen: Dict[str, set] = {k: set() for k in limits}
     expected = {k: kinds[k] for k in limits}
 
-    def row(node_id: bytes) -> Tuple[str, L.View]:
+    def row(node_id: bytes) -> Tuple[str, object]:
         try:
-            found = S.read_typed(store, node_id, expected)
+            found = S.read_typed(store, node_id, expected, skip=ids_only)
         except L.Malformed as e:
             raise Obstruction("MalformedRope", f"closure storageMalformed: {e}") from e
         if found is None:
@@ -188,7 +196,7 @@ def closure(
         seen[kind].add(node_id)
         if len(seen[kind]) > limits[kind]:
             raise Obstruction("ResourceLimitExceeded", f"closure nodeBound: {kind} over {limits[kind]}")
-        return kind, L.struct_view(kinds[kind][1], atom)
+        return kind, (None if kind in ids_only else L.struct_view(kinds[kind][1], atom))
 
     if start not in store.nodes:
         raise Obstruction("FactMissing", "closure: start missing")
@@ -265,12 +273,27 @@ def replace_atom(m: Machine, ty: L.Struct, node_id: object, atom: object, expect
 
 
 # ---- identity intrinsics (identity.rs), on views: 1 step per word of the view's bound (E5) ----
+EDGE_ITEM = ("record", (("edgeType", ID), ("to", ID)))
+
+
+def _hashed(m: Machine, bound: int) -> int:
+    """The per-view term: 1 per word of the static bound (the note), or per byte (Echo today)."""
+    return bound if m.hash_per_byte else L.words(bound)
+
+
+def _copy_in(m: Machine, *args: C.PType) -> None:
+    """Non-view arguments keep the shared-read foreign-call copy-in (reference, identity row)."""
+    for a in args:
+        m.charge_cost(C.foreign_copy(a))
+
+
 def content_address(m: Machine, warp: object, node_type: bytes, atom_type: bytes, atom: object, edges: object, edges_max: int) -> object:
     bound = atom.bound  # type: ignore[attr-defined]
     m.charge(
-        steps=C.CONTENT_ADDRESS_STEPS + L.words(bound) + C.CONTENT_ADDRESS_EDGE_STEPS * edges_max + 5 * C.LOCAL_READ,
+        steps=C.CONTENT_ADDRESS_STEPS + _hashed(m, bound) + C.CONTENT_ADDRESS_EDGE_STEPS * edges_max,
         built=C.CONTENT_ADDRESS_BYTES + C.CONTENT_ADDRESS_EDGE_BYTES * edges_max,
     )
+    _copy_in(m, ID, ID, ID, ("list", EDGE_ITEM, edges_max))
     if isinstance(m, Static):
         return SYM
     assert isinstance(edges, list) and isinstance(warp, bytes)
@@ -282,21 +305,24 @@ def content_address(m: Machine, warp: object, node_type: bytes, atom_type: bytes
 
 
 def edge_id(m: Machine, warp: object, frm: object, edge_type: object, to: object) -> object:
-    m.charge(steps=C.CONTENT_EDGE_ID_STEPS + 4 * C.LOCAL_READ, built=C.IDENTITY_BYTES)
+    m.charge(steps=C.CONTENT_EDGE_ID_STEPS, built=C.IDENTITY_BYTES)
+    _copy_in(m, ID, ID, ID, ID)
     if isinstance(m, Static):
         return SYM
     return S.content_edge_id(warp, frm, edge_type, to)  # type: ignore[arg-type]
 
 
 def slot_edge_id(m: Machine, warp: object, frm: object, edge_type: bytes) -> object:
-    m.charge(steps=C.SLOT_EDGE_ID_STEPS + 3 * C.LOCAL_READ, built=C.IDENTITY_BYTES)
+    m.charge(steps=C.SLOT_EDGE_ID_STEPS, built=C.IDENTITY_BYTES)
+    _copy_in(m, ID, ID, ID)
     if isinstance(m, Static):
         return SYM
     return S.slot_edge_id(warp, frm, edge_type)  # type: ignore[arg-type]
 
 
 def attachment_digest(m: Machine, atom_type: bytes, atom: object) -> object:
-    m.charge(steps=C.ATTACHMENT_DIGEST_STEPS + L.words(atom.bound) + 2 * C.LOCAL_READ, built=C.IDENTITY_BYTES)  # type: ignore[attr-defined]
+    m.charge(steps=C.ATTACHMENT_DIGEST_STEPS + _hashed(m, atom.bound), built=C.IDENTITY_BYTES)  # type: ignore[attr-defined]
+    _copy_in(m, ID)
     if isinstance(m, Static):
         return SYM
     return S.attachment_digest(atom_type, _raw(atom))  # type: ignore[arg-type]
@@ -315,8 +341,8 @@ def is_utf8(m: Machine, span: object) -> object:
 
 
 def input_span(m: Machine, data: object, bound: int) -> object:
-    """A view of an input `Bytes` field (Interactions: "Only into its Bytes fields")."""
-    m.charge(1 + C.LOCAL_READ)
+    """A view of an input `Bytes` field: making a view, 1 step."""
+    m.charge(1)
     if isinstance(m, Static):
         return SSpan(bound)
     assert isinstance(data, bytes)
