@@ -13,8 +13,9 @@ The current specification set is:
   adapter composition work.
 - [Amblicit Name Decision](./design/amblicit-name.md): the rename from Edict to
   Amblicit, its stages, and the current and planned names.
-- [Ambyte Name Decision](./design/ambyte-name.md): the accepted rename from
-  Amblicit to Ambyte and its planned stages; no stage has landed.
+- [Ambyte Name Decision](./design/ambyte-name.md): the name is Ambyte, for the
+  language, the compiler and everything else; the rename stages are planned
+  and none has landed.
 - [Ambyte Language Design](./design/ambyte-language.md): proposed design for
   layout types, views, bit operations, a third cost schedule and typed atoms;
   awaiting approval, nothing implemented.

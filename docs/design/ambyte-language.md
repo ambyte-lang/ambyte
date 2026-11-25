@@ -6,7 +6,7 @@ implemented. The current executable contract remains the
 [topic shelves](../topics/README.md). This note is agent-written and has not had
 a human editorial pass.
 
-Dated 2026-11-25. It describes Amblicit `main` at `2b09e4ab`, Echo branch
+Dated 2026-11-25. It describes Ambyte's `main` at `2b09e4ab`, Echo branch
 `feat/effect-programs-v2` at `c8c862c4`, Wesley `main` at `bfff0f9a` and
 Jedit pull request 410 at `67a85dc4`.
 
@@ -30,7 +30,7 @@ The note asks for approval of four things:
    checks the bytes against it
    ([Typed atoms, nodes and edges](#typed-atoms-nodes-and-edges)).
 
-It also lists [twenty-three open decisions](#open-decisions) with a
+It also lists [twenty-two open decisions](#open-decisions) with a
 recommendation for each, and a [delivery plan](#delivery-plan) whose first
 slice confirms the model's result in the compiler.
 
@@ -52,7 +52,7 @@ step ceiling.
 ### Measured costs
 
 Each row is an exact minimum: the compiler accepts the budget and refuses one
-step below and one byte below. The compiler is Amblicit `2b09e4ab` with Echo's
+step below and one byte below. The compiler is Ambyte at `2b09e4ab` with Echo's
 `/v3` intrinsics catalog under `edict.core-cost/v2`. The scratch programs and
 drivers are listed under [Evidence](#evidence).
 
@@ -341,7 +341,7 @@ on them and does not reopen them.
 | D6 | Programs can read arbitrary spans of bits, without moving or copying them. A pointer is a base container with bit offsets. |
 | D7 | There is no allocation, no delete and no null. Everything a pointer refers to is in a bounded container. |
 | D8 | This is a new language version. The v1 restrictions on bit manipulation and `U8` arithmetic do not carry over. |
-| D9 | The language and the compiler are both named Ambyte. Source files end in `.ambyte`. The project's GitHub organisation is `ambyte-lang`. |
+| D9 | The name is Ambyte: the language, the compiler, the command and everything else. Source files end in `.ambyte`. There is no second name. The project's GitHub organisation is `ambyte-lang`. |
 | D10 | The compiler is not rewritten. Ambyte grows from the existing code and history. |
 
 The [Ambyte name decision](./ambyte-name.md) owns D9.
@@ -1079,8 +1079,9 @@ Points about the table:
 The owner proposed declaring types in GraphQL SDL and generating Ambyte from
 them through Wesley. An earlier note in this repository,
 [Schema as source of truth codegen](./schema-as-sot-codegen.md), deferred a
-schema generator and said that a future one should have "an Edict-owned schema
-or canonical value model, not GraphQL semantics" as its source of truth.
+schema generator and said that a future one should take a schema or canonical
+value model owned by the language as its source of truth, "not GraphQL
+semantics".
 
 Both can hold. The layout descriptor is the Ambyte-owned canonical model the
 earlier note asked for. Anything that produces a descriptor is a front end.
@@ -1119,8 +1120,8 @@ first, and the SDL front end when host bindings are generated
   keep their meaning. Variants are implemented today, with `match`, and stay
   the right form for program-level alternatives that are not stored.
 - **The two existing cost schedules,** byte for byte.
-- **Frozen coordinates.** `echo.dpo@1`, the `/v1` and `/v2` catalogs and every
-  `edict.*/vN` identifier keep their bytes.
+- **Frozen artefacts.** `echo.dpo@1` and the `/v1` and `/v2` catalogs keep
+  their bytes.
 - **Effect boundary values.** Operation input, output and obstruction payloads
   stay CBOR-shaped in this design. A layout value crossing the boundary is
   carried as its bytes ([open decision 12](#open-decisions)).
@@ -1195,8 +1196,9 @@ No source file declares a language version today, and this design does not add
 one. A module that uses none of the capabilities compiles exactly as it does
 now.
 
-Capability and schedule identifiers are new and use the `ambyte.` prefix.
-Existing `edict.` identifiers keep their names and bytes.
+Every identifier this design adds uses the `ambyte.` prefix. Identifiers that
+already exist move to `ambyte.` in the rename's last stage; see the
+[name decision](./ambyte-name.md).
 
 ### Echo
 
@@ -1323,10 +1325,8 @@ design is approved without comment on that item.
     without an analysis.
 18. **Integer `match`.** *Recommendation:* do not add it. Enumerations cover
     the uses in this note.
-19. **The file extension of older sources.** Amblicit `main` uses `.amblicit`;
-    Jedit's rope still uses `.edict` from an older pin.
-    *Recommendation:* `.ambyte` for all source once the rename's third stage
-    lands, with no dual-extension period.
+19. **Decided, not open: the source extension.** Every source file ends in
+    `.ambyte`. No other extension is accepted alongside it.
 20. **Identifier-only closure rows.** They change what the closure read
     returns. *Recommendation:* adopt them. Without them a rebuild reads every
     sibling's atom to learn its identifier.

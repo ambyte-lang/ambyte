@@ -5,7 +5,7 @@ no compiler accepts this syntax. The current executable contract remains the
 [language specification](../SPEC_edict-language-v1.md). This draft is
 agent-written and has not had a human editorial pass.
 
-Dated 2026-11-25, against Amblicit `main` at `2b09e4ab`.
+Dated 2026-11-25, against Ambyte's `main` at `2b09e4ab`.
 
 ## Purpose and scope
 
