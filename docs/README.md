@@ -21,6 +21,9 @@ The current specification set is:
 - [Ambyte Language Reference Draft](./design/ambyte-language-reference.md):
   draft grammar, layout algorithm, typing, evaluation and cost rules for the
   proposed additions; nothing implemented.
+- [Ambyte Executable Cost Model](./design/ambyte-cost-model/README.md): a
+  Python model of the proposed cost rules and a 16-way rope, with its tests
+  and results; a model of a proposal, not a compiler.
 - [Authority Fact Governance Design Note](./design/authority-fact-governance.md):
   non-topic planning note for trusted lawpack and target-profile authorship.
 - [v2 Obligation-Closure Design Note](./design/v2-obligation-closure.md):

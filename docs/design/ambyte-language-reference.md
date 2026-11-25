@@ -170,7 +170,7 @@ A bit string is a valid value of `T` when:
 | `T` | Condition |
 | --- | --- |
 | scalar, `Bits<N>` | always |
-| `Count<N>` | its value is at most `N` |
+| `Count<N>` | its value is at most `N`. A `Count` does not constrain any other field; only `Buffer` and `Vector` tie a count to unused elements |
 | layout enumeration | its value is one of the declared case values |
 | `Array<T, N>` | every element is valid |
 | struct | every field is valid |
@@ -295,7 +295,9 @@ For every binding `x` of a linear type, on every control path:
    `arenaLen` on `x` or on a linear field of `x`, do not consume `x`.
 4. Projecting a linear field out of `x` consumes `x`.
 5. In an `if` or a `match`, each arm is checked separately. After the branch,
-   `x` is consumed if any arm consumed it.
+   `x` is consumed if any arm consumed it. The handle continues only as part
+   of the branch's result, so an arm that does not consume `x` MUST still
+   yield it there.
 6. A linear value MUST NOT be an operand of `select`, an argument of a `fold`
    other than as the state or part of it, or captured by more than one
    argument of one call.
@@ -328,7 +330,11 @@ returned as a view.
 | --- | --- |
 | `len(s)` | the span's length in bytes, a `U64` |
 | `bitLen(s)` | the span's length in bits |
-| `range(s, start, end)` | `some` span of bits `start` to `end - 1`, or `none` unless `start <= end <= bitLen(s)` |
+| `range(s, start, end)` | `some` span of bits `start` to `end - 1`, or `none` unless `start <= end <= bitLen(s)`; the result keeps the static bound of `s` |
+| `take(s, start, width)`, `width` a constant byte count | `some` `Span<max=width>` of bytes `start` to `start + width - 1`, or `none` unless they are inside `s` |
+| `wordAt(s, i)` | the `U64` formed by bytes `8 * i` to `8 * i + 7` of `s`, with zero for any byte past its end |
+| `countByte(s, b)` | the number of bytes of `s` equal to `b`, a `U64` |
+| `findByte(s, b)` | `some` byte offset of the first byte equal to `b`, or `none` |
 | `byteRange(s, start, end)` | `range(s, 8 * start, 8 * end)`, with `none` on overflow |
 | `bits(v, offset, width)`, constants | the `Bits<width>` at that offset of a layout value or view; the compiler MUST reject a range outside `sizeof` |
 | `loadBits(s, offset, width)`, `width` constant | `some` `Bits<width>`, or `none` unless `offset + width <= bitLen(s)` |
@@ -339,14 +345,15 @@ returned as a view.
 
 | Form | Result |
 | --- | --- |
-| struct literal | a value of the struct; the bytes placed in a tail come from a `Bytes` or `Span` operand |
+| struct literal | `some` value of the struct; a tail takes one `Bytes` or `Span` operand, or a list of them laid end to end. A literal with a tail is an `Option`, `none` when the operands total more than the tail's bound; a literal without a tail is the value itself |
 | `[e, …]` in a position typed `Array<T, N>` | an array of exactly `N` elements; the compiler MUST reject another count |
 | `E.Case` for a layout enumeration | the case |
 | `U::Case(p)` for a union | the union value |
 | `buffer<N>(s)` | `some` `Buffer<N>` holding the span's bytes, or `none` when it is longer than `N` |
 | `copy(v)` | a value equal to what the view covers |
 
-Every built value is a valid value of its type.
+Every built value is a valid value of its type. A tail's bytes are not
+validated beyond their length.
 
 ### Scalar operations
 
@@ -416,27 +423,31 @@ their shared-read rule.
 
 | Construct | Steps | Bytes |
 | --- | --- | --- |
-| scalar operation, comparison, `select`, `widen`, `narrow` | 1 | 0 |
+| scalar operation, comparison, `select`, `widen`, `narrow`, including reads of local operands and literal operands | 1 | 0 |
+| unwrapping an `Option` with `else`, `default` or `match` | 1 | 0 |
+| `wordAt`, `take` | 1 | 0 |
+| `countByte`, `findByte` | `words` of the span's static size | 0 |
 | scalar field read; `bits`, `loadBits` | 1 | 0 |
 | view projection; `a[c]`, `get`, `range`, `byteRange`, `content`, `span`, `viewBytes`, `len`, `bitLen` | 1 | 0 |
 | `viewAs<T>(s)` | `1 + checks(T)` | 0 |
 | `==`, `!=` on layout values, views or spans | `1 + words` of the larger static size | 0 |
-| struct or array literal | 1 per scalar field or element, plus `words` of each aggregate field copied in | `bytesof` the value, or the fixed size plus the tail operand's static bound |
+| struct or array literal | 1 per scalar field or element, plus `words` of each aggregate field or tail operand copied in, at its static size | `bytesof` the value, or the fixed size plus the smaller of the tail's bound and the operands' total static size |
 | union literal, `buffer<N>` | 1, plus `words` of the payload or bytes copied in | `bytesof` the value |
 | `copy(v)`, `bytes(v)` | `words` of the value | `max(v)` |
 | `arenaNew<T, N>()` | 1 | `N` times `bytesof(T)`, or `N` times the maximum size for a tailed `T` |
 | `arenaPush(a, v)` | 1, plus the steps to build `v` if it is a literal, or `words(v)` if it is copied from a view | 0 |
 | `arenaGet`, `arenaLen` | 1 | 0 |
 | a view held in a record, variant, list or `Option` | as a scalar in the shared-read schedule | one cell |
-| identity intrinsic with a view argument | the intrinsic's base, plus `words` of the view's static size | the intrinsic's result |
+| identity intrinsic with a view argument | the intrinsic's base, plus `words` of the view's static size; other arguments keep the shared-read foreign-call rule | the intrinsic's result |
 | phased fold | the sum over phases of `max` times the step's steps, plus `total + 1` | the sum over phases of `max` times the step's bytes |
 | typed atom read | `1 + checks(T)`, plus the effect's base | the type's maximum size |
-| typed atom write | `1 + checks(T)`, plus the effect's base | the value's `bytesof`, or its fixed size plus the tail's static bound |
+| typed atom write, from a value or a view | `1 + checks(T)`, plus the effect's base | the value's `bytesof`, or its fixed size plus the tail's static bound; no separate `copy` |
 | closure read | for each kind, its row limit times `1 + checks(T)`; plus the effect's base and selector terms | for each kind, its row limit times the kind's maximum size; plus the row, edge and occurrence lists at their declared maxima |
 
-The runtime MUST charge exactly these amounts. Where a rule names a static
-size or a maximum, the runtime charges that size, not the size of the data it
-handled.
+The runtime MUST NOT charge more than these rules bound. Where a rule names a
+static size or a maximum, the runtime charges that size, not the size of the
+data it handled. A branch is charged for the arm that runs and a loop for the
+rounds that run, so a program's runtime charge is at most its static bound.
 
 A phased fold's step cost is the cost of calling its step function, including
 the call. `total + 1` covers one dispatch per round and the final `stop`.
@@ -483,6 +494,15 @@ A lawpack binds typed effects to the target's atom intrinsics.
 
 A closure row is a record of the node's identifier and a variant with one case
 per expected kind, each case's payload a `View` of that kind's struct.
+
+A kind MAY be requested as identifiers only. Its case then has no payload, its
+rows are not fetched or validated, and they are charged no atom bytes and no
+checks.
+
+Rows MUST be in breadth-first order from the start node. The children of a
+node MUST follow the order of the read's edge types and, within one edge type,
+the target order the target defines. A per-kind limit counts distinct nodes; a
+node reached more than once is one row.
 
 ### Runtime obligations
 
@@ -583,6 +603,11 @@ about precision and not direction:
    the validity table requires, or only when read.
 5. The exact shared-read charge of a variant of views, which the closure row
    uses.
+6. The [executable model](./ambyte-cost-model/README.md) lists 20 findings.
+   Those that changed a rule are reflected here. Three are not: a fold over a
+   sequence of spans with a bound per span, a static bound for several spans
+   whose total is bounded by construction, and where Echo's closure template
+   charges its selector.
 
 ## Relationships
 
@@ -591,4 +616,4 @@ about precision and not direction:
 | `refines` | [Ambyte language design](./ambyte-language.md) |
 | `supersedes` | none |
 | `depends_on` | [Language specification](../SPEC_edict-language-v1.md), [Core cost schedules](../topics/core-cost-schedules/README.md), [DOCS-REQ-007](../topics/documentation/README.md#durable-decision-discipline) |
-| `related` | [Ambyte name decision](./ambyte-name.md) |
+| `related` | [Ambyte name decision](./ambyte-name.md), [Executable cost model](./ambyte-cost-model/README.md) |
