@@ -181,7 +181,9 @@ Every later section follows from these.
 1. **The static bound equals the runtime charge.** The compiler, the target's
    lowerer, the target's verifier and the runtime compute the same charge for
    the same program. Each term is identified; no constant is tuned to make a
-   number fit. This is the rule the effect-cost work already follows.
+   number fit. This is the rule the effect-cost work already follows. Where a
+   charge depends on a size, the runtime charges the declared maximum, not the
+   actual size, so the two stay equal.
 2. **A program pays for what it builds.** Looking at bytes that already exist
    costs one step whatever their size. Bytes are charged when a new value is
    built.
@@ -190,8 +192,9 @@ Every later section follows from these.
 4. **Everything is bounded and nothing is freed.** Every type has a size known
    at compile time. Every value built during an operation lives until the
    operation ends, so a view can never dangle.
-5. **Checks happen once.** A region of bytes is validated when it enters the
-   typed world, and reads inside it are unchecked.
+5. **Checks happen once per region.** A region of bytes is validated when it
+   becomes a typed view, and reads inside that view are unchecked. An atom is
+   validated each time an operation fetches it.
 6. **Old programs keep their meaning.** Existing schedules, capabilities and
    wire identifiers keep their bytes. New behaviour arrives as new
    capabilities.
@@ -356,11 +359,12 @@ The last field of a struct that is stored as an atom can be a tail.
 ```text
 struct Leaf {
   lineBreaks: U64,
-  text: tail Bytes<max=4096>,
+  text: tail Array<U8, max=4096>,
 }
 ```
 
-A tail is a sequence of whole bytes, from none to its maximum. It takes
+A tail is written `tail Array<U8, max=N>`: a sequence of whole bytes, from
+none to `N`. It is a layout form of its own, not the value type `Bytes`. It takes
 whatever bytes follow the fixed fields. Its length is the atom's length minus
 the fixed part, so no length is stored and no padding exists. A `Leaf` holding
 ten bytes of text is an 18-byte atom.
@@ -373,8 +377,9 @@ Rules:
   size, both known at compile time. Wherever this note charges `bytesof` a
   value, a tailed struct is charged its fixed size plus the static bound of
   the bytes placed in its tail.
-- It cannot be an array element, a union payload, an arena element or a field
-  of another struct.
+- It cannot be an array element, a union payload or a field of another
+  struct. It can be an arena element; see
+  [Appending without copying](#appending-without-copying).
 
 ### Validity
 
@@ -519,7 +524,7 @@ one element. Today `listAppend` is charged for the whole list, and Echo's
 runtime does copy a header of every existing reference.
 
 `Arena<T, N>` is an append-only sequence of at most `N` values of the layout
-type `T`. `T` cannot have a tail.
+type `T`.
 
 ```text
 let arena = Arena<Branch, 128>.new();
@@ -528,10 +533,13 @@ let (next, index) = arena.push(node);
 
 - **Creating an arena reserves and charges its whole capacity:**
   `N * bytesof(T)` bytes, once. The storage never moves, so views of elements
-  stay valid.
+  stay valid. An arena created inside a fold's step is charged on every round,
+  so create arenas outside folds and carry them in the state.
+- **`T` can have a tail.** Each slot is then reserved at the type's maximum
+  size, and an element records its actual length.
 - **`push` costs the steps to build the element and no further bytes.** It
-  returns the arena and the new element's index. A push onto a full arena
-  returns `none`.
+  returns the arena and an `Option` of the new element's index. A push onto a
+  full arena returns the arena unchanged and `none`.
 - **`arena.get(i)` returns an `Option<View<T>>`** and `arena.len()` its length.
   Neither consumes the arena.
 
@@ -547,6 +555,13 @@ makes an arena **linear**: there is always exactly one live handle to it.
 - An arena can be a field of a record. That record is then linear too, with
   the same rules. A fold's state can be such a record: each round receives the
   state and must return it.
+- Reading another field of a linear record, or calling `get` or `len` on its
+  arena, does not consume the record. Taking the arena out of the record does.
+- A handle that is consumed and not returned is dropped. That is allowed: a
+  function can return only part of a linear record, a phased fold that fails
+  drops its state, and `stop` returns the state as the fold's result. Views of
+  a dropped arena's elements stay valid, because each view holds a reference
+  to the storage.
 - In an `if` or a `match`, each arm can consume the arena at most once. If any
   arm consumes it, the binding is dead after the branch, and the arms that keep
   it must return it through the branch's result.
@@ -670,13 +685,23 @@ packages whose schema knows nothing of layouts, and host, import and test
 paths outside effect programs. A package that does not declare the layout can
 store arbitrary bytes under the identifier.
 
-Reading stays cheap because the checks are fixed by the type and small:
+The read check is fixed by the type, so its cost is known at compile time. It
+is small for some types and not for others:
 
 - For a plain type, the check is the length: one step.
-- For a checked type it is a compile-time constant. The 16-way `Branch` in
-  [the rope example](#the-rope-under-this-design) costs two steps: its length
-  and its `Count<16>`.
+- The 16-way `Branch` in [the rope example](#the-rope-under-this-design) costs
+  two steps: its length and its `Count<16>`.
 - A tail adds nothing beyond the length.
+- A `Buffer` or `Vector` field costs one step per 64 bits of its capacity on
+  every read, because its unused part must be zero. A `Buffer<4096>` field is
+  513 steps per read. An atom that is read often should hold variable data in
+  a tail, not in a `Buffer`.
+- A union costs one step per 64 unused bits, plus its payload's checks.
+
+The runtime charges a typed read the type's maximum size in bytes, whatever
+the atom's actual length. A leaf holding ten bytes is charged as a full leaf.
+That is the price of a bound the compiler can state, and per-kind row limits
+keep it from spreading to rows of other kinds.
 
 Skipping the read check for atom types whose every write path validates is a
 possible later optimisation ([open decision 9](#open-decisions)).
@@ -783,7 +808,7 @@ shared-read rule. "Words" means 64-bit words, rounded up.
 | Identity intrinsic on a view | the intrinsic's base, plus 1 per word of the view's static bound | the intrinsic's result |
 | Phased fold | sum over phases of budget times step cost, plus 1 per round | sum over phases of budget times step bytes |
 | Typed atom read | the checks of the type, plus the template's base | the type's maximum size |
-| Closure read | per kind: row limit times the kind's checks; plus the template's base and selector terms | per kind: row limit times the kind's maximum size; plus the row and edge lists |
+| Closure read | per kind: row limit times the kind's checks; plus the template's base and selector terms | per kind: row limit times the kind's maximum size; plus the row, edge and occurrence lists at their declared maxima, as today |
 | Typed atom write | the checks of the type, plus the template's base | `bytesof` the value |
 
 Points about the table:
@@ -889,7 +914,7 @@ struct Branch {
 
 struct Leaf {
   lineBreaks: U32,
-  text: tail Bytes<max=4096>,
+  text: tail Array<U8, max=4096>,
 }
 ```
 
@@ -902,9 +927,9 @@ struct Leaf {
   decodes a child.
 - **The closure read declares its kinds:** at most a path's worth of branches
   and a few leaves, so the read is charged for small branches and few leaves.
-- **New branches go into an arena.** New leaves have tails, which an arena
-  cannot hold, so they are kept in a short list of built values. Each later
-  loop runs over one or the other, so no loop mixes layouts.
+- **New nodes go into two arenas,** one for branches and one for leaves. A
+  leaf slot is reserved at the leaf's maximum size. Each later loop runs over
+  one arena, so no loop mixes layouts.
 - **No codec.** `Codec.edict` and `Octets.edict` are not needed.
 
 Child links stay as graph edges, as they are today. A 16-way node has 16 edges,
@@ -1042,7 +1067,8 @@ design is approved without comment on that item.
 9. **Skipping the read check.** This design validates a typed atom on every
    read. Skipping it would need every write path in Echo to validate.
    *Recommendation:* keep the read check. It costs one or two steps for the
-   types in view.
+   rope's types. It is expensive for a type with a large `Buffer` or
+   `Vector`, which is a reason to prefer tails in atoms.
 10. **Edge payloads.** *Recommendation:* none. Keep relationship data in the
     parent's atom.
 11. **SDL.** *Recommendation:* the descriptor is the source of truth; Ambyte
@@ -1131,7 +1157,10 @@ shelf and `crates/amblicit-syntax`. The Echo brief read `crates/warp-core` and
 - **Wesley was read in part.** Its schema-delta rules, its TypeScript emitter
   and its open pull requests were not read.
 - **The review of this note checked 20 of its code citations** and confirmed
-  17. The other three were corrected. It could not check the measured minima,
+  17. One statement was wrong, two were incomplete and one line reference was
+  off by a few lines; all four were corrected. The specification's operator table lists
+  no conversion for `U8`, and the rope's 256-way `widen` function exists to
+  supply one. It could not check the measured minima,
   the Wesley claims or the lowerer and verifier file list.
 - **Echo was read on an unmerged branch.** Echo pull request 1029 is a draft;
   `main` lacks the shared executor and the cost templates.
