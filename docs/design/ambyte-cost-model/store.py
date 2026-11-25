@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import AbstractSet, Dict, List, Optional, Sequence, Tuple
 
 from layout import Malformed, Struct, validate
 
@@ -151,13 +151,17 @@ def _b(value: object) -> bytes:
     return value
 
 
-def read_typed(store: Store, node_id: bytes, kinds: Dict[str, Tuple[bytes, Struct]]) -> Optional[Tuple[str, bytes]]:
-    """The kind and bytes of a node's atom, validated on read; None when missing."""
+def read_typed(
+    store: Store, node_id: bytes, kinds: Dict[str, Tuple[bytes, Struct]], skip: AbstractSet[str] = frozenset()
+) -> Optional[Tuple[str, bytes]]:
+    """The kind and bytes of a node's atom, validated on read unless its kind is in `skip`
+    (identifier-only rows: the kind comes from the atom type; the bytes are not checked)."""
     node = store.nodes.get(node_id)
     if node is None:
         return None
     for name, (tid, ty) in kinds.items():
         if node.atom_type == tid:
-            validate(ty, node.atom)
+            if name not in skip:
+                validate(ty, node.atom)
             return name, node.atom
     raise Malformed("atom of no expected kind")

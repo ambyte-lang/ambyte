@@ -9,7 +9,9 @@ import effects as E
 import layout as L
 import ropeutil as U
 import store as S
-from machine import CeilingExceeded, Concrete, LinearityError, Obstruction
+from typing import Callable
+
+from machine import NONE, SYM, BoundDrift, SSpan, CeilingExceeded, Concrete, LinearityError, Machine, Obstruction, Static
 from rope import Config, replace_range, selector
 
 CFG = Config()
@@ -38,17 +40,35 @@ class PhasedFold(unittest.TestCase):
         self.assertEqual(self.fold(budget=2, total=10), {"runs": 2, "failed": True})
 
     def test_total_rounds_without_stop_fail(self) -> None:
-        self.assertEqual(self.fold(budget=9, total=3), {"runs": 3, "failed": True})
+        self.assertEqual(self.fold(budget=9, total=2), {"runs": 2, "failed": True})
 
-    def test_enough_budget_stops_cleanly(self) -> None:
-        self.assertEqual(self.fold(budget=3, total=4), {"runs": 3, "failed": False})
+    def test_stop_does_not_count_toward_total(self) -> None:
+        self.assertEqual(self.fold(budget=3, total=3), {"runs": 3, "failed": False})
+
+    def test_static_cost_is_budget_times_call_and_step_plus_total_plus_one(self) -> None:
+        # reference "Cost rules": sum over phases of max x the step's steps (the call
+        # included: v2 Call 1 + argument read 1), plus `total + 1`
+        def step(m: Machine) -> Callable[[Dict[str, object]], Dict[str, object]]:
+            return lambda s: m.rec(phase=m.sel(m.op("lt", m.get(s, "n"), 3), 0, 1), n=m.op("add", m.get(s, "n"), 1))
+
+        st = Static()
+        st.phased(st.rec(phase=0, n=0), {0: (5, step(st))}, 1, 7, "Exhausted")
+        body = Static()
+        step(body)({"phase": SYM, "n": SYM})
+        init = Static()
+        init.rec(phase=0, n=0)
+        con = Concrete()
+        con.phased(con.rec(phase=0, n=0), {0: (5, step(con))}, 1, 7, "Exhausted")
+        want = init.total().steps + 5 * (2 + body.total().steps) + 7 + 1
+        self.assertEqual(st.total().steps, want)
+        self.assertLessEqual(con.total().steps, want)
 
 
 class Closure(unittest.TestCase):
     def test_a_kind_over_its_row_limit_fails_with_the_node_bound(self) -> None:
         env = small()
         spec = env.spec()
-        tight = E.ClosureSpec(spec.edge_types, (("Head", 1), ("Branch", 81), ("Leaf", 1)), spec.max_depth,
+        tight = E.ClosureSpec(spec.edge_types, (("Head", 1, False), ("Branch", 81, False), ("Leaf", 1, True)), spec.max_depth,
                               spec.max_occurrences, spec.max_edges, spec.max_scans, spec.guide)
         guide = {"lo": 0, "onS": True, "onE": True, "start": 0, "end": 0}
         with self.assertRaises(Obstruction) as caught:
@@ -59,7 +79,7 @@ class Closure(unittest.TestCase):
         env = small()
         nid = next(k for k, n in env.store.nodes.items() if n.atom_type == env.atom["Branch"])
         node = env.store.nodes[nid]
-        env.store.nodes[nid] = S.Node(node.node_type, node.atom_type, bytes([0xFF]) + node.atom[1:])  # count 31
+        env.store.nodes[nid] = S.Node(node.node_type, node.atom_type, node.atom[:-1] + bytes([0xF8]))  # end = 31
         self.assertEqual(U.run(env, 0, 1, b"x").code, "MalformedRope")
 
     def test_an_atom_of_no_expected_kind_is_malformed_rope(self) -> None:
@@ -79,14 +99,14 @@ class Atoms(unittest.TestCase):
 
     def test_admission_refuses_a_non_canonical_branch_write(self) -> None:
         env = small()
-        bad = bytes([17 << 3]) + bytes(192)  # Count<16> = 17
+        bad = bytes(193) + bytes([17 << 3])  # end: Count<16> = 17
         intent = S.Intent("ensureNode", {"id": b"\x01" * 32, "nodeType": env.node["Branch"], "atomType": env.atom["Branch"], "atom": bad})
         with self.assertRaises(S.AdmissionRefused):
             S.admit(env.store, [intent])
 
     def test_admission_refuses_nonzero_padding_on_write(self) -> None:
         env = U.load(Config(fanout=8), b"abc", random.Random(1))
-        bad = bytearray(L.encode(env.ty["Branch"], {"count": 1, "height": 1, "cumLength": [3] + [0] * 7, "cumBreaks": [0] * 8}))
+        bad = bytearray(L.encode(env.ty["Branch"], {"height": 1, "children": {"items": [{"cumLength": 3, "cumBreaks": 0}], "end": 1}}))
         bad[-1] |= 1
         with self.assertRaises(L.Malformed):
             env.store.check_write(env.atom["Branch"], bytes(bad))
@@ -108,6 +128,17 @@ class Contract(unittest.TestCase):
 
     def test_identical_bytes_are_a_no_op(self) -> None:
         self.assertEqual(U.run(small(), 0, 5, b"hello").code, "NoOp")
+
+    def test_identical_bytes_across_two_sibling_leaves_are_a_no_op(self) -> None:
+        txt = b"abcdefghij" * 100
+        env = U.load(CFG, txt, random.Random(1), leaf_sizes=(500, 500))  # two leaves, one parent
+        self.assertEqual(U.run(env, 495, 505, txt[495:505]).code, "NoOp")
+
+    def test_identical_bytes_across_three_leaves_commit_departure_d2(self) -> None:
+        txt = b"abcdefghij" * 100
+        env = U.load(CFG, txt, random.Random(1), leaf_sizes=(100, 100))
+        self.assertEqual(U.run(env, 95, 205, txt[95:205]).code, "Committed")
+        self.assertEqual(U.read(env)[0], txt)
 
     def test_a_basis_that_is_not_canonical_is_refused(self) -> None:
         env = small()
@@ -158,6 +189,75 @@ class Meter(unittest.TestCase):
         m.push(a, {"x": 1})
         with self.assertRaises(LinearityError):
             m.push(a, {"x": 2})
+
+
+class SpanReads(unittest.TestCase):
+    """`wordAt`, `take`, `countByte`, `findByte`: results and charges on both machines."""
+
+    span = L.Span(b"ab\ncd\nefghij", 0, 12, 4096)
+
+    def test_word_at_zero_pads_past_the_end(self) -> None:
+        self.assertEqual(Concrete().word_at(self.span, 1), int.from_bytes(b"ghij" + bytes(4), "big"))
+
+    def test_take_gives_its_width_as_the_bound_and_none_outside(self) -> None:
+        m = Concrete()
+        got = m.take(self.span, 3, 4)
+        assert isinstance(got, L.Span)
+        self.assertEqual((got.data(), got.bound, m.take(self.span, 9, 4) is NONE), (b"cd\ne", 4, True))
+
+    def test_count_and_find_byte_charge_words_of_the_static_bound(self) -> None:
+        m, st = Concrete(), Static()
+        res = (m.count_byte(self.span, 10), m.find_byte(self.span, 10), m.find_byte(self.span, 0) is NONE)
+        st.count_byte(SSpan(4096), 10)
+        st.find_byte(SSpan(4096), 10)
+        self.assertEqual((res, m.total().steps, st.total().steps), ((2, 2, True), 3 * 512, 2 * 512))
+
+
+class StaticShortcuts(unittest.TestCase):
+    """The static machine evaluates a loop body once; a body that grows a static bound is refused."""
+
+    def test_a_loop_round_that_grows_a_list_bound_is_refused(self) -> None:
+        m = Static()
+        with self.assertRaises(BoundDrift):
+            m.loop(3, SYM, {"xs": m.lst([], 1)}, lambda i, s: {"xs": m.lst([SYM, SYM], 2)})
+
+    def test_a_loop_round_that_keeps_its_bounds_is_accepted(self) -> None:
+        m = Static()
+        m.loop(3, SYM, {"xs": m.lst([], 2)}, lambda i, s: {"xs": m.lst([SYM], 2)})
+
+
+class StaticLinearity(unittest.TestCase):
+    """The static machine rejects reuse of a consumed arena handle on any path (reference "Linearity")."""
+
+    T = L.Struct("T", (("x", L.U8),))
+
+    def test_use_after_push_is_rejected(self) -> None:
+        m = Static()
+        a = m.arena_new(self.T, 2)
+        m.push(a, {"x": 1})
+        with self.assertRaises(LinearityError):
+            m.arena_get(a, 0)
+
+    def test_a_handle_consumed_in_one_arm_is_dead_after_the_branch(self) -> None:
+        m = Static()
+        a = m.arena_new(self.T, 2)
+        m.if_(SYM, lambda: m.push(a, {"x": 1}), lambda: (a, SYM))
+        with self.assertRaises(LinearityError):
+            m.arena_get(a, 0)
+
+    def test_the_branch_result_is_the_live_handle(self) -> None:
+        m = Static()
+        a = m.arena_new(self.T, 2)
+        joined, _ = m.if_(SYM, lambda: m.push(a, {"x": 1}), lambda: (a, SYM))  # type: ignore[misc]
+        self.assertIsNotNone(m.arena_get(joined, 0))
+
+    def test_each_arm_starts_from_the_same_handles(self) -> None:
+        m = Static()
+        a = m.arena_new(self.T, 2)
+        m.if_(SYM, lambda: m.push(a, {"x": 1}), lambda: m.push(a, {"x": 2}))  # both arms may push
+
+    def test_the_rope_program_passes_the_static_linearity_check(self) -> None:
+        self.assertGreater(U.static_bound(CFG)[0].steps, 0)
 
 
 if __name__ == "__main__":

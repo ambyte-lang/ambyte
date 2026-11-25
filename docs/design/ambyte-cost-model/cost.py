@@ -39,8 +39,9 @@ OWN_STEP = 1  # Local, Field, If, Match, Fold, Call, Fail: Cost::steps(1)
 VARIANT_CELLS = 6  # Variant shell: CELL + { cells: 6, bytes: 399 + len(ty) + len(case) }
 VARIANT_BYTES = 399
 FOLD_ROUND = 1  # reachable.rs fold_reach: per_round = step + Cost::steps(1)
-# A local read is CoreExpr::Local, one step in v2. The Ambyte table charges an operation
-# "1" and does not say whether operand reads are included; this model charges them (A1).
+# A local read is CoreExpr::Local, one step in v2. It is charged only by constructs the
+# Ambyte table does not list (records, lists, `if`, calls); the table's rows include their
+# operand and literal reads in their own step (reference, "Cost rules").
 LOCAL_READ = 1
 
 
@@ -54,6 +55,32 @@ def record_shell(field_names: Tuple[str, ...]) -> Cost:
 def list_shell(items: int) -> Cost:
     """v2 List build / list append shell: CELL + items cells; steps = cells + 1."""
     return Cost(steps=items + 2, built=CELL_BYTES * (1 + items))
+
+
+def v2_value(ty: "PType") -> Tuple[int, int]:
+    """(cells, bytes) of a v2 value at its declared maximum (fold_work.rs `value_type`)."""
+    if ty in ("word", "bool"):
+        return 1, CELL_BYTES
+    assert isinstance(ty, tuple)
+    if ty[0] == "bytes":
+        return 1, CELL_BYTES + int(ty[1])  # type: ignore[call-overload]
+    if ty[0] == "list":
+        c, b = v2_value(ty[1])  # type: ignore[arg-type]
+        mx = int(ty[2])  # type: ignore[call-overload]
+        return 1 + c * mx, CELL_BYTES + b * mx
+    if ty[0] == "record":
+        cells, nbytes = 1, CELL_BYTES
+        for name, fty in ty[1]:  # type: ignore[union-attr]
+            c, b = v2_value(fty)
+            cells, nbytes = cells + c + 1, nbytes + b + CELL_BYTES + len(name)
+        return cells, nbytes
+    raise ValueError(f"unknown program type {ty!r}")
+
+
+def foreign_copy(ty: "PType") -> "Cost":
+    """shared_reads.rs `shared_foreign_copies`: each argument's value evaluation, cells + 1 steps."""
+    cells, nbytes = v2_value(ty)
+    return Cost(steps=cells + 1, built=nbytes)
 
 
 def scalar_value() -> Cost:
@@ -108,7 +135,10 @@ CLOSURE_FIXED_BYTES = 256
 CLOSURE_RANGE_BYTES = 384
 
 # ---- Echo identity intrinsics (identity.rs module doc and constants) ----
-CONTENT_ADDRESS_STEPS = 71  # "71 steps, one per atom byte and 67 per edge"
+# Echo charges the atom per BYTE ("71 steps, one per atom byte and 67 per edge"); the
+# Ambyte note charges an identity intrinsic on a view per WORD. The model follows the note
+# and reports the per-byte figure as a sensitivity (Machine.hash_per_byte).
+CONTENT_ADDRESS_STEPS = 71
 CONTENT_ADDRESS_EDGE_STEPS = 67
 CONTENT_ADDRESS_BYTES = 96  # "96 bytes of storage and 64 per edge"
 CONTENT_ADDRESS_EDGE_BYTES = 64

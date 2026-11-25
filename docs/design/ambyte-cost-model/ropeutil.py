@@ -29,15 +29,13 @@ def _write(env: Env, kind: str, fields: Dict[str, L.Value], tail: bytes, edges: 
 
 
 def _branch(env: Env, kids: List[Tuple[bytes, int, int]], height: int) -> Tuple[bytes, int, int]:
-    f = env.cfg.fanout
-    cl, cb, a, b = [], [], 0, 0
+    items: List[L.Value] = []
+    a, b = 0, 0
     for _, ln, br in kids:
         a, b = a + ln, b + br
-        cl.append(a)
-        cb.append(b)
-    pad = [0] * (f - len(kids))
+        items.append({"cumLength": a, "cumBreaks": b})
     edges = [(env.children[i], kid[0]) for i, kid in enumerate(kids)]
-    nid = _write(env, "Branch", {"count": len(kids), "height": height, "cumLength": cl + pad, "cumBreaks": cb + pad}, b"", edges)
+    nid = _write(env, "Branch", {"height": height, "children": {"items": items, "end": len(kids)}}, b"", edges)
     return nid, a, b
 
 
@@ -56,6 +54,10 @@ def load(cfg: Config, text: bytes, rng: random.Random, *, leaf_sizes: Tuple[int,
     at = 0
     while at < len(text):
         n = min(rng.randint(*leaf_sizes), cfg.leaf_max, len(text) - at)
+        while at + n < len(text) and text[at + n] & 0xC0 == 0x80:
+            n -= 1  # every leaf is valid UTF-8 on its own: cut at a character boundary
+        if n == 0:
+            n = next(i for i in range(1, 5) if at + i == len(text) or text[at + i] & 0xC0 != 0x80)
         chunk = text[at : at + n]
         level.append((_write(env, "Leaf", {"lineBreaks": chunk.count(b"\n")}, chunk, []), n, chunk.count(b"\n")))
         at += n
@@ -87,8 +89,24 @@ class Broken(AssertionError):
     pass
 
 
+@dataclass(frozen=True)
+class LeafAt:
+    """A leaf of the canonical tree: its text offset and length, and its ancestors from the
+    root down as (node id, slot of the next node on the path, child count)."""
+
+    start: int
+    length: int
+    path: Tuple[Tuple[bytes, int, int], ...]
+
+
 def read(env: Env) -> Tuple[bytes, Dict[str, int]]:
     """The text under the canonical head; checks every invariant and every content address."""
+    text, stats, _ = read_tree(env)
+    return text, stats
+
+
+def read_tree(env: Env) -> Tuple[bytes, Dict[str, int], List[LeafAt]]:
+    """`read`, plus every leaf with its path (the reference model's view of the tree)."""
     st, cfg = env.store, env.cfg
     head_id = canonical(env)
     hn = st.nodes[head_id]
@@ -97,17 +115,18 @@ def read(env: Env) -> Tuple[bytes, Dict[str, int]]:
     roots = [e.to for e in out if e.edge_type == env.edge["root"]]
     _addr(env, head_id, hn, out)
     stats = {"leaves": 0, "branches": 0, "height": 0, "min_leaf": 1 << 30}
+    leaves: List[LeafAt] = []
     if not roots:
         if hf["byteLength"] != 0 or hf["lineCount"] != 1:
             raise Broken("empty head with nonzero counts")
-        return b"", stats
-    text, br, height = _walk(env, roots[0], stats)
+        return b"", stats, leaves
+    text, br, height = _walk(env, roots[0], stats, (), leaves)
     if height > cfg.max_height:
         raise Broken(f"height {height}")
     stats["height"] = height
     if hf["byteLength"] != len(text) or hf["lineCount"] != br + 1 or br != text.count(b"\n"):
         raise Broken("head counts disagree with the text")
-    return text, stats
+    return text, stats, leaves
 
 
 def _addr(env: Env, nid: bytes, node: S.Node, out: List[S.Edge]) -> None:
@@ -118,7 +137,8 @@ def _addr(env: Env, nid: bytes, node: S.Node, out: List[S.Edge]) -> None:
         raise Broken("node id is not its content address")
 
 
-def _walk(env: Env, nid: bytes, stats: Dict[str, int]) -> Tuple[bytes, int, int]:
+def _walk(env: Env, nid: bytes, stats: Dict[str, int], path: Tuple[Tuple[bytes, int, int], ...],
+          leaves: List[LeafAt], at: int = 0) -> Tuple[bytes, int, int]:
     st, cfg = env.store, env.cfg
     node = st.nodes[nid]
     out = st.outgoing(nid)
@@ -129,11 +149,18 @@ def _walk(env: Env, nid: bytes, stats: Dict[str, int]) -> Tuple[bytes, int, int]
             raise Broken(f"leaf of {len(tail)} bytes or with edges")
         if f["lineBreaks"] != tail.count(b"\n"):
             raise Broken("leaf lineBreaks wrong")
+        try:
+            tail.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise Broken(f"leaf of {len(tail)} bytes is not valid UTF-8 on its own: {e}") from e
         stats["leaves"] += 1
         stats["min_leaf"] = min(stats["min_leaf"], len(tail))
+        leaves.append(LeafAt(at, len(tail), path))
         return tail, int(f["lineBreaks"]), 0  # type: ignore[arg-type]
     f, _ = L.decode(env.ty["Branch"], node.atom)
-    count = int(f["count"])  # type: ignore[arg-type]
+    vec = f["children"]
+    assert isinstance(vec, dict)
+    count = int(vec["end"])  # type: ignore[arg-type]
     if not 1 <= count <= cfg.fanout:
         raise Broken(f"branch count {count}")
     kids = {e.edge_type: e.to for e in out}
@@ -141,16 +168,14 @@ def _walk(env: Env, nid: bytes, stats: Dict[str, int]) -> Tuple[bytes, int, int]
         raise Broken("child edges are not slots 0..count-1")
     stats["branches"] += 1
     text, br, heights = b"", 0, set()
-    cl, cb = f["cumLength"], f["cumBreaks"]
-    assert isinstance(cl, list) and isinstance(cb, list)
+    items = vec["items"]
+    assert isinstance(items, list)
     for i in range(count):
-        t, b, hgt = _walk(env, kids[env.children[i]], stats)
+        t, b, hgt = _walk(env, kids[env.children[i]], stats, path + ((nid, i, count),), leaves, at + len(text))
         text, br = text + t, br + b
         heights.add(hgt)
-        if cl[i] != len(text) or cb[i] != br:
+        if items[i]["cumLength"] != len(text) or items[i]["cumBreaks"] != br:  # type: ignore[index]
             raise Broken("cumulative fields wrong")
-    if any(cl[count:]) or any(cb[count:]):
-        raise Broken("entries past count are not zero")
     if len(heights) != 1 or f["height"] != heights.pop() + 1:
         raise Broken("leaves not at one depth or height field wrong")
     return text, br, int(f["height"])  # type: ignore[arg-type]
@@ -181,9 +206,10 @@ def run(env: Env, start: int, end: int, repl: bytes, basis: Optional[bytes] = No
     return Outcome("Committed", m.total(), out, m.acc, m.phase_use)
 
 
-def static_bound(cfg: Config) -> Tuple[Cost, Dict[str, Cost]]:
+def static_bound(cfg: Config, *, hash_per_byte: bool = False) -> Tuple[Cost, Dict[str, Cost]]:
     env = make_env(cfg)
     m = Static()
+    m.hash_per_byte = hash_per_byte
     from machine import SSpan, SYM
 
     inp = {"warpId": SYM, "bufferId": SYM, "basisHeadId": SYM, "startByte": SYM, "endByte": SYM, "replacement": SSpan(cfg.repl_max)}
@@ -191,7 +217,7 @@ def static_bound(cfg: Config) -> Tuple[Cost, Dict[str, Cost]]:
     return m.total(), m.acc
 
 
-def shaped(cfg: Config, rng: random.Random, root_kind: str, root_children: int = 0) -> Tuple[Env, bytes, Dict[str, int]]:
+def shaped(cfg: Config, rng: random.Random, root_kind: str, root_children: int = 0, height: int = 0) -> Tuple[Env, bytes, Dict[str, int]]:
     """A tree of the maximum height whose path nodes are full and whose other nodes are chains.
 
     `root_kind` "both": the root's middle two children start a left path (full nodes, path at the
@@ -232,7 +258,7 @@ def shaped(cfg: Config, rng: random.Random, root_kind: str, root_children: int =
             kids = [node(height - 1, "one" if i == 0 else "chain") for i in range(f)]
         return _branch(env, kids, height)
 
-    root = node(cfg.max_height, root_kind)
+    root = node(height or cfg.max_height, root_kind)
     head = _head(env, root, 0)
     st = env.store
     st.nodes[BUFFER] = S.Node(env.node["Buffer"], env.atom["Buffer"], L.encode(env.ty["Buffer"], {"version": 0, "key": [7] * 32}))
