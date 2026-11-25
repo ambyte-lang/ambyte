@@ -1170,7 +1170,9 @@ shelf and `crates/amblicit-syntax`. The Echo brief read `crates/warp-core` and
 - **Trademark and domain checks for the name are not done.** The
   [name decision](./ambyte-name.md) lists what was checked.
 - **This note does not specify grammar.** Syntax in the examples shows intent.
-  The specification change in slice 2 fixes it.
+  The [reference draft](./ambyte-language-reference.md) states the grammar,
+  the layout algorithm and the rules precisely; the specification change in
+  slice 2 fixes them.
 
 ## Relationships
 
@@ -1179,4 +1181,4 @@ shelf and `crates/amblicit-syntax`. The Echo brief read `crates/warp-core` and
 | `refines` | none |
 | `supersedes` | none |
 | `depends_on` | [Language specification](../SPEC_edict-language-v1.md), [Core cost schedules](../topics/core-cost-schedules/README.md), [DOCS-REQ-007](../topics/documentation/README.md#durable-decision-discipline) |
-| `related` | [Ambyte name decision](./ambyte-name.md), [Schema as source of truth codegen](./schema-as-sot-codegen.md), [v2 obligation-closure design note](./v2-obligation-closure.md) |
+| `related` | [Ambyte language reference draft](./ambyte-language-reference.md), [Ambyte name decision](./ambyte-name.md), [Schema as source of truth codegen](./schema-as-sot-codegen.md), [v2 obligation-closure design note](./v2-obligation-closure.md) |

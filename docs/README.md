@@ -18,6 +18,9 @@ The current specification set is:
 - [Ambyte Language Design](./design/ambyte-language.md): proposed design for
   layout types, views, bit operations, a third cost schedule and typed atoms;
   awaiting approval, nothing implemented.
+- [Ambyte Language Reference Draft](./design/ambyte-language-reference.md):
+  draft grammar, layout algorithm, typing, evaluation and cost rules for the
+  proposed additions; nothing implemented.
 - [Authority Fact Governance Design Note](./design/authority-fact-governance.md):
   non-topic planning note for trusted lawpack and target-profile authorship.
 - [v2 Obligation-Closure Design Note](./design/v2-obligation-closure.md):
