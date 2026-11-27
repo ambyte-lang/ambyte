@@ -97,6 +97,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ambyte-oracle"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.103"
 source = "registry+https://github.com/rust-lang/crates.io-index"

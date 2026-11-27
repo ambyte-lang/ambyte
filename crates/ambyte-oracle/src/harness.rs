@@ -1,0 +1,404 @@
+//! This module owns the host model: in-memory adapters, exact-basis ticks, conflict keys and settlement.
+//!
+//! A tick freezes its candidates and basis (D1), considers intents in ingress order (D2), selects one whose
+//! keys are free and whose named basis is the current commit parent (D3, W1), evaluates every selected
+//! intent, then settles in ingress order (D4): a failed outcome is terminal, a proposal with two effects on
+//! one target is refused (echo#1027's one-effect-per-slot rule), and capacity is allocated last. Everything
+//! that commits in one tick forms one commit, which advances the parent. There is no rebasing or retry: a
+//! stale intent is refused (W2), and a host that wants to try again submits a new invocation (W3).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::context::{AdmittedContext, Invocation};
+use crate::fault::{self, Fault};
+use crate::ir::{ArithOp, CmpOp, IntTy, Program, Ty, Value};
+use crate::observation::{Observation, Outcome, ReadDep};
+use crate::ports::{Basis, BasisId, Intrinsic, IntrinsicFailure, Intrinsics, SlotRead};
+use crate::schedule::Standard;
+
+/// The host's mutable world: typed slots and the current commit parent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemoryStore {
+    slots: BTreeMap<String, (Ty, Value)>,
+    parent: BasisId,
+}
+
+impl MemoryStore {
+    /// A store at parent 0 with these slots.
+    #[must_use]
+    pub fn new(slots: BTreeMap<String, (Ty, Value)>) -> Self {
+        Self {
+            slots,
+            parent: BasisId(0),
+        }
+    }
+
+    /// The current commit parent.
+    #[must_use]
+    pub fn parent(&self) -> BasisId {
+        self.parent
+    }
+
+    /// The current slots.
+    #[must_use]
+    pub fn slots(&self) -> &BTreeMap<String, (Ty, Value)> {
+        &self.slots
+    }
+
+    /// A pinned snapshot of the current parent.
+    #[must_use]
+    pub fn basis(&self) -> MemoryBasis {
+        MemoryBasis {
+            id: self.parent,
+            slots: self.slots.clone(),
+        }
+    }
+}
+
+/// An in-memory `Basis` adapter: one pinned snapshot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemoryBasis {
+    id: BasisId,
+    slots: BTreeMap<String, (Ty, Value)>,
+}
+
+impl MemoryBasis {
+    /// A snapshot with an identity and slots.
+    #[must_use]
+    pub fn new(id: BasisId, slots: BTreeMap<String, (Ty, Value)>) -> Self {
+        Self { id, slots }
+    }
+}
+
+impl Basis for MemoryBasis {
+    fn id(&self) -> BasisId {
+        self.id
+    }
+    fn read_slot(&self, key: &str) -> SlotRead {
+        self.slots
+            .get(key)
+            .map_or(SlotRead::Absent, |(t, v)| SlotRead::Present(*t, v.clone()))
+    }
+}
+
+/// An in-memory `Intrinsics` adapter with checked arithmetic.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MemoryIntrinsics;
+
+impl Intrinsics for MemoryIntrinsics {
+    fn apply(&self, op: Intrinsic, a: &Value, b: &Value) -> Result<Value, IntrinsicFailure> {
+        match (op, a, b) {
+            (Intrinsic::Arith(o, IntTy::U64), Value::U64(lhs), Value::U64(rhs)) => checked(
+                o,
+                *lhs,
+                *rhs,
+                u64::checked_add,
+                u64::checked_sub,
+                u64::checked_mul,
+            )
+            .map(Value::U64),
+            (Intrinsic::Arith(o, IntTy::I8), Value::I8(lhs), Value::I8(rhs)) => checked(
+                o,
+                *lhs,
+                *rhs,
+                i8::checked_add,
+                i8::checked_sub,
+                i8::checked_mul,
+            )
+            .map(Value::I8),
+            (Intrinsic::Cmp(c), lhs, rhs) if lhs.ty().is_some() && lhs.ty() == rhs.ty() => {
+                Ok(Value::Bool(match c {
+                    CmpOp::Lt => lhs < rhs,
+                    CmpOp::Le => lhs <= rhs,
+                    CmpOp::Eq => lhs == rhs,
+                    CmpOp::Ne => lhs != rhs,
+                }))
+            }
+            _ => Err(IntrinsicFailure::OperandType),
+        }
+    }
+}
+
+/// Explicit checked arithmetic, independent of the build profile's overflow behaviour.
+fn checked<T>(
+    op: ArithOp,
+    lhs: T,
+    rhs: T,
+    add: fn(T, T) -> Option<T>,
+    sub: fn(T, T) -> Option<T>,
+    mul: fn(T, T) -> Option<T>,
+) -> Result<T, IntrinsicFailure> {
+    let f = match op {
+        ArithOp::Add => add,
+        ArithOp::Sub => sub,
+        ArithOp::Mul => mul,
+    };
+    f(lhs, rhs).ok_or(IntrinsicFailure::Overflow)
+}
+
+/// Conflict keys computed from an invocation's arguments: ownership domains.
+pub type KeyFn = fn(&BTreeMap<String, Value>) -> BTreeSet<String>;
+
+/// An admitted operation with its compiled key function.
+#[derive(Clone, Debug)]
+pub struct Operation {
+    /// The plan.
+    pub plan: Program,
+    /// The admission facts.
+    pub context: AdmittedContext,
+    /// The key function.
+    pub keys: KeyFn,
+}
+
+/// An invocation recorded at ingress.
+#[derive(Clone, Debug)]
+pub struct Intent<'o> {
+    /// Ingress sequence number.
+    pub seq: u64,
+    /// The operation.
+    pub op: &'o Operation,
+    /// Arguments and named basis.
+    pub invocation: Invocation,
+}
+
+/// What a tick decided for one intent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decision {
+    /// Settled in this tick's commit.
+    Committed,
+    /// The evaluation's own failure set (language layer; terminal).
+    Failed,
+    /// The named basis is not the current parent (host layer; terminal).
+    RefusedStale,
+    /// The proposal holds two effects on this target (host layer; terminal).
+    RefusedDuplicateTarget(String),
+    /// A key was held by an earlier intent this tick; still pending.
+    DeferredKeys,
+    /// The tick's capacity was used up by earlier intents; still pending.
+    DeferredCapacity,
+    /// The evaluation attempt failed in infrastructure; void, still pending.
+    Void,
+}
+
+/// An intent's lifecycle: pending, or terminal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Not yet terminal.
+    Pending,
+    /// Settled.
+    Committed,
+    /// Terminal language failure.
+    Failed,
+    /// Terminal stale-basis refusal.
+    RefusedStale,
+    /// Terminal duplicate-target refusal.
+    RefusedDuplicateTarget,
+}
+
+/// The order selected evaluations finish in. It must never affect a decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompletionOrder {
+    /// In ingress order.
+    Ingress,
+    /// In reverse ingress order.
+    Reversed,
+}
+
+/// A worker crash or host timeout during an evaluation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InfrastructureFault;
+
+/// One tick's decisions and the observations of the evaluations it performed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TickReport {
+    /// Decisions by ingress sequence.
+    pub decisions: BTreeMap<u64, Decision>,
+    /// Observations by ingress sequence. An evaluation performed keeps its observation (W3).
+    pub observations: BTreeMap<u64, Observation>,
+}
+
+/// An evaluator the tick calls for each selected intent.
+pub type EvaluateFn<'a> =
+    dyn FnMut(&Intent<'_>, &MemoryBasis) -> Result<Observation, InfrastructureFault> + 'a;
+
+/// The default evaluator: the core under the source schedule with the in-memory intrinsics.
+///
+/// # Errors
+///
+/// Never; the signature matches [`EvaluateFn`].
+pub fn default_evaluate(
+    intent: &Intent<'_>,
+    basis: &MemoryBasis,
+) -> Result<Observation, InfrastructureFault> {
+    Ok(crate::evaluate(
+        &intent.op.plan,
+        &intent.invocation,
+        &intent.op.context,
+        basis,
+        &MemoryIntrinsics,
+        &mut Standard::Source,
+    ))
+}
+
+/// Run one tick over the recorded ingress. `status` is updated in place.
+pub fn run_tick(
+    store: &mut MemoryStore,
+    ingress: &[Intent<'_>],
+    status: &mut BTreeMap<u64, Status>,
+    capacity: u64,
+    order: CompletionOrder,
+    evaluator: &mut EvaluateFn<'_>,
+) -> TickReport {
+    let basis = store.basis();
+    let mut decisions = BTreeMap::new();
+    let mut held = BTreeSet::new();
+    let mut selected = Vec::new();
+    for intent in ingress {
+        if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
+            continue;
+        }
+        let keys = (intent.op.keys)(&intent.invocation.args);
+        if !held.is_disjoint(&keys) {
+            decisions.insert(intent.seq, Decision::DeferredKeys);
+        } else if intent.invocation.basis != store.parent {
+            status.insert(intent.seq, Status::RefusedStale);
+            decisions.insert(intent.seq, Decision::RefusedStale);
+        } else {
+            held.extend(keys);
+            selected.push(intent);
+        }
+    }
+    let mut finishing = selected.clone();
+    if order == CompletionOrder::Reversed {
+        finishing.reverse();
+    }
+    let mut observations = BTreeMap::new();
+    for intent in &finishing {
+        match evaluator(intent, &basis) {
+            Ok(obs) => {
+                observations.insert(intent.seq, obs);
+            }
+            Err(InfrastructureFault) => {
+                decisions.insert(intent.seq, Decision::Void);
+            }
+        }
+    }
+    let settle_order = if fault::active(Fault::CapacityByCompletion) {
+        &finishing
+    } else {
+        &selected
+    };
+    let mut remaining = capacity;
+    let mut writes = Vec::new();
+    for intent in settle_order {
+        let Some(obs) = observations.get(&intent.seq) else {
+            continue;
+        };
+        let (decision, terminal) = settle(obs, &mut remaining);
+        if decision == Decision::Committed {
+            writes.extend(
+                obs.proposal()
+                    .iter()
+                    .map(|e| (e.target.clone(), (e.ty, e.value.clone()))),
+            );
+        }
+        if let Some(t) = terminal {
+            status.insert(intent.seq, t);
+        }
+        decisions.insert(intent.seq, decision);
+    }
+    if !writes.is_empty() {
+        store.slots.extend(writes);
+        store.parent = BasisId(store.parent.0.saturating_add(1));
+    }
+    TickReport {
+        decisions,
+        observations,
+    }
+}
+
+fn settle(obs: &Observation, remaining: &mut u64) -> (Decision, Option<Status>) {
+    if !matches!(obs.outcome(), Outcome::Value(_)) {
+        return (Decision::Failed, Some(Status::Failed));
+    }
+    let mut seen = BTreeSet::new();
+    if let Some(dup) = obs
+        .proposal()
+        .iter()
+        .find(|e| !seen.insert(e.target.as_str()))
+    {
+        return (
+            Decision::RefusedDuplicateTarget(dup.target.clone()),
+            Some(Status::RefusedDuplicateTarget),
+        );
+    }
+    let need = u64::try_from(obs.proposal().len()).unwrap_or(u64::MAX);
+    match remaining.checked_sub(need) {
+        Some(left) => {
+            *remaining = left;
+            (Decision::Committed, Some(Status::Committed))
+        }
+        None => (Decision::DeferredCapacity, None),
+    }
+}
+
+/// A defect in a pair of key functions (Listing 3, Table 11).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyDefect {
+    /// Side `side` touched mutable slots outside its keys.
+    OutsideKeys {
+        /// `'A'` or `'B'`.
+        side: char,
+        /// The uncovered slots.
+        slots: Vec<String>,
+    },
+    /// The keys are disjoint but `W_A ∩ (R_B ∪ W_B)` or `W_B ∩ R_A` is not empty.
+    DisjointKeysInterfere,
+}
+
+fn covers(domain: &str, slot: &str) -> bool {
+    slot == domain
+        || slot
+            .strip_prefix(domain)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Check key soundness on one witness pair by evaluating both against one basis.
+#[must_use]
+pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec<KeyDefect> {
+    let mut defects = Vec::new();
+    let mut sides = Vec::new();
+    for (side, intent) in [('A', a), ('B', b)] {
+        let keys = (intent.op.keys)(&intent.invocation.args);
+        let obs = default_evaluate(intent, basis).unwrap_or_else(|InfrastructureFault| {
+            Observation::new(Outcome::Value(Value::Unit), Vec::new(), Vec::new(), 0)
+        });
+        let reads: BTreeSet<String> = obs
+            .reads()
+            .iter()
+            .map(|r| match r {
+                ReadDep::Slot(k) | ReadDep::Absent(k) => k.clone(),
+            })
+            .collect();
+        let writes: BTreeSet<String> = obs.proposal().iter().map(|e| e.target.clone()).collect();
+        let outside: Vec<String> = reads
+            .union(&writes)
+            .filter(|s| !keys.iter().any(|k| covers(k, s)))
+            .cloned()
+            .collect();
+        if !outside.is_empty() {
+            defects.push(KeyDefect::OutsideKeys {
+                side,
+                slots: outside,
+            });
+        }
+        sides.push((keys, reads, writes));
+    }
+    if let [(ka, ra, wa), (kb, rb, wb)] = sides.as_slice() {
+        let interfere = !wa.is_disjoint(rb) || !wa.is_disjoint(wb) || !wb.is_disjoint(ra);
+        if ka.is_disjoint(kb) && interfere {
+            defects.push(KeyDefect::DisjointKeysInterfere);
+        }
+    }
+    defects
+}

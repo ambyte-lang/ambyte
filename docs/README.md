@@ -25,6 +25,9 @@ The current specification set is:
 - [Ambyte Executable Cost Model](./design/ambyte-cost-model/README.md): a
   Python model of the proposed cost rules and a 16-way rope, with its tests
   and results; a model of a proposal, not a compiler.
+- [Ambyte Evaluation-Contract Oracle](../crates/ambyte-oracle/README.md): a Rust
+  reference evaluator for the draft evaluation contract, its witnesses, results
+  and ambiguity log; not the Ambyte implementation.
 - [Authority Fact Governance Design Note](./design/authority-fact-governance.md):
   non-topic planning note for trusted lawpack and target-profile authorship.
 - [v2 Obligation-Closure Design Note](./design/v2-obligation-closure.md):

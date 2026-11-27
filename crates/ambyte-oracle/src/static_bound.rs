@@ -1,0 +1,142 @@
+//! This module owns the structural static bound on charge (C4) and on failure occurrences (F4).
+
+use std::collections::BTreeSet;
+
+use crate::context::Capability;
+use crate::ir::{Op, Program, Region, Step};
+use crate::tariff::{Primitive, Tariff};
+
+/// A static bound: the most charge and the most failure occurrences any basis and invocation can give.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bound {
+    /// Upper bound on the semantic charge.
+    pub charge: u64,
+    /// Upper bound on the number of failure occurrences.
+    pub failures: u64,
+}
+
+/// Why a bound could not be computed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoundError {
+    /// The tariff has no price for a primitive the plan uses.
+    Unpriced(Primitive),
+    /// The bound overflowed `u64`.
+    Overflow,
+}
+
+/// The primitive a non-structured step, a branch, a loop round or a call is priced as.
+pub(crate) fn primitive(op: &Op) -> Primitive {
+    match op {
+        Op::Const(_) => Primitive::Const,
+        Op::Arith(_, ty, _, _) => Primitive::Arith(*ty),
+        Op::Cmp(..) => Primitive::Cmp,
+        Op::Fail(_) => Primitive::Fail,
+        Op::Require(_) => Primitive::Require,
+        Op::If(..) => Primitive::Branch,
+        Op::Loop { .. } => Primitive::LoopRound,
+        Op::Call(..) => Primitive::Call,
+        Op::Read(..) => Primitive::ReadSlot,
+        Op::Has(_) => Primitive::Has,
+        Op::Write { .. } => Primitive::Write,
+    }
+}
+
+/// The bound of a plan under a tariff (strict evaluation: every step of a region counts).
+///
+/// # Errors
+///
+/// [`BoundError`] if a primitive is unpriced or the sum overflows.
+pub fn program_bound(plan: &Program, tariff: &Tariff) -> Result<Bound, BoundError> {
+    region_bound(&plan.body, tariff)
+}
+
+fn region_bound(region: &Region, tariff: &Tariff) -> Result<Bound, BoundError> {
+    region.steps.iter().try_fold(
+        Bound {
+            charge: 0,
+            failures: 0,
+        },
+        |acc, step| {
+            let b = step_bound(step, tariff)?;
+            Ok(Bound {
+                charge: acc
+                    .charge
+                    .checked_add(b.charge)
+                    .ok_or(BoundError::Overflow)?,
+                failures: acc
+                    .failures
+                    .checked_add(b.failures)
+                    .ok_or(BoundError::Overflow)?,
+            })
+        },
+    )
+}
+
+fn step_bound(step: &Step, tariff: &Tariff) -> Result<Bound, BoundError> {
+    let kind = primitive(&step.op);
+    let price = tariff.price(kind).ok_or(BoundError::Unpriced(kind))?;
+    let add = |a: u64, b: u64| a.checked_add(b).ok_or(BoundError::Overflow);
+    match &step.op {
+        Op::If(_, then, orelse) => {
+            let (t, e) = (region_bound(then, tariff)?, region_bound(orelse, tariff)?);
+            Ok(Bound {
+                charge: add(price, t.charge.max(e.charge))?,
+                failures: t.failures.max(e.failures),
+            })
+        }
+        Op::Loop { rounds, body, .. } => {
+            let b = region_bound(body, tariff)?;
+            let per_round = add(price, b.charge)?;
+            let mul = |a: u64| {
+                a.checked_mul(u64::from(*rounds))
+                    .ok_or(BoundError::Overflow)
+            };
+            Ok(Bound {
+                charge: mul(per_round)?,
+                failures: mul(b.failures)?,
+            })
+        }
+        Op::Call(function, _) => {
+            let b = region_bound(&function.body, tariff)?;
+            Ok(Bound {
+                charge: add(price, b.charge)?,
+                failures: b.failures,
+            })
+        }
+        Op::Arith(..) | Op::Fail(_) | Op::Require(_) | Op::Read(..) => Ok(Bound {
+            charge: price,
+            failures: 1,
+        }),
+        Op::Const(_) | Op::Cmp(..) | Op::Has(_) | Op::Write { .. } => Ok(Bound {
+            charge: price,
+            failures: 0,
+        }),
+    }
+}
+
+/// The capabilities a plan needs.
+pub(crate) fn needed_capabilities(plan: &Program) -> BTreeSet<Capability> {
+    let mut out = BTreeSet::new();
+    collect_capabilities(&plan.body, &mut out);
+    out
+}
+
+fn collect_capabilities(region: &Region, out: &mut BTreeSet<Capability>) {
+    for step in &region.steps {
+        match &step.op {
+            Op::Read(..) | Op::Has(_) => {
+                out.insert(Capability::ReadSlots);
+            }
+            Op::Write { .. } => {
+                out.insert(Capability::WriteSlots);
+            }
+            Op::If(_, a, b) => {
+                collect_capabilities(a, out);
+                collect_capabilities(b, out);
+            }
+            Op::Loop { body, .. } => collect_capabilities(body, out),
+            Op::Call(f, _) => collect_capabilities(&f.body, out),
+            Op::Const(_) | Op::Arith(..) | Op::Cmp(..) | Op::Fail(_) | Op::Require(_) => {}
+        }
+    }
+}
