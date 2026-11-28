@@ -153,6 +153,11 @@ pub(crate) fn bump(mine: &str, other: &str) -> Program {
 
 /// W7: write 80 slots `prefix/i`: 80 patch operations.
 pub(crate) fn fill80() -> Program {
+    fill(80)
+}
+
+/// Write `rounds` slots `prefix/i`.
+pub(crate) fn fill(rounds: u32) -> Program {
     let key = vec![var("prefix"), text("/"), var("i")];
     let body = region(
         vec![
@@ -171,12 +176,16 @@ pub(crate) fn fill80() -> Program {
         Some("w"),
     );
     let lp = Op::Loop {
-        rounds: 80,
+        rounds,
         index: n("i"),
         body,
         fold: None,
     };
-    program("fill80", &["prefix"], region(vec![step(1, "ws", lp)], None))
+    program(
+        &format!("fill{rounds}"),
+        &["prefix"],
+        region(vec![step(1, "ws", lp)], None),
+    )
 }
 
 /// W8: an edit of buffer `buf`: bump its head, then replace its text.
@@ -236,4 +245,22 @@ pub(crate) fn double_write() -> Program {
         ),
     ];
     program("double-write", &[], region(body, Some("w2")))
+}
+
+/// One write of 1 to slot `X`.
+pub(crate) fn set_x() -> Program {
+    let body = vec![
+        step(1, "one", c(1)),
+        step(
+            2,
+            "w",
+            Op::Write {
+                key: vec![text("X")],
+                value: n("one"),
+                ty: U64,
+                after: vec![],
+            },
+        ),
+    ];
+    program("set-x", &[], region(body, Some("w")))
 }

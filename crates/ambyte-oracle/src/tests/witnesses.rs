@@ -245,7 +245,7 @@ pub(crate) fn basis_other_than_named_is_a_violation() -> Result<(), String> {
     )
 }
 
-pub(crate) fn evidence_distinguishes_observations() -> Result<(), String> {
+pub(crate) fn digest_distinguishes_observations() -> Result<(), String> {
     let run = |p: &crate::ir::Program| {
         evaluate(
             p,
@@ -255,10 +255,10 @@ pub(crate) fn evidence_distinguishes_observations() -> Result<(), String> {
             &MemoryIntrinsics,
             &mut Standard::Source,
         )
-        .evidence()
+        .observation_digest()
     };
     if run(&programs::group_left()) == run(&programs::group_right()) {
-        return Err("different observations share evidence".to_owned());
+        return Err("different observations share a digest".to_owned());
     }
     Ok(())
 }
@@ -277,6 +277,6 @@ mod run {
         f5_charge_above_bound_is_reported_alone,
         ungranted_capability_is_a_violation,
         basis_other_than_named_is_a_violation,
-        evidence_distinguishes_observations,
+        digest_distinguishes_observations,
     );
 }

@@ -94,6 +94,22 @@ const SUITE: &[(&str, Witness)] = &[
         "duplicate_target_is_refused_at_settlement",
         c::duplicate_target_is_refused_at_settlement,
     ),
+    (
+        "n1_two_fitting_proposals_settle_in_one_transition",
+        c::n1_two_fitting_proposals_settle_in_one_transition,
+    ),
+    (
+        "n2_stale_candidate_is_refused_before_key_contention",
+        c::n2_stale_candidate_is_refused_before_key_contention,
+    ),
+    (
+        "n3_separate_writes_to_one_target_are_a_key_conflict",
+        c::n3_separate_writes_to_one_target_are_a_key_conflict,
+    ),
+    (
+        "ancestor_and_descendant_keys_conflict_either_way",
+        c::ancestor_and_descendant_keys_conflict_either_way,
+    ),
     ("corpus_law", corpus::corpus_law),
 ];
 
@@ -137,6 +153,20 @@ fn allocating_capacity_by_completion_order_is_detected() {
     assert_eq!(
         failing_under(Fault::CapacityByCompletion),
         EXPECT_COMPLETION
+    );
+}
+
+#[test]
+fn capacity_by_completion_is_caught_by_w7_event_one_decisions() {
+    // the assertion that fails is W7 event (i)'s decision map under reversed completion: B committed, A deferred
+    let err = with_fault(
+        Fault::CapacityByCompletion,
+        c::w7_capacity_in_ingress_order_when_finishing_reversed,
+    );
+    let msg = err.expect_err("the capacity mutant must be detected");
+    assert!(
+        msg.starts_with("(i) Reversed: {"),
+        "detected by another assertion: {msg}"
     );
 }
 

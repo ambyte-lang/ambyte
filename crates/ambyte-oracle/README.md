@@ -6,12 +6,13 @@ audience: the project owner, and anyone reviewing the draft evaluation contract 
 visibility: private
 authors: [James Ross, Claude Opus 5.5]
 created: 2026-11-27T12:30:00-08:00
+updated: 2026-11-27T15:00:00-08:00
 related: [../../docs/design/ambyte-language.md, flyingrobots/echo#1027]
 ---
 
 # Ambyte evaluation-contract oracle (Rust)
 
-This crate is a reference evaluator ("oracle") for the draft Ambyte evaluation contract (`ambyte-evaluation-contract.md`, 2026-11-27 bundle), not the Ambyte implementation. It ports a Python prototype to Rust as a hexagonal crate with its own small plan representation and no dependency on the compiler crates. Witnesses W1 to W8 and the prototype's extra cases pass under eight schedules, the prototype's own 300-plan corpus agrees with the Python oracle under 14 schedules, and five deliberate defects are each caught by named witnesses.
+This crate is a reference evaluator ("oracle") for the draft Ambyte evaluation contract (`ambyte-evaluation-contract.md`, 2026-11-27 bundle), not the Ambyte implementation. It ports a Python prototype to Rust as a hexagonal crate with its own small plan representation and no dependency on the compiler crates. Witnesses W1 to W8, the owner's 2026-11-27 rulings and the prototype's extra cases pass under eight schedules, the prototype's own 300-plan corpus agrees with the Python oracle under 14 schedules, and five deliberate defects are each caught by named witnesses.
 
 ## Contents
 
@@ -21,7 +22,9 @@ This crate is a reference evaluator ("oracle") for the draft Ambyte evaluation c
 - [Witnesses](#witnesses)
 - [Results](#results)
 - [Defect detection](#defect-detection)
+- [Size](#size)
 - [Ambiguity log](#ambiguity-log)
+- [Not modelled](#not-modelled)
 
 ## Claim
 
@@ -70,22 +73,30 @@ flowchart LR
 
 Conforming adapters given the same pinned inputs produce the same canonical observation. Purity alone does not establish that, and the traits do not enforce purity; the in-memory adapters in `harness.rs` are the ones tested here.
 
+The observation's fifth part is an observation digest: SHA-256 over a canonical encoding of the outcome, effects, reads and charge only. It does not identify which plan, invocation, basis or context ran. Contextual evaluation evidence (the digest together with plan, invocation, basis and pinned-context digests) is an obligation at the host integration boundary, owned by Echo; this crate builds no receipt.
+
 ## Tariff
 
-Every step that runs is charged its primitive's price, including one that ends in failure; inactive steps and joins are free. Table 1 is `ambyte-oracle-tariff/1`, the prototype's tariff without its node primitives.
+The tariff prices named charged events, adopted by the owner on 2026-11-27 (ruling #9). Table 1 is `ambyte-oracle-tariff/1`, the prototype's tariff without its node primitives.
 
-| Primitive | Price | Primitive | Price |
-| --- | --- | --- | --- |
-| `const` | 1 | `branch` | 2 |
-| `arith.I8` | 2 | `loop.round` (per round) | 1 |
-| `arith.U64` | 3 | `call` | 4 |
-| `cmp` | 2 | `read.slot` | 5 |
-| `fail` | 1 | `has` | 4 |
-| `require` | 1 | `write` | 6 |
+| Charged event | Price | When it is charged |
+| --- | --- | --- |
+| `const` | 1 | The step runs |
+| `arith.I8` | 2 | The step runs, including when it overflows |
+| `arith.U64` | 3 | The step runs, including when it overflows |
+| `cmp` | 2 | The step runs |
+| `fail` | 1 | The step runs (it always fails) |
+| `require` | 1 | The guard runs, passing or failing |
+| `branch` | 2 | Branch selection: once per branch whose condition was available |
+| `loop.round` | 1 | Once per executed round |
+| `call` | 4 | Call overhead, once per call, separate from the callee body |
+| `read.slot` | 5 | The read runs, including when the slot is absent or wrongly typed |
+| `has` | 4 | The absence check runs |
+| `write` | 6 | The write is staged |
 
-_Table 1. The tariff. Prices depend only on static types (C1); every expected charge in the tests is summed by hand from this table._
+_Table 1. The tariff. Inactive arms and blocked dependents incur nothing; the static bound counts the same events at their admitted maximum multiplicities (larger arm, all rounds)._
 
-The prices are arbitrary but fixed, so a test can state a charge without calling the tariff.
+The prices are arbitrary but fixed and live in the versioned table, so a test can state a charge without calling the tariff.
 
 ## Witnesses
 
@@ -106,7 +117,7 @@ Each witness runs under eight schedules (source, reverse, middle, alternating, t
 | W6 bump X on X = 4, Y = 5 | Value 5 | L9 writes X = 5; reads X, Y | 27 |
 | W7 fill 80 | Value unit | 80 writes L3 [i] → `a/i`, in iteration order | 80 × 8 = 640 |
 | W8 edit | Value 8 | L4 `buf/head` = 8, L5 `buf/text` = "one"; reads `buf/head` | 21 |
-| Double write (new) | Value 2 | L3 X = 1 and L4 X = 2, both kept | 14 |
+| Double write | Value 2 | L3 X = 1 and L4 X = 2, both kept | 14 |
 
 _Table 2. Single-evaluation expectations. The proposal is every effect occurrence in identity order, duplicates preserved, never a set._
 
@@ -118,27 +129,34 @@ Table 3 gives the tick-level expectations, under exact-basis validity with capac
 | W6 covering keys | Accepted; tick 1 A commits, B deferred on keys; tick 2 B refused stale; B′ against S′ fails its guard at L8; X = 5, Y = 5 |
 | W7, both completion orders | (i) at S both evaluated, A committed, B deferred for capacity; (ii) parent is S′, B refused stale; (iii) B′ against S′ commits |
 | W8 | Tick 1 edit 0 commits, edit 1 deferred on keys; tick 2 edit 1 refused stale; tick 3 nothing |
-| Double write | Refused as a duplicate effect target `X`; nothing settled |
+| N1 two fitting proposals | Both evaluated against S, both commit in one transition to S′, neither refused stale; identical under reversed completion |
+| N2 stale before contention | With a fresh edit holding `buf`, the stale edit is refused stale in the same tick, not deferred on keys |
+| N3 separate writes to X | Two valid one-write proposals: the second is deferred on keys, a composition conflict, not a duplicate refusal |
+| Double write | Refused as a duplicate effect target `X` within one proposal; nothing settled |
+| Key paths (#14) | `buffer/1` covers `buffer/1/head`, not `buffer/10`; overlap is symmetric |
+| Ancestor and descendant keys | Keys `buf` and `buf/head` conflict in either ingress order |
 | Result layers | An infrastructure fault voids the attempt and leaves the intent pending; a capacity-deferred evaluation keeps its observation and charge of 640 |
 
 _Table 3. Composition expectations. Each event of a sequence has its own assertion._
 
-Two prototype expectations were corrected. W7's B now ends refused stale and is resubmitted as an explicit B′, because the prototype's per-key versioning was not approved; and proposals are compared as ordered occurrence lists, not sets.
+Two prototype expectations were corrected: W7's B now ends refused stale and is resubmitted as an explicit B′, and proposals are compared as ordered occurrence lists, not sets. Two prototype tests were not ported. The mid-tick arrival test is enforced by `run_tick`'s signature: it borrows the candidates as `&[Intent]` for the whole call and takes the store as `&mut MemoryStore`, so no caller can append a candidate or move the parent while the tick evaluates. The region-edges test asserted structure rather than behaviour.
 
 ## Results
 
-All 34 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
+All 40 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
 | Witnesses W1 to W5 and single-evaluation extras | 13 | Pass |
-| W6 to W8, duplicates, result layers | 14 | Pass |
+| W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 19 | Pass |
 | Python corpus | 1 | Pass |
-| Defect detection and the no-fault baseline | 6 | Pass |
+| Defect detection and the no-fault baseline | 7 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
 The corpus is the Python prototype's own: `src/tests/fixtures/export_corpus.py` ran its generator once (seed 20261127) into `python-corpus-20261127.json`, with the Python strict observation beside each plan. Rust runs exactly those 300 plans under 14 schedules: every plan gave one observation, 171 a value and 129 failures, no charge exceeded its bound, the failure count never exceeded the F4 bound, and the outcome, failure occurrences and charge equalled the Python oracle's for all 300. The worst charge-to-bound ratio was 1.000. Reads and proposals were not compared with Python, whose proposal is a set.
+
+RED evidence, corrected from the first commit's message (which said every witness failed): against the stub evaluator, 31 failed, 2 passed, 33 total; the two passing tests, `w6_covering_keys_are_accepted` and `infrastructure_fault_voids_the_attempt`, did not exercise the evaluator core. For the rulings, the behavioural RED was 8 failed, 32 passed, 40 total: `n2_stale_candidate_is_refused_before_key_contention`, `ancestor_and_descendant_keys_conflict_either_way`, and the six fault-suite tests that include them. `n1_two_fitting_proposals_settle_in_one_transition`, `n3_separate_writes_to_one_target_are_a_key_conflict` and `keys_cover_by_path_components` passed on arrival: they pin behaviour the first commit already had.
 
 ## Defect detection
 
@@ -149,18 +167,32 @@ Five defects are test-only faults, constant `false` outside `cfg(test)`. Table 5
 | Cancel siblings after the first failure | W1, W2 strict, W5, W5b, Listing 2 left, F5, corpus |
 | Honour a stop and charge what physically ran | W1, W5, W5b, F5, corpus |
 | Regroup `(a + b) + c` as `a + (b + c)` | Listing 2 left, W6 bump, W6 together, W6 serialise |
-| Allocate capacity by completion order | W7 with reversed completion |
+| Allocate capacity by completion order | W7 with reversed completion, at event (i)'s decision assertion |
 | Demand-driven evaluation (the rejected A4 option) | W1, W2 strict, W5b, F5, corpus |
 
-_Table 5. Defect results. Capacity by completion order is caught only by the one witness that varies completion order._
+_Table 5. Defect results. Each test asserts the exact list, so a witness that stops detecting a defect fails the suite._
 
-Every defect is caught, and each test asserts the exact list, so a witness that stops detecting it fails the suite.
+The capacity mutant is caught by one assertion: in `w7_capacity_in_ingress_order_when_finishing_reversed`, event (i)'s check that the decisions are A committed and B deferred for capacity; under the mutant B commits and A is deferred. The test `capacity_by_completion_is_caught_by_w7_event_one_decisions` asserts that this is the failing assertion.
+
+## Size
+
+The crate exceeds the ~2,000-line target. Table 6 splits the count.
+
+| Part | Lines |
+| --- | --- |
+| Library (`src/*.rs`, `src/evaluator/*.rs`) | 2,167 |
+| Tests (`src/tests/*.rs`) | 1,871 |
+| Fixtures | 31 (exporter) plus one 153 KB JSON line |
+
+_Table 6. Line counts after `cargo fmt`, with comments and doc comments._
+
+The library alone is about 8% over the target, and the tests nearly double it. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. No file exceeds 500 lines (the largest is `harness.rs` at about 430), and the code was not compressed to meet the target.
 
 ## Ambiguity log
 
-The prototype listed 14 ambiguities; this port adds six. Table 6 gives each with the resolution adopted here, split by whether only wording is owed or a behaviour-changing choice is still owed to the owner.
+The prototype listed 14 ambiguities; this port added six. Table 7 gives each with its resolution and status after the owner's 2026-11-27 rulings.
 
-| # | Problem | Resolution here | Owed |
+| # | Problem | Resolution here | Status |
 | --- | --- | --- | --- |
 | 1 | Order of a top-level failure against one inside a call | Position vector (call sites, then site) lexicographically, then iterations | Wording |
 | 2 | Site-major or round-major order | Site-major, as written | Wording |
@@ -168,21 +200,35 @@ The prototype listed 14 ambiguities; this port adds six. Table 6 gives each with
 | 4 | No word for a structured step whose arm failed | "Blocked": inactive, uncharged, not an occurrence | Wording |
 | 5 | Does an effect after a failed effect run | No, it is blocked | Wording |
 | 6 | Are proposal and reads reported with failures | Yes; a failed evaluation is never settled | Wording |
-| 7 | A proposal "as a set" | Superseded by the contract correction: every occurrence with identity, duplicates kept, host refuses two effects on one target | Resolved |
+| 7 | A proposal "as a set" | Every occurrence with identity, duplicates kept, host refuses two effects on one target | Resolved by the contract |
 | 8 | What "reported alone" leaves of an F5 observation | Violation outcome, no proposal or reads, charge reached | Wording |
-| 9 | Are branch, round and call priced; is a failing step charged | Priced; failing steps charged | Owner: tariff vocabulary |
+| 9 | Charged events | Branch selection, executed rounds, call overhead and failing steps are charged; inactive and blocked steps are not | Adopted 2026-11-27 |
 | 10 | What demand-driven evaluation keeps | Moot: strict is decided; the alternative is a test-only defect | Resolved |
-| 11 | Basis grain | Superseded: exact basis; per-key versioning not ported | Resolved |
+| 11 | Basis grain | Exact basis; per-key versioning not ported | Resolved by the contract |
 | 12 | When W8's second edit is refused | Deferred on keys in tick 1, refused stale in tick 2 | Wording |
 | 13 | Which intents are evaluated; what capacity deferral keeps | Only selected intents; a deferred intent stays pending and is next refused stale | Wording |
-| 14 | How a key covers a slot | A key covers the slot equal to it or prefixed by it and `/` | Owner: key definition |
-| N1 | Several intents settling in one tick | They form one commit whose parent is S, so disjoint intents that fit all commit | Owner |
-| N2 | Key deferral or staleness first | Key deferral first, then staleness | Owner |
-| N3 | Layer and finality of a duplicate-target refusal | Host layer, terminal, checked before capacity | Owner |
+| 14 | How a key covers a slot | Path components; a key covers its descendants; overlap is symmetric | Adopted 2026-11-27 |
+| N1 | Several intents settling in one tick | One frozen parent S, one atomic successor S′; no candidate is made stale within the tick | Adopted 2026-11-27 |
+| N2 | Key deferral or staleness first | Staleness first, before keys or capacity | Adopted 2026-11-27 (reversed this port's first choice) |
+| N3 | Duplicate targets | Within one proposal: both kept, terminal host refusal before capacity; distinct from two proposals that conflict | Adopted 2026-11-27 |
 | N4 | Are reads occurrences or dependencies | A deduplicated, sorted set of dependencies | Wording |
 | N5 | An ungranted capability or a basis other than the named one | Violation reported alone, charge 0 | Wording |
-| N6 | Evidence contents | SHA-256 over the encoded other four parts only; context and invocation not bound | Owner: open in Table 15 |
+| N6 | Evidence contents | Renamed observation digest; contextual evidence is owed at the host boundary, by Echo | Adopted 2026-11-27 |
 
-_Table 6. Ambiguities and resolutions. Items 9, 14 and N1 to N3 change behaviour and need an owner decision; the rest need only wording._
+_Table 7. Ambiguities and resolutions. No behaviour-changing choice remains owed; the rows marked "Wording" still need contract text._
 
-Not implemented: node creation and D5, closure or graph traversal (the plan representation has none), and W9. The remaining owner decisions are the six rows marked "Owner".
+The key model of #14 is this oracle's declared resource model. It does not establish that compiler keys cover real Echo reads, ranges, aliases or structural dependencies.
+
+## Not modelled
+
+Some parts of the contract are outside this oracle, and its results say nothing about them. Table 8 lists them.
+
+| Part | Status |
+| --- | --- |
+| Node creation and D5 (identical content-addressed creations conflict) | Not modelled |
+| Closure or graph traversal reads | Not modelled; the plan representation has none |
+| W9, one field read costed by model, compiler and Echo | Outstanding; needs the compiler and Echo |
+
+_Table 8. Unmodelled parts. Each needs its own witnesses before the oracle can speak to it._
+
+These gaps are the next work for anyone extending the oracle.

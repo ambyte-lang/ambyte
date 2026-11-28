@@ -464,8 +464,153 @@ pub(crate) fn capacity_deferral_keeps_the_observation() -> Result<(), String> {
     )
 }
 
+fn n1_both_fit(order: CompletionOrder) -> Result<(), String> {
+    let fill = op(programs::fill(40), prefix_key);
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let a = |s: &str| [("prefix", Value::Str(s.to_owned()))];
+    let ingress = vec![intent(0, &fill, &a("a"), 0), intent(1, &fill, &a("b"), 0)];
+    let t1 = run_tick(
+        &mut store,
+        &ingress,
+        &mut status,
+        CAPACITY,
+        order,
+        &mut default_evaluate,
+    );
+    // both evaluated against S, both commit (40 + 40 <= 128), neither refused stale by the other's acceptance
+    ensure(
+        t1.observations.len() == 2,
+        &format!("N1 {order:?}: both evaluated"),
+    )?;
+    ensure(
+        t1.decisions == decisions(&[(0, Decision::Committed), (1, Decision::Committed)]),
+        &format!("N1 {order:?}: {:?}", t1.decisions),
+    )?;
+    // one transition S -> S': the parent advanced exactly once and holds all 80 writes
+    ensure(
+        store.parent().0 == 1 && store.slots().len() == 80,
+        &format!(
+            "N1 {order:?}: parent {:?}, {} slots",
+            store.parent(),
+            store.slots().len()
+        ),
+    )
+}
+
+pub(crate) fn n1_two_fitting_proposals_settle_in_one_transition() -> Result<(), String> {
+    n1_both_fit(CompletionOrder::Ingress)?;
+    n1_both_fit(CompletionOrder::Reversed)
+}
+
+pub(crate) fn n2_stale_candidate_is_refused_before_key_contention() -> Result<(), String> {
+    // after edit 0 commits (S -> S'), a fresh edit against S' holds `buf`; the stale edit 1 named S. Checked
+    // first for basis validity, edit 1 is refused stale in this tick instead of waiting on the key.
+    let edit = op(programs::edit(), |_| keys(&["buf"]));
+    let mut store = buf_store();
+    let mut status = BTreeMap::new();
+    let t = |s: &str| [("text", Value::Str(s.to_owned()))];
+    let first = vec![intent(0, &edit, &t("one"), 0)];
+    run_tick(
+        &mut store,
+        &first,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    let second = vec![
+        intent(2, &edit, &t("three"), 1),
+        intent(1, &edit, &t("two"), 0),
+    ];
+    let r = run_tick(
+        &mut store,
+        &second,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    ensure(
+        r.decisions == decisions(&[(1, Decision::RefusedStale), (2, Decision::Committed)]),
+        &format!("N2: {:?}", r.decisions),
+    )
+}
+
+pub(crate) fn n3_separate_writes_to_one_target_are_a_key_conflict() -> Result<(), String> {
+    // two valid proposals, one effect each on X: a composition conflict (keys), not a duplicate-target refusal
+    let set = op(programs::set_x(), |_| keys(&["X"]));
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let ingress = vec![intent(0, &set, &[], 0), intent(1, &set, &[], 0)];
+    let r = run_tick(
+        &mut store,
+        &ingress,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    ensure(
+        r.decisions == decisions(&[(0, Decision::Committed), (1, Decision::DeferredKeys)]),
+        &format!("N3: {:?}", r.decisions),
+    )
+}
+
+pub(crate) fn keys_cover_by_path_components() -> Result<(), String> {
+    use crate::harness::{covers, overlaps};
+    ensure(
+        covers("buffer/1", "buffer/1/head"),
+        "buffer/1 covers buffer/1/head",
+    )?;
+    ensure(
+        !covers("buffer/1", "buffer/10"),
+        "buffer/1 must not cover buffer/10",
+    )?;
+    ensure(
+        !covers("buffer/1/head", "buffer/1"),
+        "a descendant does not cover its ancestor",
+    )?;
+    ensure(
+        overlaps("buffer/1", "buffer/1/head") && overlaps("buffer/1/head", "buffer/1"),
+        "overlap is symmetric",
+    )?;
+    ensure(
+        !overlaps("buffer/1", "buffer/10"),
+        "buffer/1 and buffer/10 are disjoint",
+    )
+}
+
+pub(crate) fn ancestor_and_descendant_keys_conflict_either_way() -> Result<(), String> {
+    let whole = op(programs::edit(), |_| keys(&["buf"]));
+    let head = op(programs::edit(), |_| keys(&["buf/head"]));
+    let t = [("text", Value::Str("x".to_owned()))];
+    for (first, second) in [(&whole, &head), (&head, &whole)] {
+        let mut store = buf_store();
+        let ingress = vec![intent(0, first, &t, 0), intent(1, second, &t, 0)];
+        let r = run_tick(
+            &mut store,
+            &ingress,
+            &mut BTreeMap::new(),
+            CAPACITY,
+            CompletionOrder::Ingress,
+            &mut default_evaluate,
+        );
+        ensure(
+            r.decisions.get(&1) == Some(&Decision::DeferredKeys),
+            &format!("ancestor/descendant: {:?}", r.decisions),
+        )?;
+    }
+    Ok(())
+}
+
 mod run {
     super::super::witness_tests!(
+        n1_two_fitting_proposals_settle_in_one_transition,
+        n2_stale_candidate_is_refused_before_key_contention,
+        n3_separate_writes_to_one_target_are_a_key_conflict,
+        keys_cover_by_path_components,
+        ancestor_and_descendant_keys_conflict_either_way,
         w6_bump_has_one_observation,
         w6_bumps_applied_together_break_the_invariant,
         w6_write_only_keys_are_rejected,

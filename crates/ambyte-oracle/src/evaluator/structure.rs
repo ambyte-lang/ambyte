@@ -1,0 +1,164 @@
+//! This module owns the structured steps of the core: instantiating regions, branches, loops and calls,
+//! and the free joins that wait for their sub-region results.
+
+use super::{Binding, Core, Env, Inst, InstId, Join, State};
+use crate::fault::{self, Fault};
+use crate::ir::{Op, Region, Site, Step, Value};
+use crate::observation::{Identity, Violation};
+use crate::ports::{Basis, Intrinsics};
+
+impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
+    /// Create the instances of one region; return the binding of its result.
+    pub(super) fn instantiate(
+        &mut self,
+        region: &'p Region,
+        mut env: Env,
+        path: &[Site],
+        iters: &[u32],
+    ) -> Result<Binding, Violation> {
+        let keep = fault::active(Fault::DemandDriven).then(|| fault::demanded(region));
+        let mut guards = Vec::new();
+        for step in &region.steps {
+            if keep.as_ref().is_some_and(|k| !k.contains(&step.site)) {
+                continue;
+            }
+            let inputs = step
+                .op
+                .inputs()
+                .into_iter()
+                .map(|n| lookup(&env, n))
+                .collect::<Result<Vec<_>, _>>()?;
+            let id = Identity {
+                path: path.to_vec(),
+                site: step.site,
+                iters: iters.to_vec(),
+            };
+            let structured = matches!(step.op, Op::If(..) | Op::Loop { .. });
+            let inst_env = if structured { env.clone() } else { Env::new() };
+            self.insts.push(Inst {
+                step,
+                id,
+                inputs,
+                guards: guards.clone(),
+                env: inst_env,
+                state: State::Pending,
+                join: None,
+            });
+            let me = self.insts.len().saturating_sub(1);
+            if matches!(step.op, Op::Require(_)) {
+                guards.push(me);
+            } else {
+                env.insert(step.name.clone(), Binding::Inst(me));
+            }
+        }
+        match &region.result {
+            Some(name) => lookup(&env, name),
+            None => Ok(Binding::Bound(Value::Unit)),
+        }
+    }
+
+    pub(super) fn expand_loop(
+        &mut self,
+        i: InstId,
+        step: &'p Step,
+        args: &[Value],
+    ) -> Result<(), Violation> {
+        let Op::Loop {
+            rounds,
+            index,
+            body,
+            fold,
+        } = &step.op
+        else {
+            return Ok(());
+        };
+        let init = args.first().cloned();
+        self.expand(i, |core, env, path, iters| {
+            let mut prev = init.map(Binding::Bound);
+            let mut results = Vec::new();
+            for round in 0..*rounds {
+                let mut e = env.clone();
+                e.insert(index.clone(), Binding::Bound(Value::U64(u64::from(round))));
+                if let (Some(f), Some(p)) = (fold, &prev) {
+                    e.insert(f.acc.clone(), p.clone());
+                }
+                let it: Vec<u32> = iters
+                    .iter()
+                    .copied()
+                    .chain(std::iter::once(round))
+                    .collect();
+                let r = core.instantiate(body, e, path, &it)?;
+                prev = Some(r.clone());
+                results.push(r);
+            }
+            match fold {
+                Some(_) => Ok((prev.into_iter().collect(), false)),
+                None => Ok((results, true)),
+            }
+        })
+    }
+
+    pub(super) fn call(
+        &mut self,
+        i: InstId,
+        step: &'p Step,
+        args: &[Value],
+    ) -> Result<(), Violation> {
+        let Op::Call(function, _) = &step.op else {
+            return Ok(());
+        };
+        let env: Env = function
+            .params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned().map(Binding::Bound))
+            .collect();
+        let path = self
+            .insts
+            .get(i)
+            .map(|x| {
+                x.id.path
+                    .iter()
+                    .copied()
+                    .chain(std::iter::once(step.site))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let iters = self
+            .insts
+            .get(i)
+            .map(|x| x.id.iters.clone())
+            .unwrap_or_default();
+        let r = self.instantiate(&function.body, env, &path, &iters)?;
+        self.await_results(i, vec![r], false);
+        Ok(())
+    }
+
+    /// Expand a branch or loop: instantiate its sub-regions with its captured environment, then await them.
+    pub(super) fn expand(
+        &mut self,
+        i: InstId,
+        build: impl FnOnce(&mut Self, Env, &[Site], &[u32]) -> Result<(Vec<Binding>, bool), Violation>,
+    ) -> Result<(), Violation> {
+        let Some(x) = self.insts.get(i) else {
+            return Ok(());
+        };
+        let (env, path, iters) = (x.env.clone(), x.id.path.clone(), x.id.iters.clone());
+        let (results, collect) = build(self, env, &path, &iters)?;
+        self.await_results(i, results, collect);
+        Ok(())
+    }
+
+    /// Make a structured step wait for sub-region results; the join is free. Fires at once if nothing waits.
+    pub(super) fn await_results(&mut self, i: InstId, results: Vec<Binding>, collect: bool) {
+        if let Some(x) = self.insts.get_mut(i) {
+            x.join = Some(Join { results, collect });
+        }
+    }
+}
+
+pub(super) fn lookup(env: &Env, name: &str) -> Result<Binding, Violation> {
+    env.get(name)
+        .cloned()
+        .ok_or_else(|| Violation::MalformedPlan(format!("unbound name {name}")))
+}

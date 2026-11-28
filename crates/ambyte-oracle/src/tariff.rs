@@ -1,4 +1,9 @@
-//! This module owns the versioned tariff (contract C1, C2): one price per primitive, by static type only.
+//! This module owns the versioned tariff (contract C1, C2): one price per charged event, by static type only.
+//!
+//! Charged events (ruling #9, 2026-11-27): every executed primitive step, including one that ends in failure;
+//! one branch-selection event per branch whose condition was available; one event per executed loop round;
+//! one call-overhead event per call, separate from the callee body. Inactive arms and blocked dependents
+//! incur nothing. The static bound counts the same events at their admitted maximum multiplicities.
 
 use std::collections::BTreeMap;
 
@@ -17,11 +22,11 @@ pub enum Primitive {
     Fail,
     /// A guard.
     Require,
-    /// A branch whose condition was available.
+    /// A branch-selection event: a branch whose condition was available selects an arm.
     Branch,
-    /// One loop round.
+    /// One executed loop round.
     LoopRound,
-    /// A call.
+    /// Call overhead, separate from the callee body.
     Call,
     /// A typed slot read.
     ReadSlot,

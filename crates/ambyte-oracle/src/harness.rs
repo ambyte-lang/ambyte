@@ -1,11 +1,17 @@
 //! This module owns the host model: in-memory adapters, exact-basis ticks, conflict keys and settlement.
 //!
-//! A tick freezes its candidates and basis (D1), considers intents in ingress order (D2), selects one whose
-//! keys are free and whose named basis is the current commit parent (D3, W1), evaluates every selected
-//! intent, then settles in ingress order (D4): a failed outcome is terminal, a proposal with two effects on
-//! one target is refused (echo#1027's one-effect-per-slot rule), and capacity is allocated last. Everything
-//! that commits in one tick forms one commit, which advances the parent. There is no rebasing or retry: a
-//! stale intent is refused (W2), and a host that wants to try again submits a new invocation (W3).
+//! A tick freezes its candidates and basis (D1) and considers intents in ingress order (D2). Each candidate is
+//! first checked for exact-basis validity against the frozen parent S (N2, W1); a stale one is refused at once
+//! (W2). A fresh one is selected if none of its keys overlaps a held key (D3). Every selected intent is
+//! evaluated against S, then settled in ingress order (D4): a failed outcome is terminal; a proposal with two
+//! effects on one target is refused (echo#1027's one-effect-per-slot rule, within one proposal); capacity is
+//! allocated last. Every proposal that commits composes into one atomic successor S′ (N1). No intermediate
+//! state is a parent or visible to evaluations, so accepting A never makes B stale within a tick. There is no
+//! rebasing or retry: a host that wants to try again submits a new invocation (W3).
+//!
+//! The D1 freeze is enforced by `run_tick`'s signature: it borrows the candidates as `&[Intent]` for the whole
+//! call and takes the store as `&mut MemoryStore`, so nothing can add a candidate or move the parent while
+//! the tick evaluates.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -257,12 +263,14 @@ pub fn run_tick(
         if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
             continue;
         }
+        // N2: exact-basis validity is checked before the candidate reserves keys or competes for capacity.
+        // Every candidate is checked against the one frozen parent; nothing settles until the tick ends (N1).
         let keys = (intent.op.keys)(&intent.invocation.args);
-        if !held.is_disjoint(&keys) {
-            decisions.insert(intent.seq, Decision::DeferredKeys);
-        } else if intent.invocation.basis != store.parent {
+        if intent.invocation.basis != store.parent {
             status.insert(intent.seq, Status::RefusedStale);
             decisions.insert(intent.seq, Decision::RefusedStale);
+        } else if any_overlap(&held, &keys) {
+            decisions.insert(intent.seq, Decision::DeferredKeys);
         } else {
             held.extend(keys);
             selected.push(intent);
@@ -356,11 +364,27 @@ pub enum KeyDefect {
     DisjointKeysInterfere,
 }
 
-fn covers(domain: &str, slot: &str) -> bool {
-    slot == domain
-        || slot
-            .strip_prefix(domain)
-            .is_some_and(|rest| rest.starts_with('/'))
+/// The path components of a key or slot: `"buffer/1/head"` is `["buffer", "1", "head"]`.
+fn components(path: &str) -> Vec<&str> {
+    path.split('/').filter(|c| !c.is_empty()).collect()
+}
+
+/// Whether key `domain` covers `slot`: the slot's components start with all of the key's components.
+/// So `buffer/1` covers `buffer/1/head` but not `buffer/10`. This is the oracle's declared resource model;
+/// it does not establish that compiler keys cover real Echo reads, ranges, aliases or structural dependencies.
+#[must_use]
+pub fn covers(domain: &str, slot: &str) -> bool {
+    components(slot).starts_with(&components(domain))
+}
+
+fn any_overlap(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
+    a.iter().any(|x| b.iter().any(|y| overlaps(x, y)))
+}
+
+/// Whether two keys overlap: either covers the other (ancestor and descendant conflict either way).
+#[must_use]
+pub fn overlaps(a: &str, b: &str) -> bool {
+    covers(a, b) || covers(b, a)
 }
 
 /// Check key soundness on one witness pair by evaluating both against one basis.
@@ -396,7 +420,7 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
     }
     if let [(ka, ra, wa), (kb, rb, wb)] = sides.as_slice() {
         let interfere = !wa.is_disjoint(rb) || !wa.is_disjoint(wb) || !wb.is_disjoint(ra);
-        if ka.is_disjoint(kb) && interfere {
+        if !any_overlap(ka, kb) && interfere {
             defects.push(KeyDefect::DisjointKeysInterfere);
         }
     }

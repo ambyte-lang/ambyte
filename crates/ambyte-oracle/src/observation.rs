@@ -1,6 +1,9 @@
-//! This module owns the five-part observation (contract Table 2), occurrence identity (Table 7) and evidence.
+//! This module owns the five-part observation (contract Table 2), occurrence identity (Table 7) and the observation digest.
 //!
-//! Evidence is SHA-256 over a canonical byte encoding of the other four parts. The encoding writes one tag
+//! The observation digest is SHA-256 over a canonical byte encoding of the other four parts. It binds the
+//! outcome, effects, reads and charge only: it does not identify which plan, invocation, basis or context
+//! ran. Contextual evaluation evidence (this digest with plan, invocation, basis and pinned-context digests)
+//! is an obligation at the host integration boundary, owned by Echo; this crate builds no receipt. The encoding writes one tag
 //! byte per variant, every integer as 8 big-endian bytes, every string and sequence as an 8-byte big-endian
 //! length followed by its items. Sequences are written in their canonical order, never in run order.
 
@@ -144,7 +147,7 @@ pub struct Observation {
     proposal: Vec<Effect>,
     reads: Vec<ReadDep>,
     charge: u64,
-    evidence: [u8; 32],
+    digest: [u8; 32],
 }
 
 impl Observation {
@@ -163,13 +166,13 @@ impl Observation {
         enc.seq(&proposal, Encoder::effect);
         enc.seq(&reads, Encoder::read);
         enc.u64(charge);
-        let evidence = Sha256::digest(&enc.0).into();
+        let digest = Sha256::digest(&enc.0).into();
         Self {
             outcome,
             proposal,
             reads,
             charge,
-            evidence,
+            digest,
         }
     }
 
@@ -197,10 +200,10 @@ impl Observation {
         self.charge
     }
 
-    /// The evidence digest over the canonical encoding of the other four parts.
+    /// The observation digest over the canonical encoding of the other four parts (not contextual evidence).
     #[must_use]
-    pub fn evidence(&self) -> [u8; 32] {
-        self.evidence
+    pub fn observation_digest(&self) -> [u8; 32] {
+        self.digest
     }
 }
 

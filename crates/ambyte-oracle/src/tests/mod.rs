@@ -125,7 +125,7 @@ pub(crate) fn memory(id: u64, slots: &[(&str, Ty, Value)]) -> MemoryBasis {
     )
 }
 
-/// A literal expected observation (evidence is checked for identity across schedules, not literally).
+/// A literal expected observation (the digest is checked for identity across schedules, not literally).
 #[derive(Debug)]
 pub(crate) struct Expected {
     pub(crate) outcome: Outcome,
