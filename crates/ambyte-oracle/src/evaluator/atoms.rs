@@ -4,6 +4,8 @@
 //! order `Bytes` or addresses, which the typed-atom profile does not define for comparisons.
 
 use super::Core;
+use crate::atom::{NodeId, TypedAddress};
+use crate::fault::{self, Fault};
 use crate::ir::{CmpOp, Op, Step, Value};
 use crate::observation::{FailureCode, ReadDep, Violation};
 use crate::ports::{AtomRead, Basis, Intrinsics};
@@ -28,11 +30,17 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                 site.0
             )));
         };
+        let address = &read_address(*address);
         let exceeds = Violation::AtomExceedsBound {
             site,
             max_bytes: *max_bytes,
         };
         let (delivered, dependency, result) = match self.basis.read_atom(address, *max_bytes) {
+            AtomRead::Absent if fault::active(Fault::AtomMissingAsWrongType) => (
+                None,
+                ReadDep::AtomAbsent(*address),
+                Err(FailureCode::WrongType),
+            ),
             AtomRead::Absent => (
                 None,
                 ReadDep::AtomAbsent(*address),
@@ -53,13 +61,15 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                 )
             }
         };
-        let cost = self
-            .tariff
-            .atom_read_charge(delivered)
-            .map_err(|e| match e {
-                AtomPriceError::Unpriced => Violation::Unpriced(Primitive::ReadAtom),
-                AtomPriceError::Overflow => Violation::ChargeOverflow,
-            })?;
+        let priced = if fault::active(Fault::AtomChargeDeclaredMax) {
+            delivered.map(|_| *max_bytes)
+        } else {
+            delivered
+        };
+        let cost = self.tariff.atom_read_charge(priced).map_err(|e| match e {
+            AtomPriceError::Unpriced => Violation::Unpriced(Primitive::ReadAtom),
+            AtomPriceError::Overflow => Violation::ChargeOverflow,
+        })?;
         self.charge = self
             .charge
             .checked_add(cost)
@@ -83,5 +93,20 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
             )));
         }
         Ok(self)
+    }
+}
+
+/// The address a read uses: the operand, or under fault `AtomWrongAddress` its neighbouring node.
+fn read_address(address: TypedAddress) -> TypedAddress {
+    if !fault::active(Fault::AtomWrongAddress) {
+        return address;
+    }
+    let mut node = address.node.0;
+    if let Some(last) = node.last_mut() {
+        *last ^= 1;
+    }
+    TypedAddress {
+        node: NodeId(node),
+        ..address
     }
 }

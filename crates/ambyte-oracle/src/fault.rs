@@ -20,6 +20,14 @@ pub(crate) enum Fault {
     CapacityByCompletion,
     /// Demand-driven evaluation: skip bindings nothing uses (the rejected A4 alternative).
     DemandDriven,
+    /// Charge a successful typed atom read at its declared maximum instead of the bytes delivered (the
+    /// rejected pricing option). Changes the charge only.
+    AtomChargeDeclaredMax,
+    /// Read the atom at a neighbouring node (the last bit of the node identity flipped) and record that
+    /// address as the dependency.
+    AtomWrongAddress,
+    /// Report an absent atom with the wrong-type failure code.
+    AtomMissingAsWrongType,
 }
 
 #[cfg(test)]
