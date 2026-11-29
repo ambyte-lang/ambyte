@@ -8,6 +8,7 @@
 //! The witness check compares each observation field separately and names every field that differs, so a
 //! mutant test can require that one named assertion, and no other, catches it.
 
+mod pricing;
 mod representation;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,7 +23,7 @@ use crate::observation::{Observation, Outcome, ReadDep};
 use crate::ports::{Basis, BasisId};
 use crate::profile::Profile;
 use crate::schedule::Standard;
-use crate::tariff::Tariff;
+use crate::tariff::{ReadCoefficients, Tariff};
 
 /// The atom type every stored test atom has.
 pub(crate) const DOCUMENT: u8 = 0xD0;
@@ -59,6 +60,17 @@ pub(crate) fn grant() -> BTreeSet<Capability> {
 pub(crate) fn admit(plan: &Program, tariff: Tariff) -> AdmittedContext {
     AdmittedContext::admit(plan, grant(), typed_atom_versions(), tariff)
         .expect("typed-atom plans admit")
+}
+
+/// TEST COEFFICIENTS, not a decision: lookup fee `a = 7`, byte price `b = 3`. The real coefficients are
+/// Stage B work. These are chosen so that no expected charge can coincide with tariff 1's flat read price
+/// of 5 or with a payload length: a successful read costs at least 7, and 7 + 3n is never n or 5.
+pub(crate) const TEST_A: u64 = 7;
+pub(crate) const TEST_B: u64 = 3;
+
+/// The draft tariff 2 structure under the test coefficients; cmp is 2 and require 1, carried from tariff 1.
+pub(crate) fn test_tariff() -> Tariff {
+    Tariff::draft_v2(ReadCoefficients::new(TEST_A, TEST_B).expect("positive test coefficients"))
 }
 
 pub(crate) fn bytes(payload: &[u8]) -> Value {

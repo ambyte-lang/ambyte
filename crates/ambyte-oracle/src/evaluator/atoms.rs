@@ -41,7 +41,11 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
             AtomRead::OtherType => (None, ReadDep::Atom(*address), Err(FailureCode::WrongType)),
             AtomRead::Exceeds => return Err(exceeds),
             AtomRead::Payload(payload) => {
-                let length = u64::try_from(payload.len()).map_err(|_| exceeds)?;
+                // The adapter is not trusted to have applied the bound: a longer payload is never a value.
+                let length = match u64::try_from(payload.len()) {
+                    Ok(length) if length <= *max_bytes => length,
+                    _ => return Err(exceeds),
+                };
                 (
                     Some(length),
                     ReadDep::Atom(*address),

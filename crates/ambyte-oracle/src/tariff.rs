@@ -1,4 +1,5 @@
-//! This module owns the versioned tariff (contract C1, C2): one price per charged event, by static type only.
+//! This module owns the versioned tariffs (contract C1, C2). Tariff 1 gives one price per charged event, by
+//! static type only. The draft structure of tariff 2 prices a typed atom read by what it delivers.
 //!
 //! Charged events (ruling #9, 2026-11-27): every executed primitive step, including one that ends in failure;
 //! one branch-selection event per branch whose condition was available; one event per executed loop round;
@@ -43,6 +44,45 @@ pub enum Primitive {
 pub enum AtomReadPrice {
     /// One price for every attempt, whatever it delivers.
     Flat(u64),
+    /// The adopted pricing basis (W9 read pricing decision): a lookup fee plus a price per payload byte.
+    LookupAndPayload(ReadCoefficients),
+}
+
+/// The coefficients of the adopted read pricing basis: `a`, the lookup fee of every attempt, and `b`, the
+/// price of each payload byte a read delivers. Both are positive.
+///
+/// The real coefficients are undecided: choosing them is W9 Stage B. Every value built here is a parameter
+/// of a draft tariff, and tests use coefficients labelled as test values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadCoefficients {
+    lookup: u64,
+    per_byte: u64,
+}
+
+/// Coefficients the pricing basis does not allow: the lookup fee and the byte price must both be positive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZeroCoefficient;
+
+impl ReadCoefficients {
+    /// Coefficients `a = lookup` and `b = per_byte`.
+    ///
+    /// # Errors
+    ///
+    /// [`ZeroCoefficient`] if either is zero.
+    pub fn new(lookup: u64, per_byte: u64) -> Result<Self, ZeroCoefficient> {
+        if lookup == 0 || per_byte == 0 {
+            return Err(ZeroCoefficient);
+        }
+        Ok(Self { lookup, per_byte })
+    }
+
+    /// `a + b * bytes`, checked.
+    fn price(self, bytes: u64) -> Result<u64, AtomPriceError> {
+        self.per_byte
+            .checked_mul(bytes)
+            .and_then(|payload| self.lookup.checked_add(payload))
+            .ok_or(AtomPriceError::Overflow)
+    }
 }
 
 /// Why a typed atom read has no charge or bound under a tariff.
@@ -103,6 +143,25 @@ impl Tariff {
         }
     }
 
+    /// A draft of the structure of tariff 2, not `ambyte-tariff/2`: a typed atom read costs `a + b*n` for `n`
+    /// payload bytes delivered, a missing or wrongly typed read costs `a`, an inactive read costs nothing,
+    /// and the bound of a read with declared maximum `M` is `a + b*M`.
+    ///
+    /// Nothing numerical is decided here. The coefficients are the caller's and appear in the version text.
+    /// Every other price is carried from tariff 1 as a placeholder, because the complete event schedule of
+    /// tariff 2 is also Stage B work.
+    #[must_use]
+    pub fn draft_v2(read: ReadCoefficients) -> Self {
+        Self {
+            version: format!(
+                "ambyte-oracle-tariff/2-draft(a={},b={})",
+                read.lookup, read.per_byte
+            ),
+            atom_read: Some(AtomReadPrice::LookupAndPayload(read)),
+            ..Self::oracle_v1()
+        }
+    }
+
     /// This tariff with one primitive's price removed, to test what a plan needs priced.
     #[cfg(test)]
     #[must_use]
@@ -139,9 +198,9 @@ impl Tariff {
     ///
     /// [`AtomPriceError`] if the tariff does not price typed atom reads or the charge overflows.
     pub fn atom_read_charge(&self, delivered: Option<u64>) -> Result<u64, AtomPriceError> {
-        let _ = delivered;
         match self.atom_read.ok_or(AtomPriceError::Unpriced)? {
             AtomReadPrice::Flat(price) => Ok(price),
+            AtomReadPrice::LookupAndPayload(read) => read.price(delivered.unwrap_or(0)),
         }
     }
 
@@ -151,9 +210,9 @@ impl Tariff {
     ///
     /// [`AtomPriceError`] if the tariff does not price typed atom reads or the bound overflows.
     pub fn atom_read_bound(&self, max_bytes: u64) -> Result<u64, AtomPriceError> {
-        let _ = max_bytes;
         match self.atom_read.ok_or(AtomPriceError::Unpriced)? {
             AtomReadPrice::Flat(price) => Ok(price),
+            AtomReadPrice::LookupAndPayload(read) => read.price(max_bytes),
         }
     }
 }
