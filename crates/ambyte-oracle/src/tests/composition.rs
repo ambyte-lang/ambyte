@@ -374,9 +374,10 @@ pub(crate) fn w8_second_edit_is_refused_stale_when_next_considered() -> Result<(
 }
 
 pub(crate) fn duplicate_effects_are_preserved_in_the_proposal() -> Result<(), String> {
-    // charge: const 1 × 2 + write 6 × 2 = 14; both effects on X kept, in identity order
+    // charge: const 1 × 2 + write 6 × 2 = 14; both effects on X kept, in identity order. The plan's result is
+    // the second write's binding, and a write binds `()` (E-Write, owner ruling 2026-11-29), not the value.
     let want = Expected {
-        outcome: Outcome::Value(Value::U64(2)),
+        outcome: Outcome::Value(Value::Unit),
         proposal: vec![
             effect(3, &[], "X", U64, Value::U64(1)),
             effect(4, &[], "X", U64, Value::U64(2)),

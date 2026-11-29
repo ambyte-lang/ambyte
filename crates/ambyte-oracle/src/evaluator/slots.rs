@@ -58,9 +58,10 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                     id,
                     target: crate::ir::render_key(key, args),
                     ty: *ty,
-                    value: value.clone(),
+                    value,
                 });
-                Ok(value)
+                // E-Write: a write is an effect, not data; its binding is `()` (owner ruling 2026-11-29).
+                Ok(Value::Unit)
             }
             _ => return Err(malformed()),
         })
