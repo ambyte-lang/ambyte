@@ -58,8 +58,9 @@ struct Inst<'p> {
 /// Evaluate a plan for one invocation against one pinned basis under a schedule.
 ///
 /// The result is the whole observation. An admission fact that does not hold (an ungranted capability, a
-/// basis other than the one the invocation names, a broken static bound) is an invariant violation (F5),
-/// reported alone with the charge reached and no proposal or reads. Does not intentionally panic.
+/// basis other than the one the invocation names, a broken static bound, a malformed plan) is an invariant
+/// violation (F5), reported alone with no proposal or reads. A broken bound reports the charge of the
+/// complete run; every other violation reports a charge of 0. Does not intentionally panic.
 pub fn evaluate(
     plan: &Program,
     invocation: &Invocation,
@@ -102,7 +103,16 @@ pub fn evaluate(
     let outcome = core.run(body, env, schedule, context.static_bound());
     match outcome {
         Ok(outcome) => Observation::new(outcome, core.proposal, core.reads, core.charge),
-        Err(v) => Observation::new(Outcome::Violation(v), Vec::new(), Vec::new(), core.charge),
+        Err(v) => {
+            // Only a broken bound is found on a complete run, so only its charge is the same under every
+            // schedule. A violation that stops the run part-way reports no charge: what had been charged by
+            // then depends on which steps the schedule fired first.
+            let charge = match v {
+                Violation::ChargeExceedsBound { charge, .. } => charge,
+                _ => 0,
+            };
+            Observation::new(Outcome::Violation(v), Vec::new(), Vec::new(), charge)
+        }
     }
 }
 

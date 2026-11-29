@@ -1,5 +1,5 @@
 //! Stronger witnesses for existing rule records: activity (A1 to A3), occurrence order, read dependencies,
-//! calls, loops, capabilities, D8 and the F4 bound.
+//! calls, loops, capabilities, D8, the F4 bound and violations.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -334,6 +334,21 @@ pub(crate) fn f4_bound_counts_a_comparison_that_can_fail() -> Result<(), String>
     )
 }
 
+/// A violation that stops a run part-way must not carry the charge reached: that charge depends on which
+/// steps the schedule fired first, and it would make the observation, and its digest, depend on the schedule.
+/// Here a guard on a non-boolean is a malformed plan; `x` and `y` are independent of it.
+pub(crate) fn violation_observation_does_not_depend_on_the_schedule() -> Result<(), String> {
+    let body = vec![
+        step(1, "x", c(1)),
+        step(2, "", Op::Require(n("a"))),
+        step(3, "y", c(1)),
+    ];
+    let plan = program("guard-on-a-number", &["a"], region(body, Some("x")));
+    let inv = invocation(&[("a", Value::U64(1))], 0);
+    let outcome = Outcome::Violation(Violation::MalformedPlan(n("operands at site 2")));
+    check_plan(&plan, &empty(), &inv, &want(outcome, 0))
+}
+
 mod run {
     crate::tests::witness_tests!(
         a1_then_arm_runs_when_the_condition_is_true,
@@ -348,5 +363,6 @@ mod run {
         capability_is_checked_for_the_whole_plan_before_any_step,
         duplicate_target_is_refused_before_capacity,
         f4_bound_counts_a_comparison_that_can_fail,
+        violation_observation_does_not_depend_on_the_schedule,
     );
 }
