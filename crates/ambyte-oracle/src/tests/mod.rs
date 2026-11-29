@@ -5,6 +5,7 @@ mod composition;
 mod corpus;
 mod faults;
 mod programs;
+mod review;
 mod witnesses;
 
 use std::collections::{BTreeMap, BTreeSet};

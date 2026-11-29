@@ -1,0 +1,327 @@
+//! Stronger witnesses for existing rule records: activity (A1 to A3), occurrence order, read dependencies,
+//! calls, loops, capabilities and D8.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use super::{c, empty, ensure, fail, flag, intent, key, none, operation, tick, want, write, U64};
+use crate::context::AdmittedContext;
+use crate::harness::{Decision, MemoryStore};
+use crate::ir::{ArithOp, CmpOp, Fold, Function, IntTy, Op, Program, Value};
+use crate::observation::{FailureCode, Outcome, ReadDep, Violation};
+use crate::tariff::Tariff;
+use crate::tests::{
+    check, check_plan, declared, n, occ, program, programs, region, step, text, versions, Expected,
+};
+use crate::Capability;
+
+/// `if c then 1 else fail(A)`, with `c` true.
+pub(super) fn then_selected() -> Program {
+    let then = region(vec![step(3, "one", c(1))], Some("one"));
+    let orelse = region(vec![step(4, "a", fail("A"))], Some("a"));
+    let body = vec![
+        step(1, "c", flag(true)),
+        step(2, "r", Op::If(n("c"), then, orelse)),
+    ];
+    program("then-selected", &[], region(body, Some("r")))
+}
+
+/// A1, the other direction from W4. W4 alone passes an evaluator that always takes the `else` arm.
+pub(crate) fn a1_then_arm_runs_when_the_condition_is_true() -> Result<(), String> {
+    // charge: const 1 + branch 2 + const 1 (then arm) = 4; the else arm's fail is inactive
+    check_plan(
+        &then_selected(),
+        &empty(),
+        &none(),
+        &want(Outcome::Value(Value::U64(1)), 4),
+    )
+}
+
+/// `x = fail(A); k = 1; ok = x < k; require ok; y = 7`.
+pub(super) fn inactive_guard() -> Program {
+    let body = vec![
+        step(1, "x", fail("A")),
+        step(2, "k", c(1)),
+        step(3, "ok", Op::Cmp(CmpOp::Lt, n("x"), n("k"))),
+        step(4, "", Op::Require(n("ok"))),
+        step(5, "y", c(7)),
+    ];
+    program("inactive-guard", &[], region(body, Some("y")))
+}
+
+/// A2, second half: a guard that is inactive (not failed) also deactivates what follows. W3 only has a
+/// failed guard, so it passes an evaluator that treats "did not fail" as "passed".
+pub(crate) fn a2_inactive_guard_deactivates_what_follows() -> Result<(), String> {
+    // charge: fail 1 + const 1 (k) = 2; the cmp is inactive (A3), the guard is inactive (A3), and so `y`
+    // (const 1) is inactive (A2). One occurrence: the guard is not a failure of its own.
+    let outcome = Outcome::Failures(vec![occ(&[], 1, &[], declared("A"))]);
+    check_plan(&inactive_guard(), &empty(), &none(), &want(outcome, 2))
+}
+
+/// `x = fail(A); one = 1; w1 = write X x; w2 = write Y one after w1`.
+pub(super) fn effect_after_inactive() -> Program {
+    let body = vec![
+        step(1, "x", fail("A")),
+        step(2, "one", c(1)),
+        step(3, "w1", write(vec![text("X")], "x", &[])),
+        step(4, "w2", write(vec![text("Y")], "one", &["w1"])),
+    ];
+    program("effect-after-inactive", &[], region(body, Some("one")))
+}
+
+/// A3, the effect edge (README ambiguity 5): a write after an inactive write is inactive. No other test has
+/// an effect predecessor that is not done.
+pub(crate) fn a3_effect_after_an_inactive_write_is_inactive() -> Result<(), String> {
+    // charge: fail 1 + const 1 = 2; w1 is inactive (its value failed), so w2 is inactive and Y is not proposed
+    let outcome = Outcome::Failures(vec![occ(&[], 1, &[], declared("A"))]);
+    check_plan(
+        &effect_after_inactive(),
+        &empty(),
+        &none(),
+        &want(outcome, 2),
+    )
+}
+
+/// A loop of 2 rounds whose body fails at two sites.
+pub(super) fn two_sites_two_rounds() -> Program {
+    let body = region(
+        vec![step(2, "a", fail("A")), step(3, "b", fail("B"))],
+        Some("b"),
+    );
+    let lp = Op::Loop {
+        rounds: 2,
+        index: n("i"),
+        body,
+        fold: None,
+    };
+    program(
+        "two-sites-two-rounds",
+        &[],
+        region(vec![step(1, "xs", lp)], Some("xs")),
+    )
+}
+
+/// Occurrence order across rounds is site-major: position first, then round (contract: "by call path and
+/// source position, then by iteration index"). W5 has one failing site, so it cannot tell site-major from
+/// round-major order.
+pub(crate) fn order_is_by_site_before_round() -> Result<(), String> {
+    // charge: loop.round 1 × 2 + (fail 1 + fail 1) × 2 = 6
+    let outcome = Outcome::Failures(vec![
+        occ(&[], 2, &[0], declared("A")),
+        occ(&[], 2, &[1], declared("A")),
+        occ(&[], 3, &[0], declared("B")),
+        occ(&[], 3, &[1], declared("B")),
+    ]);
+    check_plan(
+        &two_sites_two_rounds(),
+        &empty(),
+        &none(),
+        &want(outcome, 6),
+    )
+}
+
+/// `a = 0; p = f(a); q = fail(T)`, where `f` fails at its own site 9.
+pub(super) fn call_then_fail() -> Program {
+    let failer = Rc::new(Function {
+        params: vec![n("x")],
+        body: region(vec![step(9, "f", fail("E"))], Some("f")),
+    });
+    let body = vec![
+        step(1, "a", c(0)),
+        step(2, "p", Op::Call(failer, vec![n("a")])),
+        step(3, "q", fail("T")),
+    ];
+    program("call-then-fail", &[], region(body, Some("q")))
+}
+
+/// Occurrence order compares the call path followed by the site as one position: a failure inside the call
+/// at site 2 precedes a top-level failure at site 3. Comparing the call path first and the site second would
+/// put the top-level failure (empty path) first.
+pub(crate) fn order_places_a_call_body_at_its_call_site() -> Result<(), String> {
+    // charge: const 1 + call 4 + fail 1 (callee) + fail 1 = 7
+    let outcome = Outcome::Failures(vec![
+        occ(&[2], 9, &[], declared("E")),
+        occ(&[], 3, &[], declared("T")),
+    ]);
+    check_plan(&call_then_fail(), &empty(), &none(), &want(outcome, 7))
+}
+
+/// A typed read of an absent slot fails with `missing` and records an absence dependency, not a slot
+/// dependency. No other witness reads an absent slot.
+pub(crate) fn missing_read_records_an_absence_dependency() -> Result<(), String> {
+    // charge: read.slot 5
+    let plan = program(
+        "missing-read",
+        &[],
+        region(
+            vec![step(1, "v", Op::Read(vec![text("nope")], U64))],
+            Some("v"),
+        ),
+    );
+    let expected = Expected {
+        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::Missing)]),
+        proposal: vec![],
+        reads: vec![ReadDep::Absent(n("nope"))],
+        charge: 5,
+    };
+    check_plan(&plan, &empty(), &none(), &expected)
+}
+
+/// `a = fail(A); p = f(a)`, where `f` ignores its parameter and fails.
+pub(super) fn call_with_failed_argument() -> Program {
+    let failer = Rc::new(Function {
+        params: vec![n("x")],
+        body: region(vec![step(9, "f", fail("Q"))], Some("f")),
+    });
+    let body = vec![
+        step(1, "a", fail("A")),
+        step(2, "p", Op::Call(failer, vec![n("a")])),
+    ];
+    program("call-with-failed-argument", &[], region(body, Some("p")))
+}
+
+/// A call whose argument failed is inactive as a whole: no call overhead, and no step of the callee runs,
+/// even one that does not use the parameter. The callee's steps depend on the call, not only on the names
+/// they consume.
+pub(crate) fn call_with_a_failed_argument_runs_no_callee_step() -> Result<(), String> {
+    // charge: fail 1; the call (4) and the callee's fail (1) are inactive
+    let outcome = Outcome::Failures(vec![occ(&[], 1, &[], declared("A"))]);
+    check_plan(
+        &call_with_failed_argument(),
+        &empty(),
+        &none(),
+        &want(outcome, 1),
+    )
+}
+
+/// `zero = 0; r = fold 3 rounds from zero { k = 1; z = acc - k; u = 5; z }`.
+pub(super) fn failing_fold() -> Program {
+    let body = region(
+        vec![
+            step(2, "k", c(1)),
+            step(
+                3,
+                "z",
+                Op::Arith(ArithOp::Sub, IntTy::U64, n("acc"), n("k")),
+            ),
+            step(4, "u", c(5)),
+        ],
+        Some("z"),
+    );
+    let lp = Op::Loop {
+        rounds: 3,
+        index: n("i"),
+        body,
+        fold: Some(Fold {
+            acc: n("acc"),
+            init: n("zero"),
+        }),
+    };
+    let steps = vec![step(1, "zero", c(0)), step(5, "r", lp)];
+    program("failing-fold", &[], region(steps, Some("r")))
+}
+
+/// A fold whose first round fails: every round event is still charged, and the later rounds' steps that do
+/// not consume the accumulator still run (A4). Only the steps that consume it are inactive (A3).
+pub(crate) fn fold_rounds_after_a_failed_round_still_run() -> Result<(), String> {
+    // charge: const 1 (zero) + loop.round 1 × 3
+    //   + round 0: const 1 + arith.U64 3 (0 - 1 overflows) + const 1 = 5
+    //   + rounds 1 and 2: const 1 (k) + const 1 (u) = 2 each; `z` is inactive
+    //   = 1 + 3 + 5 + 2 + 2 = 13
+    let outcome = Outcome::Failures(vec![occ(&[], 3, &[0], FailureCode::Overflow)]);
+    check_plan(&failing_fold(), &empty(), &none(), &want(outcome, 13))
+}
+
+fn counting_loop(rounds: u32, fold: bool) -> Program {
+    let body = region(vec![step(3, "k", c(1))], Some("k"));
+    let lp = Op::Loop {
+        rounds,
+        index: n("i"),
+        body,
+        fold: fold.then(|| Fold {
+            acc: n("acc"),
+            init: n("s"),
+        }),
+    };
+    let steps = vec![step(1, "s", c(42)), step(2, "xs", lp)];
+    program("counting-loop", &[], region(steps, Some("xs")))
+}
+
+/// The value of a loop: the list of round results without a fold; the last round's result with one; and for
+/// zero rounds the empty list, or the initial accumulator. A loop of zero rounds charges nothing.
+pub(crate) fn loop_values_are_the_round_list_or_the_last_accumulator() -> Result<(), String> {
+    let one = Value::U64(1);
+    // charge: const 1 (s) + loop.round 1 × 2 + const 1 × 2 = 5
+    let list = Outcome::Value(Value::List(vec![one.clone(), one.clone()]));
+    check_plan(&counting_loop(2, false), &empty(), &none(), &want(list, 5))?;
+    // charge: the same 5; a fold's value is its last round's result
+    check_plan(
+        &counting_loop(2, true),
+        &empty(),
+        &none(),
+        &want(Outcome::Value(one), 5),
+    )?;
+    // charge: const 1 (s); zero rounds charge nothing
+    let nil = Outcome::Value(Value::List(vec![]));
+    check_plan(&counting_loop(0, false), &empty(), &none(), &want(nil, 1))?;
+    let init = Outcome::Value(Value::U64(42));
+    check_plan(&counting_loop(0, true), &empty(), &none(), &want(init, 1))
+}
+
+/// `if false then { one = 1; write X one } else 0`.
+pub(super) fn write_in_unselected_arm() -> Program {
+    let then = region(
+        vec![
+            step(3, "one", c(1)),
+            step(4, "w", write(vec![text("X")], "one", &[])),
+        ],
+        Some("one"),
+    );
+    let orelse = region(vec![step(5, "z", c(0))], Some("z"));
+    let body = vec![
+        step(1, "c", flag(false)),
+        step(2, "r", Op::If(n("c"), then, orelse)),
+    ];
+    program("write-in-unselected-arm", &[], region(body, Some("r")))
+}
+
+/// The capability check is a property of the plan and the grant, made before any step runs: a write in an
+/// arm that would not be selected still needs `WriteSlots`.
+pub(crate) fn capability_is_checked_for_the_whole_plan_before_any_step() -> Result<(), String> {
+    let ctx = AdmittedContext::with_bound(BTreeSet::new(), versions(), Tariff::oracle_v1(), 100);
+    let outcome = Outcome::Violation(Violation::CapabilityNotGranted(Capability::WriteSlots));
+    check(
+        &write_in_unselected_arm(),
+        &ctx,
+        &empty(),
+        &none(),
+        &want(outcome, 0),
+    )
+}
+
+/// D8: the duplicate-target refusal comes before capacity. With capacity for one effect, a proposal of two
+/// effects on one target is refused terminally, not deferred. The existing test has spare capacity, so it
+/// passes a host that checks capacity first.
+pub(crate) fn duplicate_target_is_refused_before_capacity() -> Result<(), String> {
+    let double = operation(programs::double_write(), |_| key("X"));
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let got = tick(&mut store, &[intent(0, &double, &[])], 1);
+    let expected: BTreeMap<u64, Decision> = [(0, Decision::RefusedDuplicateTarget(n("X")))].into();
+    ensure(got == expected, &format!("capacity 1: {got:?}"))
+}
+
+mod run {
+    crate::tests::witness_tests!(
+        a1_then_arm_runs_when_the_condition_is_true,
+        a2_inactive_guard_deactivates_what_follows,
+        a3_effect_after_an_inactive_write_is_inactive,
+        order_is_by_site_before_round,
+        order_places_a_call_body_at_its_call_site,
+        missing_read_records_an_absence_dependency,
+        call_with_a_failed_argument_runs_no_callee_step,
+        fold_rounds_after_a_failed_round_still_run,
+        loop_values_are_the_round_list_or_the_last_accumulator,
+        capability_is_checked_for_the_whole_plan_before_any_step,
+        duplicate_target_is_refused_before_capacity,
+    );
+}

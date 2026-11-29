@@ -25,6 +25,7 @@ This crate is a reference evaluator ("oracle") for the draft Ambyte evaluation c
 - [Size](#size)
 - [Ambiguity log](#ambiguity-log)
 - [Not modelled](#not-modelled)
+- [Review witnesses](#review-witnesses)
 
 ## Claim
 
@@ -143,7 +144,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 40 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
+All 60 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -151,6 +152,7 @@ All 40 tests pass, in 10 repeated parallel runs (the stable toolchain has no shu
 | W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 19 | Pass |
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
+| Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 20 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
@@ -181,8 +183,8 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 | Part | Lines |
 | --- | --- |
 | Library (`src/*.rs`, `src/evaluator/*.rs`) | 2,167 |
-| Tests (`src/tests/*.rs`) | 1,871 |
-| Fixtures | 31 (exporter) plus one 153 KB JSON line |
+| Tests (`src/tests/*.rs`, `src/tests/review/*.rs`) | 2,783, of which the review witnesses are 911 |
+| Fixtures | 31 (corpus exporter), 98 (digest vectors) and one 153 KB JSON line |
 
 _Table 6. Line counts after `cargo fmt`, with comments and doc comments._
 
@@ -232,3 +234,38 @@ Some parts of the contract are outside this oracle, and its results say nothing 
 _Table 8. Unmodelled parts. Each needs its own witnesses before the oracle can speak to it._
 
 These gaps are the next work for anyone extending the oracle.
+
+## Review witnesses
+
+The 2026-11-29 review of the specification added 20 tests in `src/tests/review/`. They change no library code, and they come in three groups.
+
+The first group strengthens rule records whose named tests a wrong evaluator would pass. Each mutant in Table 9 was applied to the library by hand, the suite was run, and the mutant was reverted; none is a test-only fault.
+
+| Mutant | Original 40 tests | Review witness that fails |
+| --- | --- | --- |
+| An inactive guard counts as passed (half of A2) | All pass, corpus included | `a2_inactive_guard_deactivates_what_follows` |
+| Capacity is checked before duplicate targets (D8) | All pass | `duplicate_target_is_refused_before_capacity` |
+| The digest omits the charge, or covers the outcome only (N6) | All pass | `digest_binds_each_part_separately`, `observation_digests_match_the_appendix_vectors` |
+| A read of an absent slot records a slot dependency | All pass | `missing_read_records_an_absence_dependency` |
+| Capacity allocation stops at the first candidate that does not fit | All pass | `gap_capacity_skips_a_candidate_that_does_not_fit` |
+| Occurrences ordered by round before site | Only the corpus fails; W5 and W5b pass | `order_is_by_site_before_round` |
+| Occurrences ordered by call path, then by site | Only the corpus fails; W5 and W5b pass | `order_places_a_call_body_at_its_call_site` |
+| A call with a failed argument still runs its callee | Only the corpus fails | `call_with_a_failed_argument_runs_no_callee_step` |
+| An `if` always takes its `else` arm | W5 and the corpus fail; W4 passes | `a1_then_arm_runs_when_the_condition_is_true` |
+
+_Table 9. Mutants and the tests that catch them. "Only the corpus fails" includes the fault-suite tests that run the corpus._
+
+The second group checks two things directly. `observation_digests_match_the_appendix_vectors` compares eight digests with literals computed by `src/tests/fixtures/golden_digests.py`, an encoder written from the specification's Appendix A that shares no code with `observation.rs`. `l1_holds_under_every_schedule_of_the_small_plans` enumerates every schedule of 19 small cases, 10,949 runs in total, and requires one observation per case. The other suites sample 8 or 14 schedules.
+
+The third group, the `gap_` tests, pins behaviour the specification leaves open. Each asserts what the oracle does today, so a ruling that changes the behaviour must change the test. Table 10 lists them.
+
+| Test | Open question |
+| --- | --- |
+| `gap_capacity_skips_a_candidate_that_does_not_fit` | Whether D4 skips a candidate that does not fit or stops at it |
+| `gap_commit_without_effects_keeps_the_parent` | Whether a tick that commits no effect produces a new parent |
+| `gap_violation_settles_as_a_language_failure` | What the host does with a violation |
+| `gap_uncovered_writes_to_one_target_both_commit` | Whether the host checks that a proposal lies inside its keys |
+| `gap_a_key_value_can_add_path_components` | How a value is rendered into a slot path |
+| `gap_equal_component_paths_are_distinct_targets` | Whether a slot is a string or a path of components |
+
+_Table 10. Pinned gaps. `REVIEW_ANSWERS.md` at the repository root gives each one's finding._
