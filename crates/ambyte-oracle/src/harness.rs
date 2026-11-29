@@ -48,6 +48,14 @@ impl MemoryStore {
         }
     }
 
+    /// This store with another current parent, to test identity limits.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_parent(mut self, parent: BasisId) -> Self {
+        self.parent = parent;
+        self
+    }
+
     /// The current commit parent.
     #[must_use]
     pub fn parent(&self) -> BasisId {
@@ -206,8 +214,8 @@ pub enum Decision {
     DeferredCapacity,
     /// The evaluation attempt failed in infrastructure; void, still pending.
     Void,
-    /// Another candidate's invariant violation aborted this tick's settlement (design decision O10); nothing
-    /// settled, the observation is kept, still pending.
+    /// This tick's settlement was aborted, by another candidate's invariant violation (design decision O10)
+    /// or because the parent identity is exhausted; nothing settled, the observation is kept, still pending.
     Aborted,
 }
 
@@ -350,7 +358,7 @@ pub fn run_tick(
     }
     let mut remaining = capacity;
     let mut writes = Vec::new();
-    let mut committed = false;
+    let mut committed = Vec::new();
     for intent in settle_order {
         let Some(obs) = observations.get(&intent.seq) else {
             continue;
@@ -358,7 +366,7 @@ pub fn run_tick(
         let keys = (intent.op.keys)(&intent.invocation.args);
         let (decision, terminal) = settle(obs, &keys, &mut remaining);
         if decision == Decision::Committed {
-            committed = true;
+            committed.push(intent.seq);
             writes.extend(
                 obs.proposal()
                     .iter()
@@ -370,10 +378,19 @@ pub fn run_tick(
         }
         decisions.insert(intent.seq, decision);
     }
-    // O11: every commit is receipt-bearing and advances the parent, with or without effects.
-    if committed {
-        store.slots.extend(writes);
-        store.parent = BasisId(store.parent.0.saturating_add(1));
+    // O11: every commit is receipt-bearing and advances the parent, with or without effects. The parent
+    // identity never wraps or saturates: at the last identity no commit is possible, so the settlement is
+    // aborted and every candidate that would have committed stays pending.
+    if !committed.is_empty() {
+        if let Some(next) = store.parent.0.checked_add(1) {
+            store.slots.extend(writes);
+            store.parent = BasisId(next);
+        } else {
+            for seq in committed {
+                status.insert(seq, Status::Pending);
+                decisions.insert(seq, Decision::Aborted);
+            }
+        }
     }
     TickReport {
         decisions,

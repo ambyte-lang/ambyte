@@ -15,6 +15,7 @@ mod gaps;
 mod guards;
 mod law;
 mod rules;
+mod settlement;
 
 use std::collections::{BTreeMap, BTreeSet};
 
