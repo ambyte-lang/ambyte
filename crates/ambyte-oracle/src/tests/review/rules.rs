@@ -351,6 +351,25 @@ pub(crate) fn violation_observation_does_not_depend_on_the_schedule() -> Result<
     check_plan(&plan, &empty(), &inv, &want(outcome, 0))
 }
 
+/// Reviewer Neon's P0: a callee whose result is its own parameter. In the written model the callee's result
+/// had no predecessor, so it could settle before the call started and become inactive. The result must wait
+/// for the call's head (Section 2.4). The oracle creates the callee body only when the call fires, so every
+/// schedule gives one observation.
+pub(crate) fn callee_returning_its_parameter_waits_for_the_call() -> Result<(), String> {
+    let identity = Rc::new(Function {
+        params: vec![n("p")],
+        body: region(vec![step(10, "u", c(1))], Some("p")),
+    });
+    let body = vec![
+        step(1, "a", c(5)),
+        step(2, "r", Op::Call(identity, vec![n("a")])),
+        step(3, "z", Op::Arith(ArithOp::Add, IntTy::U64, n("r"), n("a"))),
+    ];
+    let plan = program("call-returns-parameter", &[], region(body, Some("z")));
+    // charge: const 1 (a) + call 4 + const 1 (u) + arith.U64 3 = 9
+    check_plan(&plan, &empty(), &none(), &want(Outcome::Value(Value::U64(10)), 9))
+}
+
 mod run {
     crate::tests::witness_tests!(
         a1_then_arm_runs_when_the_condition_is_true,
@@ -365,6 +384,7 @@ mod run {
         capability_is_checked_for_the_whole_plan_before_any_step,
         duplicate_target_is_refused_before_capacity,
         f4_bound_counts_a_comparison_that_can_fail,
+        callee_returning_its_parameter_waits_for_the_call,
         violation_observation_does_not_depend_on_the_schedule,
     );
 }
