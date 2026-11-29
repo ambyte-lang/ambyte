@@ -18,9 +18,10 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         mut env: Env,
         path: &[Site],
         iters: &[u32],
+        entry: &[InstId],
     ) -> Result<Binding, Violation> {
         let keep = fault::active(Fault::DemandDriven).then(|| fault::demanded(region));
-        let mut guards = Vec::new();
+        let mut guards = entry.to_vec();
         for step in &region.steps {
             if keep.as_ref().is_some_and(|k| !k.contains(&step.site)) {
                 continue;
@@ -46,6 +47,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 env: inst_env,
                 state: State::Pending,
                 join: None,
+                round: false,
             });
             let me = self.insts.len().saturating_sub(1);
             if matches!(step.op, Op::Require(_)) {
@@ -95,7 +97,26 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                     .copied()
                     .chain(std::iter::once(round))
                     .collect();
-                let r = core.instantiate(body, e, path, &it)?;
+                let inputs = match (fold, &prev) {
+                    (Some(_), Some(p)) if round > 0 => vec![p.clone()],
+                    _ => Vec::new(),
+                };
+                core.insts.push(Inst {
+                    step,
+                    id: Identity {
+                        path: path.to_vec(),
+                        site: step.site,
+                        iters: it.clone(),
+                    },
+                    inputs,
+                    guards: Vec::new(),
+                    env: Env::new(),
+                    state: State::Pending,
+                    join: None,
+                    round: true,
+                });
+                let entry = core.insts.len().saturating_sub(1);
+                let r = core.instantiate(body, e, path, &it, &[entry])?;
                 prev = Some(r.clone());
                 results.push(r);
             }
@@ -137,7 +158,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             .get(i)
             .map(|x| x.id.iters.clone())
             .unwrap_or_default();
-        let r = self.instantiate(&function.body, env, &path, &iters)?;
+        let r = self.instantiate(&function.body, env, &path, &iters, &[])?;
         self.await_results(i, vec![r], false);
         Ok(())
     }

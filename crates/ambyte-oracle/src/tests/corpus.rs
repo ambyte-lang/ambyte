@@ -1,7 +1,9 @@
 //! The law over the Python oracle's own generated corpus (seed 20261127, 300 plans), run here exactly.
 //!
-//! The fixture `fixtures/python-corpus-20261127.json` was written once by `fixtures/export_corpus.py` from the
-//! prototype's generator, with the prototype's strict source-order observation beside each plan.
+//! The fixture `fixtures/python-corpus-20261127.json` was written by `fixtures/export_corpus.py` from the
+//! prototype's generator, with the prototype's strict source-order observation beside each plan. It was
+//! re-exported on 2026-11-29 after the prototype took the per-active-round loop charge (owner ruling,
+//! decision 3); the 300 plan bodies are unchanged and five observations changed.
 //! Oracle: the law (Listing 1) as a metamorphic relation over 14 schedules; C4, C7 and F4 as invariants; and
 //! an independent-implementation differential against the Python outcome, failure set and charge.
 //! Replay: `cargo test -p ambyte-oracle corpus`.

@@ -56,6 +56,10 @@ struct Inst<'p> {
     env: Env,
     state: State,
     join: Option<Join>,
+    /// The entry of one loop round: charged one round event when it fires, and a guard of every step of its
+    /// round. A fold round after round 0 consumes the previous round's result, so it is entered only if that
+    /// result is done (owner ruling 2026-11-29, decision 3).
+    round: bool,
 }
 
 /// Evaluate a plan for one invocation against one pinned basis under a schedule.
@@ -138,7 +142,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         schedule: &mut impl Schedule,
         bound: u64,
     ) -> Result<Outcome, Violation> {
-        let result = self.instantiate(body, env, &[], &[])?;
+        let result = self.instantiate(body, env, &[], &[], &[])?;
         loop {
             let ready = self.ready();
             if ready.is_empty() {
@@ -259,16 +263,17 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         let step = inst.step;
         let kind = primitive(&step.op);
         let price = self.tariff.price(kind).ok_or(Violation::Unpriced(kind))?;
-        let times = if let Op::Loop { rounds, .. } = step.op {
-            u64::from(rounds)
-        } else {
-            1
-        };
+        // A loop head charges nothing itself: each round entry charges its own round event.
+        let times = u64::from(inst.round || !matches!(step.op, Op::Loop { .. }));
         let cost = price.checked_mul(times).ok_or(Violation::ChargeOverflow)?;
         self.charge = self
             .charge
             .checked_add(cost)
             .ok_or(Violation::ChargeOverflow)?;
+        if inst.round {
+            self.set(i, State::Done(Value::Unit));
+            return Ok(());
+        }
         self.execute(i, step, &args)
     }
 
@@ -308,7 +313,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                     _ => return Err(malformed()),
                 };
                 return self.expand(i, |core, env, path, iters| {
-                    Ok((vec![core.instantiate(arm, env, path, iters)?], false))
+                    Ok((vec![core.instantiate(arm, env, path, iters, &[])?], false))
                 });
             }
             Op::Loop { .. } => return self.expand_loop(i, step, args),

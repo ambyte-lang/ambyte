@@ -222,15 +222,17 @@ pub(super) fn failing_fold() -> Program {
     program("failing-fold", &[], region(steps, Some("r")))
 }
 
-/// A fold whose first round fails: every round event is still charged, and the later rounds' steps that do
-/// not consume the accumulator still run (A4). Only the steps that consume it are inactive (A3).
-pub(crate) fn fold_rounds_after_a_failed_round_still_run() -> Result<(), String> {
-    // charge: const 1 (zero) + loop.round 1 × 3
-    //   + round 0: const 1 + arith.U64 3 (0 - 1 overflows) + const 1 = 5
-    //   + rounds 1 and 2: const 1 (k) + const 1 (u) = 2 each; `z` is inactive
-    //   = 1 + 3 + 5 + 2 + 2 = 13
+/// A fold whose first round fails: the later rounds are never entered, so they are not charged and none of
+/// their steps runs, including steps that do not consume the accumulator (owner ruling 2026-11-29, decision
+/// 3: a loop round is charged once per active round, and a fold round is active only if the previous round's
+/// result is done).
+pub(crate) fn fold_rounds_after_a_failed_round_are_not_entered() -> Result<(), String> {
+    // charge: const 1 (zero)
+    //   + round 0: loop.round 1 + const 1 + arith.U64 3 (0 - 1 overflows) + const 1 = 6
+    //   + rounds 1 and 2: not entered = 0
+    //   = 7
     let outcome = Outcome::Failures(vec![occ(&[], 3, &[0], FailureCode::Overflow)]);
-    check_plan(&failing_fold(), &empty(), &none(), &want(outcome, 13))
+    check_plan(&failing_fold(), &empty(), &none(), &want(outcome, 7))
 }
 
 fn counting_loop(rounds: u32, fold: bool) -> Program {
@@ -358,7 +360,7 @@ mod run {
         order_places_a_call_body_at_its_call_site,
         missing_read_records_an_absence_dependency,
         call_with_a_failed_argument_runs_no_callee_step,
-        fold_rounds_after_a_failed_round_still_run,
+        fold_rounds_after_a_failed_round_are_not_entered,
         loop_values_are_the_round_list_or_the_last_accumulator,
         capability_is_checked_for_the_whole_plan_before_any_step,
         duplicate_target_is_refused_before_capacity,

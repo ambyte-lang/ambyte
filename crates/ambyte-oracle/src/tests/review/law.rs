@@ -262,7 +262,9 @@ pub(crate) fn l1_holds_under_every_schedule_of_the_small_plans() -> Result<(), S
         eprintln!("L1 exhaustive: {} has {count} schedules", plan.name);
         total = total.saturating_add(count);
     }
-    ensure(total > 1_000, &format!("only {total} schedules enumerated"))
+    // A floor, so that the exhaustive check cannot silently shrink to nothing. Since folds stop entering
+    // rounds after a failed round (2026-11-29), these plans have 739 schedules in all.
+    ensure(total >= 700, &format!("only {total} schedules enumerated"))
 }
 
 mod run {

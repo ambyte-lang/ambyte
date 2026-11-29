@@ -96,18 +96,16 @@ pub(super) fn guarded_fold() -> Program {
     program("guarded-fold", &[], region(steps, Some("r")))
 }
 
-/// The same rule in a fold: a round whose guard failed passes no accumulator to the next round.
+/// The same rule in a fold: a round whose guard failed passes no accumulator to the next round, so the next
+/// round is not entered (owner ruling 2026-11-29, decision 3) and nothing in it runs or is charged.
 pub(crate) fn failed_guard_in_a_round_stops_the_accumulator() -> Result<(), String> {
-    // charge: const 1 × 2 + loop.round 1 × 3
-    //   + round 0: arith.U64 3 + cmp 2 + require 1 (0 < 1 passes) = 6
-    //   + round 1: arith.U64 3 + cmp 2 + require 1 (1 < 1 fails) = 6
-    //   + round 2: cmp 2 + require 1 (2 < 1 fails) = 3; `s` is inactive, because round 1 has no result
-    //   = 2 + 3 + 6 + 6 + 3 = 20
-    let outcome = Outcome::Failures(vec![
-        occ(&[], 6, &[1], FailureCode::Require),
-        occ(&[], 6, &[2], FailureCode::Require),
-    ]);
-    check_plan(&guarded_fold(), &empty(), &none(), &want(outcome, 20))
+    // charge: const 1 × 2
+    //   + round 0: loop.round 1 + arith.U64 3 + cmp 2 + require 1 (0 < 1 passes) = 7
+    //   + round 1: loop.round 1 + arith.U64 3 + cmp 2 + require 1 (1 < 1 fails) = 7
+    //   + round 2: not entered, because round 1 has no result = 0
+    //   = 2 + 7 + 7 = 16
+    let outcome = Outcome::Failures(vec![occ(&[], 6, &[1], FailureCode::Require)]);
+    check_plan(&guarded_fold(), &empty(), &none(), &want(outcome, 16))
 }
 
 mod run {
