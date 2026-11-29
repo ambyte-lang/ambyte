@@ -394,7 +394,7 @@ $$
 
 The hypothesis does not mention F5, the meter or the encoding bounds. Corollary 1 decides them from the fixed four-tuple and then extends the equality to the whole observation $\mathrm{Obs}$, digest included.
 
-The proof has five lemmas and an invariant. It was written for this edition, reviewed independently three times (reviewer Neon, 2026-11-29), and repaired for every finding of each review; it awaits a fourth review and has not been mechanised. Throughout, "run" means a finite sequence of transitions from $\sigma_0$, complete or not. A round entry $\mathrm{ent}(L, j)$ **belongs to** the region instance that holds the step of $L$, like $L$'s head and join (Section 2.4).
+The proof has five lemmas and an invariant. It was written for this edition and reviewed independently four times (reviewer Neon, 2026-11-29). It was repaired after each of the first three reviews, and the fourth approved it at commit `00237197`. It has not been mechanised. Throughout, "run" means a finite sequence of transitions from $\sigma_0$, complete or not. A round entry $\mathrm{ent}(L, j)$ **belongs to** the region instance that holds the step of $L$, like $L$'s head and join (Section 2.4).
 
 **Lemma 1 (order).** $\prec$ is a strict partial order on $\mathcal{I}(P)$.
 
@@ -619,7 +619,7 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | Duplicate effects kept | Adopted, tested | `duplicate_effects_are_preserved_in_the_proposal` |
 | Infrastructure layer | Adopted, tested | `infrastructure_fault_voids_the_attempt`. Limit: no mixed-fault batch and no interrupted commit |
 | Digest (N6), Appendix A | Adopted 2026-11-27, tested | `digest_distinguishes_observations`, `digest_binds_each_part_separately`, `observation_digests_match_the_appendix_vectors` |
-| L1 | Proof written; repaired after three independent reviews (Neon, 2026-11-29); fourth review pending. Tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`: 300 programs under 14 schedules; the comparison with Python covers the outcome kind, the ordered failures and the charge, and the Rust-to-Rust comparison across schedules covers the whole observation. `l1_holds_under_every_schedule_of_the_small_plans`: 22 plans under every schedule, 739 in all. Neon's P0 witness: `callee_returning_its_parameter_waits_for_the_call` |
+| L1 | Proved for the model: the fourth independent review (Neon, 2026-11-29) approved the proof at `00237197`. Not mechanised. Tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`: 300 programs under 14 schedules; the comparison with Python covers the outcome kind, the ordered failures and the charge, and the Rust-to-Rust comparison across schedules covers the whole observation. `l1_holds_under_every_schedule_of_the_small_plans`: 22 plans under every schedule, 739 in all. Neon's P0 witness: `callee_returning_its_parameter_waits_for_the_call` |
 | L2 | Argument written (Section 5); tested for the oracle's bound only | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f5_charge_above_bound_is_reported_alone`. Limit: no real compiler bound and no delegated budget |
 | L3 / key overlap (#14) | Adopted 2026-11-27, tested; proof written (Section 5), not independently reviewed | `ancestor_and_descendant_keys_conflict_either_way`, `keys_cover_by_path_components`, `w6_write_only_keys_are_rejected`, `w6_covering_keys_are_accepted`. Limit: example coverage, not a proof that a compiler covers |
 | Coverage (host, decision 4) | Adopted 2026-11-29, tested | `host_refuses_a_proposal_outside_its_keys`: two uncovered writes to one slot are both refused, in either ingress order, and nothing settles |
@@ -633,12 +633,12 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | D5, traversal, creation | Not modelled | none |
 | W9 | Not started | none: compiler and Echo conformance is not established for any scope |
 
-_Table 10. Rule records. Nothing in this edition is mechanically checked. The L1 proof has had three independent reviews and has been repaired for the findings of each; it awaits a fourth. The L3 proof and the L2 argument have not been independently reviewed._
+_Table 10. Rule records. Nothing in this edition is mechanically checked. The L1 proof is proved for the model: after repairs for three independent reviews, a fourth approved it. Its non-blocking notes P3-1, P3-2, P4-1 and P5-1 are recorded in that review. The L3 proof and the L2 argument have not been independently reviewed._
 
 ### 7.3 Next obligations
 
 1. **W9**: one compiler-produced typed-read operation, run through a named Echo entry point. The witness compares the whole observation and $C_{\text{oracle}} = C_{\text{Echo}} \le U_{\text{compiler}} \le B$.
-2. A fourth independent review of the repaired L1 proof. Then mechanise L1 for the finite dependency model, for example in Lean.
+2. Apply the fourth review's non-blocking notes (P3-1, P3-2, P4-1, P5-1) in a later edit with its own review, so the approved text stays as reviewed. Mechanise L1 for the finite dependency model, for example in Lean.
 3. Review the L2 argument for the abstract bound calculator and the L3 proof.
 4. Bring the oracle to the adopted key adapter (Section 2.8): refuse non-canonical slots, and report a non-scalar key part or call argument as a violation, each with a witness.
 5. Decide the questions in Section 7.4.
