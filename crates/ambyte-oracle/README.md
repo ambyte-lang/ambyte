@@ -4,10 +4,10 @@ summary: A small Rust reference evaluator for the draft Ambyte evaluation contra
 type: reference
 audience: the project owner, and anyone reviewing the draft evaluation contract or a future Ambyte evaluator
 visibility: private
-authors: [James Ross, Claude Opus 5.5]
+authors: [James Ross, Claude Opus 5.5, Claude Fable 5.2]
 created: 2026-11-27T12:30:00-08:00
-updated: 2026-11-27T15:00:00-08:00
-related: [../../docs/design/ambyte-language.md, flyingrobots/echo#1027]
+updated: 2026-11-29T03:00:00-08:00
+related: [../../docs/SPEC_ambyte-core-semantics-v0.md, ../../docs/design/ambyte-language.md, flyingrobots/echo#1027]
 ---
 
 # Ambyte evaluation-contract oracle (Rust)
