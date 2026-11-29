@@ -1,4 +1,5 @@
-//! Witnesses W6 to W8, duplicate-target refusal, and the result layers (Table 12a), under exact-basis ticks.
+//! Witnesses W6 to W8, duplicate-target refusal, the result layers (Table 12a), and three tests from
+//! reviewer G1 (N2 stale-first ordering, L4 atomicity on refusal, W3 resubmission), under exact-basis ticks.
 //!
 //! Oracle: Listing 3, Tables 12, 12a and 13 of the contract (exact-basis profile, W1 to W3) and the README
 //! tariff, by hand. Each tick sequence is one multistep protocol; every event has its own assertion.
@@ -604,6 +605,127 @@ pub(crate) fn ancestor_and_descendant_keys_conflict_either_way() -> Result<(), S
     Ok(())
 }
 
+pub(crate) fn n2_stale_candidate_before_fresh_does_not_block_key() -> Result<(), String> {
+    // Stale intent 1 precedes fresh intent 2 in ingress order; stale refusal must not reserve `buf`.
+    let edit = op(programs::edit(), |_| keys(&["buf"]));
+    let mut store = buf_store();
+    let mut status = BTreeMap::new();
+    let t = |s: &str| [("text", Value::Str(s.to_owned()))];
+    run_tick(
+        &mut store,
+        &[intent(0, &edit, &t("one"), 0)],
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    let second = vec![
+        intent(1, &edit, &t("two"), 0),
+        intent(2, &edit, &t("three"), 1),
+    ];
+    let r = run_tick(
+        &mut store,
+        &second,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    ensure(
+        r.decisions == decisions(&[(1, Decision::RefusedStale), (2, Decision::Committed)]),
+        &format!("N2 [stale, fresh]: {:?}", r.decisions),
+    )?;
+    ensure(
+        store.slots().get("buf/text") == Some(&(Ty::Str, Value::Str("three".to_owned()))),
+        "fresh candidate settled after stale refusal",
+    )
+}
+
+pub(crate) fn l4_refused_and_void_ticks_leave_store_unchanged() -> Result<(), String> {
+    let double = op(programs::double_write(), |_| keys(&["X"]));
+    let mut store = buf_store();
+    let before = store.clone();
+    let mut status = BTreeMap::new();
+    let r1 = run_tick(
+        &mut store,
+        &[intent(0, &double, &[], 0)],
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    ensure(
+        r1.decisions == decisions(&[(0, Decision::RefusedDuplicateTarget("X".to_owned()))])
+            && store == before,
+        "refused tick must leave store unchanged",
+    )?;
+    let mut crash = |_: &Intent<'_>, _: &crate::harness::MemoryBasis| Err(InfrastructureFault);
+    let r2 = run_tick(
+        &mut store,
+        &[intent(1, &double, &[], 0)],
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut crash,
+    );
+    ensure(
+        r2.decisions == decisions(&[(1, Decision::Void)]) && store == before,
+        "void tick must leave store unchanged",
+    )
+}
+
+pub(crate) fn w3_resubmitted_intent_against_new_basis_succeeds() -> Result<(), String> {
+    let edit = op(programs::edit(), |_| keys(&["buf"]));
+    let mut store = buf_store();
+    let mut status = BTreeMap::new();
+    let t = |s: &str| [("text", Value::Str(s.to_owned()))];
+    let first = vec![
+        intent(0, &edit, &t("one"), 0),
+        intent(1, &edit, &t("two"), 0),
+    ];
+    run_tick(
+        &mut store,
+        &first,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    run_tick(
+        &mut store,
+        &first,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    // Re-include terminally refused intent 1 alongside a new intent 2 against the new basis 1.
+    let retry = vec![
+        intent(1, &edit, &t("two"), 0),
+        intent(2, &edit, &t("two"), 1),
+    ];
+    let t3 = run_tick(
+        &mut store,
+        &retry,
+        &mut status,
+        CAPACITY,
+        CompletionOrder::Ingress,
+        &mut default_evaluate,
+    );
+    ensure(
+        t3.decisions == decisions(&[(2, Decision::Committed)])
+            && status.get(&1) == Some(&Status::RefusedStale)
+            && status.get(&2) == Some(&Status::Committed),
+        &format!("W3 retry: {:?}", t3.decisions),
+    )?;
+    ensure(
+        store.parent().0 == 2
+            && store.slots().get("buf/head") == Some(&(U64, Value::U64(9)))
+            && store.slots().get("buf/text") == Some(&(Ty::Str, Value::Str("two".to_owned()))),
+        "new intent against new basis settled",
+    )
+}
+
 mod run {
     super::super::witness_tests!(
         n1_two_fitting_proposals_settle_in_one_transition,
@@ -625,5 +747,8 @@ mod run {
         duplicate_target_is_refused_at_settlement,
         infrastructure_fault_voids_the_attempt,
         capacity_deferral_keeps_the_observation,
+        n2_stale_candidate_before_fresh_does_not_block_key,
+        l4_refused_and_void_ticks_leave_store_unchanged,
+        w3_resubmitted_intent_against_new_basis_succeeds,
     );
 }
