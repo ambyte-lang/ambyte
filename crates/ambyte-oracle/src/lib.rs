@@ -22,6 +22,7 @@ mod fault;
 pub mod harness;
 pub mod ir;
 pub mod observation;
+pub mod package;
 pub mod ports;
 pub mod profile;
 pub mod schedule;

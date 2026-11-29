@@ -1,0 +1,200 @@
+//! This module owns a decoder for the canonical CBOR subset the retained package uses: unsigned integers,
+//! byte strings, text strings, arrays and maps with text keys, all of definite length and in shortest form.
+//!
+//! Anything else is an error. The input is untrusted bytes: no length is trusted before the bytes it counts
+//! are known to exist, nothing is preallocated from a declared length, and nesting is limited.
+
+#![deny(clippy::arithmetic_side_effects)]
+
+/// The deepest nesting the decoder follows.
+const MAX_DEPTH: u8 = 32;
+
+/// A decoded item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Cbor {
+    /// An unsigned integer.
+    Uint(u64),
+    /// A byte string.
+    Bytes(Vec<u8>),
+    /// A text string.
+    Text(String),
+    /// An array.
+    Array(Vec<Cbor>),
+    /// A map with text keys, in encoded order.
+    Map(Vec<(String, Cbor)>),
+}
+
+/// Why bytes are not in the supported canonical CBOR subset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CborError {
+    /// The input ends inside an item.
+    Truncated,
+    /// Bytes follow the one top-level item.
+    TrailingBytes,
+    /// An integer or length is not in its shortest form.
+    NotShortest,
+    /// A major type, simple value or indefinite length outside the subset, with its initial byte.
+    Unsupported(u8),
+    /// A text string is not UTF-8.
+    InvalidText,
+    /// A map key is not a text string.
+    KeyNotText,
+    /// A map has the same key twice.
+    DuplicateKey,
+    /// Nesting is deeper than the decoder follows.
+    TooDeep,
+}
+
+/// Decode exactly one item that spans the whole input.
+pub(super) fn decode(input: &[u8]) -> Result<Cbor, CborError> {
+    let mut reader = Reader { rest: input };
+    let item = reader.item(0)?;
+    if reader.rest.is_empty() {
+        Ok(item)
+    } else {
+        Err(CborError::TrailingBytes)
+    }
+}
+
+struct Reader<'a> {
+    rest: &'a [u8],
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, count: usize) -> Result<&'a [u8], CborError> {
+        let (head, tail) = self
+            .rest
+            .split_at_checked(count)
+            .ok_or(CborError::Truncated)?;
+        self.rest = tail;
+        Ok(head)
+    }
+
+    /// The argument of an item head: its value and the shortest-form check.
+    fn argument(&mut self, info: u8, initial: u8) -> Result<u64, CborError> {
+        let (width, least): (usize, u64) = match info {
+            0..=23 => return Ok(u64::from(info)),
+            24 => (1, 24),
+            25 => (2, 0x100),
+            26 => (4, 0x1_0000),
+            27 => (8, 0x1_0000_0000),
+            _ => return Err(CborError::Unsupported(initial)),
+        };
+        let value = self
+            .take(width)?
+            .iter()
+            .fold(0_u64, |acc, byte| (acc << 8) | u64::from(*byte));
+        if value < least {
+            return Err(CborError::NotShortest);
+        }
+        Ok(value)
+    }
+
+    /// A declared byte length, as a count the remaining input can hold.
+    fn length(&self, declared: u64) -> Result<usize, CborError> {
+        usize::try_from(declared)
+            .ok()
+            .filter(|n| *n <= self.rest.len())
+            .ok_or(CborError::Truncated)
+    }
+
+    fn text(&mut self, declared: u64) -> Result<String, CborError> {
+        let bytes = self.take(self.length(declared)?)?;
+        String::from_utf8(bytes.to_vec()).map_err(|_| CborError::InvalidText)
+    }
+
+    fn item(&mut self, depth: u8) -> Result<Cbor, CborError> {
+        if depth > MAX_DEPTH {
+            return Err(CborError::TooDeep);
+        }
+        let initial = *self.take(1)?.first().ok_or(CborError::Truncated)?;
+        let argument = self.argument(initial & 0x1F, initial)?;
+        let deeper = depth.saturating_add(1);
+        match initial >> 5 {
+            0 => Ok(Cbor::Uint(argument)),
+            2 => Ok(Cbor::Bytes(self.take(self.length(argument)?)?.to_vec())),
+            3 => self.text(argument).map(Cbor::Text),
+            4 => {
+                // Every item is at least one byte, so a count above the remaining input is truncated.
+                let count = self.length(argument)?;
+                let mut items = Vec::new();
+                for _ in 0..count {
+                    items.push(self.item(deeper)?);
+                }
+                Ok(Cbor::Array(items))
+            }
+            5 => {
+                let count = self.length(argument)?;
+                let mut entries: Vec<(String, Cbor)> = Vec::new();
+                for _ in 0..count {
+                    let Cbor::Text(key) = self.item(deeper)? else {
+                        return Err(CborError::KeyNotText);
+                    };
+                    if entries.iter().any(|(seen, _)| *seen == key) {
+                        return Err(CborError::DuplicateKey);
+                    }
+                    entries.push((key, self.item(deeper)?));
+                }
+                Ok(Cbor::Map(entries))
+            }
+            _ => Err(CborError::Unsupported(initial)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode, Cbor, CborError};
+
+    #[test]
+    fn decodes_the_five_supported_kinds() {
+        // {"a": [1, h'02', "t"]}
+        let bytes = [0xA1, 0x61, b'a', 0x83, 0x01, 0x41, 0x02, 0x61, b't'];
+        let items = vec![
+            Cbor::Uint(1),
+            Cbor::Bytes(vec![2]),
+            Cbor::Text("t".to_owned()),
+        ];
+        assert_eq!(
+            decode(&bytes),
+            Ok(Cbor::Map(vec![("a".to_owned(), Cbor::Array(items))]))
+        );
+    }
+
+    #[test]
+    fn rejects_what_is_outside_the_subset() {
+        let cases: [(&[u8], CborError); 9] = [
+            (&[], CborError::Truncated),
+            (&[0x01, 0x01], CborError::TrailingBytes),
+            (&[0x18, 0x17], CborError::NotShortest),
+            (&[0x19, 0x00, 0xFF], CborError::NotShortest),
+            (&[0x20], CborError::Unsupported(0x20)),
+            (&[0xF5], CborError::Unsupported(0xF5)),
+            (&[0x9F, 0xFF], CborError::Unsupported(0x9F)),
+            (&[0xA1, 0x01, 0x01], CborError::KeyNotText),
+            (
+                &[0xA2, 0x61, b'a', 0x01, 0x61, b'a', 0x02],
+                CborError::DuplicateKey,
+            ),
+        ];
+        for (bytes, error) in cases {
+            assert_eq!(decode(bytes), Err(error), "input {bytes:02x?}");
+        }
+    }
+
+    #[test]
+    fn rejects_lengths_beyond_the_input_without_allocating_them() {
+        // A byte string, a text string and an array that each declare 2^64 - 1 items.
+        for major in [0x5B_u8, 0x7B, 0x9B] {
+            let mut bytes = vec![major];
+            bytes.extend_from_slice(&[0xFF; 8]);
+            assert_eq!(
+                decode(&bytes),
+                Err(CborError::Truncated),
+                "major {major:02x}"
+            );
+        }
+        assert_eq!(decode(&[0x62, 0xFF, 0xFE]), Err(CborError::InvalidText));
+        assert_eq!(decode(&[0x81; 64]), Err(CborError::TooDeep));
+    }
+}

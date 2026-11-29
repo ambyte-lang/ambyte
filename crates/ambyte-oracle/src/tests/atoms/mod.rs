@@ -11,6 +11,7 @@
 mod mutants;
 mod pricing;
 mod representation;
+mod translation;
 mod witnesses;
 
 use std::collections::{BTreeMap, BTreeSet};
