@@ -9,6 +9,9 @@ use crate::ports::{Basis, Intrinsics};
 
 impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
     /// Create the instances of one region; return the binding of its result.
+    ///
+    /// The result follows every step of the region, so it is gated by all of the region's guards: after a
+    /// guard that failed or is inactive the region has no result, even if the result was bound before it.
     pub(super) fn instantiate(
         &mut self,
         region: &'p Region,
@@ -51,10 +54,15 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 env.insert(step.name.clone(), Binding::Inst(me));
             }
         }
-        match &region.result {
-            Some(name) => lookup(&env, name),
-            None => Ok(Binding::Bound(Value::Unit)),
-        }
+        let result = match &region.result {
+            Some(name) => lookup(&env, name)?,
+            None => Binding::Bound(Value::Unit),
+        };
+        Ok(if guards.is_empty() {
+            result
+        } else {
+            Binding::Gated(Box::new(result), guards)
+        })
     }
 
     pub(super) fn expand_loop(

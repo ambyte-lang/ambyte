@@ -1,6 +1,6 @@
 //! Review witnesses (2026-11-29 review of Ambyte Core Semantics v0).
 //!
-//! Three groups. `rules` strengthens rule records whose named tests a plausible wrong evaluator
+//! Four groups. `rules` and `guards` strengthen rule records whose named tests a plausible wrong evaluator
 //! would pass. `law` checks the canonical encoding against digests computed by an independent encoder, and
 //! schedule invariance over every schedule of the small plans, not a sample. `gaps` pins behaviour the
 //! specification leaves open: each `gap_` test asserts what the oracle does today, so a ruling that changes
@@ -11,6 +11,7 @@
 //! code with `observation.rs`.
 
 mod gaps;
+mod guards;
 mod law;
 mod rules;
 

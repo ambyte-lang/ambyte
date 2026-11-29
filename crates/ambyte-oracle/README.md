@@ -144,7 +144,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 62 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
+All 64 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ All 62 tests pass, in 10 repeated parallel runs (the stable toolchain has no shu
 | W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 19 | Pass |
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
-| Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 22 | Pass |
+| Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 24 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
@@ -182,13 +182,13 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 
 | Part | Lines |
 | --- | --- |
-| Library (`src/*.rs`, `src/evaluator/*.rs`) | 2,178 |
-| Tests (`src/tests/*.rs`, `src/tests/review/*.rs`) | 2,824, of which the review witnesses are 952 |
+| Library (`src/*.rs`, `src/evaluator/*.rs`) | 2,197 |
+| Tests (`src/tests/*.rs`, `src/tests/review/*.rs`) | 2,946, of which the review witnesses are 1,074 |
 | Fixtures | 31 (corpus exporter), 98 (digest vectors) and one 153 KB JSON line |
 
 _Table 6. Line counts after `cargo fmt`, with comments and doc comments._
 
-The library alone is about 9% over the target, and the tests nearly double it. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. No file exceeds 500 lines (the largest is `harness.rs` at about 430), and the code was not compressed to meet the target.
+The library alone is about 10% over the target, and the tests nearly double it. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. No file exceeds 500 lines (the largest is `harness.rs` at about 430), and the code was not compressed to meet the target.
 
 ## Ambiguity log
 
@@ -198,7 +198,7 @@ The prototype listed 14 ambiguities; this port added six. Table 7 gives each wit
 | --- | --- | --- | --- |
 | 1 | Order of a top-level failure against one inside a call | Position vector (call sites, then site) lexicographically, then iterations | Wording |
 | 2 | Site-major or round-major order | Site-major, as written | Wording |
-| 3 | Does a guard in an `if` arm guard steps after the `if` | No; the arm's result becomes unavailable | Wording |
+| 3 | Does a guard in an `if` arm guard steps after the `if` | No; the arm's result becomes unavailable, wherever in the arm it was bound. The same holds for a callee body and a loop round (2026-11-29: the oracle let a result bound before the guard through) | Wording |
 | 4 | No word for a structured step whose arm failed | "Blocked": inactive, uncharged, not an occurrence | Wording |
 | 5 | Does an effect after a failed effect run | No, it is blocked | Wording |
 | 6 | Are proposal and reads reported with failures | Yes; a failed evaluation is never settled | Wording |
@@ -237,7 +237,7 @@ These gaps are the next work for anyone extending the oracle.
 
 ## Review witnesses
 
-The 2026-11-29 review of the specification added 22 tests in `src/tests/review/`. They come in three groups. Two of them found defects that are now fixed. `f4_bound_counts_a_comparison_that_can_fail`: the static failure bound counted no failure for a comparison, but a comparison of operands of different types fails with `operand_type`, so one failure could exceed a bound of zero. `violation_observation_does_not_depend_on_the_schedule`: a violation that stopped a run part-way reported the charge reached, which differed between schedules, so one plan had two observations and two digests.
+The 2026-11-29 review of the specification added 24 tests in `src/tests/review/`. They come in three groups. Four of them found three defects that are now fixed. `f4_bound_counts_a_comparison_that_can_fail`: the static failure bound counted no failure for a comparison, but a comparison of operands of different types fails with `operand_type`, so one failure could exceed a bound of zero. `violation_observation_does_not_depend_on_the_schedule`: a violation that stopped a run part-way reported the charge reached, which differed between schedules, so one plan had two observations and two digests. `failed_guard_makes_the_region_result_unavailable` and `failed_guard_in_a_round_stops_the_accumulator`: a region whose result was bound before a guard that then failed still had a result, against ambiguity 3, so an `if`, a call or a fold round yielded a value and the steps that used it ran and were charged. The corpus has no such plan: all 300 observations are the same with and without the fix.
 
 The first group strengthens rule records whose named tests a wrong evaluator would pass. Each mutant in Table 9 was applied to the library by hand, the suite was run, and the mutant was reverted; none is a test-only fault.
 
@@ -255,7 +255,7 @@ The first group strengthens rule records whose named tests a wrong evaluator wou
 
 _Table 9. Mutants and the tests that catch them. "Only the corpus fails" includes the fault-suite tests that run the corpus._
 
-The second group checks two things directly. `observation_digests_match_the_appendix_vectors` compares eight digests with literals computed by `src/tests/fixtures/golden_digests.py`, an encoder written from the specification's Appendix A that shares no code with `observation.rs`. `l1_holds_under_every_schedule_of_the_small_plans` enumerates every schedule of 19 small cases, 10,949 runs in total, and requires one observation per case. The other suites sample 8 or 14 schedules.
+The second group checks two things directly. `observation_digests_match_the_appendix_vectors` compares eight digests with literals computed by `src/tests/fixtures/golden_digests.py`, an encoder written from the specification's Appendix A that shares no code with `observation.rs`. `l1_holds_under_every_schedule_of_the_small_plans` enumerates every schedule of 22 small cases, 15,815 runs in total, and requires one observation per case. The other suites sample 8 or 14 schedules.
 
 The third group, the `gap_` tests, pins behaviour the specification leaves open. Each asserts what the oracle does today, so a ruling that changes the behaviour must change the test. Table 10 lists them.
 

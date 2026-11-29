@@ -1,6 +1,6 @@
 //! The digest and the law: the canonical encoding against independent vectors, and L1 over every schedule.
 
-use super::{c, empty, ensure, none, observe, rules, single, write, U64};
+use super::{c, empty, ensure, guards, none, observe, rules, single, write, U64};
 use crate::context::Invocation;
 use crate::evaluate;
 use crate::harness::{MemoryBasis, MemoryIntrinsics};
@@ -252,6 +252,9 @@ pub(crate) fn l1_holds_under_every_schedule_of_the_small_plans() -> Result<(), S
         (rules::call_with_failed_argument(), empty(), none()),
         (rules::failing_fold(), empty(), none()),
         (rules::write_in_unselected_arm(), empty(), none()),
+        (guards::guard_after_result_in_arm(), empty(), none()),
+        (guards::guard_after_result_in_callee(), empty(), none()),
+        (guards::guarded_fold(), empty(), none()),
     ];
     let mut total = 0_usize;
     for (plan, basis, inv) in &cases {

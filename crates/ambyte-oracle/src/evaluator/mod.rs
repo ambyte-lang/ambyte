@@ -3,7 +3,8 @@
 //! Every step occurrence is an instance with an identity. An instance is ready when each data, control and
 //! effect input, or each awaited sub-region result, is final. The schedule picks one ready instance at a time.
 //! An instance whose input did not produce a value becomes blocked: inactive, uncharged, not a failure (A2,
-//! A3). Every other instance runs to a value or a failure and is charged its tariff price (A4, A5, C3). A
+//! A3). The result of a region is such an input: it has a value only if every guard of the region passed,
+//! wherever in the region the result was bound. Every other instance runs to a value or a failure and is charged its tariff price (A4, A5, C3). A
 //! schedule's request to stop is ignored (A6). The meter, failures, reads and proposal are core-owned.
 
 use std::collections::BTreeMap;
@@ -28,6 +29,8 @@ type InstId = usize;
 enum Binding {
     Inst(InstId),
     Bound(Value),
+    /// The result of a region that has guards: the inner binding, available only if every guard passed.
+    Gated(Box<Binding>, Vec<InstId>),
 }
 
 type Env = BTreeMap<String, Binding>;
@@ -182,6 +185,9 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 .insts
                 .get(*i)
                 .is_some_and(|x| x.state != State::Pending),
+            Binding::Gated(inner, guards) => {
+                self.is_final(inner) && guards.iter().all(|g| self.is_final(&Binding::Inst(*g)))
+            }
         }
     }
 
@@ -192,6 +198,11 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 Some(State::Done(v)) => Some(v.clone()),
                 _ => None,
             },
+            Binding::Gated(inner, guards) => guards
+                .iter()
+                .all(|g| self.value(&Binding::Inst(*g)).is_some())
+                .then(|| self.value(inner))
+                .flatten(),
         }
     }
 
