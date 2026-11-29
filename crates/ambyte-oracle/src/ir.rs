@@ -218,19 +218,29 @@ fn refs(key: &[KeyPart]) -> Vec<&str> {
         .collect()
 }
 
-/// Render a slot key; the selector is evaluated in the core, never by the adapter.
-pub(crate) fn render_key(key: &[KeyPart], args: &[Value]) -> String {
+/// Render a slot key by concatenating its fragments (Section 2.8); the selector is evaluated in the core,
+/// never by the adapter. `None` if a referenced value is not a scalar: `Unit` and `List` are not fragments.
+pub(crate) fn render_key(key: &[KeyPart], args: &[Value]) -> Option<String> {
     let mut refs = args.iter();
-    key.iter()
-        .map(|p| match p {
-            KeyPart::Text(t) => t.clone(),
-            KeyPart::Ref(_) => match refs.next() {
-                Some(Value::U64(v)) => v.to_string(),
-                Some(Value::I8(v)) => v.to_string(),
-                Some(Value::Bool(b)) => b.to_string(),
-                Some(Value::Str(s)) => s.clone(),
-                Some(Value::Unit | Value::List(_)) | None => String::new(),
+    let mut out = String::new();
+    for part in key {
+        match part {
+            KeyPart::Text(t) => out.push_str(t),
+            KeyPart::Ref(_) => match refs.next()? {
+                Value::U64(v) => out.push_str(&v.to_string()),
+                Value::I8(v) => out.push_str(&v.to_string()),
+                Value::Bool(b) => out.push_str(&b.to_string()),
+                Value::Str(s) => out.push_str(s),
+                Value::Unit | Value::List(_) => return None,
             },
-        })
-        .collect()
+        }
+    }
+    Some(out)
+}
+
+/// Whether text is a canonical slot spelling (Section 2.8): one or more non-empty components joined by one
+/// `/`, with no leading, trailing or doubled separator.
+#[must_use]
+pub fn canonical_slot(text: &str) -> bool {
+    text.split('/').all(|component| !component.is_empty())
 }

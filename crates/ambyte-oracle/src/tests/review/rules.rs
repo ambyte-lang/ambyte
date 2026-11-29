@@ -367,7 +367,12 @@ pub(crate) fn callee_returning_its_parameter_waits_for_the_call() -> Result<(), 
     ];
     let plan = program("call-returns-parameter", &[], region(body, Some("z")));
     // charge: const 1 (a) + call 4 + const 1 (u) + arith.U64 3 = 9
-    check_plan(&plan, &empty(), &none(), &want(Outcome::Value(Value::U64(10)), 9))
+    check_plan(
+        &plan,
+        &empty(),
+        &none(),
+        &want(Outcome::Value(Value::U64(10)), 9),
+    )
 }
 
 mod run {

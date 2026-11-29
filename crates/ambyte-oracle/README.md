@@ -144,7 +144,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 64 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
+All 74 tests pass (2026-11-29, after the review rulings; the 64-test suite before them was also run 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -263,9 +263,6 @@ The third group, the `gap_` tests, pins behaviour the specification leaves open.
 | --- | --- |
 | `gap_capacity_skips_a_candidate_that_does_not_fit` | Whether D4 skips a candidate that does not fit or stops at it |
 | `gap_commit_without_effects_keeps_the_parent` | Whether a tick that commits no effect produces a new parent |
-| `gap_violation_settles_as_a_language_failure` | What the host does with a violation |
-| `gap_uncovered_writes_to_one_target_both_commit` | Whether the host checks that a proposal lies inside its keys |
 | `gap_a_key_value_can_add_path_components` | How a value is rendered into a slot path |
-| `gap_equal_component_paths_are_distinct_targets` | Whether a slot is a string or a path of components |
 
-_Table 10. Pinned gaps. `REVIEW_ANSWERS.md` at the repository root gives each one's finding._
+_Table 10. Pinned gaps. Three earlier gaps were settled by owner rulings on 2026-11-29 and are now rule tests: `host_settles_a_violation_as_its_own_outcome`, `host_refuses_a_proposal_outside_its_keys`, and the canonical-slot tests in `tests/review/conformance.rs`. The specification's Section 7.4 lists what is still open._

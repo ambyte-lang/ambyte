@@ -136,6 +136,12 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         let Op::Call(function, _) = &step.op else {
             return Ok(());
         };
+        if args.iter().any(|a| a.ty().is_none()) {
+            return Err(Violation::MalformedPlan(format!(
+                "call argument at site {} is not a scalar",
+                step.site.0
+            )));
+        }
         let env: Env = function
             .params
             .iter()

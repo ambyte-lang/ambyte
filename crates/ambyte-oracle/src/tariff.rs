@@ -67,6 +67,14 @@ impl Tariff {
         }
     }
 
+    /// This tariff with one primitive's price removed, to test what a plan needs priced.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn without(mut self, primitive: Primitive) -> Self {
+        self.prices.remove(&primitive);
+        self
+    }
+
     /// The tariff version.
     #[must_use]
     pub fn version(&self) -> &str {

@@ -17,7 +17,7 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
         let malformed = || Violation::MalformedPlan(format!("operands at site {}", step.site.0));
         Ok(match &step.op {
             Op::Read(key, ty) => {
-                let k = crate::ir::render_key(key, args);
+                let k = slot(step, key, args)?;
                 match self.basis.read_slot(&k) {
                     SlotRead::Absent => {
                         self.reads.push(ReadDep::Absent(k));
@@ -34,7 +34,7 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                 }
             }
             Op::Has(key) => {
-                let k = crate::ir::render_key(key, args);
+                let k = slot(step, key, args)?;
                 let present = matches!(self.basis.read_slot(&k), SlotRead::Present(..));
                 self.reads.push(if present {
                     ReadDep::Slot(k)
@@ -49,6 +49,7 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                 if value.ty() != Some(*ty) {
                     return Err(malformed());
                 }
+                let target = slot(step, key, args)?;
                 let id = self
                     .insts
                     .get(i)
@@ -56,7 +57,7 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                     .ok_or_else(malformed)?;
                 self.proposal.push(Effect {
                     id,
-                    target: crate::ir::render_key(key, args),
+                    target,
                     ty: *ty,
                     value,
                 });
@@ -65,5 +66,21 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
             }
             _ => return Err(malformed()),
         })
+    }
+}
+
+/// Render a step's key to a slot. A non-scalar fragment or a non-canonical spelling is a violation
+/// (Sections 2.8 and 3.4), whether the text came from a literal, an argument or a value read from the basis.
+fn slot(step: &Step, key: &[KeyPart], args: &[Value]) -> Result<String, Violation> {
+    let rendered = crate::ir::render_key(key, args).ok_or_else(|| {
+        Violation::MalformedPlan(format!("key part at site {} is not a scalar", step.site.0))
+    })?;
+    if crate::ir::canonical_slot(&rendered) {
+        Ok(rendered)
+    } else {
+        Err(Violation::MalformedPlan(format!(
+            "key at site {} is not a canonical slot",
+            step.site.0
+        )))
     }
 }

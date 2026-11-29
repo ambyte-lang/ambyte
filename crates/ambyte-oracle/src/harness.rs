@@ -344,7 +344,9 @@ fn settle(
     remaining: &mut u64,
 ) -> (Decision, Option<Status>) {
     match obs.outcome() {
-        Outcome::Violation(_) => return (Decision::RefusedViolation, Some(Status::RefusedViolation)),
+        Outcome::Violation(_) => {
+            return (Decision::RefusedViolation, Some(Status::RefusedViolation))
+        }
         Outcome::Failures(_) => return (Decision::Failed, Some(Status::Failed)),
         Outcome::Value(_) => {}
     }
@@ -355,7 +357,10 @@ fn settle(
             ReadDep::Slot(k) | ReadDep::Absent(k) => k,
         })
         .chain(obs.proposal().iter().map(|e| &e.target));
-    if let Some(outside) = touched.into_iter().find(|s| !keys.iter().any(|k| covers(k, s))) {
+    if let Some(outside) = touched
+        .into_iter()
+        .find(|s| !keys.iter().any(|k| covers(k, s)))
+    {
         return (
             Decision::RefusedOutsideKeys(outside.clone()),
             Some(Status::RefusedOutsideKeys),

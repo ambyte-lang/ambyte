@@ -10,6 +10,7 @@
 //! The digest literals come from `fixtures/golden_digests.py`, which encodes from Appendix A and shares no
 //! code with `observation.rs`.
 
+mod conformance;
 mod gaps;
 mod guards;
 mod law;

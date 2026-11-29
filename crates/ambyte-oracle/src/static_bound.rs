@@ -73,6 +73,13 @@ fn region_bound(region: &Region, tariff: &Tariff) -> Result<Bound, BoundError> {
 }
 
 fn step_bound(step: &Step, tariff: &Tariff) -> Result<Bound, BoundError> {
+    // A loop of zero rounds has no round entry: it bounds nothing and needs no round price.
+    if let Op::Loop { rounds: 0, .. } = &step.op {
+        return Ok(Bound {
+            charge: 0,
+            failures: 0,
+        });
+    }
     let kind = primitive(&step.op);
     let price = tariff.price(kind).ok_or(BoundError::Unpriced(kind))?;
     let add = |a: u64, b: u64| a.checked_add(b).ok_or(BoundError::Overflow);

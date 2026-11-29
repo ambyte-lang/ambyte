@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 mod slots;
 mod structure;
+mod wellformed;
 
 use crate::context::{AdmittedContext, Invocation};
 use crate::fault::{self, Fault};
@@ -82,6 +83,9 @@ pub fn evaluate(
     }
     if basis.id() != invocation.basis {
         return violation(Violation::BasisMismatch);
+    }
+    if let Err(v) = wellformed::check(plan) {
+        return violation(v);
     }
     let regrouped;
     let body = if fault::active(Fault::Regroup) {
@@ -261,11 +265,14 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             return Ok(());
         };
         let step = inst.step;
-        let kind = primitive(&step.op);
-        let price = self.tariff.price(kind).ok_or(Violation::Unpriced(kind))?;
-        // A loop head charges nothing itself: each round entry charges its own round event.
-        let times = u64::from(inst.round || !matches!(step.op, Op::Loop { .. }));
-        let cost = price.checked_mul(times).ok_or(Violation::ChargeOverflow)?;
+        // A loop head charges nothing itself, so it needs no price: each round entry charges its own round
+        // event, and a loop of zero rounds has none.
+        let cost = if !inst.round && matches!(step.op, Op::Loop { .. }) {
+            0
+        } else {
+            let kind = primitive(&step.op);
+            self.tariff.price(kind).ok_or(Violation::Unpriced(kind))?
+        };
         self.charge = self
             .charge
             .checked_add(cost)

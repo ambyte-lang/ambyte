@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{c, empty, ensure, intent, key, none, operation, tick, write, U64};
+use super::{c, ensure, intent, key, operation, tick, write, U64};
 use crate::context::AdmittedContext;
 use crate::harness::{Decision, MemoryStore, Operation};
 use crate::ir::{Op, Program, Value};
 use crate::observation::{Outcome, ReadDep};
 use crate::tariff::Tariff;
 use crate::tests::{
-    all_capabilities, check_plan, effect, invocation, memory, n, program, programs, region, step,
-    text, var, versions, Expected,
+    all_capabilities, check_plan, invocation, memory, n, program, programs, region, step, text,
+    var, versions, Expected,
 };
 
 fn prefix_key(args: &BTreeMap<String, Value>) -> BTreeSet<String> {
@@ -139,40 +139,6 @@ pub(crate) fn gap_a_key_value_can_add_path_components() -> Result<(), String> {
     check_plan(&plan, &basis, &inv, &expected)
 }
 
-/// Key coverage compares components and drops empty ones, but targets are compared as strings. `buf/head`
-/// and `buf//head` are one path to the keys and two targets to D8 and the store: a proposal that writes both
-/// is not a duplicate, and both are stored.
-pub(crate) fn gap_equal_component_paths_are_distinct_targets() -> Result<(), String> {
-    let body = vec![
-        step(1, "one", c(1)),
-        step(2, "w1", write(vec![text("buf/head")], "one", &[])),
-        step(3, "w2", write(vec![text("buf//head")], "one", &[])),
-    ];
-    let plan = program("two-spellings", &[], region(body, Some("one")));
-    // charge: const 1 + write 6 × 2 = 13
-    let expected = Expected {
-        outcome: Outcome::Value(Value::U64(1)),
-        proposal: vec![
-            effect(2, &[], "buf/head", U64, Value::U64(1)),
-            effect(3, &[], "buf//head", U64, Value::U64(1)),
-        ],
-        reads: vec![],
-        charge: 13,
-    };
-    check_plan(&plan, &empty(), &none(), &expected)?;
-    ensure(
-        crate::harness::covers("buf/head", "buf//head")
-            && crate::harness::covers("buf//head", "buf/head"),
-        "the two spellings cover each other",
-    )?;
-    let op = operation(plan, |_| key("buf"));
-    let mut store = MemoryStore::new(BTreeMap::new());
-    let got = tick(&mut store, &[intent(0, &op, &[])], 128);
-    let expected: BTreeMap<u64, Decision> = [(0, Decision::Committed)].into();
-    ensure(got == expected, &format!("two spellings: {got:?}"))?;
-    ensure(store.slots().len() == 2, "both spellings are stored")
-}
-
 mod run {
     crate::tests::witness_tests!(
         gap_capacity_skips_a_candidate_that_does_not_fit,
@@ -180,6 +146,5 @@ mod run {
         host_settles_a_violation_as_its_own_outcome,
         host_refuses_a_proposal_outside_its_keys,
         gap_a_key_value_can_add_path_components,
-        gap_equal_component_paths_are_distinct_targets,
     );
 }

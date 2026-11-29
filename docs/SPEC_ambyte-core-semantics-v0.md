@@ -178,7 +178,7 @@ _Table 3. Instance states. "Completed" means final: done, failed or inactive. Th
 
 ### 2.8 Key expressions and slots (proposed adapter)
 
-**Status: proposed in ADR-0003; adopted by the owner on 2026-11-29 as the target. The oracle does not yet validate canonical spelling.** This section is the one rule for slots and key rendering in this document.
+**Status: proposed in ADR-0003; adopted by the owner on 2026-11-29. The oracle refuses a non-canonical slot and a non-scalar fragment (2026-11-29).** This section is the one rule for slots and key rendering in this document.
 
 A **slot** is a non-empty sequence of non-empty string **components**, none containing `/`. Its canonical text is those components joined by one `/`, with no leading, trailing or doubled separator. The empty component sequence is allowed only as the root conflict key, which covers every slot; it is not a slot that can be read or written. There is no Unicode normalization and no special treatment of `.` or `..`. Two slots are the same when their component sequences are equal, which for canonical spellings is when their texts are equal.
 
@@ -193,7 +193,7 @@ For example, the literal `buf/` followed by a name whose value is the $\mathsf{U
 
 Every slot in an admitted basis must also have a canonical spelling. A string read from the basis and used as a fragment needs a proof over the admitted basis and input domain, or a checked admission restriction; admission that sees only the plan cannot inspect it. If that obligation cannot be met, the invocation is not admitted. A run-time failure code or a dynamic validation protocol would be a separate design, not an implicit fallback.
 
-The oracle concatenates fragments as above but does not refuse a non-canonical result. Its store looks slots up by exact string, while key coverage drops empty components, so `buf/head` and `buf//head` are two targets to the store and to D8 and one path to coverage. The gap tests in Section 7.4 pin this. Canonical-path admission and its witnesses are still owed before this adapter can be claimed to conform for arbitrary inputs.
+The oracle concatenates fragments as above and reports a non-canonical result, or a non-scalar fragment, as a violation. It checks a literal-only key before any step runs (rule 7 of Section 2.2) and a key with a name when it is rendered. A host must also keep every slot of an admitted basis canonical; the oracle's in-memory store does not check that. Still owed: how to admit a selector string read from the basis, so that this violation cannot occur for an admitted invocation.
 
 ## 3. Configurations and transitions
 
@@ -615,7 +615,9 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | F4 | Adopted, tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f4_bound_counts_a_comparison_that_can_fail` |
 | F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`. Limit: its plan makes no reads or effects, so clearing them is untested |
 | Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`. Limit: no witness for a non-scalar key part or call argument, which the oracle does not yet report (Section 7.4) |
-| Key adapter (2.8) | Adopted 2026-11-29 as the target (ADR-0003); not supported | The oracle does not validate canonical spelling. `gap_a_key_value_can_add_path_components` and `gap_equal_component_paths_are_distinct_targets` pin what it does |
+| Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
+| A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
+| Key adapter (2.8) | Adopted 2026-11-29 (ADR-0003), tested | `non_canonical_literal_key_is_not_well_formed`, `non_canonical_rendered_key_is_a_violation`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation`, `gap_a_key_value_can_add_path_components`. Not tested: canonical slots in the basis itself |
 | Duplicate effects kept | Adopted, tested | `duplicate_effects_are_preserved_in_the_proposal` |
 | Infrastructure layer | Adopted, tested | `infrastructure_fault_voids_the_attempt`. Limit: no mixed-fault batch and no interrupted commit |
 | Digest (N6), Appendix A | Adopted 2026-11-27, tested | `digest_distinguishes_observations`, `digest_binds_each_part_separately`, `observation_digests_match_the_appendix_vectors` |
@@ -640,7 +642,7 @@ _Table 10. Rule records. Nothing in this edition is mechanically checked. The L1
 1. **W9**: one compiler-produced typed-read operation, run through a named Echo entry point. The witness compares the whole observation and $C_{\text{oracle}} = C_{\text{Echo}} \le U_{\text{compiler}} \le B$.
 2. Apply the fourth review's non-blocking notes (P3-1, P3-2, P4-1, P5-1) in a later edit with its own review, so the approved text stays as reviewed. Mechanise L1 for the finite dependency model, for example in Lean.
 3. Review the L2 argument for the abstract bound calculator and the L3 proof.
-4. Bring the oracle to the adopted key adapter (Section 2.8): refuse non-canonical slots, and report a non-scalar key part or call argument as a violation, each with a witness.
+4. Specify how a selector string read from the basis is admitted, so that a non-canonical rendered key cannot occur for an admitted invocation (Section 2.8).
 5. Decide the questions in Section 7.4.
 
 ### 7.4 Open decisions
@@ -651,7 +653,7 @@ The owner's rulings of 2026-11-29 closed three earlier rows. A violation is refu
 
 | Question | Oracle today | Pinned by |
 | --- | ---- | ---- |
-| Slots and key rendering: resolved by Section 2.8. Remaining: canonical-path admission and its witnesses, and how to admit a selector string read from the basis | Concatenates fragments without checking the result. `buf/` followed by the value `1/head` is the slot `buf/1/head`. `buf/head` and `buf//head` are two slots to the store and to D8, and one path to key coverage | `gap_a_key_value_can_add_path_components`, `gap_equal_component_paths_are_distinct_targets` |
+| Slots and key rendering: resolved by Section 2.8. Remaining: how to admit a selector string read from the basis, and canonical slots in the basis | Refuses a non-canonical or non-scalar rendered key as a violation. `buf/` followed by the value `1/head` is the slot `buf/1/head` | `gap_a_key_value_can_add_path_components`, `non_canonical_rendered_key_is_a_violation` |
 | D4: what unit is capacity counted in, and does allocation stop at the first candidate that does not fit? | Counted in effects. A candidate that does not fit is skipped, and later candidates that fit still commit | `gap_capacity_skips_a_candidate_that_does_not_fit` |
 | L4: does a tick that commits only proposals with no effects produce a new parent? | No. The parent advances only when an effect is settled | `gap_commit_without_effects_keeps_the_parent` |
 | Are parameters typed? | No. A wrongly typed argument is an $\mathsf{operand\_type}$ failure in arithmetic or a comparison, and a violation as the condition of a `require` or `if` or the value of a `write`. A $\mathsf{Unit}$ or $\mathsf{List}$ key part renders as the empty string, and a call accepts a $\mathsf{Unit}$ or $\mathsf{List}$ argument; Section 3.4 makes both violations | `f4_bound_counts_a_comparison_that_can_fail`, `violation_observation_does_not_depend_on_the_schedule` |
