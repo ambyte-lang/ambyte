@@ -60,9 +60,10 @@ pub(crate) fn gap_commit_without_effects_keeps_the_parent() -> Result<(), String
     ensure(store.parent().0 == 0, "the parent advanced without a write")
 }
 
-/// Section 4.3 says a violation is not an outcome, and Table 7 has no layer for it. The oracle's host
-/// settles a violation exactly like a language failure: terminal `Failed`.
-pub(crate) fn gap_violation_settles_as_a_language_failure() -> Result<(), String> {
+/// Owner ruling 2026-11-29 (decision 5): a violation is its own host outcome, not a language failure. It
+/// means something upstream is broken (here, a static bound below the charge), so the host refuses the intent
+/// terminally and settles nothing.
+pub(crate) fn host_settles_a_violation_as_its_own_outcome() -> Result<(), String> {
     let plan = programs::w1();
     let broken_bound = Operation {
         context: AdmittedContext::with_bound(
@@ -76,7 +77,7 @@ pub(crate) fn gap_violation_settles_as_a_language_failure() -> Result<(), String
     };
     let mut store = MemoryStore::new(BTreeMap::new());
     let got = tick(&mut store, &[intent(0, &broken_bound, &[])], 128);
-    let expected: BTreeMap<u64, Decision> = [(0, Decision::Failed)].into();
+    let expected: BTreeMap<u64, Decision> = [(0, Decision::RefusedViolation)].into();
     ensure(got == expected, &format!("violation: {got:?}"))
 }
 
@@ -88,28 +89,27 @@ fn set_x(value: u64, name: &str) -> Program {
     program(name, &[], region(body, Some("v")))
 }
 
-/// D8 leaves two proposals on one target to the keys (D3), and L4 takes the union of the selected proposals.
-/// Both assume the keys cover the writes. The host does not check that: with keys that do not cover `X`, two
-/// proposals that write `X` both commit, and the later one in ingress order silently wins.
-pub(crate) fn gap_uncovered_writes_to_one_target_both_commit() -> Result<(), String> {
+/// Owner ruling 2026-11-29 (decision 4): the host refuses, terminally and before capacity, a proposal that
+/// reads or writes a slot outside its keys. Without the check, two proposals whose keys do not cover `X` both
+/// wrote `X` and the later one in ingress order silently won; L3 rested entirely on the compiler.
+pub(crate) fn host_refuses_a_proposal_outside_its_keys() -> Result<(), String> {
     let (one, two) = (
         operation(set_x(1, "set-1"), |_| key("A")),
         operation(set_x(2, "set-2"), |_| key("B")),
     );
-    for (first, second, last) in [(&one, &two, 2), (&two, &one, 1)] {
+    for (first, second) in [(&one, &two), (&two, &one)] {
         let mut store = MemoryStore::new(BTreeMap::new());
         let got = tick(
             &mut store,
             &[intent(0, first, &[]), intent(1, second, &[])],
             128,
         );
-        let expected: BTreeMap<u64, Decision> =
-            [(0, Decision::Committed), (1, Decision::Committed)].into();
+        let refused = || Decision::RefusedOutsideKeys(n("X"));
+        let expected: BTreeMap<u64, Decision> = [(0, refused()), (1, refused())].into();
         ensure(got == expected, &format!("uncovered writes: {got:?}"))?;
-        let x = store.slots().get("X").cloned();
         ensure(
-            x == Some((U64, Value::U64(last))),
-            &format!("X after both commit: {x:?}"),
+            store.slots().is_empty() && store.parent().0 == 0,
+            "nothing settles when every proposal is refused",
         )?;
     }
     Ok(())
@@ -177,8 +177,8 @@ mod run {
     crate::tests::witness_tests!(
         gap_capacity_skips_a_candidate_that_does_not_fit,
         gap_commit_without_effects_keeps_the_parent,
-        gap_violation_settles_as_a_language_failure,
-        gap_uncovered_writes_to_one_target_both_commit,
+        host_settles_a_violation_as_its_own_outcome,
+        host_refuses_a_proposal_outside_its_keys,
         gap_a_key_value_can_add_path_components,
         gap_equal_component_paths_are_distinct_targets,
     );

@@ -3,7 +3,9 @@
 //! A tick freezes its candidates and basis (D1) and considers intents in ingress order (D2). Each candidate is
 //! first checked for exact-basis validity against the frozen parent S (N2, W1); a stale one is refused at once
 //! (W2). A fresh one is selected if none of its keys overlaps a held key (D3). Every selected intent is
-//! evaluated against S, then settled in ingress order (D4): a failed outcome is terminal; a proposal with two
+//! evaluated against S, then settled in ingress order (D4): a violation is refused terminally as its own
+//! outcome; a failed outcome is terminal; a proposal that reads or writes a slot outside its keys is refused
+//! terminally (2026-11-29 rulings); a proposal with two
 //! effects on one target is refused (echo#1027's one-effect-per-slot rule, within one proposal); capacity is
 //! allocated last. Every proposal that commits composes into one atomic successor S′ (N1). No intermediate
 //! state is a parent or visible to evaluations, so accepting A never makes B stale within a tick. There is no
@@ -178,6 +180,10 @@ pub enum Decision {
     RefusedStale,
     /// The proposal holds two effects on this target (host layer; terminal).
     RefusedDuplicateTarget(String),
+    /// The proposal reads or writes this slot, which none of its keys covers (host layer; terminal).
+    RefusedOutsideKeys(String),
+    /// The evaluation reported a violation: something upstream is broken (host layer; terminal).
+    RefusedViolation,
     /// A key was held by an earlier intent this tick; still pending.
     DeferredKeys,
     /// The tick's capacity was used up by earlier intents; still pending.
@@ -199,6 +205,10 @@ pub enum Status {
     RefusedStale,
     /// Terminal duplicate-target refusal.
     RefusedDuplicateTarget,
+    /// Terminal refusal of a proposal outside its keys.
+    RefusedOutsideKeys,
+    /// Terminal refusal of a violation.
+    RefusedViolation,
 }
 
 /// The order selected evaluations finish in. It must never affect a decision.
@@ -302,7 +312,8 @@ pub fn run_tick(
         let Some(obs) = observations.get(&intent.seq) else {
             continue;
         };
-        let (decision, terminal) = settle(obs, &mut remaining);
+        let keys = (intent.op.keys)(&intent.invocation.args);
+        let (decision, terminal) = settle(obs, &keys, &mut remaining);
         if decision == Decision::Committed {
             writes.extend(
                 obs.proposal()
@@ -325,9 +336,30 @@ pub fn run_tick(
     }
 }
 
-fn settle(obs: &Observation, remaining: &mut u64) -> (Decision, Option<Status>) {
-    if !matches!(obs.outcome(), Outcome::Value(_)) {
-        return (Decision::Failed, Some(Status::Failed));
+/// Settlement checks, in order: a violation; a language failure; a read or write outside the keys; two
+/// effects on one target (D8); capacity (D4). Every refusal before capacity is terminal.
+fn settle(
+    obs: &Observation,
+    keys: &BTreeSet<String>,
+    remaining: &mut u64,
+) -> (Decision, Option<Status>) {
+    match obs.outcome() {
+        Outcome::Violation(_) => return (Decision::RefusedViolation, Some(Status::RefusedViolation)),
+        Outcome::Failures(_) => return (Decision::Failed, Some(Status::Failed)),
+        Outcome::Value(_) => {}
+    }
+    let touched = obs
+        .reads()
+        .iter()
+        .map(|r| match r {
+            ReadDep::Slot(k) | ReadDep::Absent(k) => k,
+        })
+        .chain(obs.proposal().iter().map(|e| &e.target));
+    if let Some(outside) = touched.into_iter().find(|s| !keys.iter().any(|k| covers(k, s))) {
+        return (
+            Decision::RefusedOutsideKeys(outside.clone()),
+            Some(Status::RefusedOutsideKeys),
+        );
     }
     let mut seen = BTreeSet::new();
     if let Some(dup) = obs
