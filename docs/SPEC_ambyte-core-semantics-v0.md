@@ -21,12 +21,13 @@ This specification defines what a conforming Ambyte evaluator and host must do f
 
 Two people who implement an evaluator from this document independently should be able to find exactly where their results differ, and which rule decides between them.
 
-The PDF edition is generated from this file and is never edited by hand. To build it:
+The PDF edition is generated from this file and is never edited by hand. It is a build output and is not committed. To build it, run `scripts/build-spec-pdf.sh` from the repository root, optionally with an output path:
 
-```sh
-pandoc docs/SPEC_ambyte-core-semantics-v0.md -o ambyte-core-semantics-v0.pdf \
-  --pdf-engine=tectonic --toc -V geometry:margin=2.2cm -V fontsize=10pt -V colorlinks=true
+```bash
+bash scripts/build-spec-pdf.sh build/ambyte-core-semantics-v0.pdf
 ```
+
+The script needs `pandoc` and `tectonic`.
 
 ## Contents
 
@@ -86,7 +87,7 @@ Arithmetic is $\oplus \in \{+, -, \times\}$ on $\mathsf{I8}$ and $\mathsf{U64}$,
 
 ### 2.2 Plans
 
-A plan $P$ is a tuple $(\mathit{params}, R_0)$, where $R_0$ is the body region, together with the functions it calls. A **region** $R$ is a finite sequence of steps $s_1 \ldots s_k$ in source order, with an optional result name. A **step** $s = (\ell, x, o)$ has a source site $\ell$, a bound name $x$ (none for `require`), and an operation $o$:
+A plan $P$ is a tuple $(\mathit{params}, R_0)$, where $R_0$ is the body region, together with the functions it calls. A **region** $R$ is a finite sequence of steps $s_1 \ldots s_k$ in source order, with an optional result name. A **step** $s = (\ell, \mathit{name}, o)$ has a source site $\ell$, a bound name $\mathit{name}$ (none for `require`), and an operation $o$:
 
 $$
 \begin{aligned}
@@ -96,7 +97,7 @@ o ::=\;& \mathsf{const}\,v \mid \mathsf{arith}_{\oplus,\tau}(a,b) \mid \mathsf{c
 \end{aligned}
 $$
 
-Here $a, b, e$ are names, $n$ is a static round count, and $k$ is a **key expression**: a sequence of literal texts and names. The steps `if`, `loop` and `call` are **structured**; the others are **primitive**.
+Here $a, b, e$ are names, $n$ is a static round count, and $k$ is a **key expression**: a sequence of literal texts and names, which `read`, `has` and `write` consume (Section 2.8). A site $\ell$ is a `u64`, and sites compare numerically. The steps `if`, `loop` and `call` are **structured**; the others are **primitive**.
 
 **Scope.** A name bound by a step is in scope for the later steps of its region and for the regions nested in those steps. A later step may bind the same name again; a use refers to the nearest earlier binding. A loop body also sees the index $i$, a $\mathsf{U64}$, and with a fold the accumulator $\mathit{acc}$. A function body sees only its parameters. A name bound inside an arm, a loop body or a function body is not visible outside it: the enclosing `if`, loop or call binds its own name to the value of the region. A region's result name is any name in scope at the end of the region.
 
@@ -106,7 +107,8 @@ A plan is **well formed** when:
 2. loop counts are static and the call graph is acyclic;
 3. every site is unique within the plan body or function body that contains it, nested regions included;
 4. every name in an `after` list is bound by a `write`;
-5. every type that can be checked statically matches: the operands of $\mathsf{arith}_{\oplus,\tau}$ have type $\tau$, the condition of a `require` or an `if` is a $\mathsf{Bool}$, and the value of a $\mathsf{write}_\tau$ has type $\tau$.
+5. every type that can be checked statically matches: the operands of $\mathsf{arith}_{\oplus,\tau}$ have type $\tau$, the condition of a `require` or an `if` is a $\mathsf{Bool}$, the value of a $\mathsf{write}_\tau$ has type $\tau$, and every name in a key expression and every call argument has a scalar type;
+6. the parameter names of the plan, and of each function, are distinct, and a fold's index name differs from its accumulator name.
 
 Admission accepts only well-formed plans. The plan format of this edition declares no parameter types, so a type that depends on an argument is known only at run time; Section 7.4 records what the oracle does then.
 
@@ -115,47 +117,49 @@ Admission accepts only well-formed plans. The plan format of this edition declar
 A step depends on other steps in three ways:
 
 - **Data**: it consumes a name another step binds.
-- **Control**: it may run only if a `require` earlier in its region passed, and only if the structured step that owns its region ran and, for an `if`, selected its arm.
+- **Control**: it may run only if a `require` earlier in its region passed, and only if its region was entered: the structured step that owns the region ran and, for an `if`, selected its arm, and for a loop, the round was entered.
 - **Effect**: it is a write that names an earlier write in `after`.
 
 Loops and calls make one step run several times, so the exact relation is defined on instances, in Section 2.4.
 
 ### 2.4 Instances
 
-**Identity.** A **step instance** is $\iota = (\kappa, \ell, \rho)$: the **call path** $\kappa$ is the sequence of call sites from $R_0$ down to the step, $\ell$ is the step's site, and the **round vector** $\rho$ holds the index of every loop round that encloses the instance, outermost first, across calls. A **region instance** is a region at one $(\kappa, \rho)$: the body $R_0$, an arm of an `if` instance, one round of a loop instance, or the body of a call instance. The **owner** of a region instance other than $R_0$ is that `if`, loop or call instance. For a plan $P$ the instance set $\mathcal{I}(P)$ is finite, because loop counts are static and calls do not recurse, and it does not depend on the invocation or the basis.
+**Identity.** A **step instance** is $\iota = (\kappa, \ell, \rho)$: the **call path** $\kappa$ is the sequence of call sites from $R_0$ down to the step, $\ell$ is the step's site, and the **round vector** $\rho$ holds the index of every loop round that encloses the instance, outermost first, across calls. A **region instance** is a region at one $(\kappa, \rho)$: the body $R_0$, an arm of an `if` instance, round $j$ of a loop instance of $n$ rounds, for $0 \le j < n$, with round vector $\rho \cdot j$, or the body of a call instance, with call path $\kappa \cdot \ell$. The **owner** of a region instance other than $R_0$ is that `if`, loop or call instance. For a plan $P$ the instance set $\mathcal{I}(P)$ is finite, because loop counts are static and calls do not recurse (rule 2 of Section 2.2), and it does not depend on the invocation or the basis.
 
-**Kinds.** $\mathcal{I}(P)$ holds three kinds of instance:
+**Kinds.** $\mathcal{I}(P)$ holds four kinds of instance:
 
 - a **primitive instance** for each instance of a primitive step;
-- a **head** and a **join** for each instance of a structured step. The head is the charged event: branch selection, the loop's rounds, or call overhead. The join carries the step's value and is what the step's name binds;
+- a **head** and a **join** for each instance of a structured step. The head of an `if` is charged one branch event and the head of a call one call event; the head of a loop is charged nothing. The join carries the step's value and is what the step's name binds;
+- a **round entry** $\mathrm{ent}(L, j)$ for each round $j$ of each loop instance $L$, charged one round event (owner ruling 2026-11-29, decision 3). Its identity is that of $L$ with round vector $\rho \cdot j$;
 - a **result** $\mathrm{res}(R)$ for each region instance $R$.
 
-Joins and results are **free**: they never fire, are never charged and never fail.
+Heads and round entries are **entries**. Joins and results are **free**: they never fire, are never charged and never fail. The **entry of a region instance** $R \ne R_0$, written $\mathrm{entry}(R)$, is the round entry of $R$ if $R$ is a loop round, and otherwise the head of $R$'s owner.
 
-**Bindings.** A name bound by a primitive step denotes that step's instance in the same region instance, and a name bound by a structured step denotes its join. A plan parameter, a function parameter and a loop index denote values: the argument from the invocation, the value of the argument's binder at the call, and the round index. In round 0 of a fold, $\mathit{acc}$ denotes what the fold's initial name denotes; in round $j > 0$ it denotes the result of round $j-1$.
+**Bindings.** A name bound by a primitive step denotes that step's instance in the region instance where the binding is in scope: the same region instance, or the enclosing one that holds the binding step. A name bound by a structured step denotes its join. A plan parameter, a function parameter and a loop index denote values: the argument from the invocation, the matching component of the value of the call head (Table 4), and the round index. In round 0 of a fold, $\mathit{acc}$ denotes the value of the fold's head, which is the value of the initial name; in round $j > 0$ it denotes the result of round $j-1$.
 
 **Predecessors.** Each instance $x$ has a set $\mathrm{pred}(x)$:
 
 - A primitive instance or a head, of a step $s$ in region instance $R$:
-  - **data** $\mathrm{D}(x)$: the instance each name consumed by $s$ denotes, when it denotes one. A head consumes the condition of an `if`, the initial name of a fold, or the arguments of a call;
-  - **control** $\mathrm{C}(x)$: every `require` instance earlier in $R$, and the head of $R$'s owner if $R \ne R_0$;
+  - **data** $\mathrm{D}(x)$: the instance each name consumed by $s$ denotes, when it denotes one. A head consumes the condition of an `if`, the initial name of a fold, or the arguments of a call; `read`, `has` and `write` consume the names in their key expression;
+  - **control** $\mathrm{C}(x)$: every `require` instance earlier in $R$, and $\mathrm{entry}(R)$ if $R \ne R_0$;
   - **effect** $\mathrm{E}(x)$: the write instances named in `after`.
-- A result $\mathrm{res}(R)$: every `require` instance of $R$, and the instance $R$'s result name denotes, if any.
+- A round entry $\mathrm{ent}(L, j)$: the head of $L$; and, if $L$ is a fold and $j > 0$, the result of round $j-1$. Every step of round $j$ is control-dependent on $\mathrm{ent}(L, j)$, so a fold round after a round with no result is not entered.
+- A result $\mathrm{res}(R)$: every `require` instance of $R$, $\mathrm{entry}(R)$ if $R \ne R_0$, and the instance $R$'s result name denotes, if any.
 - A join: its head, and the results of both arms of an `if`, of every round of a loop, or of the callee body of a call.
 
 The dependency relation $\prec$ is the transitive closure of $\mathrm{pred}$. It is a strict partial order (Section 5, Lemma 1).
 
 ### 2.5 Contexts
 
-- An **invocation** $I = (\vec v, \mathit{id}_I)$ gives a scalar argument value for each parameter and an invocation identity.
-- A **frozen basis** $S$ is a finite partial map from slots to typed scalar values. A **slot** is a string; its **components** are its maximal non-empty substrings between `/` characters. $S$ does not change while an evaluation runs.
-- An **admitted context** $\Gamma = (\mathit{caps}, U, B)$ gives the granted capabilities, the compiler's static bound $U$, and the delegated budget $B$, with $U \le B$ checked at admission.
+- An **invocation** $I = (\vec v, \mathit{id}_I, b_I)$ gives a scalar argument value for each parameter, an invocation identity, and the identity $b_I$ of the basis it names.
+- A **frozen basis** $S$ has an identity $\mathit{id}_S$ and is a finite partial map from slots (Section 2.8) to typed scalar values. $S$ does not change while an evaluation runs.
+- An **admitted context** $\Gamma = (\mathit{caps}, T, U, B)$ gives the granted capabilities, the pinned tariff $T$ (Section 3.6), the compiler's static bound $U$, and the delegated budget $B$, with $U \le B$ checked at admission.
 
 ### 2.6 Failure occurrences
 
 A failure occurrence is $\phi = (\iota, \mathit{code})$, where $\iota$ is the identity of a primitive instance and $\mathit{code} \in \{\mathsf{declared}(c), \mathsf{require}, \mathsf{overflow}, \mathsf{missing}, \mathsf{wrong\_type}, \mathsf{operand\_type}\}$.
 
-Identities are totally ordered. The **position** of $\iota = (\kappa, \ell, \rho)$ is the sequence $\kappa \cdot \ell$ of sites. Compare positions lexicographically, site by site in source order, with a proper prefix first; if the positions are equal, compare the round vectors lexicographically. So the order is by call path and source position first and by round last (contract Table 7): a callee's failures sit at their call site, and two sites in one loop body give all rounds of the first site before any round of the second. Rule 3 of Section 2.2 makes equal position and rounds mean the same instance, so the order is total. Each instance has at most one failure, so identity also orders occurrences.
+Identities are totally ordered. The **position** of $\iota = (\kappa, \ell, \rho)$ is the sequence $\kappa \cdot \ell$ of sites. Compare positions lexicographically, site by site in numeric order (a site is a `u64`, Section 2.2), with a proper prefix first; if the positions are equal, compare the round vectors lexicographically, rounds in numeric order. So the order is by call path and site first and by round last (contract Table 7): a callee's failures sit at their call site, and two sites in one loop body give all rounds of the lower site before any round of the higher. The order of sites need not follow the nesting of regions: a step inside a loop body may have a lower site than the loop. Appendix A and the oracle's `Identity` order use this numeric order. Rule 3 of Section 2.2 makes equal position and rounds mean the same instance, so the order is total. Each instance has at most one failure, so identity also orders occurrences.
 
 ### 2.7 Instance states
 
@@ -164,12 +168,31 @@ Every instance is in exactly one state in Table 3. These five words have these m
 | State | Meaning |
 | --- | --- |
 | $\mathsf{blocked}$ | Not settled yet: some predecessor may not be final |
-| $\mathsf{ready}$ | Every predecessor is final, and the instance is active (Section 3.2). Only primitive instances and heads are ever ready |
+| $\mathsf{ready}$ | Every predecessor is final, and the instance is active (Section 3.2). Only primitive instances and entries (heads and round entries) are ever ready |
 | $\mathsf{done}(v)$ | Final: it produced value $v$ |
 | $\mathsf{failed}(\phi)$ | Final: it produced failure occurrence $\phi$. Only primitive instances fail |
 | $\mathsf{inactive}$ | Final: it never runs, is never charged and contributes no failure |
 
 _Table 3. Instance states. "Completed" means final: done, failed or inactive. The oracle's code and README call the inactive state "blocked"._
+
+### 2.8 Key expressions and slots (proposed adapter)
+
+**Status: proposed in ADR-0003; adopted by the owner on 2026-11-29 as the target. The oracle does not yet validate canonical spelling.** This section is the one rule for slots and key rendering in this document.
+
+A **slot** is a non-empty sequence of non-empty string **components**, none containing `/`. Its canonical text is those components joined by one `/`, with no leading, trailing or doubled separator. The empty component sequence is allowed only as the root conflict key, which covers every slot; it is not a slot that can be read or written. There is no Unicode normalization and no special treatment of `.` or `..`. Two slots are the same when their component sequences are equal, which for canonical spellings is when their texts are equal.
+
+The parts of a key expression are **fragments**, not components. $\llbracket k \rrbracket$ is made by concatenating the fragments in order, with no separator inserted:
+
+- a literal text is copied exactly;
+- a name's value is rendered: an $\mathsf{I8}$ or $\mathsf{U64}$ in base ten with no leading zeros, with `-` only for a negative $\mathsf{I8}$; a $\mathsf{Bool}$ as `true` or `false`; a $\mathsf{Str}$ as its exact UTF-8 text.
+
+The result must be a canonical slot spelling. A $\mathsf{Unit}$ or $\mathsf{List}$ value is not a fragment: rule 5 of Section 2.2 forbids it, and at run time it is a violation (Section 3.4). A `/` inside a rendered string is a separator, so coverage (L3) applies to the whole resulting path.
+
+For example, the literal `buf/` followed by a name whose value is the $\mathsf{U64}$ 3 denotes `buf/3`. The fragments `a` and `bc` denote the same one-component slot as the fragments `ab` and `c`; neither denotes a two-component path. `a/bc` and `ab/c` are distinct two-component paths. A non-canonical spelling such as `a//bc` is refused, never silently normalized.
+
+Every slot in an admitted basis must also have a canonical spelling. A string read from the basis and used as a fragment needs a proof over the admitted basis and input domain, or a checked admission restriction; admission that sees only the plan cannot inspect it. If that obligation cannot be met, the invocation is not admitted. A run-time failure code or a dynamic validation protocol would be a separate design, not an implicit fallback.
+
+The oracle concatenates fragments as above but does not refuse a non-canonical result. Its store looks slots up by exact string, while key coverage drops empty components, so `buf/head` and `buf//head` are two targets to the store and to D8 and one path to coverage. The gap tests in Section 7.4 pin this. Canonical-path admission and its witnesses are still owed before this adapter can be claimed to conform for arbitrary inputs.
 
 ## 3. Configurations and transitions
 
@@ -185,11 +208,13 @@ where $\mathit{st}$ maps each instance to its state, $\Phi$ is the set of failur
 
 ### 3.2 Activity
 
-Activity is decided **only** from final predecessor states. It never depends on what a worker has started (rule A6). A primitive instance or head $x$ in region instance $R$, whose predecessors are all final, becomes $\mathsf{inactive}$ if any of these holds:
+Activity is decided **only** from final predecessor states and from where the instance stands in the plan. It never depends on what a worker has started (rule A6). A primitive instance or head $x$ in region instance $R$, whose predecessors are all final, becomes $\mathsf{inactive}$ if any of these holds:
 
 - **A1** $R$ is an arm of an `if` whose head is $\mathsf{done}$ and selected the other arm.
 - **A2** One of its control predecessors is a `require` that is $\mathsf{failed}$ or $\mathsf{inactive}$.
-- **A3** One of its data or effect predecessors is $\mathsf{failed}$ or $\mathsf{inactive}$, or the head of $R$'s owner is $\mathsf{inactive}$.
+- **A3** One of its data or effect predecessors is $\mathsf{failed}$ or $\mathsf{inactive}$, or $\mathrm{entry}(R)$ is $\mathsf{inactive}$.
+
+A round entry whose predecessors are all final becomes $\mathsf{inactive}$ if the loop's head is $\mathsf{inactive}$ or, for a fold round $j > 0$, if the result of round $j-1$ is $\mathsf{inactive}$ (A3). Then every step of that round is inactive by A3, and so is every later round's entry.
 
 Otherwise it becomes $\mathsf{ready}$ (**A4**). A4 holds whether or not any step uses the instance's value: this is the strict policy for unused bindings. Every $\mathsf{ready}$ instance takes a step to a final state (**A5**). No rule makes a ready instance inactive because a sibling failed.
 
@@ -197,15 +222,15 @@ A free instance whose predecessors are all final goes straight to a final state,
 
 | Instance | $\mathsf{done}(v)$ when | Otherwise |
 | --- | --- | --- |
-| $\mathrm{res}(R)$ | Every `require` of $R$ is $\mathsf{done}$, and $R$'s result name has value $v$ (or $R$ has no result name and $v = ()$) | $\mathsf{inactive}$ |
+| $\mathrm{res}(R)$ | If $R \ne R_0$: $\mathrm{entry}(R)$ is $\mathsf{done}$ and, if $R$ is an arm, the owner's head selected $R$. Every `require` of $R$ is $\mathsf{done}$, and $R$'s result name has value $v$ (or $R$ has no result name and $v = ()$) | $\mathsf{inactive}$ |
 | Join of an `if` | The head is $\mathsf{done}$ and the result of the arm it selected is $\mathsf{done}(v)$ | $\mathsf{inactive}$ |
 | Join of a loop without a fold | The head is $\mathsf{done}$ and the result of round $j$ is $\mathsf{done}(v_j)$ for every $j$; $v$ is the list $[v_0, \ldots, v_{n-1}]$, empty for $n = 0$ | $\mathsf{inactive}$ |
-| Join of a fold | The head is $\mathsf{done}$ and the result of round $n-1$ is $\mathsf{done}(v)$; for $n = 0$, $v$ is the value of the initial name | $\mathsf{inactive}$ |
+| Join of a fold | The head is $\mathsf{done}(v_0)$ and, for $n > 0$, the result of round $n-1$ is $\mathsf{done}(v)$; for $n = 0$, $v = v_0$, the value of the initial name | $\mathsf{inactive}$ |
 | Join of a call | The head is $\mathsf{done}$ and the result of the callee body is $\mathsf{done}(v)$ | $\mathsf{inactive}$ |
 
-_Table 4a. Free instances. A region has no result after a guard of that region failed or was inactive, wherever in the region its result name was bound._
+_Table 4a. Free instances. A region result settles only after the region's entry, and is inactive if the region was not entered or, for an arm, not selected. A region has no result after a guard of that region failed or was inactive, wherever in the region its result name was bound._
 
-So a failed guard in an arm, a round or a callee does not reach past the `if`, loop or call as a control dependency. It makes the region's result unavailable, the join inactive, and the steps that consume the join inactive by A3.
+So a failed guard in an arm, a round or a callee does not reach past the `if`, loop or call as a control dependency. It makes the region's result unavailable, the join inactive, and the steps that consume the join inactive by A3. In a fold it also makes every later round inactive, through the next round's entry.
 
 ### 3.3 The step judgment
 
@@ -213,21 +238,23 @@ $$
 \Gamma;\,P;\,I;\,S \;\vdash\; \sigma \xrightarrow{\;\iota,\,\delta\;} \sigma'
 $$
 
-reads: under context $\Gamma$, plan $P$, invocation $I$ and basis $S$, a transition on instance $\iota$ moves $\sigma$ to $\sigma'$ with charge $\delta$. There are two kinds of transition.
+reads: under context $\Gamma$, plan $P$, invocation $I$ and basis $S$, a transition on instance $x \in \mathcal{I}(P)$ moves $\sigma$ to $\sigma'$ with charge $\delta$. There are two kinds of transition.
 
-**Settle.** If $\iota$ is $\mathsf{blocked}$ and all its predecessors are final, Section 3.2 sets its state: $\mathsf{ready}$ or $\mathsf{inactive}$ for a primitive instance or head, $\mathsf{done}(v)$ or $\mathsf{inactive}$ for a free instance. $\delta = 0$.
+**Settle.** If $x$ is $\mathsf{blocked}$ and all its predecessors are final, Section 3.2 sets its state: $\mathsf{ready}$ or $\mathsf{inactive}$ for a primitive instance or entry, $\mathsf{done}(v)$ or $\mathsf{inactive}$ for a free instance. $\delta = 0$. Settle changes only $\mathit{st}(x)$: $\sigma' = (\mathit{st}[x \mapsto r], \Phi, \mathcal{R}, \mathcal{W}, c)$ (frame condition).
 
-**Fire.** If $\iota$ is $\mathsf{ready}$, the rule for its operation (Section 3.4) gives an outcome $r \in \{\mathsf{done}(v), \mathsf{failed}(\phi)\}$, possibly a read $\rho$ or an effect $w$, and a charge $\delta$ from the tariff (Section 3.6). Then
+**Fire.** If $x$ is $\mathsf{ready}$, the rule for its operation (Section 3.4) gives an outcome $r \in \{\mathsf{done}(v), \mathsf{failed}(\phi)\}$, possibly a read dependency $d$ or an effect $w$, and a charge $\delta$ from the tariff (Section 3.6). Then
 
 $$
-\sigma' = (\mathit{st}[\iota \mapsto r],\; \Phi \cup \{\phi \mid r = \mathsf{failed}(\phi)\},\; \mathcal{R} \uplus \rho,\; \mathcal{W} \cdot w,\; c + \delta).
+\sigma' = (\mathit{st}[x \mapsto r],\; \Phi \cup \{\phi \mid r = \mathsf{failed}(\phi)\},\; \mathcal{R} \uplus d,\; \mathcal{W} \cdot w,\; c + \delta).
 $$
+
+If the rule for $x$ gives a violation instead (Section 3.4), no transition is taken and the evaluation reports that violation (Section 4.3).
 
 $\mathcal{W}$ is a list only for convenience. Its observable form is sorted by instance identity (Section 4), so firing order does not change the observation.
 
 ### 3.4 Operation rules
 
-Write $\llbracket a \rrbracket$ for the value of name $a$: the value of the $\mathsf{done}$ instance it denotes, or the value it denotes directly (Section 2.4). An instance fires only when ready, so every name it consumes has a value. Every rule in Table 4 is a function of the instance $\iota$, $\llbracket\cdot\rrbracket$ of the names it consumes, $I$, $S$ and $\Gamma$ only (**determinism**).
+Write $\llbracket a \rrbracket$ for the value of name $a$: the value of the $\mathsf{done}$ instance it denotes, or the value it denotes directly (Section 2.4). An instance fires only when ready, so every name it consumes has a value (Section 5, invariant H). Every rule in Table 4 is a function of the instance $x$ (its identity, round vector included, and its step in $P$), $\llbracket\cdot\rrbracket$ of the names it consumes, $I$, $S$ and $\Gamma$ only (**determinism**). In Table 4, $\iota$ is the identity of the instance that fires.
 
 | Rule | Operation | Result of firing | Plain English |
 | -- | --- | ------ | --- |
@@ -236,24 +263,32 @@ Write $\llbracket a \rrbracket$ for the value of name $a$: the value of the $\ma
 | E-Cmp | $\mathsf{cmp}_\bowtie(a,b)$ | $\mathsf{done}(\llbracket a\rrbracket \bowtie \llbracket b\rrbracket)$ if both operands are scalars of one type, else $\mathsf{failed}(\iota,\mathsf{operand\_type})$ | Comparison, by Section 2.1 |
 | E-Fail | $\mathsf{fail}\,c$ | $\mathsf{failed}(\iota,\mathsf{declared}(c))$ | A declared failure |
 | E-Req | $\mathsf{require}\,a$ | $\mathsf{done}(())$ if $\llbracket a\rrbracket = \mathsf{true}$, else $\mathsf{failed}(\iota,\mathsf{require})$ | A failed guard deactivates what follows (A2) and the region's result (Table 4a) |
-| E-If | head of $\mathsf{if}\,a\,R_1\,R_2$ | $\mathsf{done}$, selecting $R_1$ if $\llbracket a\rrbracket$ is true and $R_2$ otherwise | One branch event. The other arm is inactive (A1) |
-| E-Loop | head of $\mathsf{loop}_n\,i\,R$ | $\mathsf{done}$. Round $j$ is the region instance of $R$ with $\rho \cdot j$ and $i = j$, for $0 \le j < n$ | $n$ round events at once. The rounds then run as their own instances |
-| E-Call | head of $\mathsf{call}\,f\,\vec a$ | $\mathsf{done}$. The body of $f$ is the region instance with call path $\kappa \cdot \ell$, its parameters bound to $\llbracket\vec a\rrbracket$ in order | One call event. Body steps are charged separately |
+| E-If | head of $\mathsf{if}\,a\,R_1\,R_2$ | $\mathsf{done}(\llbracket a\rrbracket)$, selecting $R_1$ if $\llbracket a\rrbracket$ is true and $R_2$ otherwise | One branch event. The other arm is inactive (A1) |
+| E-Loop | head of $\mathsf{loop}_n\,i\,R\,[\mathit{acc}\leftarrow a]$ | $\mathsf{done}(\llbracket a\rrbracket)$ for a fold, $\mathsf{done}(())$ otherwise. Round $j$ is the region instance of $R$ with $\rho \cdot j$ and $i = j$, for $0 \le j < n$ | No charge. Each round is charged by its own entry |
+| E-Round | round entry $\mathrm{ent}(L, j)$ | $\mathsf{done}(())$ | One round event, charged only if the round is entered |
+| E-Call | head of $\mathsf{call}\,f\,\vec a$ | $\mathsf{done}(\llbracket\vec a\rrbracket)$. The body of $f$ is the region instance with call path $\kappa \cdot \ell$, its parameters bound to $\llbracket\vec a\rrbracket$ in order | One call event. Body steps are charged separately |
 | E-Read | $\mathsf{read}_\tau\,k$ | With slot $q = \llbracket k \rrbracket$: $\mathsf{done}(S(q))$ if $S(q)$ has type $\tau$, recording $\mathsf{slot}(q)$; $\mathsf{failed}(\iota,\mathsf{missing})$ if $q \notin \mathrm{dom}\,S$, recording $\mathsf{absent}(q)$; $\mathsf{failed}(\iota,\mathsf{wrong\_type})$ otherwise, recording $\mathsf{slot}(q)$ | A read is recorded even when it fails |
 | E-Has | $\mathsf{has}\,k$ | $\mathsf{done}(q \in \mathrm{dom}\,S)$. Records $\mathsf{slot}(q)$ if present, $\mathsf{absent}(q)$ otherwise | Absence is a dependency |
-| E-Write | $\mathsf{write}_\tau\,k\,a$ | $\mathsf{done}(\llbracket a\rrbracket)$ and stages $w = (\iota, q, \tau, \llbracket a\rrbracket)$ | Staged only; $S$ is never changed. The write's name binds the value written |
+| E-Write | $\mathsf{write}_\tau\,k\,a$ | $\mathsf{done}(())$ and stages $w = (\iota, q, \tau, \llbracket a\rrbracket)$ | Staged only; $S$ is never changed. A write is an effect, not data (owner ruling 2026-11-29, decision 1) |
 
-_Table 4. Operation rules for primitive instances and heads. A head never fails: a failure inside an arm, a round or a callee belongs to the instance that failed._
+_Table 4. Operation rules for primitive instances and entries. In E-Read, E-Has and E-Write, $q = \llbracket k \rrbracket$ by Section 2.8. An entry never fails: a failure inside an arm, a round or a callee belongs to the instance that failed._
 
-**Types at run time.** Rule 5 of Section 2.2 leaves a type unchecked when it depends on an argument. If the condition of a `require` or an `if` is then not a $\mathsf{Bool}$, or the value of a $\mathsf{write}_\tau$ is not of type $\tau$, firing the instance is a violation (Section 4.3), not a failure. Arithmetic and comparison report $\mathsf{operand\_type}$ instead, as Table 4 says.
+**Types at run time.** Rule 5 of Section 2.2 leaves a type unchecked when it depends on an argument. Firing the instance is then a violation (Section 4.3), not a failure, if:
 
-**Keys.** $\llbracket k \rrbracket$ is the string made by concatenating, in order, each literal text of $k$ and the rendering of each name's value: a $\mathsf{U64}$ or $\mathsf{I8}$ in decimal, with a leading `-` when negative; a $\mathsf{Bool}$ as `true` or `false`; a $\mathsf{Str}$ as itself. Two slots are the same when their strings are equal. Section 7.4 records why this is not final.
+- the condition of a `require` or an `if` is not a $\mathsf{Bool}$;
+- the value of a $\mathsf{write}_\tau$ is not of type $\tau$;
+- a name in a key expression has a $\mathsf{Unit}$ or $\mathsf{List}$ value;
+- an argument of a call has a $\mathsf{Unit}$ or $\mathsf{List}$ value.
+
+Arithmetic and comparison report $\mathsf{operand\_type}$ instead, as Table 4 says.
+
+**Keys.** Section 2.8 defines $\llbracket k \rrbracket$ and when two slots are the same.
 
 **Capabilities.** A plan that contains a `read` or a `has` needs the read capability, and one that contains a `write` needs the write capability, wherever in the plan the step is. If $\Gamma$ lacks a needed capability, the evaluation is a violation (Section 4.3) and no transition is taken. The check does not depend on which arms would be selected.
 
 ### 3.5 Schedules and runs
 
-A **schedule** chooses one enabled transition at each point. A **run** is a sequence $\sigma_0 \to \sigma_1 \to \cdots \to \sigma_m$ that follows a schedule. A run is **complete** when every instance is final in $\sigma_m$. A run is complete exactly when it is maximal, that is, when no transition is enabled at its end (Section 5, Lemma 3).
+A **schedule** chooses one enabled transition at each point. A **run** is a sequence $\sigma_0 \to \sigma_1 \to \cdots \to \sigma_m$ that follows a schedule. A run is **complete** when every instance is final in $\sigma_m$. For an evaluation with no violation, a run is complete exactly when it is maximal, that is, when no transition is enabled at its end, and a complete run exists (Section 5, Lemma 3).
 
 The observation of an evaluation is the observation of a complete run. A run that stops while some instance is $\mathsf{ready}$ or $\mathsf{blocked}$ is not an execution of this semantics: a serial evaluator that returns at the first failure is incomplete (A6).
 
@@ -267,11 +302,11 @@ The tariff $T$ gives each charged event a price from its primitive and the **sta
 | --- | ------ |
 | Primitive step | Once, when the instance fires, whether it succeeds or fails |
 | Branch selection | Once, when the head of an `if` fires |
-| Loop round | $n$ times, when the head of a loop of $n$ rounds fires. A loop of zero rounds charges nothing. The count does not depend on what happens inside the rounds |
+| Loop round | Once per active round, when its round entry fires. The loop's head charges nothing, and a loop of zero rounds charges nothing. A fold round after a round with no result is not entered and is not charged |
 | Call overhead | Once, when the head of a call fires, whether or not the body then fails |
 | Settle; an inactive, blocked or free instance | Never |
 
-_Table 5. Charged events. A head whose own predecessors failed is inactive, and then nothing under it is charged._
+_Table 5. Charged events (owner ruling 2026-11-29, decision 3, for loop rounds). An entry whose own predecessors failed is inactive, and then nothing under it is charged._
 
 The **semantic charge** of a complete run is $C = \sum \delta$ over its transitions (**C3**). Worker count, fusion, caching and speculation are outside the run and cannot change $C$.
 
@@ -309,31 +344,37 @@ The proposal and the reads are part of the observation when the outcome is failu
 
 ### 4.2 Canonical encoding
 
-$\mathrm{enc}$ is the byte encoding of Appendix A, version $V_{\text{obs}} = 0$, and $H$ is SHA-256. Appendix A is normative and gives test vectors; the oracle's encoder is one implementation of it. The digest binds the observation **only**. It does not identify the plan, invocation or basis. Contextual evaluation evidence binds this digest to $P$, $I$, $S$ and the pinned versions. That evidence is a host obligation (Section 6.4), not part of $\mathrm{Obs}$.
+$\mathrm{enc}$ is the byte encoding of Appendix A, version $V_{\text{obs}} = 0$, and $H$ is SHA-256. Appendix A is normative and gives test vectors; the oracle's encoder is one implementation of it. Version 0 assumes that the charge, every sequence and string length, every site and every round index fit in a `u64`. A charge above $2^{64}-1$ is a meter violation (Section 4.3), so a normal observation always has an encoding. The digest binds the observation **only**. It does not identify the plan, invocation or basis. Contextual evaluation evidence binds this digest to $P$, $I$, $S$ and the pinned versions. That evidence is a host obligation (Section 6.4), not part of $\mathrm{Obs}$.
 
 ### 4.3 Violations
 
 A violation is not an outcome. It means the semantics' assumptions were broken, so it replaces the observation and is reported alone, with no proposal and no reads:
 
 - **F5** $C > U$ on a complete run: the admitted bound was wrong. It reports $C$ and $U$.
-- The charge does not fit the evaluator's meter. In the model $c \in \mathbb{N}$ cannot overflow; an evaluator with a bounded meter reports this violation exactly when $C$ exceeds the meter.
+- The charge does not fit the evaluator's meter. In the model $c \in \mathbb{N}$ cannot overflow; an evaluator with a bounded meter reports this violation exactly when $C$ exceeds the meter. For $V_{\text{obs}} = 0$ the meter is at least $2^{64}-1$ (Section 4.2).
 - $\Gamma$ lacks a capability the plan needs (Section 3.4).
-- The basis given to the evaluator is not the basis $S$ the invocation names.
-- An instance that cannot fire reached evaluation: the plan is not well formed, a primitive has no price, or an argument has the wrong type for a `require`, `if` or `write` (Section 3.4). Admission should have refused it.
+- The basis given to the evaluator is not the one the invocation names: $b_I \ne \mathit{id}_S$.
+- An instance that cannot fire reached evaluation: the plan is not well formed, a primitive has no price, or a value has the wrong type for a `require`, `if`, `write`, key expression or call argument (Section 3.4). Admission should have refused it.
 
 Every violation other than F5 reports a charge of 0. The charge reached when a run stops part-way depends on the schedule and is never reported.
 
-Whether an evaluation ends in a violation does not depend on the schedule. The capability and basis checks come before any transition. F5 and the meter compare the charge $C$ of the complete run, which L1 fixes. An instance that cannot fire is ready in every run or in none, because which instances become ready and what values they consume are fixed (Section 5, Lemma 4). When several instances cannot fire, which one an evaluator names is unspecified. Appendix A defines no encoding for a violation, so the digest of a violation is not comparable between implementations.
+**Violation-freedom without schedules.** Whether an instance cannot fire is defined without runs. Let $F^*$ map each $x \in \mathcal{I}(P)$ to $\mathsf{done}(v)$, $\mathsf{failed}(\phi)$, $\mathsf{inactive}$ or $\mathsf{violation}$, by well-founded recursion on $\prec$ (Lemma 1):
+
+- if some $y \in \mathrm{pred}(x)$ has $F^*(y) = \mathsf{violation}$, then $F^*(x) = \mathsf{violation}$;
+- otherwise Section 3.2, applied to $F^*(y)$ for the predecessors $y$ and to the values of the instances $y \prec x$ that $x$ consumes, decides whether $x$ is $\mathsf{inactive}$, or, for a free instance, $\mathsf{done}(v)$;
+- otherwise $x$ is a primitive instance or entry that would be ready, and $F^*(x)$ is the outcome Section 3.4 gives it from those values, $I$, $S$ and $\Gamma$, which is $\mathsf{violation}$ in the cases above.
+
+The evaluation **has a firing violation** when $F^*(x) = \mathsf{violation}$ for some $x$. That depends only on $P$, $\Gamma$, $I$ and $S$, not on the schedule. The capability and basis checks come before any transition, so they do not depend on it either. F5 and the meter are not premises of L1: they compare the charge $C$, which L1 fixes, and so they are corollaries proved after it (Section 5). When several instances cannot fire, which one an evaluator names is unspecified. Appendix A defines no encoding for a violation, so the digest of a violation is not comparable between implementations.
 
 ### 4.4 Three layers of unsuccessful result
 
 | Layer | Source | Effect |
 | --- | --- | --- |
 | Language | Rules F1 to F3 | Part of $\mathrm{Obs}$ |
-| Host | Stale basis, key conflict, capacity, duplicate target (Section 6) | A host outcome; $\mathrm{Obs}$ is unchanged |
+| Host | Stale basis, key conflict, reads or writes outside the keys, duplicate target, capacity (Section 6) | A host outcome; $\mathrm{Obs}$ is unchanged |
 | Infrastructure | Crash, timeout, exhaustion | The attempt is void. A partial $\Phi$ is never reported as authoritative |
 
-_Table 7. The three layers. They are never merged. A violation belongs to none of them; Section 7.4 records that the host's treatment of one is open._
+_Table 7. The three layers. They are never merged. A violation belongs to none of them: the host refuses it terminally as its own outcome, `RefusedViolation`, never as a language failure (Section 6.2; owner ruling 2026-11-29, decision 5)._
 
 ## 5. Laws and proof obligations
 
@@ -341,47 +382,115 @@ Each law below is a separate obligation. One does not imply another.
 
 ### L1. Schedule invariance
 
-For a well-formed plan $P$ and fixed $\Gamma$, $I$ and $S$ that give no violation (Section 4.3):
+For a well-formed plan $P$ and fixed $\Gamma$, $I$ and $S$ such that $\Gamma$ grants every capability $P$ needs, $b_I = \mathit{id}_S$, and $F^*(x) \ne \mathsf{violation}$ for every $x \in \mathcal{I}(P)$ (Section 4.3):
 
 $$
 \forall\, s_1, s_2 \in \mathrm{Complete}(P,\Gamma,I,S):\quad \mathrm{Obs}(\mathrm{Run}_{s_1}) = \mathrm{Obs}(\mathrm{Run}_{s_2})
 $$
 
-The proof has five lemmas. It is written out here and has not been reviewed or mechanised.
+and $\mathrm{Complete}(P,\Gamma,I,S)$ is not empty. The hypothesis does not mention F5 or the meter; Corollary 1 below derives them.
+
+The proof has five lemmas and an invariant. It was written for this edition, reviewed independently (reviewer Neon, 2026-11-29), and repaired for every finding of that review; the repaired proof awaits a second review and has not been mechanised. Throughout, "run" means a finite sequence of transitions from $\sigma_0$, complete or not.
 
 **Lemma 1 (order).** $\prec$ is a strict partial order on $\mathcal{I}(P)$.
 
-_Proof._ Order the instances depth-first: the steps of a region instance in source order, and for a structured step its head, then each of its region instances in order (first arm then second, rounds by index, or the callee body), each followed by its result, then its join. This is a strict total order on a finite set. Every predecessor of $x$ comes before $x$ in it. A data predecessor is bound earlier in scope: an earlier step of the same region instance, whose instance or join precedes $x$; or a step before the owner in an enclosing region instance, which precedes the owner's head and so $x$; or the result of the previous round, which precedes the current round. A `require` earlier in the region instance precedes $x$, and so does the head of the owner. An `after` name is bound earlier in scope (rule 4 of Section 2.2). A result follows every step of its region instance, and the instance its result name denotes is in that region or earlier in scope. A join follows its head and the results of its regions. So $\prec$ is contained in a strict total order. $\square$
+_Proof._ Define a sequence $\mathrm{DFS}(R)$ for each region instance $R$, recursively: for each step of $R$ in source order, list its primitive instance, or, for a structured step, its head, then
 
-**Lemma 2 (bounded).** A final state never changes. Each instance takes at most one Settle and at most one Fire, so a run has at most $2\,|\mathcal{I}(P)|$ transitions.
+- for an `if`: $\mathrm{DFS}(R_1)$ then $\mathrm{DFS}(R_2)$;
+- for a loop of $n$ rounds: for $j = 0, \ldots, n-1$, the round entry $\mathrm{ent}(L, j)$ then $\mathrm{DFS}$ of round $j$;
+- for a call: $\mathrm{DFS}$ of the callee body;
 
-_Proof._ Settle applies only to a $\mathsf{blocked}$ instance and Fire only to a $\mathsf{ready}$ one, and neither produces $\mathsf{blocked}$. Fire produces a final state. $\square$
+then its join; and end with $\mathrm{res}(R)$. Take $\mathrm{DFS}(R_0)$. The recursion terminates, because loop counts are static and the call graph is acyclic (rule 2 of Section 2.2), and it lists every instance of $\mathcal{I}(P)$ exactly once, $\mathrm{res}(R_0)$ last. So its order $<$ is a strict total order on $\mathcal{I}(P)$.
 
-**Lemma 3 (progress).** In a configuration reachable from $\sigma_0$ in which some instance is not final, some transition is enabled. So a run is complete if and only if it is maximal.
+Every $y \in \mathrm{pred}(x)$ has $y < x$:
 
-_Proof._ A $\mathsf{ready}$ instance has all its predecessors final: Settle requires it, and by Lemma 2 they stay final. Let $x$ be minimal in $\prec$ among the instances that are not final; it exists by Lemma 1. Every predecessor of $x$ is final. If $x$ is $\mathsf{blocked}$, Settle is enabled on it; if it is $\mathsf{ready}$, Fire is. $\square$
+- A data predecessor of a step instance is the instance of a binding in scope (rule 1 and the scope rule of Section 2.2): an earlier step of the same region instance, or a step of an enclosing region instance that comes before the structured step enclosing $x$. Both are listed before $x$. If the name is the accumulator of an enclosing fold in round $j > 0$, the predecessor is the result of round $j-1$, which is listed before $\mathrm{ent}(L, j)$ and so before everything in round $j$, at any depth.
+- A control predecessor is an earlier `require` of the same region instance, or $\mathrm{entry}(R)$, which is listed immediately before $\mathrm{DFS}(R)$ (the owner's head for an arm or callee body, the round entry for a round).
+- An effect predecessor is a write bound earlier in scope, by rule 1 and the scope rule, and is a write by rule 4; it is listed before $x$ as above.
+- The predecessors of $\mathrm{ent}(L, j)$ are the head of $L$ and the result of round $j-1$, both listed before it.
+- The predecessors of $\mathrm{res}(R)$ are the `require` instances of $R$ and $\mathrm{entry}(R)$, listed before $\mathrm{DFS}(R)$ ends, and the instance its result name denotes, which is in $R$ or earlier in scope as for data.
+- A join comes after its head and after the results of all its region instances.
 
-**Lemma 4 (determinacy).** There are functions $F$ and $K$ on $\mathcal{I}(P)$, fixed by $P$, $\Gamma$, $I$ and $S$, such that in every run: an instance $x$ that is final is in state $F(x)$; and if $x$ fires, the failure, read, effect and charge of that transition are $K(x)$.
+The order $<$ is transitive and contains $\mathrm{pred}$, so it contains the transitive closure $\prec$. Since $<$ is irreflexive, so is $\prec$, and $\prec$ is transitive by definition. $\square$
 
-_Proof._ By well-founded induction on $\prec$. Assume the claim for every $y \prec x$. $x$ leaves $\mathsf{blocked}$ only by Settle, which is enabled only when its predecessors are final; by the hypothesis their states are $F(y)$ in every run. The rules of Section 3.2 are functions of those states and of where $x$ stands in the plan, so Settle gives $x$ the same state in every run: $\mathsf{inactive}$, $\mathsf{done}(v)$ for a free instance, or $\mathsf{ready}$. If it is $\mathsf{ready}$, $x$ becomes final only by Fire. The values $\llbracket a\rrbracket$ of the names it consumes are values of instances before it in $\prec$, or come from $I$ and from the coordinates of $x$; so they are the same in every run. By Section 3.4 the outcome, read, effect and charge are functions of those values, $x$, $I$, $S$ and $\Gamma$. $\square$
+**Lemma 2 (bounded).** A final state never changes. Each instance takes at most one Settle and at most one Fire, so a run has at most $2\,|\mathcal{I}(P)|$ transitions. A transition on $x$ changes no other instance's state.
+
+_Proof._ Settle applies only to a $\mathsf{blocked}$ instance and Fire only to a $\mathsf{ready}$ one, and neither produces $\mathsf{blocked}$. Fire produces a final state. Both change only $\mathit{st}(x)$ among the states (Section 3.3). $\square$
+
+**Invariant H.** In every configuration reached by a run:
+
+1. if $\mathit{st}(x) \ne \mathsf{blocked}$, every $y \prec x$ is final;
+2. if $x$ is $\mathsf{ready}$, or is an entry that is $\mathsf{done}$, then $\mathrm{entry}(R)$ is $\mathsf{done}$ for the region instance $R$ of $x$ and every region instance enclosing it, other than $R_0$; and every name $x$ consumes denotes a $\mathsf{done}$ instance, or a value from $I$, from the round vector of $x$, or from the payload of a $\mathsf{done}$ entry $y \prec x$ (a call head for a parameter, a fold head for a round-0 accumulator).
+
+_Proof._ By induction on the length of the run. Both parts hold in $\sigma_0$, where every instance is $\mathsf{blocked}$. A transition changes only one state (Lemma 2). Settle on $x$ requires every $y \in \mathrm{pred}(x)$ final, and by part 1 for $y$, every $z \prec y$ is final; so every instance below $x$ is final, and stays final (Lemma 2). For part 2, if $x$ becomes $\mathsf{ready}$, A3 did not apply, so $\mathrm{entry}(R)$, which is final, is not $\mathsf{inactive}$; entries never fail, so it is $\mathsf{done}$, and by part 2 for that entry the same holds for the enclosing region instances. Each data predecessor is final and, since A3 did not apply, neither $\mathsf{failed}$ nor $\mathsf{inactive}$, so it is $\mathsf{done}$. A parameter of the enclosing call, or the round-0 accumulator of an enclosing fold, is the payload of that call head or fold head, which is the entry of a region instance enclosing $x$ or precedes one, and so is $\mathsf{done}$ and $\prec x$. Fire on $x$ keeps part 2 for $x$ because its state becomes final and the states below it do not change. $\square$
+
+**Lemma 4 (determinacy).** Let $F = F^*$ (Section 4.3), and let $K(x)$ be the failure, read dependency, effect and charge that Section 3.4 and the tariff $T$ of Section 3.6 give $x$ when $F(x)$ is not $\mathsf{inactive}$. In every run: an instance $x$ that is final is in state $F(x)$; and if $x$ fires, its transition contributes exactly $K(x)$. Both are fixed by $P$, $\Gamma$ (including $T$), $I$, $S$ and the identity of $x$, including its round vector.
+
+_Proof._ By well-founded induction on $\prec$ (Lemma 1). Assume the claim for every $y \prec x$. $x$ leaves $\mathsf{blocked}$ only by Settle, which requires every $y \in \mathrm{pred}(x)$ final; by Lemma 2 they stay final, and by the hypothesis each is in state $F(y)$. Section 3.2 decides the new state from those states, from the step and position of $x$ in $P$, and, for a free instance, from values that are the payloads of $\mathsf{done}$ instances $y \prec x$ (Invariant H), from $I$ or from the round vector of $x$. Each of these is the same in every run, so Settle gives $x$ the same state in every run, and it agrees with $F(x)$ when $F(x)$ is $\mathsf{inactive}$ or a free instance's $\mathsf{done}(v)$. If the state is $\mathsf{ready}$, $x$ becomes final only by Fire. By Invariant H the values it consumes come from $\mathsf{done}$ instances $y \prec x$, whose states are $F(y)$, or from $I$ or the round vector. Section 3.4 makes the outcome, read and effect a function of those values, $x$, $I$, $S$ and $\Gamma$, and Section 3.6 makes the charge a function of the primitive and the tariff $T$ in $\Gamma$. Since $F(x) \ne \mathsf{violation}$, the outcome is $\mathsf{done}(v)$ or $\mathsf{failed}(\phi)$, equal to $F(x)$, and the contribution is $K(x)$. $\square$
+
+**Lemma 3 (progress).** In every configuration reached by a run in which some instance is not final, some transition is enabled. So a run is complete if and only if it is maximal, and a complete run exists.
+
+_Proof._ $\mathcal{I}(P)$ is finite (Section 2.4) and $\prec$ is a strict partial order (Lemma 1), so the set of instances that are not final has a $\prec$-minimal element $x$. Every predecessor of $x$ is final. If $x$ is $\mathsf{blocked}$, Settle is enabled on it. If $x$ is $\mathsf{ready}$, it is a primitive instance or an entry, since Settle never makes a free instance ready; by Lemma 4 its rule gives $F(x)$, which is not $\mathsf{violation}$, so Fire is enabled. Conversely, in a complete run no instance is $\mathsf{blocked}$ or $\mathsf{ready}$, so neither Settle nor Fire is enabled, and the run is maximal. By Lemma 2 every run has at most $2\,|\mathcal{I}(P)|$ transitions, so extending a run one enabled transition at a time ends in a maximal run, which is complete. $\square$
 
 **Lemma 5 (result).** In a complete run with $\Phi = \emptyset$, $\mathrm{res}(R_0)$ is $\mathsf{done}$.
 
-_Proof._ Call an instance dead if it lies in an arm that its `if` did not select, at any depth, or is the result of such an arm. By induction along the depth-first order, every instance that is not dead is $\mathsf{done}$. For a primitive instance or head $x$, each predecessor lies in the region instance of $x$ or in one that encloses it, or is the result of the previous round of the loop that owns $x$'s region; none of these is dead when $x$ is not. So they are $\mathsf{done}$, the owner's head selected $x$'s arm, and no rule of A1 to A3 applies; $x$ is ready, fires, and does not fail because $\Phi = \emptyset$. For a free instance, the predecessors that Table 4a asks to be $\mathsf{done}$ are not dead, so they are $\mathsf{done}$. $\mathrm{res}(R_0)$ is not dead. $\square$
+_Proof._ Call a region instance **alive** by recursion along the tree of region instances: $R_0$ is alive; a region instance $R \ne R_0$ is alive if the region instance that holds its owner is alive, $F(\mathrm{entry}(R))$ is $\mathsf{done}$, and, if $R$ is an arm, the owner's head selected $R$. The instances of a region instance $R$ are the instances of its steps (primitive instances, heads, joins and round entries) and $\mathrm{res}(R)$.
 
-**Theorem (L1).** All complete runs have the same observation.
+We show, by induction along the order of Lemma 1, that every instance of an alive region instance is $\mathsf{done}$. Let $x$ be one, in alive $R$, and assume the claim for the instances before it. Every final state is $F$ (Lemma 4), $\Phi = \emptyset$ means no instance is $\mathsf{failed}$, and every instance is final.
 
-_Proof._ Take a complete run ending in $(\mathit{st}, \Phi, \mathcal{R}, \mathcal{W}, c)$. By Lemma 4, $\mathit{st} = F$. An instance reaches $\mathsf{done}$ or $\mathsf{failed}$ by firing exactly once if it is a primitive instance or head, and no other instance fires (Lemma 2). So the set of fired instances is $\mathit{Fired} = \{x \mid x \text{ primitive or head},\; F(x) \text{ is done or failed}\}$, the same in every complete run, and each contributes $K(x)$ once. Hence $c$ is the sum of the charges in $K$ over $\mathit{Fired}$, $\Phi$ is the set of the failures, $\mathcal{R}$ is the multiset union of the reads, and $\mathcal{W}$ is some ordering of the effects. Sum, union and multiset union are commutative and associative, so $c$, $\Phi$ and $\mathcal{R}$ do not depend on the order of transitions. $\mathcal{W}$ enters the observation sorted by identity, a total order (Section 2.6) in which the effects have distinct keys, so the proposal does not depend on it either. The outcome is fixed by $\Phi$ and, when $\Phi$ is empty, by $F(\mathrm{res}(R_0))$. The digest is a function of the other four parts. $\square$
+- A `require`, data or effect predecessor of $x$ is an instance of $R$ or of an alive region instance enclosing it, listed before $x$, so it is $\mathsf{done}$. When it is the result of round $j-1$ of an enclosing fold whose round $j$ is alive, round $j-1$ is alive too: $\mathrm{ent}(L, j)$ is $\mathsf{done}$, so its predecessor $\mathrm{res}(\text{round } j-1)$ is $\mathsf{done}$, and by Table 4a so is $\mathrm{ent}(L, j-1)$.
+- $\mathrm{entry}(R)$ is $\mathsf{done}$, and, for an arm, selected $R$, because $R$ is alive.
+- So for a primitive instance or head, no rule of A1 to A3 applies; $x$ became $\mathsf{ready}$, and since the run is complete it fired. It did not fail, because $\Phi$ only grows and is empty at the end. So $x$ is $\mathsf{done}$.
+- For a round entry $\mathrm{ent}(L, j)$: the head of $L$ is an instance of $R$ listed before it, so $\mathsf{done}$; for a fold and $j > 0$, round $j-1$ is alive by the induction (its entry is listed earlier and is $\mathsf{done}$), so its result is $\mathsf{done}$. The entry fires and never fails, so it is $\mathsf{done}$.
+
+For a free instance $x$, each row of Table 4a:
+
+- $\mathrm{res}(R)$: $\mathrm{entry}(R)$ is $\mathsf{done}$ and selected $R$; every `require` of $R$ is $\mathsf{done}$; the result name denotes an instance of $R$ or of an enclosing alive region instance, which is $\mathsf{done}$, or the result of the previous round of an enclosing fold, which is $\mathsf{done}$ as above, or a value (a parameter, a loop index, a round-0 accumulator) given by $I$, the round vector or a $\mathsf{done}$ entry; with no result name, $v = ()$.
+- Join of an `if`: the head is $\mathsf{done}$ and the arm it selected is alive, so its result is $\mathsf{done}$.
+- Join of a loop without a fold: the head is $\mathsf{done}$; each round entry is $\mathsf{done}$ by the case above, so each round is alive and its result is $\mathsf{done}$.
+- Join of a fold: the head is $\mathsf{done}(v_0)$. For $n = 0$ the value is $v_0$. For $n > 0$, each round is alive in turn, by the round-entry case, so the result of round $n-1$ is $\mathsf{done}$.
+- Join of a call: the head is $\mathsf{done}$, so the callee body is alive and its result is $\mathsf{done}$.
+
+$R_0$ is alive, so $\mathrm{res}(R_0)$ is $\mathsf{done}$. $\square$
+
+**Theorem (L1).** All complete runs have the same observation, and there is at least one.
+
+_Proof._ A complete run exists by Lemma 3. Take a complete run ending in $(\mathit{st}, \Phi, \mathcal{R}, \mathcal{W}, c)$. By Lemma 4, $\mathit{st} = F$. In $\sigma_0$ every instance is $\mathsf{blocked}$ and the accumulators are empty and zero (Section 3.1). Settle changes only $\mathit{st}(x)$ (Section 3.3). Fire applies only to a $\mathsf{ready}$ instance, and Settle never makes a free instance $\mathsf{ready}$ (Section 3.2), so only primitive instances and entries fire, each at most once (Lemma 2). A primitive instance or entry that is $\mathsf{done}$ or $\mathsf{failed}$ fired exactly once. So the set of fired instances is $\mathit{Fired} = \{x \mid x \text{ a primitive instance or entry},\; F(x) \text{ is done or failed}\}$, the same in every complete run, and each contributes $K(x)$ once (Lemma 4). Hence:
+
+- $c$ is the sum of the charges in $K$ over $\mathit{Fired}$, and addition is commutative and associative;
+- $\Phi$ is the set of the failures in $K$. Only primitive instances fail, each at most once, and distinct primitive instances have distinct identities (rule 3 of Section 2.2, with the call path and round vector), so $\Phi$ has distinct identities and sorts uniquely in the total order of Section 2.6;
+- $\mathcal{R}$ is the multiset union of the reads, which does not depend on order; $\mathit{reads}$ is its set of distinct elements in the total order of Section 4.1, so it is unique;
+- $\mathcal{W}$ is some ordering of the effects. Only primitive write instances stage effects, each at most one, with distinct identities, so sorting by identity gives one proposal.
+
+The outcome is fixed by $\Phi$ and, when $\Phi$ is empty, by $F(\mathrm{res}(R_0))$, which is $\mathsf{done}(v)$ by Lemma 5. The charge fits a `u64` unless the meter violation applies, which Corollary 1 decides, so the encoding of Appendix A is defined and the digest is a function of the other four parts. $\square$
+
+**Corollary 1 (F5 and the meter).** Under the hypothesis of L1, whether $C > U$ (F5) and whether $C$ exceeds the meter do not depend on the schedule.
+
+_Proof._ $C$ is the same in every complete run (Theorem), and $U$ and the meter are fixed by $\Gamma$ and the implementation. $\square$
+
+If instead $F^*(x) = \mathsf{violation}$ for some $x$, take such an $x$ that is $\prec$-minimal. No instance below it violates, so the argument of Lemma 4 applies to them, and in every run $x$ settles $\mathsf{ready}$ once its predecessors are final. A complete run would have to make $x$ final, but its Fire gives the violation. So no complete run exists, and every maximal run of such an evaluation ends in a violation.
+
+Lemma 3 is stated after Lemma 4 because its proof uses Lemma 4; Lemma 4 does not use Lemma 3.
 
 Three remarks. Completeness is not an extra assumption about the semantics: by Lemma 3 it is what "maximal" means, and what it excludes is an evaluator that stops early. The proof uses no commutation of adjacent transitions; it needs only that each instance's final state and contribution are fixed (Lemma 4) and that the accumulators are commutative. And equality of observations is **not** part of the definition of a legal schedule.
 
 ### L2. Cost soundness
 
+The required inequality is $C_{\text{semantic}}\le U_{\text{compiler}}\le B_{\text{delegated}}$. The abstract calculator uses the structural recurrence below, with fixed nonnegative tariff prices:
+
 $$
-C_{\text{semantic}} \;\le\; U_{\text{compiler}} \;\le\; B_{\text{delegated}}
+\begin{aligned}
+U(R)&=\sum_{s\in R} U(s),\\
+U(\mathsf{primitive})&=T(\mathsf{primitive}),\\
+U(\mathsf{if}\,a\,R_1\,R_2)&=T(\mathsf{branch})+\max(U(R_1),U(R_2)),\\
+U(\mathsf{loop}_n\,R)&=n\,(T(\mathsf{round})+U(R)),\\
+U(\mathsf{call}\,f)&=T(\mathsf{call})+U(\mathit{body}_f).
+\end{aligned}
 $$
 
-$U$ is computed by counting the events in Table 5 at their admitted maximum multiplicities: the larger arm of each `if`, $n$ round events and $n$ bodies for each loop, the overhead and the body of each call. The obligation is that, for every basis and invocation the admission facts allow, the fired events form a sub-multiset of the counted ones. The compiler, the lowerer and the verifier must compute the same $U$ (**C5**). Only the abstract bound calculator is in scope for this edition, and the oracle has no delegated budget $B$. Whether the real compiler computes $U$ is owed by W9.
+Inactive work costs zero; a selected branch costs at most the maximum arm bound; a loop charges at most its declared rounds, one round event for each round entry that fires and nothing for a round that is not entered or for the loop's head; joins are free. Structural induction therefore gives cost domination under the rules of Section 3. It does **not** require the selected arm's events to be a sub-multiset of the more expensive arm's events: a cheaper arm can contain different primitives. The finite instance set containing both alternatives supplies the event-count bound for termination; the max recurrence supplies the tighter numeric cost bound.
+
+The arithmetic for $U$ must reject overflow and missing prices. The real compiler, lowerer and verifier must agree on the bound and prove their translation preserves these charged events (**C5**); W9 still owes that connection. The oracle's admission helper does not accept or check the delegated budget $B$.
 
 ### L3. Conflict-key soundness
 
@@ -393,6 +502,8 @@ $$
 
 Here a key $k$ **covers** a slot $q$ when the components of $k$ are a prefix of the components of $q$; two keys overlap when either covers the other (contract ruling #14); and $\mathrm{Overlap}(K_A, K_B)$ holds when some key of $K_A$ overlaps some key of $K_B$. The reads include absence dependencies. The compiler's obligation is that every slot in $R_A \cup W_A$ is covered by some key in $K_A$, for every basis and invocation, and likewise for $B$.
 
+The host now checks coverage too (Section 6.2, rule Coverage; owner ruling 2026-11-29, decision 4). It refuses, terminally, a proposal whose reads or writes include a slot that none of its keys covers. So L3 no longer rests on the compiler alone: every proposal that settles satisfies coverage for the run that produced it, and a compiler that breaks coverage produces refusals, not lost updates. The compiler's obligation remains, because a refusal is still a failed operation.
+
 L3 follows from that coverage. Let $q \in W_A \cap (R_B \cup W_B)$. Coverage gives $k_A \in K_A$ and $k_B \in K_B$ whose components are both prefixes of the components of $q$. Two prefixes of one sequence are comparable: the shorter is a prefix of the longer. So $k_A$ and $k_B$ overlap, against the hypothesis. The case $W_B \cap R_A$ is the same.
 
 The proof needs component prefixes and not string prefixes: `buffer/1` is a string prefix of `buffer/10`, and those keys must not overlap. It needs overlap in both directions: `buf` and `buf/head` conflict whichever arrives first.
@@ -401,7 +512,7 @@ The proof needs component prefixes and not string prefixes: `buffer/1` is a stri
 
 Settling the selected proposals of one tick produces exactly one successor $S' = S \oplus \bigcup_{A \in \mathit{sel}} \mathit{proposal}_A$. A tick that is refused or interrupted leaves $S$ unchanged. This is a host property. L1 does not imply it.
 
-The union is well defined when no two effects of the selected proposals target one slot. D8 gives that within a proposal. Between proposals it follows from D3 and from the coverage obligation of L3; the host of this edition does not check coverage (Section 7.4).
+The union is well defined when no two effects of the selected proposals target one slot. D8 gives that within a proposal. Between proposals it follows from D3 and from coverage, which the host checks before settling (rule Coverage of Section 6.2).
 
 ## 6. The host boundary
 
@@ -419,12 +530,16 @@ A tick takes a frozen candidate set $Q = \langle q_1, \ldots, q_n\rangle$, in in
 | D6 (N1) | Every candidate that is evaluated in the tick is evaluated against $S$. The selected proposals compose into one $S'$. Selecting one candidate never makes another stale within the tick. Staleness begins only when the parent advances | General |
 | D2, D7 (N2) | Candidates are considered in ingress order. For each, the stale check comes first: a basis other than $S$ gives a terminal stale refusal, before keys or capacity are considered | Exact basis: first profile |
 | D3 | A fresh candidate is selected if its keys overlap no key already held in this tick, and it then holds its keys for the rest of the tick whatever its evaluation gives. Otherwise it is deferred. Only selected candidates are evaluated | General |
+| Violation | A selected candidate whose evaluation reports a violation (Section 4.3) is refused terminally as its own outcome, `RefusedViolation`. It is not a language failure, and nothing of it settles (owner ruling 2026-11-29, decision 5) | General |
 | Outcome | A selected candidate whose outcome is failures is terminal, and its proposal is never settled | General |
+| Coverage | A proposal whose reads, present or absent, or writes include a slot that none of its keys covers (L3) is refused terminally, `RefusedOutsideKeys`, before capacity (owner ruling 2026-11-29, decision 4) | General |
 | D8 (N3) | A proposal with two effects on one target is refused terminally, before capacity. Two different proposals that touch one target are a key conflict, which D3 handles | General |
 | D4 | Tick capacity is allocated in ingress order, after every evaluation has finished, never in completion order. A candidate that does not fit is deferred | General |
 | W1 to W3 | An intent is pending or terminal. A terminal refusal never becomes a success later. Resubmitting creates a new intent against a new basis, and it inherits no evidence | General |
 
 _Table 8. Host rules, in the order the host applies them. "First profile" marks a rule that a later profile may replace._
+
+After every selected evaluation has finished, the host settles each candidate in ingress order, checking in this order: a violation, a language failure, a read or write outside the keys, a duplicate target (D8), then capacity (D4). Every refusal before capacity is terminal. The oracle's harness (`settle` in `crates/ambyte-oracle/src/harness.rs`) applies this order.
 
 ### 6.3 Not modelled
 
@@ -450,61 +565,66 @@ _Table 9. Claim status. "Tests pass" never becomes "proved" by repetition._
 
 ### 7.2 Rule records
 
-Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`. The records describe the oracle in the same commit as this file: design-branch commit `e407c14b` and the 2026-11-29 review commits.
+Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`. The records describe the oracle in the commit that contains this file, where `cargo test -p ambyte-oracle` reports 68 passed. A test is a witness for the concrete case it names, not universal conformance; where a row's evidence is narrower than its rule, the row says so after "Limit".
 
 | Rule | Status | Evidence |
 | -- | -- | ------ |
-| A1 | Adopted, tested | `w4_unselected_arm_is_inactive`, `a1_then_arm_runs_when_the_condition_is_true` |
+| A1 | Adopted, tested | `w4_unselected_arm_is_inactive`, `a1_then_arm_runs_when_the_condition_is_true`. Limit: no general branch proof |
 | A2 | Adopted, tested | `w3_failed_guard_stops_the_read`, `w3_passing_guard_reads_the_element`, `a2_inactive_guard_deactivates_what_follows` |
 | A3 | Adopted, tested | Data: `listing2_left_grouped_sum_overflows`. Effect: `a3_effect_after_an_inactive_write_is_inactive`. Owner: `call_with_a_failed_argument_runs_no_callee_step` |
-| A4 (strict) | Adopted 2026-11-27, tested | `w2_strict_unused_failure_fails`; mutant `demand_driven_evaluation_is_detected` |
-| A5, A6 | Adopted, tested | `w1_both_failures_in_source_order`; mutant `cancelling_siblings_after_a_failure_is_detected` |
-| Region result (Table 4a) | Proposed 2026-11-29, tested | `failed_guard_makes_the_region_result_unavailable`, `failed_guard_in_a_round_stops_the_accumulator` |
-| Occurrence identity | Adopted, tested | `w5_loop_failures_are_two_occurrences`, `w5b_two_calls_are_two_occurrences` |
+| A4 (strict) | Adopted 2026-11-27, tested | `w2_strict_unused_failure_fails`; mutant `demand_driven_evaluation_is_detected`. Limit: one finite witness and one named mutant |
+| A5, A6 | Adopted, tested | `w1_both_failures_in_source_order`; mutant `cancelling_siblings_after_a_failure_is_detected`. Limit: no physical liveness guarantee |
+| Region result (Table 4a) | Proposed 2026-11-29, tested | `failed_guard_makes_the_region_result_unavailable`, `failed_guard_in_a_round_stops_the_accumulator`. Owner's entry before the result (Neon P0): `callee_returning_its_parameter_waits_for_the_call` |
+| E-Write returns $()$ | Adopted 2026-11-29 (decision 1), tested | `duplicate_effects_are_preserved_in_the_proposal`, whose plan returns a write's binding and expects $()$ |
+| Loop rounds (Table 5) | Adopted 2026-11-29 (decision 3), tested | `fold_rounds_after_a_failed_round_are_not_entered`, `failed_guard_in_a_round_stops_the_accumulator`, `loop_values_are_the_round_list_or_the_last_accumulator` |
+| Occurrence identity | Adopted, tested | `w5_loop_failures_are_two_occurrences`, `w5b_two_calls_are_two_occurrences`. Limit: no test that admission rejects colliding sites |
 | Occurrence order (2.6) | Adopted, tested | `order_is_by_site_before_round`, `order_places_a_call_body_at_its_call_site` |
-| Grouping preserved | Adopted, tested | `listing2_left_grouped_sum_overflows`, `listing2_right_grouped_sum_is_127`; mutant `regrouping_a_checked_sum_is_detected` |
-| Loop value and round events | Adopted, tested | `loop_values_are_the_round_list_or_the_last_accumulator`, `fold_rounds_after_a_failed_round_still_run` |
+| Grouping preserved | Adopted, tested | `listing2_left_grouped_sum_overflows`, `listing2_right_grouped_sum_is_127`; mutant `regrouping_a_checked_sum_is_detected`. Limit: specific checked-addition cases |
 | Read dependencies | Adopted, tested | `w3_passing_guard_reads_the_element`, `missing_read_records_an_absence_dependency` |
-| C3 | Adopted 2026-11-27, tested | mutant `charging_what_physically_ran_is_detected` |
+| C3 | Adopted 2026-11-27, tested | mutant `charging_what_physically_ran_is_detected`. Limit: the mutant also changes the failures, so it does not isolate a charge-only error |
 | F4 | Adopted, tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f4_bound_counts_a_comparison_that_can_fail` |
-| F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone` |
-| Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule` |
+| F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`. Limit: its plan makes no reads or effects, so clearing them is untested |
+| Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`. Limit: no witness for a non-scalar key part or call argument, which the oracle does not yet report (Section 7.4) |
+| Key adapter (2.8) | Adopted 2026-11-29 as the target (ADR-0003); not supported | The oracle does not validate canonical spelling. `gap_a_key_value_can_add_path_components` and `gap_equal_component_paths_are_distinct_targets` pin what it does |
 | Duplicate effects kept | Adopted, tested | `duplicate_effects_are_preserved_in_the_proposal` |
-| Infrastructure layer | Adopted, tested | `infrastructure_fault_voids_the_attempt` |
+| Infrastructure layer | Adopted, tested | `infrastructure_fault_voids_the_attempt`. Limit: no mixed-fault batch and no interrupted commit |
 | Digest (N6), Appendix A | Adopted 2026-11-27, tested | `digest_distinguishes_observations`, `digest_binds_each_part_separately`, `observation_digests_match_the_appendix_vectors` |
-| L1 | Tested; proof written (Section 5), not reviewed | `every_schedule_agrees_with_python_and_stays_within_the_bound`: 300 programs under 14 schedules. `l1_holds_under_every_schedule_of_the_small_plans`: 22 cases under every schedule |
-| L2 | Tested for the oracle's bound only | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f5_charge_above_bound_is_reported_alone` |
-| L3 / key overlap (#14) | Adopted 2026-11-27, tested; proof written (Section 5) | `ancestor_and_descendant_keys_conflict_either_way`, `keys_cover_by_path_components`, `w6_write_only_keys_are_rejected`, `w6_covering_keys_are_accepted` |
-| D4 | Adopted, tested | `w7_capacity_in_ingress_order_when_finishing_in_order`, `w7_capacity_in_ingress_order_when_finishing_reversed`, `capacity_by_completion_is_caught_by_w7_event_one_decisions` |
-| D6 (N1) | Adopted 2026-11-27, tested | `n1_two_fitting_proposals_settle_in_one_transition` |
-| D7 (N2) | Adopted 2026-11-27, tested | `n2_stale_candidate_is_refused_before_key_contention` |
+| L1 | Proof written, repaired after independent review (Neon, 2026-11-29); second review pending. Tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`: 300 programs under 14 schedules; the comparison with Python covers the outcome kind, the ordered failures and the charge, and the Rust-to-Rust comparison across schedules covers the whole observation. `l1_holds_under_every_schedule_of_the_small_plans`: 22 plans under every schedule, 739 in all. Neon's P0 witness: `callee_returning_its_parameter_waits_for_the_call` |
+| L2 | Argument written (Section 5); tested for the oracle's bound only | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f5_charge_above_bound_is_reported_alone`. Limit: no real compiler bound and no delegated budget |
+| L3 / key overlap (#14) | Adopted 2026-11-27, tested; proof written (Section 5), not independently reviewed | `ancestor_and_descendant_keys_conflict_either_way`, `keys_cover_by_path_components`, `w6_write_only_keys_are_rejected`, `w6_covering_keys_are_accepted`. Limit: example coverage, not a proof that a compiler covers |
+| Coverage (host, decision 4) | Adopted 2026-11-29, tested | `host_refuses_a_proposal_outside_its_keys`: two uncovered writes to one slot are both refused, in either ingress order, and nothing settles |
+| Violation (host, decision 5) | Adopted 2026-11-29, tested | `host_settles_a_violation_as_its_own_outcome`: an F5 violation is refused as `RefusedViolation`. Limit: one kind of violation |
+| D4 | Adopted, tested | `w7_capacity_in_ingress_order_when_finishing_in_order`, `w7_capacity_in_ingress_order_when_finishing_reversed`, `capacity_by_completion_is_caught_by_w7_event_one_decisions`. Limit: capacity counted in effects, the harness's unit only |
+| D6 (N1) | Adopted 2026-11-27, tested | `n1_two_fitting_proposals_settle_in_one_transition`. Limit: its workload does not read $S$, so an evaluator that saw a changing snapshot could pass |
+| D7 (N2) | Adopted 2026-11-27, tested | `n2_stale_candidate_is_refused_before_key_contention`, `n2_stale_candidate_before_fresh_does_not_block_key`. Limit: not every interaction of staleness with capacity |
 | D8 (N3) | Adopted 2026-11-27, tested | `n3_separate_writes_to_one_target_are_a_key_conflict`, `duplicate_target_is_refused_at_settlement`, `duplicate_target_is_refused_before_capacity` |
-| W1 to W3 | Adopted, tested | `w8_second_edit_is_refused_stale_when_next_considered` |
-| L4 | Adopted, tested in the harness only | `n1_two_fitting_proposals_settle_in_one_transition`, `duplicate_target_is_refused_at_settlement` |
+| W1 to W3 | Adopted, tested | `w8_second_edit_is_refused_stale_when_next_considered`, `w3_resubmitted_intent_against_new_basis_succeeds`. Limit: no check that a resubmission inherits no evidence |
+| L4 | Adopted, tested in the in-memory harness only | `n1_two_fitting_proposals_settle_in_one_transition`, `duplicate_target_is_refused_at_settlement`, `l4_refused_and_void_ticks_leave_store_unchanged`. Limit: no witness for intermediate visibility or for interrupting a commit in progress |
 | D5, traversal, creation | Not modelled | none |
 | W9 | Not started | none: compiler and Echo conformance is not established for any scope |
 
-_Table 10. Rule records. Nothing in this edition is mechanically checked. The proofs of L1 and L3 in Section 5 are written out and await review._
+_Table 10. Rule records. Nothing in this edition is mechanically checked. The L1 proof has had one independent review and has been repaired for its findings; it awaits a second. The L3 proof and the L2 argument have not been independently reviewed._
 
 ### 7.3 Next obligations
 
 1. **W9**: one compiler-produced typed-read operation, run through a named Echo entry point. The witness compares the whole observation and $C_{\text{oracle}} = C_{\text{Echo}} \le U_{\text{compiler}} \le B$.
-2. Review the L1 proof. Then mechanise L1 for the finite dependency model, for example in Lean.
-3. Write the L2 proof for the abstract bound calculator.
-4. Decide the questions in Section 7.4.
+2. A second independent review of the repaired L1 proof. Then mechanise L1 for the finite dependency model, for example in Lean.
+3. Review the L2 argument for the abstract bound calculator and the L3 proof.
+4. Bring the oracle to the adopted key adapter (Section 2.8): refuse non-canonical slots, and report a non-scalar key part or call argument as a violation, each with a witness.
+5. Decide the questions in Section 7.4.
 
 ### 7.4 Open decisions
 
 Table 11 lists what this edition does not settle. For each, two careful implementations could differ and both claim to conform. The second column is what the oracle does today; a `gap_` test pins it so that a ruling has to change a test.
 
+The owner's rulings of 2026-11-29 closed three earlier rows. A violation is refused as its own host outcome (decision 5, Section 6.2). The host checks that a proposal's reads and writes lie inside its keys (decision 4, Section 6.2). A slot is a path of components and a key expression is a sequence of fragments (ADR-0003, Section 2.8); that row stays below for its remaining work.
+
 | Question | Oracle today | Pinned by |
 | --- | ---- | ---- |
-| Is a slot a string or a path of components? May a value add components? | A string. `buf/` followed by the value `1/head` is the slot `buf/1/head`. `buf/head` and `buf//head` are two slots to the store and to D8, and one path to key coverage | `gap_a_key_value_can_add_path_components`, `gap_equal_component_paths_are_distinct_targets` |
+| Slots and key rendering: resolved by Section 2.8. Remaining: canonical-path admission and its witnesses, and how to admit a selector string read from the basis | Concatenates fragments without checking the result. `buf/` followed by the value `1/head` is the slot `buf/1/head`. `buf/head` and `buf//head` are two slots to the store and to D8, and one path to key coverage | `gap_a_key_value_can_add_path_components`, `gap_equal_component_paths_are_distinct_targets` |
 | D4: what unit is capacity counted in, and does allocation stop at the first candidate that does not fit? | Counted in effects. A candidate that does not fit is skipped, and later candidates that fit still commit | `gap_capacity_skips_a_candidate_that_does_not_fit` |
 | L4: does a tick that commits only proposals with no effects produce a new parent? | No. The parent advances only when an effect is settled | `gap_commit_without_effects_keeps_the_parent` |
-| What does the host do with a violation? | It settles it as a terminal language failure | `gap_violation_settles_as_a_language_failure` |
-| Does the host check that a proposal's reads and writes lie inside its keys? | No. With keys that do not cover a slot, two proposals that write it both commit, and the later in ingress order wins | `gap_uncovered_writes_to_one_target_both_commit` |
-| Are parameters typed? | No. A wrongly typed argument is an $\mathsf{operand\_type}$ failure in arithmetic or a comparison, and a violation as the condition of a `require` or `if` or the value of a `write` | `f4_bound_counts_a_comparison_that_can_fail`, `violation_observation_does_not_depend_on_the_schedule` |
+| Are parameters typed? | No. A wrongly typed argument is an $\mathsf{operand\_type}$ failure in arithmetic or a comparison, and a violation as the condition of a `require` or `if` or the value of a `write`. A $\mathsf{Unit}$ or $\mathsf{List}$ key part renders as the empty string, and a call accepts a $\mathsf{Unit}$ or $\mathsf{List}$ argument; Section 3.4 makes both violations | `f4_bound_counts_a_comparison_that_can_fail`, `violation_observation_does_not_depend_on_the_schedule` |
 | May an evaluator stop as soon as the charge passes $U$? | No. F5 reports the charge $C$ of the complete run, so the run must finish | `f5_charge_above_bound_is_reported_alone` |
 
 _Table 11. Open decisions._
@@ -527,7 +647,7 @@ This appendix is normative. It defines $\mathrm{enc}$ for $V_{\text{obs}} = 0$. 
 | Outcome | `00` $\Vert$ value for $\mathsf{value}(v)$; `01` $\Vert$ $\mathrm{seq}$ of occurrences, in the order of Section 2.6, for $\mathsf{failures}(\Phi)$ |
 | $\mathrm{enc}$ | Outcome $\Vert$ $\mathrm{seq}$ of the proposal's effects $\Vert$ $\mathrm{seq}$ of the reads $\Vert$ $\mathrm{u64}(C)$, with the proposal and the reads in the order of Section 4.1 |
 
-_Table 12. The canonical encoding, version 0. A site is its line number. A violation has no encoding._
+_Table 12. The canonical encoding, version 0. A site is a `u64`; the oracle stores it as a `u32`, its source line number, widened to `u64`. Every integer encoded here must fit a `u64` (Section 4.2). A violation has no encoding._
 
 Table 13 gives test vectors. Identities are written (call path, site, rounds). The script `golden_digests.py`, in the oracle's test fixtures, computes the digests from this appendix alone, and the test `observation_digests_match_the_appendix_vectors` compares them with the oracle.
 
