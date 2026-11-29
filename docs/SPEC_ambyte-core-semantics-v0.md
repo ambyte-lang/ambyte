@@ -380,7 +380,7 @@ The evaluation **has a firing violation** when $F^*(x) = \mathsf{violation}$ for
 | Host | Stale basis, key conflict, reads or writes outside the keys, duplicate target, capacity (Section 6) | A host outcome; $\mathrm{Obs}$ is unchanged |
 | Infrastructure | Crash, timeout, exhaustion | The attempt is void. A partial $\Phi$ is never reported as authoritative |
 
-_Table 7. The three layers. They are never merged. A violation belongs to none of them: the host refuses it terminally as its own outcome, `RefusedViolation`, never as a language failure (Section 6.2; owner ruling 2026-11-29, decision 5)._
+_Table 7. The three layers. They are never merged. A violation belongs to none of them: it aborts the tick's settlement, and the host refuses the violating intent terminally as `RefusedViolation`, never as a language failure (Section 6.2; Echo design decision O10, owner 2026-11-29, which replaces decision 5's per-candidate refusal)._
 
 ## 5. Laws and proof obligations
 
@@ -546,6 +546,8 @@ Settling the selected proposals of one tick produces exactly one successor $S' =
 
 The union is well defined when no two effects of the selected proposals target one slot. D8 gives that within a proposal. Between proposals it follows from D3 and from coverage, which the host checks before settling (rule Coverage of Section 6.2).
 
+Every commit is receipt-bearing and advances the parent, including a tick whose committed proposals have no effects: then $S'$ has the same state as $S$ but a new identity, and an intent that still names $S$ is stale (Echo design decision O11, owner 2026-11-29). Capacity is counted in effect occurrences, and a candidate that does not fit is skipped while later candidates that fit still commit (Echo design decisions O5 and O14).
+
 ## 6. The host boundary
 
 ### 6.1 The evaluator's contract
@@ -562,7 +564,7 @@ A tick takes a frozen candidate set $Q = \langle q_1, \ldots, q_n\rangle$, in in
 | D6 (N1) | Every candidate that is evaluated in the tick is evaluated against $S$. The selected proposals compose into one $S'$. Selecting one candidate never makes another stale within the tick. Staleness begins only when the parent advances | General |
 | D2, D7 (N2) | Candidates are considered in ingress order. For each, the stale check comes first: a basis other than $S$ gives a terminal stale refusal, before keys or capacity are considered | Exact basis: first profile |
 | D3 | A fresh candidate is selected if its keys overlap no key already held in this tick, and it then holds its keys for the rest of the tick whatever its evaluation gives. Otherwise it is deferred. Only selected candidates are evaluated | General |
-| Violation | A selected candidate whose evaluation reports a violation (Section 4.3) is refused terminally as its own outcome, `RefusedViolation`. It is not a language failure, and nothing of it settles (owner ruling 2026-11-29, decision 5) | General |
+| Violation | If any selected candidate's evaluation reports a violation (Section 4.3), the tick's settlement is aborted: nothing settles and the parent does not advance. The violating intent is refused terminally as `RefusedViolation`; every other evaluated candidate is `Aborted`, stays pending and keeps its observation. A violation is never a language failure (Echo design decision O10, owner 2026-11-29; decision 5 refused only the violating candidate) | General |
 | Outcome | A selected candidate whose outcome is failures is terminal, and its proposal is never settled | General |
 | Coverage | A proposal whose reads, present or absent, or writes include a slot that none of its keys covers (L3) is refused terminally, `RefusedOutsideKeys`, before capacity (owner ruling 2026-11-29, decision 4) | General |
 | D8 (N3) | A proposal with two effects on one target is refused terminally, before capacity. Two different proposals that touch one target are a key conflict, which D3 handles | General |
@@ -627,7 +629,8 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | L2 | Argument written (Section 5); tested for the oracle's bound only | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f5_charge_above_bound_is_reported_alone`. Limit: no real compiler bound and no delegated budget |
 | L3 / key overlap (#14) | Adopted 2026-11-27, tested; proof written (Section 5), not independently reviewed | `ancestor_and_descendant_keys_conflict_either_way`, `keys_cover_by_path_components`, `w6_write_only_keys_are_rejected`, `w6_covering_keys_are_accepted`. Limit: example coverage, not a proof that a compiler covers |
 | Coverage (host, decision 4) | Adopted 2026-11-29, tested | `host_refuses_a_proposal_outside_its_keys`: two uncovered writes to one slot are both refused, in either ingress order, and nothing settles |
-| Violation (host, decision 5) | Adopted 2026-11-29, tested | `host_settles_a_violation_as_its_own_outcome`: an F5 violation is refused as `RefusedViolation`. Limit: one kind of violation |
+| Violation (host, O10) | Adopted 2026-11-29, tested | `a_violation_aborts_the_whole_settlement`: an F5 violation refuses its intent, aborts a peer that would have committed, and leaves the store and parent unchanged. Limit: one kind of violation |
+| Commit without effects (L4, O11) | Adopted 2026-11-29, tested | `commit_without_effects_advances_the_parent`: the parent advances, the state is unchanged, and an intent naming the old parent is then stale |
 | D4 | Adopted, tested | `w7_capacity_in_ingress_order_when_finishing_in_order`, `w7_capacity_in_ingress_order_when_finishing_reversed`, `capacity_by_completion_is_caught_by_w7_event_one_decisions`. Limit: capacity counted in effects, the harness's unit only |
 | D6 (N1) | Adopted 2026-11-27, tested | `n1_two_fitting_proposals_settle_in_one_transition`. Limit: its workload does not read $S$, so an evaluator that saw a changing snapshot could pass |
 | D7 (N2) | Adopted 2026-11-27, tested | `n2_stale_candidate_is_refused_before_key_contention`, `n2_stale_candidate_before_fresh_does_not_block_key`. Limit: not every interaction of staleness with capacity |
@@ -656,12 +659,10 @@ The owner's rulings of 2026-11-29 closed three earlier rows. A violation is refu
 | Question | Oracle today | Pinned by |
 | --- | ---- | ---- |
 | Slots and key rendering: resolved by Section 2.8. Remaining: how to admit a selector string read from the basis, and canonical slots in the basis | Refuses a non-canonical or non-scalar rendered key as a violation. `buf/` followed by the value `1/head` is the slot `buf/1/head` | `gap_a_key_value_can_add_path_components`, `non_canonical_rendered_key_is_a_violation` |
-| D4: what unit is capacity counted in, and does allocation stop at the first candidate that does not fit? | Counted in effects. A candidate that does not fit is skipped, and later candidates that fit still commit | `gap_capacity_skips_a_candidate_that_does_not_fit` |
-| L4: does a tick that commits only proposals with no effects produce a new parent? | No. The parent advances only when an effect is settled | `gap_commit_without_effects_keeps_the_parent` |
 | Are parameters typed? | No. A wrongly typed argument is an $\mathsf{operand\_type}$ failure in arithmetic or a comparison, and a violation as the condition of a `require` or `if` or the value of a `write`. A $\mathsf{Unit}$ or $\mathsf{List}$ key part renders as the empty string, and a call accepts a $\mathsf{Unit}$ or $\mathsf{List}$ argument; Section 3.4 makes both violations | `f4_bound_counts_a_comparison_that_can_fail`, `violation_observation_does_not_depend_on_the_schedule` |
 | May an evaluator stop as soon as the charge passes $U$? | No. F5 reports the charge $C$ of the complete run, so the run must finish | `f5_charge_above_bound_is_reported_alone` |
 
-_Table 11. Open decisions._
+_Table 11. Open decisions. The capacity unit and scan (O5, O14) and the identity of a commit without effects (O11) were decided by the owner on 2026-11-29 and are stated in L4; `gap_capacity_skips_a_candidate_that_does_not_fit` still pins the capacity behaviour._
 
 ## Appendix A: Canonical encoding
 
@@ -700,7 +701,7 @@ _Table 13. Test vectors. Each digest is 64 hexadecimal digits, shown in two halv
 
 ### A.1 Encoding version 1 (typed-atom profile)
 
-For $V_{\text{obs}} = 1$, $\mathrm{enc}_1 = $ `FF` $\Vert$ $\mathrm{u64}(1)$ $\Vert$ $\mathrm{enc}$, where $\mathrm{enc}$ is laid out as in Table 12 with the additions of Table 14. No version-0 encoding starts with `FF`.
+For $V_{\text{obs}} = 1$, $\mathrm{enc}_1 =$ `FF` $\Vert$ $\mathrm{u64}(1)$ $\Vert$ $\mathrm{enc}$, where $\mathrm{enc}$ is laid out as in Table 12 with the additions of Table 14. No version-0 encoding starts with `FF`.
 
 | Item | Encoding |
 | -- | ------ |

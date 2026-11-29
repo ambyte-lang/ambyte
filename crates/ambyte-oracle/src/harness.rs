@@ -3,8 +3,8 @@
 //! A tick freezes its candidates and basis (D1) and considers intents in ingress order (D2). Each candidate is
 //! first checked for exact-basis validity against the frozen parent S (N2, W1); a stale one is refused at once
 //! (W2). A fresh one is selected if none of its keys overlaps a held key (D3). Every selected intent is
-//! evaluated against S, then settled in ingress order (D4): a violation is refused terminally as its own
-//! outcome; a failed outcome is terminal; a proposal that reads or writes a slot outside its keys is refused
+//! evaluated against S, then settled in ingress order (D4): a violation aborts the whole settlement, refusing
+//! the violating intent terminally and leaving every other candidate pending (design decision O10); a failed outcome is terminal; a proposal that reads or writes a slot outside its keys is refused
 //! terminally (2026-11-29 rulings); a proposal with two
 //! effects on one target is refused (echo#1027's one-effect-per-slot rule, within one proposal); capacity is
 //! allocated last. Every proposal that commits composes into one atomic successor S′ (N1). No intermediate
@@ -18,6 +18,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod atoms;
+mod settle;
+
+use settle::settle;
 
 use crate::atom::TypedAddress;
 use crate::context::{AdmittedContext, Invocation};
@@ -203,6 +206,9 @@ pub enum Decision {
     DeferredCapacity,
     /// The evaluation attempt failed in infrastructure; void, still pending.
     Void,
+    /// Another candidate's invariant violation aborted this tick's settlement (design decision O10); nothing
+    /// settled, the observation is kept, still pending.
+    Aborted,
 }
 
 /// An intent's lifecycle: pending, or terminal.
@@ -319,8 +325,32 @@ pub fn run_tick(
     } else {
         &selected
     };
+    // O10: an invariant violation aborts the whole settlement. Each violating intent is refused terminally;
+    // every other evaluated candidate settles nothing and stays pending, keeping its observation.
+    if settle_order.iter().any(|i| {
+        observations
+            .get(&i.seq)
+            .is_some_and(|o| matches!(o.outcome(), Outcome::Violation(_)))
+    }) {
+        for intent in settle_order {
+            let Some(obs) = observations.get(&intent.seq) else {
+                continue;
+            };
+            if matches!(obs.outcome(), Outcome::Violation(_)) {
+                status.insert(intent.seq, Status::RefusedViolation);
+                decisions.insert(intent.seq, Decision::RefusedViolation);
+            } else {
+                decisions.insert(intent.seq, Decision::Aborted);
+            }
+        }
+        return TickReport {
+            decisions,
+            observations,
+        };
+    }
     let mut remaining = capacity;
     let mut writes = Vec::new();
+    let mut committed = false;
     for intent in settle_order {
         let Some(obs) = observations.get(&intent.seq) else {
             continue;
@@ -328,6 +358,7 @@ pub fn run_tick(
         let keys = (intent.op.keys)(&intent.invocation.args);
         let (decision, terminal) = settle(obs, &keys, &mut remaining);
         if decision == Decision::Committed {
+            committed = true;
             writes.extend(
                 obs.proposal()
                     .iter()
@@ -339,59 +370,14 @@ pub fn run_tick(
         }
         decisions.insert(intent.seq, decision);
     }
-    if !writes.is_empty() {
+    // O11: every commit is receipt-bearing and advances the parent, with or without effects.
+    if committed {
         store.slots.extend(writes);
         store.parent = BasisId(store.parent.0.saturating_add(1));
     }
     TickReport {
         decisions,
         observations,
-    }
-}
-
-/// Settlement checks, in order: a violation; a language failure; a read or write outside the keys; two
-/// effects on one target (D8); capacity (D4). Every refusal before capacity is terminal.
-fn settle(
-    obs: &Observation,
-    keys: &BTreeSet<String>,
-    remaining: &mut u64,
-) -> (Decision, Option<Status>) {
-    match obs.outcome() {
-        Outcome::Violation(_) => {
-            return (Decision::RefusedViolation, Some(Status::RefusedViolation))
-        }
-        Outcome::Failures(_) => return (Decision::Failed, Some(Status::Failed)),
-        Outcome::Value(_) => {}
-    }
-    let reads = obs.reads().iter().map(atoms::key_text);
-    let touched = reads.chain(obs.proposal().iter().map(|e| e.target.clone()));
-    if let Some(outside) = touched
-        .into_iter()
-        .find(|s| !keys.iter().any(|k| covers(k, s)))
-    {
-        return (
-            Decision::RefusedOutsideKeys(outside),
-            Some(Status::RefusedOutsideKeys),
-        );
-    }
-    let mut seen = BTreeSet::new();
-    if let Some(dup) = obs
-        .proposal()
-        .iter()
-        .find(|e| !seen.insert(e.target.as_str()))
-    {
-        return (
-            Decision::RefusedDuplicateTarget(dup.target.clone()),
-            Some(Status::RefusedDuplicateTarget),
-        );
-    }
-    let need = u64::try_from(obs.proposal().len()).unwrap_or(u64::MAX);
-    match remaining.checked_sub(need) {
-        Some(left) => {
-            *remaining = left;
-            (Decision::Committed, Some(Status::Committed))
-        }
-        None => (Decision::DeferredCapacity, None),
     }
 }
 

@@ -266,10 +266,9 @@ The third group, the `gap_` tests, pins behaviour the specification leaves open.
 | Test | Open question |
 | --- | --- |
 | `gap_capacity_skips_a_candidate_that_does_not_fit` | Whether D4 skips a candidate that does not fit or stops at it |
-| `gap_commit_without_effects_keeps_the_parent` | Whether a tick that commits no effect produces a new parent |
 | `gap_a_key_value_can_add_path_components` | How a value is rendered into a slot path |
 
-_Table 10. Pinned gaps. Three earlier gaps were settled by owner rulings on 2026-11-29 and are now rule tests: `host_settles_a_violation_as_its_own_outcome`, `host_refuses_a_proposal_outside_its_keys`, and the canonical-slot tests in `tests/review/conformance.rs`. The specification's Section 7.4 lists what is still open._
+_Table 10. Pinned gaps. Four earlier gaps were settled by owner rulings on 2026-11-29 and are now rule tests: `a_violation_aborts_the_whole_settlement` (decision 5, replaced by Echo design decision O10), `commit_without_effects_advances_the_parent` (O11), `host_refuses_a_proposal_outside_its_keys`, and the canonical-slot tests in `tests/review/conformance.rs`. The specification's Section 7.4 lists what is still open._
 
 ## Typed atoms and read pricing (W9 Stage A)
 
