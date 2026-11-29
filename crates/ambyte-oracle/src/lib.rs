@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod atom;
 pub mod context;
 mod evaluator;
 mod fault;
@@ -22,6 +23,7 @@ pub mod harness;
 pub mod ir;
 pub mod observation;
 pub mod ports;
+pub mod profile;
 pub mod schedule;
 pub mod static_bound;
 pub mod tariff;

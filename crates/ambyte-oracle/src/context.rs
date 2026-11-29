@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{Program, Value};
 use crate::ports::BasisId;
+use crate::profile::{self, Construct, Profile, UnknownVersions};
 use crate::static_bound::{self, BoundError};
 use crate::tariff::Tariff;
 
@@ -14,6 +15,8 @@ pub enum Capability {
     ReadSlots,
     /// Stage writes to mutable slots.
     WriteSlots,
+    /// Read typed atoms (typed-atom profile).
+    ReadAtoms,
 }
 
 /// Admission facts: authority grant, semantic versions, pinned tariff, static bound. Plain data, not a callback.
@@ -32,20 +35,31 @@ pub enum AdmissionError {
     CapabilityNotGranted(Capability),
     /// The static bound could not be computed.
     Bound(BoundError),
+    /// The semantic versions name no supported profile.
+    Versions(UnknownVersions),
+    /// The plan uses a construct the pinned profile does not have.
+    NotInProfile(Construct),
 }
 
 impl AdmittedContext {
-    /// Admit a plan: check its capabilities against the grant and compute its static bound under the tariff.
+    /// Admit a plan: check it against the pinned profile and the grant, and compute its static bound under
+    /// the tariff.
     ///
     /// # Errors
     ///
-    /// [`AdmissionError`] if a needed capability is not granted or the bound cannot be computed.
+    /// [`AdmissionError`] if the versions name no profile, the plan uses a construct outside the pinned
+    /// profile, a needed capability is not granted or the bound cannot be computed.
     pub fn admit(
         plan: &Program,
         grant: BTreeSet<Capability>,
         semantic_versions: BTreeMap<String, String>,
         tariff: Tariff,
     ) -> Result<Self, AdmissionError> {
+        if Profile::of(&semantic_versions).map_err(AdmissionError::Versions)? == Profile::First {
+            if let Some(construct) = profile::construct_in_plan(plan) {
+                return Err(AdmissionError::NotInProfile(construct));
+            }
+        }
         let bound = static_bound::program_bound(plan, &tariff).map_err(AdmissionError::Bound)?;
         if let Some(missing) = static_bound::needed_capabilities(plan)
             .difference(&grant)

@@ -5,6 +5,8 @@
 
 use std::rc::Rc;
 
+use crate::atom::TypedAddress;
+
 /// A source site: the line of a step. Sites order numerically.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Site(pub u32);
@@ -27,6 +29,9 @@ pub enum Ty {
     Bool,
     /// A string.
     Str,
+    /// A byte string (typed-atom profile only). It is not a slot type: `Bytes` values come from arguments
+    /// and typed atom reads.
+    Bytes,
 }
 
 /// A run-time value.
@@ -44,6 +49,11 @@ pub enum Value {
     Str(String),
     /// The collected round results of a non-folding loop.
     List(Vec<Value>),
+    /// A byte string (typed-atom profile only). Equal when the bytes are equal.
+    Bytes(Vec<u8>),
+    /// A typed address (typed-atom profile only). It is not a scalar: it can only be the operand of a typed
+    /// atom read, an argument or a result.
+    Address(TypedAddress),
 }
 
 impl Value {
@@ -55,7 +65,8 @@ impl Value {
             Value::U64(_) => Some(Ty::Int(IntTy::U64)),
             Value::Bool(_) => Some(Ty::Bool),
             Value::Str(_) => Some(Ty::Str),
-            Value::Unit | Value::List(_) => None,
+            Value::Bytes(_) => Some(Ty::Bytes),
+            Value::Unit | Value::List(_) | Value::Address(_) => None,
         }
     }
 }
@@ -134,6 +145,14 @@ pub enum Op {
     Read(Vec<KeyPart>, Ty),
     /// An absence check of a mutable slot.
     Has(Vec<KeyPart>),
+    /// A typed read of one stored `Bytes` atom (typed-atom profile only).
+    ReadAtom {
+        /// The binding that holds the typed address.
+        address: String,
+        /// The declared maximum payload length `M`, in bytes. A stored value longer than this is never
+        /// delivered.
+        max_bytes: u64,
+    },
     /// A staged write of a binding to a slot, after the named effects.
     Write {
         /// The target slot key.
@@ -193,7 +212,7 @@ impl Op {
         match self {
             Op::Const(_) | Op::Fail(_) | Op::Loop { fold: None, .. } => Vec::new(),
             Op::Arith(_, _, a, b) | Op::Cmp(_, a, b) => vec![a.as_str(), b.as_str()],
-            Op::Require(c) | Op::If(c, _, _) => vec![c.as_str()],
+            Op::Require(c) | Op::If(c, _, _) | Op::ReadAtom { address: c, .. } => vec![c.as_str()],
             Op::Loop { fold: Some(f), .. } => vec![f.init.as_str()],
             Op::Call(_, args) => args.iter().map(String::as_str).collect(),
             Op::Read(key, _) | Op::Has(key) => refs(key),
@@ -219,7 +238,8 @@ fn refs(key: &[KeyPart]) -> Vec<&str> {
 }
 
 /// Render a slot key by concatenating its fragments (Section 2.8); the selector is evaluated in the core,
-/// never by the adapter. `None` if a referenced value is not a scalar: `Unit` and `List` are not fragments.
+/// never by the adapter. `None` if a referenced value is not a key fragment: `Unit`, `List`, `Bytes` and a typed
+/// address are not.
 pub(crate) fn render_key(key: &[KeyPart], args: &[Value]) -> Option<String> {
     let mut refs = args.iter();
     let mut out = String::new();
@@ -231,7 +251,7 @@ pub(crate) fn render_key(key: &[KeyPart], args: &[Value]) -> Option<String> {
                 Value::I8(v) => out.push_str(&v.to_string()),
                 Value::Bool(b) => out.push_str(&b.to_string()),
                 Value::Str(s) => out.push_str(s),
-                Value::Unit | Value::List(_) => return None,
+                Value::Unit | Value::List(_) | Value::Bytes(_) | Value::Address(_) => return None,
             },
         }
     }

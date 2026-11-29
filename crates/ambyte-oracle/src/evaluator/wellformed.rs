@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::ir::{canonical_slot, KeyPart, Op, Program, Region, Step};
+use crate::ir::{canonical_slot, KeyPart, Op, Program, Region, Step, Ty};
 use crate::observation::Violation;
 
 /// Check rules 6 and 7 over the whole plan, in source order.
@@ -52,8 +52,18 @@ fn step(s: &Step) -> Result<(), Violation> {
             distinct(&function.params)?;
             region(&function.body)
         }
+        // `Bytes` is not a slot type: such values come from arguments and typed atom reads only.
+        Op::Read(_, Ty::Bytes) | Op::Write { ty: Ty::Bytes, .. } => Err(malformed(format!(
+            "slot at site {} has type Bytes, which is not a slot type",
+            s.site.0
+        ))),
         Op::Read(key, _) | Op::Has(key) | Op::Write { key, .. } => literal_key(s, key),
-        Op::Const(_) | Op::Arith(..) | Op::Cmp(..) | Op::Fail(_) | Op::Require(_) => Ok(()),
+        Op::Const(_)
+        | Op::Arith(..)
+        | Op::Cmp(..)
+        | Op::Fail(_)
+        | Op::Require(_)
+        | Op::ReadAtom { .. } => Ok(()),
     }
 }
 

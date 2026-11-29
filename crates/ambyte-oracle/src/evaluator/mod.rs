@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+mod atoms;
 mod slots;
 mod structure;
 mod wellformed;
@@ -20,6 +21,7 @@ use crate::observation::{
     Effect, FailureCode, Identity, Observation, Occurrence, Outcome, ReadDep, Violation,
 };
 use crate::ports::{Basis, Intrinsic, Intrinsics};
+use crate::profile::{construct_in_plan, construct_in_values, Profile};
 use crate::schedule::{Pick, Schedule};
 use crate::static_bound::{needed_capabilities, primitive};
 use crate::tariff::Tariff;
@@ -77,7 +79,27 @@ pub fn evaluate(
     intrinsics: &impl Intrinsics,
     schedule: &mut impl Schedule,
 ) -> Observation {
-    let violation = |v| Observation::new(Outcome::Violation(v), Vec::new(), Vec::new(), 0);
+    let first = |v| {
+        Observation::new(
+            Profile::First,
+            Outcome::Violation(v),
+            Vec::new(),
+            Vec::new(),
+            0,
+        )
+    };
+    let profile = match Profile::of(context.semantic_versions()) {
+        Ok(profile) => profile,
+        Err(unknown) => return first(Violation::UnknownVersions(unknown)),
+    };
+    let violation = |v| Observation::new(profile, Outcome::Violation(v), Vec::new(), Vec::new(), 0);
+    if profile == Profile::First {
+        let outside =
+            construct_in_plan(plan).or_else(|| construct_in_values(invocation.args.values()));
+        if let Some(construct) = outside {
+            return violation(Violation::NotInProfile(construct));
+        }
+    }
     if let Some(cap) = needed_capabilities(plan).difference(context.grant()).next() {
         return violation(Violation::CapabilityNotGranted(*cap));
     }
@@ -113,7 +135,7 @@ pub fn evaluate(
     };
     let outcome = core.run(body, env, schedule, context.static_bound());
     match outcome {
-        Ok(outcome) => Observation::new(outcome, core.proposal, core.reads, core.charge),
+        Ok(outcome) => Observation::new(profile, outcome, core.proposal, core.reads, core.charge),
         Err(v) => {
             // Only a broken bound is found on a complete run, so only its charge is the same under every
             // schedule. A violation that stops the run part-way reports no charge: what had been charged by
@@ -122,7 +144,13 @@ pub fn evaluate(
                 Violation::ChargeExceedsBound { charge, .. } => charge,
                 _ => 0,
             };
-            Observation::new(Outcome::Violation(v), Vec::new(), Vec::new(), charge)
+            Observation::new(
+                profile,
+                Outcome::Violation(v),
+                Vec::new(),
+                Vec::new(),
+                charge,
+            )
         }
     }
 }
@@ -266,8 +294,9 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         };
         let step = inst.step;
         // A loop head charges nothing itself, so it needs no price: each round entry charges its own round
-        // event, and a loop of zero rounds has none.
-        let cost = if !inst.round && matches!(step.op, Op::Loop { .. }) {
+        // event, and a loop of zero rounds has none. A typed atom read is charged where it runs, because its
+        // charge depends on what it delivers.
+        let cost = if !inst.round && matches!(step.op, Op::Loop { .. } | Op::ReadAtom { .. }) {
             0
         } else {
             let kind = primitive(&step.op);
@@ -304,6 +333,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 .apply(Intrinsic::Arith(*op, *ty), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),
             Op::Cmp(op, _, _) => self
+                .ordered(*op, step, args)?
                 .intrinsics
                 .apply(Intrinsic::Cmp(*op), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),
@@ -326,6 +356,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             Op::Loop { .. } => return self.expand_loop(i, step, args),
             Op::Call(..) => return self.call(i, step, args),
             Op::Read(..) | Op::Has(_) | Op::Write { .. } => self.slot_op(i, step, args)?,
+            Op::ReadAtom { .. } => self.atom_read(step, args)?,
         };
         match result {
             Ok(v) => self.set(i, State::Done(v)),

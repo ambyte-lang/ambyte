@@ -17,11 +17,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+mod atoms;
+
+use crate::atom::TypedAddress;
 use crate::context::{AdmittedContext, Invocation};
 use crate::fault::{self, Fault};
 use crate::ir::{ArithOp, CmpOp, IntTy, Program, Ty, Value};
-use crate::observation::{Observation, Outcome, ReadDep};
-use crate::ports::{Basis, BasisId, Intrinsic, IntrinsicFailure, Intrinsics, SlotRead};
+use crate::observation::{Observation, Outcome};
+use crate::ports::{AtomRead, Basis, BasisId, Intrinsic, IntrinsicFailure, Intrinsics, SlotRead};
+use crate::profile::Profile;
 use crate::schedule::Standard;
 
 /// The host's mutable world: typed slots and the current commit parent.
@@ -59,6 +63,7 @@ impl MemoryStore {
         MemoryBasis {
             id: self.parent,
             slots: self.slots.clone(),
+            atoms: BTreeMap::new(),
         }
     }
 }
@@ -68,13 +73,18 @@ impl MemoryStore {
 pub struct MemoryBasis {
     id: BasisId,
     slots: BTreeMap<String, (Ty, Value)>,
+    atoms: atoms::Stored,
 }
 
 impl MemoryBasis {
     /// A snapshot with an identity and slots.
     #[must_use]
     pub fn new(id: BasisId, slots: BTreeMap<String, (Ty, Value)>) -> Self {
-        Self { id, slots }
+        Self {
+            id,
+            slots,
+            atoms: BTreeMap::new(),
+        }
     }
 }
 
@@ -86,6 +96,9 @@ impl Basis for MemoryBasis {
         self.slots
             .get(key)
             .map_or(SlotRead::Absent, |(t, v)| SlotRead::Present(*t, v.clone()))
+    }
+    fn read_atom(&self, address: &TypedAddress, max_bytes: u64) -> AtomRead {
+        self.atom(address, max_bytes)
     }
 }
 
@@ -350,19 +363,14 @@ fn settle(
         Outcome::Failures(_) => return (Decision::Failed, Some(Status::Failed)),
         Outcome::Value(_) => {}
     }
-    let touched = obs
-        .reads()
-        .iter()
-        .map(|r| match r {
-            ReadDep::Slot(k) | ReadDep::Absent(k) => k,
-        })
-        .chain(obs.proposal().iter().map(|e| &e.target));
+    let reads = obs.reads().iter().map(atoms::key_text);
+    let touched = reads.chain(obs.proposal().iter().map(|e| e.target.clone()));
     if let Some(outside) = touched
         .into_iter()
         .find(|s| !keys.iter().any(|k| covers(k, s)))
     {
         return (
-            Decision::RefusedOutsideKeys(outside.clone()),
+            Decision::RefusedOutsideKeys(outside),
             Some(Status::RefusedOutsideKeys),
         );
     }
@@ -432,15 +440,15 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
     for (side, intent) in [('A', a), ('B', b)] {
         let keys = (intent.op.keys)(&intent.invocation.args);
         let obs = default_evaluate(intent, basis).unwrap_or_else(|InfrastructureFault| {
-            Observation::new(Outcome::Value(Value::Unit), Vec::new(), Vec::new(), 0)
+            Observation::new(
+                Profile::First,
+                Outcome::Value(Value::Unit),
+                Vec::new(),
+                Vec::new(),
+                0,
+            )
         });
-        let reads: BTreeSet<String> = obs
-            .reads()
-            .iter()
-            .map(|r| match r {
-                ReadDep::Slot(k) | ReadDep::Absent(k) => k.clone(),
-            })
-            .collect();
+        let reads: BTreeSet<String> = obs.reads().iter().map(atoms::key_text).collect();
         let writes: BTreeSet<String> = obs.proposal().iter().map(|e| e.target.clone()).collect();
         let outside: Vec<String> = reads
             .union(&writes)

@@ -4,6 +4,7 @@
 //! narrower: conforming adapters, given the same pinned inputs, produce the same canonical observation. Key
 //! construction, traversal and charging stay in the core, so an adapter can only answer the primitive asked.
 
+use crate::atom::TypedAddress;
 use crate::ir::{ArithOp, CmpOp, IntTy, Ty, Value};
 
 /// The identity of one exact basis (a commit parent). Exact-basis validity compares these (W1).
@@ -19,12 +20,30 @@ pub enum SlotRead {
     Absent,
 }
 
-/// Bounded reads from one pinned snapshot. One call reads one slot; the core decides which.
+/// The answer to one bounded typed atom read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AtomRead {
+    /// The warp has no atom at that node. The core records this as an absence dependency.
+    Absent,
+    /// The node holds an atom of another type than the address asks for.
+    OtherType,
+    /// The node holds an atom of the asked type that is longer than the bound. Its bytes are not delivered.
+    Exceeds,
+    /// The atom's payload, no longer than the bound.
+    Payload(Vec<u8>),
+}
+
+/// Bounded reads from one pinned snapshot. One call reads one slot or one atom; the core decides which.
 pub trait Basis {
     /// The snapshot this basis pins.
     fn id(&self) -> BasisId;
     /// Read one slot by its fully rendered key.
     fn read_slot(&self, key: &str) -> SlotRead;
+    /// Read the atom at one typed address, delivering at most `max_bytes` bytes of payload.
+    ///
+    /// An adapter must answer [`AtomRead::Exceeds`] without materialising a longer payload. The core checks
+    /// the delivered length again, so an adapter that breaks this cannot produce a successful read.
+    fn read_atom(&self, address: &TypedAddress, max_bytes: u64) -> AtomRead;
 }
 
 /// A precisely identified intrinsic operation. The core charges it; the adapter only computes it.

@@ -121,6 +121,7 @@ fn step(j: &Json, h: &Rc<Function>) -> Step {
             }
             Ty::Bool => Value::Bool(j["value"].as_bool().expect("bool")),
             Ty::Str => Value::Str(s(j, "value")),
+            Ty::Bytes => panic!("the first-profile corpus has no Bytes constant"),
         }),
         "arith" => Op::Arith(arith(&s(j, "kind")), int_ty(&j["ty"]), s(j, "a"), s(j, "b")),
         "cmp" => Op::Cmp(cmp(&s(j, "kind")), s(j, "a"), s(j, "b")),

@@ -73,6 +73,8 @@ An observation has a meaning only relative to the versions in Table 2. An implem
 
 _Table 2. The versioned parts of the semantics._
 
+The oracle also carries a second profile, the **typed-atom profile**, added for W9 Stage A (`docs/design/ambyte-w9-read-pricing-decision.md`). It is a new version of three parts, never an extension of the versions above: plan format 2 (`ambyte-oracle-ir` = `2`), primitive semantics 2 (`ambyte-oracle-primitives` = `2`) and observation encoding 1 (`ambyte-oracle-observation` = `1`). It adds `Bytes` values, typed addresses (warp, node, atom type) and the typed atom read. A context pins it with all three entries; under the first profile a plan or argument that uses one of these constructs is rejected. Sections 2 to 7 of this edition, the laws and the L1 proof are stated for the first profile only, and nothing here extends them to the typed-atom profile. Appendix A gives its encoding.
+
 ### 1.3 Three kinds of fact
 
 This document keeps three facts apart: a rule is **adopted** (this is the meaning); an implementation **supports** it; there is **evidence** that it conforms. Section 7 records each one separately.
@@ -695,3 +697,16 @@ Table 13 gives test vectors. Identities are written (call path, site, rounds). T
 | Value $[1, 1]$, a list of $\mathsf{U64}$; $C = 4$ | `b37a58ea031644ee66a1ccf668044b4b` `0e18d97578a45d9b80e6c891a20253a7` |
 
 _Table 13. Test vectors. Each digest is 64 hexadecimal digits, shown in two halves._
+
+### A.1 Encoding version 1 (typed-atom profile)
+
+For $V_{\text{obs}} = 1$, $\mathrm{enc}_1 = $ `FF` $\Vert$ $\mathrm{u64}(1)$ $\Vert$ $\mathrm{enc}$, where $\mathrm{enc}$ is laid out as in Table 12 with the additions of Table 14. No version-0 encoding starts with `FF`.
+
+| Item | Encoding |
+| -- | ------ |
+| Typed address $(w, n, t)$ | 96 bytes: the 32 bytes of the warp, of the node, then of the atom type |
+| Type | `04` $\mathsf{Bytes}$ |
+| Value | `06` $\Vert$ $\mathrm{u64}$ of the length $\Vert$ the bytes, for a $\mathsf{Bytes}$; `07` $\Vert$ typed address, for an address |
+| Read dependency | `02` $\Vert$ typed address for $\mathsf{atom}(a)$; `03` $\Vert$ typed address for $\mathsf{atom\_absent}(a)$ |
+
+_Table 14. Additions of encoding version 1. Two $\mathsf{Bytes}$ values are equal when their bytes are equal. Two typed addresses are equal when all three identities are equal, and they order by warp, then node, then type, as unsigned bytes. The reads are ordered by kind ($\mathsf{slot}$, $\mathsf{absent}$, $\mathsf{atom}$, $\mathsf{atom\_absent}$), then by slot string or address. The script `golden_digests_v1.py` computes three test vectors from this table alone, and the test `observation_digests_match_the_version_1_vectors` compares them with the oracle._

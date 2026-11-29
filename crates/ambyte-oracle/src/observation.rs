@@ -6,14 +6,26 @@
 //! is an obligation at the host integration boundary, owned by Echo; this crate builds no receipt. The encoding writes one tag
 //! byte per variant, every integer as 8 big-endian bytes, every string and sequence as an 8-byte big-endian
 //! length followed by its items. Sequences are written in their canonical order, never in run order.
+//!
+//! That is encoding version 0, the first profile's. The typed-atom profile uses encoding version 1: the byte
+//! `FF`, the version as 8 bytes, then the same layout with four more tags. A `Bytes` value is tag `06` and
+//! its length-prefixed bytes; a typed address is tag `07` and its 96 bytes (warp, node, type); the `Bytes`
+//! type is tag `04`; an atom dependency is tag `02` and an atom absence dependency tag `03`, each followed by
+//! the 96 address bytes. No version-0 encoding starts with `FF`, so the two versions never share a digest
+//! input. `Bytes` values are equal when their bytes are equal and order as unsigned byte strings, a prefix
+//! first. Typed addresses are equal when all three identities are equal and order by warp, node, then type
+//! (`crate::atom`). Read dependencies order by kind (slot, absent, atom, atom absent) and then by key or
+//! address.
 
 use std::cmp::Ordering;
 
 use sha2::{Digest, Sha256};
 
+use crate::atom::TypedAddress;
 use crate::context::Capability;
 use crate::ir::{IntTy, Site, Ty, Value};
 use crate::ports::IntrinsicFailure;
+use crate::profile::{Construct, Profile, UnknownVersions};
 use crate::tariff::Primitive;
 
 /// The identity of a step occurrence: call path, site and iteration coordinates.
@@ -59,9 +71,9 @@ pub enum FailureCode {
     Require,
     /// Checked arithmetic overflow.
     Overflow,
-    /// A read of an absent slot.
+    /// A read of an absent slot, or of a typed address whose node holds no atom.
     Missing,
-    /// A read of a slot holding another type.
+    /// A read of a slot holding another type, or of a node whose atom has another type than the address.
     WrongType,
     /// An intrinsic given operands of the wrong type.
     OperandType,
@@ -105,6 +117,22 @@ pub enum ReadDep {
     Slot(String),
     /// The slot was absent: an absence dependency.
     Absent(String),
+    /// The node at this typed address held an atom when it was read as the address's type. This is recorded
+    /// when the read succeeds and when the stored atom has another type.
+    Atom(TypedAddress),
+    /// The node at this typed address held no atom: an absence dependency.
+    AtomAbsent(TypedAddress),
+}
+
+impl ReadDep {
+    /// The slot this dependency names; `None` for an atom dependency, which names no slot.
+    #[must_use]
+    pub fn slot(&self) -> Option<&str> {
+        match self {
+            ReadDep::Slot(key) | ReadDep::Absent(key) => Some(key),
+            ReadDep::Atom(_) | ReadDep::AtomAbsent(_) => None,
+        }
+    }
 }
 
 /// An invariant violation (F5): reported alone, never merged into the failure set.
@@ -127,6 +155,18 @@ pub enum Violation {
     Unpriced(Primitive),
     /// The plan is malformed (an unbound name, a non-boolean condition).
     MalformedPlan(String),
+    /// The context's semantic versions name no supported profile.
+    UnknownVersions(UnknownVersions),
+    /// The plan or an argument uses a construct the pinned profile does not have.
+    NotInProfile(Construct),
+    /// A typed atom read met a stored value longer than its declared maximum. An oversized value is never a
+    /// successful read. Whether this is a violation or a language failure is an open decision (W9 Stage B).
+    AtomExceedsBound {
+        /// The site of the read.
+        site: Site,
+        /// The declared maximum, in bytes.
+        max_bytes: u64,
+    },
 }
 
 /// The outcome: a value, the ordered failure occurrences, or an invariant violation.
@@ -151,8 +191,10 @@ pub struct Observation {
 }
 
 impl Observation {
-    /// Build a canonical observation: sorts the proposal by identity (keeping duplicates) and the reads.
+    /// Build a canonical observation: sorts the proposal by identity (keeping duplicates) and the reads, and
+    /// encodes it under the profile's encoding version.
     pub(crate) fn new(
+        profile: Profile,
         outcome: Outcome,
         mut proposal: Vec<Effect>,
         mut reads: Vec<ReadDep>,
@@ -162,6 +204,10 @@ impl Observation {
         reads.sort();
         reads.dedup();
         let mut enc = Encoder(Vec::new());
+        if profile == Profile::TypedAtoms {
+            enc.tag(0xFF);
+            enc.u64(1);
+        }
         enc.outcome(&outcome);
         enc.seq(&proposal, Encoder::effect);
         enc.seq(&reads, Encoder::read);
@@ -255,6 +301,7 @@ impl Encoder {
             Ty::Int(IntTy::U64) => 1,
             Ty::Bool => 2,
             Ty::Str => 3,
+            Ty::Bytes => 4,
         });
     }
     fn value(&mut self, v: &Value) {
@@ -280,6 +327,15 @@ impl Encoder {
                 self.tag(5);
                 self.seq(xs, Self::value);
             }
+            Value::Bytes(bytes) => {
+                self.tag(6);
+                self.len(bytes.len());
+                self.0.extend_from_slice(bytes);
+            }
+            Value::Address(address) => {
+                self.tag(7);
+                self.address(address);
+            }
         }
     }
     fn occurrence(&mut self, o: &Occurrence) {
@@ -302,13 +358,30 @@ impl Encoder {
         self.ty(e.ty);
         self.value(&e.value);
     }
+    fn address(&mut self, address: &TypedAddress) {
+        self.0.extend_from_slice(&address.warp.0);
+        self.0.extend_from_slice(&address.node.0);
+        self.0.extend_from_slice(&address.ty.0);
+    }
     fn read(&mut self, r: &ReadDep) {
-        let (t, k) = match r {
-            ReadDep::Slot(k) => (0, k),
-            ReadDep::Absent(k) => (1, k),
-        };
-        self.tag(t);
-        self.str(k);
+        match r {
+            ReadDep::Slot(k) => {
+                self.tag(0);
+                self.str(k);
+            }
+            ReadDep::Absent(k) => {
+                self.tag(1);
+                self.str(k);
+            }
+            ReadDep::Atom(a) => {
+                self.tag(2);
+                self.address(a);
+            }
+            ReadDep::AtomAbsent(a) => {
+                self.tag(3);
+                self.address(a);
+            }
+        }
     }
     fn outcome(&mut self, o: &Outcome) {
         match o {

@@ -1,6 +1,7 @@
 //! Test support: plan builders and the witness check (eight schedules, identical observations, literal
 //! expectation). Oracle for every expectation: the contract's rules and the README tariff table, by hand.
 
+mod atoms;
 mod composition;
 mod corpus;
 mod faults;

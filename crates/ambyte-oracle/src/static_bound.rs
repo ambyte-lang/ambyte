@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::context::Capability;
 use crate::ir::{Op, Program, Region, Step};
-use crate::tariff::{Primitive, Tariff};
+use crate::tariff::{AtomPriceError, Primitive, Tariff};
 
 /// A static bound: the most charge and the most failure occurrences any basis and invocation can give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +37,7 @@ pub(crate) fn primitive(op: &Op) -> Primitive {
         Op::Call(..) => Primitive::Call,
         Op::Read(..) => Primitive::ReadSlot,
         Op::Has(_) => Primitive::Has,
+        Op::ReadAtom { .. } => Primitive::ReadAtom,
         Op::Write { .. } => Primitive::Write,
     }
 }
@@ -80,6 +81,17 @@ fn step_bound(step: &Step, tariff: &Tariff) -> Result<Bound, BoundError> {
             failures: 0,
         });
     }
+    // A typed atom read is bounded at its declared maximum, not by a table entry. It can fail.
+    if let Op::ReadAtom { max_bytes, .. } = &step.op {
+        let charge = tariff.atom_read_bound(*max_bytes).map_err(|e| match e {
+            AtomPriceError::Unpriced => BoundError::Unpriced(Primitive::ReadAtom),
+            AtomPriceError::Overflow => BoundError::Overflow,
+        })?;
+        return Ok(Bound {
+            charge,
+            failures: 1,
+        });
+    }
     let kind = primitive(&step.op);
     let price = tariff.price(kind).ok_or(BoundError::Unpriced(kind))?;
     let add = |a: u64, b: u64| a.checked_add(b).ok_or(BoundError::Overflow);
@@ -111,7 +123,12 @@ fn step_bound(step: &Step, tariff: &Tariff) -> Result<Bound, BoundError> {
             })
         }
         // A comparison can fail with `operand_type`: parameters and slots are typed only at run time.
-        Op::Arith(..) | Op::Cmp(..) | Op::Fail(_) | Op::Require(_) | Op::Read(..) => Ok(Bound {
+        Op::Arith(..)
+        | Op::Cmp(..)
+        | Op::Fail(_)
+        | Op::Require(_)
+        | Op::Read(..)
+        | Op::ReadAtom { .. } => Ok(Bound {
             charge: price,
             failures: 1,
         }),
@@ -137,6 +154,9 @@ fn collect_capabilities(region: &Region, out: &mut BTreeSet<Capability>) {
             }
             Op::Write { .. } => {
                 out.insert(Capability::WriteSlots);
+            }
+            Op::ReadAtom { .. } => {
+                out.insert(Capability::ReadAtoms);
             }
             Op::If(_, a, b) => {
                 collect_capabilities(a, out);
