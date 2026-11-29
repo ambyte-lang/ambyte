@@ -103,11 +103,12 @@ fn step_bound(step: &Step, tariff: &Tariff) -> Result<Bound, BoundError> {
                 failures: b.failures,
             })
         }
-        Op::Arith(..) | Op::Fail(_) | Op::Require(_) | Op::Read(..) => Ok(Bound {
+        // A comparison can fail with `operand_type`: parameters and slots are typed only at run time.
+        Op::Arith(..) | Op::Cmp(..) | Op::Fail(_) | Op::Require(_) | Op::Read(..) => Ok(Bound {
             charge: price,
             failures: 1,
         }),
-        Op::Const(_) | Op::Cmp(..) | Op::Has(_) | Op::Write { .. } => Ok(Bound {
+        Op::Const(_) | Op::Has(_) | Op::Write { .. } => Ok(Bound {
             charge: price,
             failures: 0,
         }),

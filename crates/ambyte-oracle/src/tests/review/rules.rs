@@ -1,5 +1,5 @@
 //! Stronger witnesses for existing rule records: activity (A1 to A3), occurrence order, read dependencies,
-//! calls, loops, capabilities and D8.
+//! calls, loops, capabilities, D8 and the F4 bound.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -11,7 +11,8 @@ use crate::ir::{ArithOp, CmpOp, Fold, Function, IntTy, Op, Program, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep, Violation};
 use crate::tariff::Tariff;
 use crate::tests::{
-    check, check_plan, declared, n, occ, program, programs, region, step, text, versions, Expected,
+    check, check_plan, declared, invocation, n, occ, program, programs, region, step, text,
+    versions, Expected,
 };
 use crate::Capability;
 
@@ -310,6 +311,29 @@ pub(crate) fn duplicate_target_is_refused_before_capacity() -> Result<(), String
     ensure(got == expected, &format!("capacity 1: {got:?}"))
 }
 
+/// F4: a comparison of operands of different types fails with `operand_type`, so the static failure bound
+/// must count comparisons. The plan's parameters are untyped, so admission cannot rule the failure out.
+pub(crate) fn f4_bound_counts_a_comparison_that_can_fail() -> Result<(), String> {
+    let plan = program(
+        "mixed-compare",
+        &["a", "b"],
+        region(
+            vec![step(1, "v", Op::Cmp(CmpOp::Lt, n("a"), n("b")))],
+            Some("v"),
+        ),
+    );
+    let inv = invocation(&[("a", Value::U64(1)), ("b", Value::Bool(true))], 0);
+    // charge: cmp 2
+    let outcome = Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::OperandType)]);
+    check_plan(&plan, &empty(), &inv, &want(outcome, 2))?;
+    let bound = crate::static_bound::program_bound(&plan, &Tariff::oracle_v1())
+        .map_err(|e| format!("{e:?}"))?;
+    ensure(
+        bound.failures >= 1,
+        &format!("1 failure exceeds the F4 bound of {}", bound.failures),
+    )
+}
+
 mod run {
     crate::tests::witness_tests!(
         a1_then_arm_runs_when_the_condition_is_true,
@@ -323,5 +347,6 @@ mod run {
         loop_values_are_the_round_list_or_the_last_accumulator,
         capability_is_checked_for_the_whole_plan_before_any_step,
         duplicate_target_is_refused_before_capacity,
+        f4_bound_counts_a_comparison_that_can_fail,
     );
 }

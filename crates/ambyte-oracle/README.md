@@ -144,7 +144,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 60 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
+All 61 tests pass, in 10 repeated parallel runs (the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ All 60 tests pass, in 10 repeated parallel runs (the stable toolchain has no shu
 | W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 19 | Pass |
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
-| Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 20 | Pass |
+| Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 21 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
@@ -182,8 +182,8 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 
 | Part | Lines |
 | --- | --- |
-| Library (`src/*.rs`, `src/evaluator/*.rs`) | 2,167 |
-| Tests (`src/tests/*.rs`, `src/tests/review/*.rs`) | 2,783, of which the review witnesses are 911 |
+| Library (`src/*.rs`, `src/evaluator/*.rs`) | 2,168 |
+| Tests (`src/tests/*.rs`, `src/tests/review/*.rs`) | 2,808, of which the review witnesses are 936 |
 | Fixtures | 31 (corpus exporter), 98 (digest vectors) and one 153 KB JSON line |
 
 _Table 6. Line counts after `cargo fmt`, with comments and doc comments._
@@ -237,7 +237,7 @@ These gaps are the next work for anyone extending the oracle.
 
 ## Review witnesses
 
-The 2026-11-29 review of the specification added 20 tests in `src/tests/review/`. They change no library code, and they come in three groups.
+The 2026-11-29 review of the specification added 21 tests in `src/tests/review/`. They come in three groups. One of them, `f4_bound_counts_a_comparison_that_can_fail`, found a defect that is now fixed: the static failure bound counted no failure for a comparison, but a comparison of operands of different types fails with `operand_type`, so one failure could exceed a bound of zero.
 
 The first group strengthens rule records whose named tests a wrong evaluator would pass. Each mutant in Table 9 was applied to the library by hand, the suite was run, and the mutant was reverted; none is a test-only fault.
 
