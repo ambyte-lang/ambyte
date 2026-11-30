@@ -1967,6 +1967,7 @@ fn target_lowering_failure_kind_name(kind: TargetLoweringFailureKind) -> &'stati
         TargetLoweringFailureKind::UndigestedCoreImport => "UndigestedCoreImport",
         TargetLoweringFailureKind::InvalidCoreIdentity => "InvalidCoreIdentity",
         TargetLoweringFailureKind::NoTargetSteps => "NoTargetSteps",
+        TargetLoweringFailureKind::InvalidBound => "InvalidBound",
     }
 }
 

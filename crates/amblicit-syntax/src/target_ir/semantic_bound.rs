@@ -6,7 +6,8 @@
 //! Echo's ruling C008 fixes the domain (checks D1 to D7 below) and the
 //! recurrence: the read's `5 + 1 × M`, then the comparison's 2, then the
 //! guard's 1, each added in `executionOrder` with checked `u64` arithmetic.
-//! Nothing here emits `U`; the value is not part of any artifact.
+//! Nothing here emits `U`; `emitted_bound` writes the result into the intent's
+//! `semanticBound`, which this calculation never reads.
 //!
 //! # What this helper cannot see
 //!
@@ -37,6 +38,7 @@
 //! | `TargetIrIntent.steps` | PRICED: exactly one; `TypedAtomRead` `5 + M` (D3) |
 //! | `TargetIrIntent.external_action_requests` | REFUSED (D1) when nonempty |
 //! | `TargetIrIntent.result` | REFUSED (D7) unless the read binding, an already priced value |
+//! | `TargetIrIntent.semantic_bound` | IRRELEVANT: this calculation's own output, written after it runs; never an input |
 //! | `TargetIrStep.id` | REFUSED (D6) unless named by the order and distinct from the requirement's id |
 //! | `TargetIrStep.binding` | its `id` names the read; its `ty` gives `M` (D3) |
 //! | `TargetIrStep.effect` | IRRELEVANT: the semantic effect coordinate; Echo executes `target_intrinsic`, and lowering checks the pairing against the adapter's effect lowerings |
@@ -128,7 +130,7 @@ use super::{
 };
 
 /// The one read intrinsic of the domain (ruling C008, D3).
-const NODE_ATOM_READ: &str = "echo.dpo@1.node-atom-read";
+pub(super) const NODE_ATOM_READ: &str = "echo.dpo@1.node-atom-read";
 
 /// A charged event of the domain, in `executionOrder` (ruling C008, Table 52).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,6 +298,8 @@ fn typed_read_domain(
         steps,
         external_action_requests,
         result,
+        // The emitted bound: this calculation's output, never its input.
+        semantic_bound: _,
     } = intent;
     // Operational ceilings: never part of `U` (named so a new field must be
     // classified here).

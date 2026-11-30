@@ -8,6 +8,30 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: lowering writes the typed read's bound `U` into the Target IR intent
+  as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
+  `units` (Echo ruling C008, Table 55), in the one current schema:
+  `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
+  `target-ir-intent-common`, and the current contract pack
+  (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. An
+  intent carries the field exactly when a step calls
+  `echo.dpo@1.node-atom-read`; no other intent and no `echo.dpo@2` intent
+  carries it. A bound the calculation refuses fails lowering with the new
+  `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
+  artifact. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
+  `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
+  `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained
+  `node-atom-read` source, copied from Echo into `fixtures/lang/bounded-read/`,
+  compiles to an intent whose entry is the 49 bytes written out in the ruling,
+  and becomes the eighth Target IR golden (`echo-bounded-read`). The seven
+  earlier Target IR goldens and their digests are byte-identical, and the
+  provider component inventory, its source digest and the five component
+  digests are unchanged. The frozen typed-failures-v1 pack, whose bytes Echo
+  publishes, refuses the field: until Echo replaces its schema, a bounded read
+  built through Echo's published provider fails its schema check (Echo ruling
+  C010). That pack now reassembles from
+  `fixtures/target-ir/pre-semantic-bound-target-ir.cddl`. Refs #359.
+
 - Added: the compiler computes the semantic bound `U` of a bounded typed read
   under `ambyte-tariff/2` (`typed_read_semantic_bound`): `(5 + M) + 2 + 1`,
   added event by event with checked `u64` arithmetic, over the domain of Echo

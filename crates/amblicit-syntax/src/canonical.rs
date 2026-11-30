@@ -885,6 +885,16 @@ fn target_ir_intent_value(intent: &TargetIrIntent) -> Result<CanonicalValue, Can
     if let Some(basis) = &intent.basis {
         entries.push(("basis", core_expr_value(basis)?));
     }
+    if let Some(bound) = &intent.semantic_bound {
+        // Ruling C008, Table 55: exactly `tariff` and `units`.
+        entries.push((
+            "semanticBound",
+            map([
+                ("tariff", text(bound.tariff.identifier())),
+                ("units", uint(bound.units)),
+            ]),
+        ));
+    }
     if !intent.pure_bindings.is_empty() {
         entries.push((
             "pureBindings",

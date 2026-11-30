@@ -12,6 +12,7 @@ mod byte_slice;
 mod byte_utf8;
 pub(crate) mod effect_costs;
 pub(crate) mod effect_parameters;
+pub(crate) mod emitted_bound;
 pub(crate) mod execution_order;
 pub(crate) mod fold_work;
 mod function_preconditions;
@@ -27,6 +28,7 @@ mod unsigned_subtraction;
 mod variant_constructors;
 mod variant_matches;
 
+pub use emitted_bound::{SemanticBound, SemanticBoundTariff, UnsupportedTariff};
 pub use semantic_bound::{
     typed_read_semantic_bound, BoundDomainRule, ChargedEvent, SemanticBoundError,
 };
@@ -479,6 +481,9 @@ pub enum TargetLoweringFailureKind {
     UndigestedCoreImport,
     InvalidCoreIdentity,
     NoTargetSteps,
+    /// The typed read's bound `U` could not be computed; the detail names the
+    /// subreason `Overflow`, `MissingPrice` or `UnsupportedConstruct`.
+    InvalidBound,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -540,6 +545,9 @@ pub struct TargetIrIntent {
     pub steps: Vec<TargetIrStep>,
     pub external_action_requests: Vec<TargetIrExternalActionRequest>,
     pub result: CoreExpr,
+    /// The typed read's bound `U` (`semanticBound`): present exactly when a
+    /// step calls `echo.dpo@1.node-atom-read`, absent in every other intent.
+    pub semantic_bound: Option<SemanticBound>,
 }
 
 /// One entry of an ordered or structured execution order.
@@ -693,13 +701,26 @@ pub fn lower_to_target_ir(
     let mut intents = BTreeMap::new();
 
     for (intent_name, intent) in &core.intents {
-        let lowered = lower_intent(
+        let mut lowered = lower_intent(
             intent_name,
             intent,
             &operation_profiles,
             &context,
             &mut failures,
         );
+        match emitted_bound::intent_semantic_bound(core, &lowered) {
+            Ok(bound) => lowered.semantic_bound = bound,
+            Err(error) => failures.push(TargetLoweringFailure {
+                kind: TargetLoweringFailureKind::InvalidBound,
+                intent: Some(intent_name.clone()),
+                node_index: None,
+                // The calculation's own `InvalidBound` wording, which names
+                // the subreason; Core carries no source span, so none is kept.
+                detail: error
+                    .to_compiler_error(crate::token::Span::new(0, 0))
+                    .message,
+            }),
+        }
         intents.insert(intent_name.clone(), lowered);
     }
 
@@ -3495,6 +3516,7 @@ fn lower_intent(
         steps: state.steps,
         external_action_requests: state.external_action_requests,
         result: intent.body.result.clone(),
+        semantic_bound: None,
     }
 }
 
@@ -4111,6 +4133,7 @@ mod tests {
                     steps: Vec::new(),
                     external_action_requests: Vec::new(),
                     result: CoreExpr::Const(CoreValue::Null),
+                    semantic_bound: None,
                 },
             )]),
         }

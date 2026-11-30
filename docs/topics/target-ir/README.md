@@ -29,8 +29,31 @@ arithmetic; any other intent refuses with `UnsupportedConstruct`, and overflow
 refuses with `Overflow`. The module documentation classifies every field and
 variant an intent can carry. The helper cannot see D8 (`graphReads`) or the
 lowering ceilings `maxReads` and `maxReadBytes`, which are configuration
-outside the intent; the lowerer and Echo's admission must enforce them. `U` is
-not emitted into any artifact. [TIR-REQ-082]
+outside the intent; the lowerer and Echo's admission must enforce them.
+[TIR-REQ-082]
+
+Lowering writes that bound into the intent as `semanticBound`, a map of
+exactly `tariff` (the text `ambyte-tariff/2`) and `units` (`U` as an unsigned
+integer), in the one current Target IR schema (`? semanticBound` in
+`target-ir-intent-common`; Echo ruling C008, Table 55). An intent carries the
+field exactly when one of its steps calls `echo.dpo@1.node-atom-read`; every
+other intent, and every `echo.dpo@2` intent, carries none. The compiler does
+not read the lowering configuration that names Echo's program kind: under
+`echo.dpo@1` that intrinsic belongs to Echo's bounded-read kind alone, and
+`echo.dpo@2` admits only authored effect programs. When such an intent is
+outside the bound's domain, lowering refuses with
+`TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
+`InvalidBound` message naming the subreason, and emits no artifact; an intent
+is never emitted without its bound or with zero units. `Overflow` cannot be
+reached from source: Core already refuses a `Bytes` maximum within 8 of
+`2^64` because its return-size bound leaves U64. The tariff is the constant
+`SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and
+`SemanticBoundTariff::from_identifier` refuses any other identifier, such as
+the oracle's `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. Until Echo
+publishes a provider schema with the field, a bounded read built through
+Echo's published provider fails the schema check that runs before its lowerer.
+`U` measures tariff units; it is not Core work, and the Core step and
+allocation checks stay as they are. [TIR-REQ-083]
 
 The current target IR implementation is deliberately narrow:
 

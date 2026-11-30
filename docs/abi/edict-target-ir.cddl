@@ -172,7 +172,17 @@ target-ir-intent-common = (
   requirements: [* target-ir-requirement],
   steps: [* target-ir-step],
   result: core-expr,
+  ? semanticBound: semantic-bound,
 )
+
+; The typed read's bound U (Echo ruling C008, Table 55): the tariff identifier
+; and U in that tariff's units. The compiler emits it exactly on an intent
+; with an `echo.dpo@1.node-atom-read` step; the lowerer decides whether the
+; tariff is supported.
+semantic-bound = {
+  tariff: tstr .regexp "(?s).+",
+  units: uint,
+}
 
 target-ir-requirement = {
   id: tstr,

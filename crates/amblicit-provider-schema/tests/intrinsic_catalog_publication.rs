@@ -19,7 +19,7 @@ use amblicit_syntax::{
     decode_canonical_cbor, digest_target_intrinsics_catalog, encode_canonical_cbor,
     encode_core_module, parse_module, CanonicalValue as V, CompilerContext, CompilerErrorKind,
     CoreBudget, CoreExpr, CoreNode, RequiredPureIntrinsic, ResourceRef, TargetPureIntrinsicFact,
-    TargetPureIntrinsicFailureKind, CORE_MODULE_DIGEST_DOMAIN,
+    TargetPureIntrinsicFailureKind, CORE_MODULE_DIGEST_DOMAIN, TARGET_IR_ARTIFACT_DIGEST_DOMAIN,
 };
 use amblicit_syntax::{
     bind_target_provider_manifest, ProviderArtifactKind, ProviderArtifactRef,
@@ -650,12 +650,13 @@ fn echo_v3_catalog() -> V {
     decode_canonical_cbor(ECHO_V3_CATALOG).expect("vendored Echo catalog is canonical CBOR")
 }
 
-/// The typed-failures publication, reproduced from its frozen inputs.
+/// The typed-failures publication, reproduced from its frozen inputs. Its
+/// Target IR schema is the one before `semanticBound`.
 fn typed_failures_pack() -> ProviderContractPack {
     let pack = pack_with(
         CORE_CDDL,
         PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
-        include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        include_bytes!("../../../fixtures/target-ir/pre-semantic-bound-target-ir.cddl"),
     );
     assert_eq!(
         pack.cddl_bytes(),
@@ -713,6 +714,29 @@ fn typed_failures_publication_refuses_a_v3_catalog() {
         typed_failures_pack().validate_contract(CATALOG_CONTRACT, &echo_v3_catalog()),
         Err(ProviderContractInstanceValidationErrorKind::SchemaMismatch)
     );
+}
+
+/// Echo's published contract pack has exactly these bytes (SHA-256 `ed60e6ad…`,
+/// Echo ruling C010), so until Echo replaces its schema a typed read emitted
+/// with `semanticBound` fails its schema check, which runs before the lowerer;
+/// the same Target IR without the field passes.
+#[test]
+fn typed_failures_publication_refuses_an_emitted_semantic_bound() {
+    let pack = typed_failures_pack();
+    let mut target_ir = decode_canonical_cbor(include_bytes!(
+        "../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor"
+    ))
+    .expect("canonical Target IR golden");
+    assert_eq!(
+        pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target_ir),
+        Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
+    );
+    remove_field(
+        field_mut(field_mut(&mut target_ir, "intents"), "replaceRange"),
+        "semanticBound",
+    );
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target_ir)
+        .expect("without the field the published schema accepts the typed read");
 }
 
 /// A v2 catalog is admitted unchanged by the current pack.

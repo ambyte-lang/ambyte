@@ -1,6 +1,7 @@
 #![allow(clippy::print_stderr)]
 #![allow(clippy::print_stdout)]
 
+mod bounded_read_golden;
 mod contract_check;
 mod effect_cost_cddl;
 mod goldens;

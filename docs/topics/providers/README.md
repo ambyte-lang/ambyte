@@ -144,8 +144,9 @@ the frozen v2 target-profile schema in
 applicable, `fixtures/core/pre-precondition-core.cddl`,
 `fixtures/core/pre-fold-core.cddl` (or the earlier function-free Core schema)
 and the frozen Target IR schema appropriate to each publication, including
-`fixtures/target-ir/pre-structured-target-ir.cddl` and
-`fixtures/target-ir/pre-typed-failure-target-ir.cddl`. The frozen
+`fixtures/target-ir/pre-structured-target-ir.cddl`,
+`fixtures/target-ir/pre-typed-failure-target-ir.cddl` and
+`fixtures/target-ir/pre-semantic-bound-target-ir.cddl`. The frozen
 pure-intrinsic-catalog publication changes the `intrinsics-document` root, bound to the
 `target-profile-intrinsics` contract, to admit
 `edict.target-profile.intrinsics/v2` catalogs: every pure intrinsic, called or
