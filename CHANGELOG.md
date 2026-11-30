@@ -30,7 +30,16 @@ versions still track specification maturity rather than a released product.
   Section 1.2 stays as written is corrected. No price, encoding,
   first-profile rule or L1 proof text changes. Section 7.4's reference to
   owner decision 5 now says O10 superseded it, and Section 7.2's oracle test
-  count is marked as a historical note. Refs #386.
+  count is marked as a historical note. Two corrections to P1 were made on
+  2026-11-30 after the council's rounds, on independent review, under the
+  same delegation. Table 1j overrides, for the two new kinds only, each
+  inherited sentence that restricts arguments to scalars. Check S8 and the
+  loop-join rule rule out lists of typed addresses; lists of `Bytes` stay in
+  the value domain. Table 1b no longer carries D8's cross-candidate
+  guarantee or D6's composition into the profile, because both rest on L3 and
+  L4. P2 states the oracle corrections it owes. Every new rule record follows
+  one convention: "tested" only for what a named test asserts as ruled, with
+  a "Limit:" clause for the rest. Refs #386.
 
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's
