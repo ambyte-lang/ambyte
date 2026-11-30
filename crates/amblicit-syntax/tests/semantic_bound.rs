@@ -1147,3 +1147,86 @@ fn one_import_coordinate_with_two_digests_is_refused() {
         unsupported(BoundDomainRule::OneRead)
     );
 }
+
+/// Two aliases of one lawpack whose digests differ only in hexadecimal case
+/// name the same canonical digest bytes, so they are one qualifier.
+#[test]
+fn aliases_whose_digests_differ_only_in_hex_case_are_one_qualifier() {
+    let mut core = retained_with_second_import(&format!("sha256:{}", "A".repeat(64)));
+    core.imports[0].resource.digest = Some(format!("sha256:{}", "a".repeat(64)));
+    assert_eq!(typed_read_semantic_bound(&core, &retained()), Ok(1_048_584));
+}
+
+/// One prefix-shape row: name, consuming coordinate, import, read type text and
+/// the expected result.
+type PrefixRow = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    Result<u64, SemanticBoundError>,
+);
+
+/// The consuming coordinate `C` and an imported coordinate `D` where one is a
+/// textual prefix of the other. Any text that begins with `C.` is refused
+/// first, empty suffix included, as Echo's decoders strip `C.` before lookup;
+/// only then is an imported qualifier, with a nonempty name, considered.
+#[test]
+fn the_consuming_prefix_is_refused_before_imported_qualifiers() {
+    let rows: [PrefixRow; 6] = [
+        (
+            "C = a@1.2, D = a@1, X = C. (empty suffix)",
+            "a@1.2",
+            "a@1",
+            "a@1.2.",
+            unsupported(BoundDomainRule::OneRead),
+        ),
+        (
+            "C = a@1.2, D = a@1, X = C.T",
+            "a@1.2",
+            "a@1",
+            "a@1.2.T",
+            unsupported(BoundDomainRule::OneRead),
+        ),
+        (
+            "C = a@1, D = a@1.2, X = D.T",
+            "a@1",
+            "a@1.2",
+            "a@1.2.T",
+            unsupported(BoundDomainRule::OneRead),
+        ),
+        (
+            "C = a@1, D = a@1.b, X = D.T",
+            "a@1",
+            "a@1.b",
+            "a@1.b.T",
+            unsupported(BoundDomainRule::OneRead),
+        ),
+        (
+            "C = a@1.b, D = a@1, X = C.T",
+            "a@1.b",
+            "a@1",
+            "a@1.b.T",
+            unsupported(BoundDomainRule::OneRead),
+        ),
+        (
+            "C = a@1.2, D = a@1, X = D.T (not under C)",
+            "a@1.2",
+            "a@1",
+            "a@1.T",
+            Ok(priced(7)),
+        ),
+    ];
+    let mismatches = rows
+        .into_iter()
+        .filter_map(|(name, consumer, import, read_type, expected)| {
+            let mut core = table(&[import], &[(read_type, bytes(7))]);
+            consumer.clone_into(&mut core.coordinate);
+            let mut intent = retained();
+            read_type.clone_into(&mut intent.steps[0].binding.ty);
+            let actual = typed_read_semantic_bound(&core, &intent);
+            (actual != expected).then(|| format!("{name}: {actual:?}, expected {expected:?}"))
+        })
+        .collect::<Vec<_>>();
+    assert!(mismatches.is_empty(), "{mismatches:#?}");
+}

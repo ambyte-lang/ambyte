@@ -392,8 +392,10 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
     // digest-checked configuration, carried to emission and nowhere else.
     // Only a build that proceeds to provider lowering is classified. An
     // external-action build never reaches a lowerer, is not classified and
-    // carries no field; one with any callable target step, such as a read,
-    // is refused as `MixedApplicationExecution`.
+    // carries no field. A bounded read submitted as one has no typed request
+    // and is refused as `ExternalActionRequestUnavailable`; a program with a
+    // typed request and a callable step, such as a read, is refused as
+    // `MixedApplicationExecution`.
     let program_kind = if config.build_kind == ApplicationBuildKind::ExternalAction {
         amblicit_syntax::ProgramKindFact::NoConfiguration
     } else {

@@ -1225,7 +1225,7 @@ fn resource_ref_value(resource: &ResourceRef) -> Result<CanonicalValue, Canonica
     Ok(map(entries))
 }
 
-fn digest_value(digest: &str) -> Result<CanonicalValue, CanonicalError> {
+pub(crate) fn digest_value(digest: &str) -> Result<CanonicalValue, CanonicalError> {
     let Some(hex) = digest.strip_prefix("sha256:") else {
         return Err(CanonicalError::new(
             CanonicalErrorKind::InvalidDigest,

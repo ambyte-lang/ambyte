@@ -76,8 +76,10 @@ the calculation is not run. Paths without a
 configuration (`lower_to_target_ir`, the `project` command, the
 configuration-free goldens) emit no field; that is not evidence of another
 kind. An external-action build never reaches a lowerer: it is not
-classified and carries no field, and one with a callable target step, such
-as a read, is refused as `MixedApplicationExecution`. Under `echo.dpo@1`, a
+classified and carries no field. A bounded read submitted as one has no
+typed request and is refused as `ExternalActionRequestUnavailable`; a program
+with a typed request and a callable step, such as a read, is refused as
+`MixedApplicationExecution`. Under `echo.dpo@1`, a
 configuration that is not a canonical CBOR map
 with a text `apiVersion`, or an Echo lowering configuration without a text
 `programKind`, fails the build with `TargetConfigurationInvalid`. A

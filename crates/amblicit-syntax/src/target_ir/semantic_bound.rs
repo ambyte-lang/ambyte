@@ -151,7 +151,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::compiler::{CompilerError, CompilerErrorKind, CompilerStage};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+
+use crate::canonical::{digest_value, CanonicalValue};
 
 use crate::core_ir::{
     classify_core_type_reference, CompareOp, CoreBudget, CoreExpr, CoreModule, CoreObstructionArm,
@@ -485,7 +487,9 @@ fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>)
 /// coordinate and name, so "qualified by `D`" is decided from the Core alone:
 /// `X` begins with `D.` for a `D` among the Core's imports. That is exactly how
 /// the compiler qualifies an imported type (`<import coordinate>.<suffix>`) and
-/// a local one (`C.<name>`). `X` beginning with `C.` is refused; so are the
+/// a local one (`C.<name>`). `X` beginning with `C.` is refused first, even with an empty suffix
+/// (Echo's decoders strip `C.` before any lookup); imports are considered only
+/// after that, each requiring a nonempty name. Also refused are the
 /// undecidable cases, a dotted `X` with no imported qualifier and an `X` that
 /// more than one import could qualify. Echo's calculation applies the same
 /// procedure. Inline structural spellings, intrinsic and reserved bare
@@ -508,20 +512,29 @@ pub(super) fn bound_read_definition<'a>(
             .and_then(|rest| rest.strip_prefix('.'))
             .is_some_and(|name| !name.is_empty())
     };
-    if qualified_by(&core.coordinate) {
+    // The consuming prefix first, empty suffix included: Echo's decoders strip
+    // `C.` before any lookup, so no text under `C.` may reach an import.
+    if read_type.starts_with(&format!("{}.", core.coordinate)) {
         return None;
     }
     // Distinct qualifying coordinates. Imports with one coordinate are one
     // qualifier (aliases of one lawpack) only when they carry one digest;
     // otherwise which definition the text names is undecided.
-    let mut qualifiers: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
+    // Digests are compared as canonical identities (`digest_value`): a
+    // review string's hexadecimal case does not change the digest. An
+    // undecodable digest fails closed.
+    let mut qualifiers: BTreeMap<&str, Vec<Option<CanonicalValue>>> = BTreeMap::new();
     for import in &core.imports {
         let coordinate = import.resource.coordinate.as_str();
         if coordinate != core.coordinate && qualified_by(coordinate) {
-            qualifiers
-                .entry(coordinate)
-                .or_default()
-                .insert(import.resource.digest.as_deref());
+            let digest = match import.resource.digest.as_deref() {
+                Some(digest) => Some(digest_value(digest).ok()?),
+                None => None,
+            };
+            let digests = qualifiers.entry(coordinate).or_default();
+            if !digests.contains(&digest) {
+                digests.push(digest);
+            }
         }
     }
     if qualifiers.len() > 1
