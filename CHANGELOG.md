@@ -24,9 +24,9 @@ versions still track specification maturity rather than a released product.
   effect programs and configuration-free paths carry none and do not run the
   calculation, external-action builds are not classified, a malformed
   Echo configuration fails a build that proceeds to provider lowering with
-  `TargetConfigurationInvalid`, and, while the owner's proposal N2 is pending,
-  a bounded-read configuration declaring `graphReads` fails with
-  `InvalidBound`. The `project` command's Target IR review shows
+  `TargetConfigurationInvalid`, and a bounded-read configuration declaring
+  `graphReads` carries no bound (the owner's decision on proposal N2,
+  flyingrobots/echo#1097). The `project` command's Target IR review shows
   `semanticBound` when an intent carries it. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
   `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
   `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained

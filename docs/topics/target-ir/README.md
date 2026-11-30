@@ -53,10 +53,10 @@ classified and carries no field, and one with a callable target step, such
 as a read, is refused as `MixedApplicationExecution`. Under `echo.dpo@1`, a
 configuration that is not a canonical CBOR map
 with a text `apiVersion`, or an Echo lowering configuration without a text
-`programKind`, fails the build with `TargetConfigurationInvalid`. While the
-owner's proposal N2 (flyingrobots/echo#1097) is pending, a bounded-read
-configuration that declares `graphReads` is outside C008's domain (D8) and
-fails with `InvalidBound`; this is one decision point in `emitted_bound`. When
+`programKind`, fails the build with `TargetConfigurationInvalid`. A
+bounded-read configuration that declares `graphReads` (key presence) carries
+no bound and the calculation is not run, as the owner decided proposal N2 on
+flyingrobots/echo#1097; the decision is one function in `emitted_bound`. When
 an intent that requires the field is outside the bound's domain, lowering
 refuses with
 `TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's

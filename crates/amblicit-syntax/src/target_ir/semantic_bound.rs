@@ -14,9 +14,11 @@
 //! Domain check D8 (`graphReads`) and the lowering ceilings `maxReads` and
 //! `maxReadBytes` are lowering configuration, outside the intent. This helper
 //! neither observes nor enforces them. The compiler's application build
-//! applies D8 when it classifies the selected configuration (Echo ruling
-//! C012; `emitted_bound`), and the configuration-aware lowerer and Echo's
-//! admission enforce D8 and the ceilings again. No operational ceiling ever
+//! reads the presence of `graphReads` when it classifies the selected
+//! configuration (Echo ruling C012; `emitted_bound`): a graph-read
+//! configuration carries no bound, so this calculation is never run for it.
+//! The configuration-aware lowerer and Echo's admission enforce the
+//! ceilings. No operational ceiling ever
 //! enters `U`: of C008's five ceilings, the three the intent carries
 //! (`core_evaluation_budget`) are read by nothing here. The calculator accepts
 //! any `M`, including values Echo's read decoder refuses (above 67,108,864),
@@ -165,10 +167,6 @@ pub enum BoundDomainRule {
     Order,
     /// D7: the result is the read binding and the basis a chain of input fields.
     ResultAndBasis,
-    /// D8: the lowering configuration declares no `graphReads`. The intent
-    /// cannot show this; the application build's classification of the
-    /// configuration does (`emitted_bound`), never this calculation.
-    GraphReads,
 }
 
 /// Why the compiler could not compute `U`.

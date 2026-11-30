@@ -391,20 +391,31 @@ fn a_program_outside_the_domain_under_a_bounded_read_configuration_is_refused() 
     );
 }
 
-/// C012 W8 in state "N2 pending" (flyingrobots/echo#1097): a bounded-read
-/// configuration that declares `graphReads` is outside C008's domain (D8), so
-/// the build fails with `InvalidBound` and no artifact. If the owner adopts
-/// N2, this expectation flips: lowered, with no field.
+/// C012 W8, as the owner decided proposal N2 (flyingrobots/echo#1097): a
+/// bounded-read configuration that declares `graphReads` (key presence)
+/// carries no bound. The program lowers as it did before the bound was
+/// emitted, with no `semanticBound`, and the calculation is not run.
 #[test]
-fn a_bounded_read_configuration_declaring_graph_reads_is_refused_while_n2_is_pending() {
+fn a_bounded_read_configuration_declaring_graph_reads_carries_no_bound() {
     let mut definition = definition();
     configuration_mut(&mut definition)["graphReads"] = serde_json::json!({});
-    let report = compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core");
-    assert_eq!(report.artifact, None);
-    assert_eq!(
-        report.failures,
-        invalid_bound("typed read bound U: UnsupportedConstruct (GraphReads)")
+    let artifact = lowered(compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core"));
+    assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
+}
+
+/// The calculation is not run for a graph-read configuration: a program
+/// outside the domain (two reads), which a non-graph bounded read refuses
+/// with `InvalidBound`, lowers with no field.
+#[test]
+fn a_graph_read_configuration_does_not_run_the_calculation() {
+    let mut definition = definition();
+    configuration_mut(&mut definition)["graphReads"] = serde_json::json!({});
+    let source = SOURCE.replace(
+        "  require actual",
+        "  let again: text.FactBytes = text.readFact(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
     );
+    let artifact = lowered(compile(&definition, &source, "echo.dpo@1").expect("compiles to Core"));
+    assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
 }
 
 fn configuration_bytes(entries: Vec<(&str, CanonicalValue)>) -> Vec<u8> {

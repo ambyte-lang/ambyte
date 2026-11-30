@@ -22,8 +22,10 @@
 //! An intent that need not carry the field gets none, and the calculation is
 //! not run on it. An intent that must carry it gets the computed bound, or
 //! lowering refuses with `InvalidBound` and no artifact: never an omission
-//! and never zero units. Whether a graph-read configuration must carry it is
-//! decided in one place, `bound_requirement`.
+//! and never zero units. A bounded read whose configuration declares
+//! `graphReads` carries no bound (the owner's decision on proposal N2,
+//! flyingrobots/echo#1097). The decision is made in one place,
+//! `requires_semantic_bound`.
 //!
 //! The lowering ceilings `maxReads`, `maxReadBytes` and `graphReads` are not
 //! inputs of the calculation, and none of them enters `U`. The lowerer
@@ -35,7 +37,7 @@ use crate::canonical::{decode_canonical_cbor, CanonicalValue};
 use crate::core_ir::CoreModule;
 use crate::ECHO_DPO_TARGET_PROFILE;
 
-use super::semantic_bound::{typed_read_semantic_bound, BoundDomainRule, SemanticBoundError};
+use super::semantic_bound::{typed_read_semantic_bound, SemanticBoundError};
 use super::TargetIrIntent;
 
 /// The `apiVersion` of Echo's lowering configurations.
@@ -143,34 +145,19 @@ pub fn classify_lowering_configuration(
     })
 }
 
-/// What an intent of a build's kind must do about `semanticBound`.
-enum BoundRequirement {
-    /// Carry no field; the calculation is not run.
-    NoField,
-    /// Carry the computed bound, or refuse with `InvalidBound`.
-    Compute,
-    /// Refuse with `InvalidBound`: the configuration is outside the domain.
-    Refuse(BoundDomainRule),
-}
-
-/// The one decision point of ruling C012, rule 2: which kinds must carry
-/// `semanticBound`.
-///
-/// State "N2 pending" (flyingrobots/echo#1097, proposal N2, awaiting the
-/// owner): every bounded-read intent must carry it, including one whose
-/// configuration declares `graphReads`. C008's domain check D8 refuses such a
-/// configuration, so its build fails with `InvalidBound`. If the owner adopts
-/// N2, the `declares_graph_reads: true` arm becomes `NoField`, and nothing
-/// else changes.
-fn bound_requirement(kind: ProgramKindFact) -> BoundRequirement {
+/// The one decision point of Echo ruling C012: whether an intent of a build's
+/// kind must carry `semanticBound`. Only a bounded read without `graphReads`
+/// must. A bounded read whose configuration declares `graphReads` carries no
+/// bound, as the owner decided proposal N2 on flyingrobots/echo#1097 (it has
+/// neither the intent field nor the package field, and every consumer refuses
+/// either one). Every other kind, and every path without a configuration,
+/// carries none. When this returns `false` the calculation is not run.
+fn requires_semantic_bound(kind: ProgramKindFact) -> bool {
     match kind {
         ProgramKindFact::BoundedRead {
-            declares_graph_reads: false,
-        } => BoundRequirement::Compute,
-        ProgramKindFact::BoundedRead {
-            declares_graph_reads: true,
-        } => BoundRequirement::Refuse(BoundDomainRule::GraphReads),
-        ProgramKindFact::NoConfiguration | ProgramKindFact::OtherKind => BoundRequirement::NoField,
+            declares_graph_reads,
+        } => !declares_graph_reads,
+        ProgramKindFact::NoConfiguration | ProgramKindFact::OtherKind => false,
     }
 }
 
@@ -244,12 +231,8 @@ pub(super) fn intent_semantic_bound(
     intent: &TargetIrIntent,
     kind: ProgramKindFact,
 ) -> Result<Option<SemanticBound>, SemanticBoundError> {
-    match bound_requirement(kind) {
-        BoundRequirement::NoField => return Ok(None),
-        BoundRequirement::Refuse(rule) => {
-            return Err(SemanticBoundError::UnsupportedConstruct { rule });
-        }
-        BoundRequirement::Compute => {}
+    if !requires_semantic_bound(kind) {
+        return Ok(None);
     }
     typed_read_semantic_bound(core, intent).map(|units| {
         Some(SemanticBound {

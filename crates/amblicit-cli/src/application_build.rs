@@ -4117,6 +4117,16 @@ mod tests {
         root: &std::path::Path,
         configuration: serde_json::Value,
     ) -> PathBuf {
+        write_retained_application(
+            root,
+            &retained_definition(configuration),
+            include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit"),
+        )
+    }
+
+    /// The retained lawpack definition with `configuration` as its lowering
+    /// configuration.
+    fn retained_definition(configuration: serde_json::Value) -> LawpackAuthoringDefinition {
         let build: serde_json::Value = test_ok(
             serde_json::from_str(include_str!(
                 "../../../fixtures/lang/bounded-read/edict.lawpack.json"
@@ -4135,7 +4145,17 @@ mod tests {
             panic!("the lawpack has an echo-config resource");
         };
         resource.value = configuration;
-        let artifacts = test_ok(author_lawpack(&definition, &[]), "author the lawpack");
+        definition
+    }
+
+    /// Author `definition` and write it, `source` (with its lawpack import
+    /// re-pinned) and an executable-operation application manifest.
+    fn write_retained_application(
+        root: &std::path::Path,
+        definition: &LawpackAuthoringDefinition,
+        source: &str,
+    ) -> PathBuf {
+        let artifacts = test_ok(author_lawpack(definition, &[]), "author the lawpack");
         let lawpack_directory = root.join("vendor/atom-read");
         test_ok(
             fs::create_dir_all(&lawpack_directory),
@@ -4153,11 +4173,10 @@ mod tests {
                 .ok_or("authored lawpack has no manifest"),
             "locate authored lawpack manifest",
         );
-        let source = include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit")
-            .replace(
-                "sha256:2ea164293719d2b03231c4904eb75ddcdf55fd29cc31f4fc5a5319d9ae5e60e7",
-                manifest.digest(),
-            );
+        let source = source.replace(
+            "sha256:2ea164293719d2b03231c4904eb75ddcdf55fd29cc31f4fc5a5319d9ae5e60e7",
+            manifest.digest(),
+        );
         test_ok(
             fs::create_dir_all(root.join("src")),
             "create source directory",
@@ -4206,6 +4225,359 @@ mod tests {
         );
         test_ok(fs::remove_dir_all(root), "remove bounded-read build tree");
         failure
+    }
+
+    /// A one-rule schema for the domains whose schema the provider, not the
+    /// compiler, owns (the source, the lowering configuration, the package).
+    const OPAQUE_SCHEMA: &[u8] =
+        b"; Test-only: accepts any value, for domains whose schema the provider owns.\nopaque-artifact = any\n";
+    /// SHA-256 of `OPAQUE_SCHEMA` (`shasum -a 256`).
+    const OPAQUE_SCHEMA_DIGEST: &str =
+        "sha256:5bd9553e243c79218058c5dccd17eb8ebeace925412b724c4dd104d659d08932";
+
+    /// A schema pack the test provider validates lowering requests with.
+    #[derive(Clone, Copy)]
+    enum TestSchemaPack {
+        /// `typed-failures-v1`: the bytes Echo publishes today, which have no
+        /// `semanticBound` (SHA-256 `ed60e6ad…`).
+        EchoPublished,
+        /// The current pack, which has `? semanticBound`.
+        Current,
+    }
+
+    /// Replace the bounded-read application's provider with one that has the
+    /// fixture lowerer and verifier components and `pack` as the schema for
+    /// every Edict domain and for the package output, so a lowering request
+    /// is validated against `pack` before any component runs.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the test provider manifest stays reviewable in one place"
+    )]
+    fn install_validating_provider(root: &std::path::Path, pack: TestSchemaPack) {
+        let (cddl, manifest): (&[u8], &str) = match pack {
+            TestSchemaPack::EchoPublished => (
+                include_bytes!(
+                    "../../../fixtures/provider-contracts/typed-failures-v1/edict-provider-contracts.cddl"
+                ),
+                include_str!("../../../fixtures/provider-contracts/typed-failures-v1/manifest.json"),
+            ),
+            TestSchemaPack::Current => (
+                include_bytes!(
+                    "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
+                ),
+                include_str!(
+                    "../../../fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json"
+                ),
+            ),
+        };
+        let pack_manifest: serde_json::Value =
+            test_ok(serde_json::from_str(manifest), "decode pack manifest");
+        let inventory: serde_json::Value = test_ok(
+            serde_json::from_str(include_str!(
+                "../../../fixtures/providers/components/inventory.json"
+            )),
+            "decode component inventory",
+        );
+        let provider = root.join("provider");
+        test_ok(
+            fs::create_dir_all(provider.join("components")),
+            "create components directory",
+        );
+        for (path, bytes) in [
+            (
+                provider.join("generated/primary/schema.edict-contracts.cddl"),
+                cddl,
+            ),
+            (
+                provider.join("generated/primary/schema.test-opaque.cddl"),
+                OPAQUE_SCHEMA,
+            ),
+            (
+                provider.join("components/lowerer.fixture.component.wasm"),
+                include_bytes!("../../../fixtures/providers/components/lowerer.component.wasm")
+                    .as_slice(),
+            ),
+            (
+                provider.join("components/verifier.fixture.component.wasm"),
+                include_bytes!("../../../fixtures/providers/components/verifier.component.wasm")
+                    .as_slice(),
+            ),
+        ] {
+            test_ok(fs::write(path, bytes), "write provider artifact");
+        }
+        let component = |role: &str, kind: &str, coordinate: &str, name: &str| {
+            let digest = inventory["components"][name].clone();
+            serde_json::json!({
+                "role": role,
+                "artifactKind": kind,
+                "resource": {"coordinate": coordinate, "digest": digest},
+                "source": {"kind": "component", "component": {"coordinate": coordinate, "digest": digest}}
+            })
+        };
+        let schema_digest = format!(
+            "sha256:{}",
+            pack_manifest["schema"]["rawSha256"]
+                .as_str()
+                .unwrap_or_else(|| panic!("pack manifest has a schema digest"))
+        );
+        let schema_source = serde_json::json!({
+            "kind": "generated",
+            "semanticSource": resource_json("echo.semantic-schema@1", '2'),
+            "generator": resource_json("echo-wesley-gen.provider-artifact-generator@1", '3')
+        });
+        let mut bindings = pack_manifest["domains"]
+            .as_array()
+            .unwrap_or_else(|| panic!("pack manifest lists its domains"))
+            .iter()
+            .map(|binding| {
+                serde_json::json!({
+                    "domain": binding["domain"],
+                    "schemaRole": "schema.edict-contracts",
+                    "format": "selfContainedCddlV1",
+                    "rootRule": binding["rootRule"]
+                })
+            })
+            .collect::<Vec<_>>();
+        for (domain, root_rule) in [
+            (super::ADAPTER_DOMAIN, "lawpack-adapter"),
+            (super::EXPORTS_DOMAIN, "lawpack-exports"),
+        ] {
+            bindings.push(serde_json::json!({
+                "domain": domain,
+                "schemaRole": "schema.edict-contracts",
+                "format": "selfContainedCddlV1",
+                "rootRule": root_rule
+            }));
+        }
+        for domain in [
+            super::SOURCE_DOMAIN,
+            "echo.operation-lowering-configuration/v1",
+            super::PACKAGE_DOMAIN,
+            super::VERIFICATION_REPORT_DOMAIN,
+        ] {
+            bindings.push(serde_json::json!({
+                "domain": domain,
+                "schemaRole": "schema.test-opaque",
+                "format": "selfContainedCddlV1",
+                "rootRule": "opaque-artifact"
+            }));
+        }
+        bindings.sort_by(|left, right| {
+            left["domain"]
+                .as_str()
+                .unwrap_or_default()
+                .cmp(right["domain"].as_str().unwrap_or_default())
+        });
+        let manifest = serde_json::json!({
+            "apiVersion": TARGET_PROVIDER_MANIFEST_API_VERSION,
+            "providerAbi": TARGET_PROVIDER_ABI,
+            "provider": resource_json("echo.edict-provider@1", '1'),
+            "artifacts": [
+                {
+                    "role": "target-profile.echo-dpo",
+                    "artifactKind": "targetProfile",
+                    "resource": {
+                        "coordinate": "echo.dpo@1",
+                        "digest": "sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04"
+                    },
+                    "source": schema_source.clone()
+                },
+                {
+                    "role": "schema.edict-contracts",
+                    "artifactKind": "artifactSchema",
+                    "resource": {"coordinate": "edict.provider-contract-pack.cddl@1", "digest": schema_digest},
+                    "source": schema_source.clone()
+                },
+                {
+                    "role": "schema.test-opaque",
+                    "artifactKind": "artifactSchema",
+                    "resource": {"coordinate": "test.opaque.cddl@1", "digest": OPAQUE_SCHEMA_DIGEST},
+                    "source": schema_source
+                },
+                component("lowerer.fixture", "lowerer", "fixture.lowerer/component@1", "lowerer"),
+                component("verifier.fixture", "verifier", "fixture.verifier/component@1", "verifier")
+            ],
+            "schemaBindings": bindings
+        });
+        test_ok(
+            fs::write(
+                provider.join("provider-manifest.echo.json"),
+                test_ok(
+                    serde_json::to_vec_pretty(&manifest),
+                    "encode provider manifest",
+                ),
+            ),
+            "write provider manifest",
+        );
+    }
+
+    fn bounded_read_configuration() -> serde_json::Value {
+        serde_json::json!({
+            "apiVersion": "echo.operation-lowering-configuration/v1",
+            "programKind": "compiler-produced-bounded-read/v1",
+            "maxReadBytes": 1_048_576,
+            "maxReads": 64
+        })
+    }
+
+    fn effect_configuration() -> serde_json::Value {
+        serde_json::json!({
+            "apiVersion": "echo.operation-lowering-configuration/v1",
+            "programKind": "edict-effect-program/v1"
+        })
+    }
+
+    /// Build through a provider that validates with Echo's published pack,
+    /// which has no `semanticBound`. A Target IR that carries the field is
+    /// refused at lowering-request validation, on the role `06-target-ir`. One
+    /// that does not passes it, the fixture lowerer runs, and the build stops
+    /// at the fixture verifier's report.
+    fn published_schema_outcome(
+        name: &str,
+        definition: &LawpackAuthoringDefinition,
+        source: &str,
+    ) -> super::ApplicationBuildFailure {
+        let root = temp_tree(name);
+        let config_path = write_retained_application(&root, definition, source);
+        install_validating_provider(&root, TestSchemaPack::EchoPublished);
+        let failure = test_err(
+            build_application(&config_path),
+            "the fixture verifier refuses",
+        );
+        assert!(
+            !root.join(".build/application").exists(),
+            "nothing is published"
+        );
+        test_ok(fs::remove_dir_all(root), "remove build tree");
+        failure
+    }
+
+    fn carries_semantic_bound(failure: &super::ApplicationBuildFailure) -> bool {
+        failure.kind == "InvalidProviderInvocation"
+            && failure
+                .message
+                .contains("lowering request validation failed")
+            && failure.message.contains("ArtifactSchemaMismatch")
+            && failure.message.contains("06-target-ir")
+    }
+
+    fn passed_lowering_validation(failure: &super::ApplicationBuildFailure) -> bool {
+        failure.kind == "ProviderVerificationRejected"
+    }
+
+    const RETAINED_SOURCE: &str =
+        include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
+
+    /// The retained source with a second read of the same address.
+    fn two_read_source(read: &str) -> String {
+        RETAINED_SOURCE.replace(
+            "  require actual",
+            &format!(
+                "  let again: text.FactBytes = text.{read}(input.address)\n    else {{\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    }};\n  require actual"
+            ),
+        )
+    }
+
+    /// Echo ruling C012: the same source carries the field through the
+    /// application build under a bounded-read configuration and not under an
+    /// effect configuration. The bytes of the field are witnessed at emission
+    /// (`node_atom_read_emits_semantic_bound`).
+    #[test]
+    fn application_build_emits_the_bound_only_under_a_bounded_read_configuration() {
+        let bounded = published_schema_outcome(
+            "c012-bounded",
+            &retained_definition(bounded_read_configuration()),
+            RETAINED_SOURCE,
+        );
+        assert!(carries_semantic_bound(&bounded), "{bounded:?}");
+        let effect = published_schema_outcome(
+            "c012-effect",
+            &retained_definition(effect_configuration()),
+            RETAINED_SOURCE,
+        );
+        assert!(passed_lowering_validation(&effect), "{effect:?}");
+    }
+
+    /// Control for the discriminator: with the current pack, which has
+    /// `? semanticBound`, the bounded read passes lowering validation.
+    #[test]
+    fn application_build_bound_passes_the_current_schema() {
+        let root = temp_tree("c012-current");
+        let config_path = write_bounded_read_application(&root, bounded_read_configuration());
+        install_validating_provider(&root, TestSchemaPack::Current);
+        let failure = test_err(
+            build_application(&config_path),
+            "the fixture verifier refuses",
+        );
+        assert!(passed_lowering_validation(&failure), "{failure:?}");
+        test_ok(fs::remove_dir_all(root), "remove build tree");
+    }
+
+    /// The owner's decision on proposal N2 (flyingrobots/echo#1097): a
+    /// bounded-read configuration that declares `graphReads` carries no bound.
+    #[test]
+    fn application_build_graph_read_configuration_carries_no_bound() {
+        let mut configuration = bounded_read_configuration();
+        configuration["graphReads"] = serde_json::json!({});
+        let failure = published_schema_outcome(
+            "c012-graph",
+            &retained_definition(configuration),
+            RETAINED_SOURCE,
+        );
+        assert!(passed_lowering_validation(&failure), "{failure:?}");
+    }
+
+    /// Echo ruling C012: a program outside the domain (two reads) under a
+    /// bounded-read configuration without `graphReads` fails with
+    /// `InvalidBound` and no artifact.
+    #[test]
+    fn application_build_refuses_a_bounded_read_outside_the_domain() {
+        let root = temp_tree("c012-outside-domain");
+        let config_path = write_retained_application(
+            &root,
+            &retained_definition(bounded_read_configuration()),
+            &two_read_source("readFact"),
+        );
+        let failure = test_err(build_application(&config_path), "the build must fail");
+        assert_eq!(failure.kind, "TargetLoweringFailed", "{failure:?}");
+        assert!(failure.message.contains("InvalidBound"), "{failure:?}");
+        assert!(!root.join(".build/application").exists());
+        test_ok(fs::remove_dir_all(root), "remove build tree");
+    }
+
+    /// Echo ruling C012: `echo.dpo@1` effect programs that read two atoms, or
+    /// an atom and a graph, compile through the application build without the
+    /// field under an effect configuration.
+    #[test]
+    fn application_build_effect_programs_with_reads_carry_no_bound() {
+        let two_reads = published_schema_outcome(
+            "c012-effect-two-reads",
+            &retained_definition(effect_configuration()),
+            &two_read_source("readFact"),
+        );
+        assert!(passed_lowering_validation(&two_reads), "{two_reads:?}");
+
+        let mut definition = retained_definition(effect_configuration());
+        let mut edges = definition.exports.effects[0].clone();
+        "jedit.text@1.readEdges".clone_into(&mut edges.coordinate);
+        definition.exports.effects.push(edges);
+        let adapter = &mut definition.target_adapters[0];
+        let mut implementation = adapter.effect_implementations["jedit.text@1.readFact"].clone();
+        "echo.dpo@1.outgoing-edge-read".clone_into(&mut implementation.target_intrinsic);
+        adapter
+            .effect_implementations
+            .insert("jedit.text@1.readEdges".to_owned(), implementation);
+        for profile in adapter.operation_profiles.values_mut() {
+            profile
+                .semantic_effects
+                .push("jedit.text@1.readEdges".to_owned());
+        }
+        let graph = published_schema_outcome(
+            "c012-effect-graph",
+            &definition,
+            &two_read_source("readEdges"),
+        );
+        assert!(passed_lowering_validation(&graph), "{graph:?}");
     }
 
     /// Control: the retained bounded read under its own configuration passes
