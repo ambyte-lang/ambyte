@@ -27,7 +27,7 @@ from the event inventory; no test computes an expectation with the tariff.
 | ORACLE-REQ-008 | implemented | Every proper prefix of the retained package fails translation with `Cbor(Truncated)`. | docs/design/ambyte-w9-read-pricing-decision.md |
 | ORACLE-REQ-009 | implemented | A charge above the admitted bound (F5) is reported alone: the full charge, no reads and no proposal, even when the run read and staged a write. | docs/SPEC_ambyte-core-semantics-v0.md |
 | ORACLE-REQ-010 | gap | Behaviours the specification leaves open (its Table 11) are pinned by gap tests, so a ruling must change a test. | docs/SPEC_ambyte-core-semantics-v0.md |
-| ORACLE-REQ-011 | implemented | A typed atom read in a plan evaluated without the read capability is a violation, not an outcome: the grant is checked for the whole plan before any step, so the charge is 0 with no reads and no proposal; admission rejects the same grant. | docs/SPEC_ambyte-core-semantics-v0.md |
+| ORACLE-REQ-011 | implemented | A typed atom read in a plan evaluated without the read capability is a violation, not an outcome: the grant is checked for the whole plan before any step, so the charge is 0 with no reads and no proposal. This evaluator behaviour is the subject of the specification's proposed rule TA-Cap (Section 1.4, not yet ruled). The oracle's admission helper also rejects the same grant; that is an oracle choice, which TA-Cap permits and does not require. | docs/SPEC_ambyte-core-semantics-v0.md |
 
 ## Test Cases
 

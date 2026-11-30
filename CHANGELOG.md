@@ -9,12 +9,14 @@ versions still track specification maturity rather than a released product.
 ## [Unreleased]
 
 - Proposed, not ruled: Section 1.4 of the Ambyte core semantics specification
-  drafts rule TA-Cap for the typed-atom profile. A typed atom read needs an
-  atom-read capability distinct from the slot read capability; without it the
-  evaluation is a violation decided for the whole plan before any step, with
-  charge 0, no reads and no proposal. Runtimes compare the violation's kind and
-  the missing capability, never a digest. Table 10 records the rule as
-  proposed, with the oracle witness as evidence. Refs #382.
+  drafts rule TA-Cap for the typed-atom profile. A plan that contains a typed
+  atom read needs an atom-read capability, granted independently of the slot
+  read capability; without it the evaluation is a violation decided for the
+  whole plan before any step, with charge 0, no reads and no proposal. A host
+  may refuse such a plan at admission but need not. Runtimes compare the
+  violation's kind and the missing capability, never a digest. Table 10 and
+  the oracle test plan (ORACLE-REQ-011) separate the evaluator rule from the
+  oracle admission helper's refusal. Refs #382.
 
 - Added: the compiler computes the semantic bound `U` of a bounded typed read
   under `ambyte-tariff/2` (`typed_read_semantic_bound`): `(5 + M) + 2 + 1`,
