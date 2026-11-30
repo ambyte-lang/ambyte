@@ -491,3 +491,95 @@ fn a_loop_collecting_bytes_then_u64_is_a_violation_reported_alone() {
     let inv = invocation(&[("p", bytes(b"a")), ("q", Value::U64(1))], 0);
     assert_violation_alone(&observe(&plan, &ctx, &atoms(&[]), &inv).expect("one observation"));
 }
+
+// P1, Table 1j: arguments of the new kinds in a call.
+
+/// `f(x) { y = read_atom(x, 8); y }`, called at site 1 with `argument`.
+fn read_in_callee(argument_step: Option<Value>) -> Program {
+    let callee = std::rc::Rc::new(crate::ir::Function {
+        params: vec![n("x")],
+        body: region(vec![step(1, "y", read_atom("x"))], Some("y")),
+    });
+    let mut steps = Vec::new();
+    let params: &[&str] = match argument_step {
+        Some(v) => {
+            steps.push(step(1, "k", Op::Const(v)));
+            &[]
+        }
+        None => &["k"],
+    };
+    steps.push(step(2, "r", Op::Call(callee, vec![n("k")])));
+    program("read-in-callee", params, region(steps, Some("r")))
+}
+
+#[test]
+fn an_address_constant_passed_to_a_call_is_read_by_the_callee() {
+    let at = address(1, 2, DOCUMENT);
+    let plan = read_in_callee(Some(Value::Address(at)));
+    let want = Want {
+        outcome: Outcome::Value(bytes(b"alpha")),
+        reads: vec![ReadDep::Atom(at)],
+        // charge: constant 1, call 4, read 5 + 5 bytes: 15
+        charge: 15,
+    };
+    assert_eq!(
+        check_fields(
+            &plan,
+            &admit(&plan, published()),
+            &atoms(&[(at, b"alpha")]),
+            &invocation(&[], 0),
+            &want
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn an_address_argument_passed_to_a_call_is_read_by_the_callee() {
+    let at = address(1, 2, DOCUMENT);
+    let plan = read_in_callee(None);
+    let want = Want {
+        outcome: Outcome::Value(bytes(b"alpha")),
+        reads: vec![ReadDep::Atom(at)],
+        // charge: call 4, read 5 + 5 bytes: 14
+        charge: 14,
+    };
+    let inv = invocation(&[("k", Value::Address(at))], 0);
+    assert_eq!(
+        check_fields(
+            &plan,
+            &admit(&plan, published()),
+            &atoms(&[(at, b"alpha")]),
+            &inv,
+            &want
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_bytes_argument_passed_to_a_call_is_returned() {
+    let callee = std::rc::Rc::new(crate::ir::Function {
+        params: vec![n("x")],
+        body: region(vec![], Some("x")),
+    });
+    let plan = program(
+        "return-bytes",
+        &["p"],
+        region(
+            vec![step(1, "r", Op::Call(callee, vec![n("p")]))],
+            Some("r"),
+        ),
+    );
+    let want = Want {
+        outcome: Outcome::Value(bytes(b"alpha")),
+        reads: vec![],
+        // charge: call 4
+        charge: 4,
+    };
+    let inv = invocation(&[("p", bytes(b"alpha"))], 0);
+    assert_eq!(
+        check_fields(&plan, &admit(&plan, published()), &atoms(&[]), &inv, &want),
+        Ok(())
+    );
+}

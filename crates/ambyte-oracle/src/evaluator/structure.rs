@@ -136,7 +136,12 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         let Op::Call(function, _) = &step.op else {
             return Ok(());
         };
-        if args.iter().any(|a| a.ty().is_none()) {
+        // Section 3.4: a `Unit` or `List` call argument is a violation. Under the typed-atom profile a `Bytes`
+        // value and a typed address are permitted arguments (rule P1, Table 1j of the specification).
+        if args
+            .iter()
+            .any(|a| matches!(a, Value::Unit | Value::List(_)))
+        {
             return Err(Violation::MalformedPlan(format!(
                 "call argument at site {} is not a scalar",
                 step.site.0
