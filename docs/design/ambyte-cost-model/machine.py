@@ -99,9 +99,16 @@ class Arena:
             raise LinearityError("arena handle used after push consumed it")
 
 
-def merge(a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None) -> object:
-    """The static join of two arm results. Two different arena handles join into a fresh
-    handle (`fresh`): the branch's result is the one live handle after it."""
+def merge(
+    a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None,
+    _joined: Optional[Dict[Tuple[int, int], Arena]] = None,
+) -> object:
+    """The static join of two arm results. Two different arena handles of one type and
+    capacity join into a fresh handle (`fresh`): the branch's result is the one live handle
+    after it. The same pair of handles joins into the same fresh handle wherever it occurs, so
+    two fields that alias one arena in both arms still alias after the join."""
+    if _joined is None:
+        _joined = {}
     if isinstance(a, Never):
         return b
     if isinstance(b, Never):
@@ -109,13 +116,19 @@ def merge(a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None
     if isinstance(a, dict) and isinstance(b, dict):
         if a.keys() != b.keys():
             raise TypeError(f"arms build records of different shapes: {sorted(a)} vs {sorted(b)}")
-        return {k: merge(a[k], b[k], fresh) for k in a}
+        return {k: merge(a[k], b[k], fresh, _joined) for k in a}
     if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b):
-        return tuple(merge(x, y, fresh) for x, y in zip(a, b))
-    if isinstance(a, Arena) and isinstance(b, Arena) and a is not b and fresh is not None and a.ty == b.ty:
-        return fresh(a)
+        return tuple(merge(x, y, fresh, _joined) for x, y in zip(a, b))
+    if (
+        isinstance(a, Arena) and isinstance(b, Arena) and a is not b and fresh is not None
+        and a.ty == b.ty and a.cap == b.cap
+    ):
+        key = (id(a), id(b))
+        if key not in _joined:
+            _joined[key] = fresh(a)
+        return _joined[key]
     if isinstance(a, SList) and isinstance(b, SList):
-        return SList(merge(a.item, b.item, fresh), max(a.max, b.max))
+        return SList(merge(a.item, b.item, fresh, _joined), max(a.max, b.max))
     if isinstance(a, SView) and isinstance(b, SView) and a.ty == b.ty:
         return SView(a.ty, max(a.bound, b.bound))
     if isinstance(a, SSpan) and isinstance(b, SSpan):

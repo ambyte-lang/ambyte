@@ -281,3 +281,18 @@ class ConcreteWords(unittest.TestCase):
         self.assertEqual(m._word_at(s, 0), int.from_bytes(bytes(range(3, 11)), "big"))
         self.assertEqual(m._word_at(s, 1), int.from_bytes(bytes([11, 12, 13]) + bytes(5), "big"))
         self.assertEqual(m._word_at(s, 2), 0)
+
+
+class ArenaJoins(unittest.TestCase):
+    TY = L.Struct("Item", (("v", L.U64),))
+
+    def test_a_join_keeps_two_fields_that_alias_one_arena_aliased(self) -> None:
+        from machine import Arena, merge
+        a, b = Arena(self.TY, 2), Arena(self.TY, 2)
+        out = merge({"left": a, "right": a}, {"left": b, "right": b}, lambda x: Arena(x.ty, x.cap))
+        self.assertIs(out["left"], out["right"])  # type: ignore[index]
+
+    def test_a_round_may_not_change_an_arena_capacity(self) -> None:
+        from machine import Arena, _same_shape
+        with self.assertRaises(TypeError):
+            _same_shape(Arena(self.TY, 1), Arena(self.TY, 2), "loop")
