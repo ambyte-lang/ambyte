@@ -14,10 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     address, admit, atoms, bytes, compare, observe, published, read_guard, read_guard_args,
-    read_only, Want, DOCUMENT,
+    read_only, typed_atom_versions, Want, DOCUMENT,
 };
 use crate::atom::{NodeId, TypedAddress};
-use crate::context::Invocation;
+use crate::context::{AdmissionError, AdmittedContext, Capability, Invocation};
 use crate::evaluate;
 use crate::harness::{
     run_tick, CompletionOrder, Decision, Intent, MemoryBasis, MemoryIntrinsics, MemoryStore,
@@ -244,6 +244,60 @@ pub(crate) fn dependency_names_the_address_read_among_identical_payloads() -> Re
     let basis = atoms(&[(at(), b"alpha"), (neighbour(at()), b"alpha")]);
     let inv = read_guard_args(at(), b"alpha");
     witness(&read_guard(8), &basis, &inv, 16, &delivered(b"alpha", 13))
+}
+
+/// A typed read without the read capability is a violation, not an outcome. The plan has a constant at
+/// site 1 and the read at site 2, and the grant holds only `ReadSlots`. The core checks the grant for the
+/// whole plan before any step runs, so nothing is charged and no read is recorded even though a step
+/// precedes the read. The context is built with `with_bound`, as the missing-write witness builds its own
+/// (`ungranted_capability_is_a_violation`), bypassing admission. Oracle: the specification's rule that an
+/// ungranted capability is a violation, with charge 0, no reads and no proposal.
+fn read_capability_witness() -> Result<(), String> {
+    let plan = program(
+        "const-then-atom-read",
+        &["address"],
+        region(
+            vec![
+                step(1, "one", Op::Const(Value::U64(1))),
+                step(
+                    2,
+                    "actual",
+                    Op::ReadAtom {
+                        address: n("address"),
+                        max_bytes: 8,
+                    },
+                ),
+            ],
+            Some("actual"),
+        ),
+    );
+    let grant: BTreeSet<Capability> = [Capability::ReadSlots].into_iter().collect();
+    let ctx = AdmittedContext::with_bound(grant.clone(), typed_atom_versions(), published(), 100);
+    let basis = atoms(&[(at(), b"alpha")]);
+    let inv = invocation(&[("address", Value::Address(at()))], 0);
+    let obs = observe(&plan, &ctx, &basis, &inv)?;
+    let want = Want {
+        outcome: Outcome::Violation(Violation::CapabilityNotGranted(Capability::ReadAtoms)),
+        reads: vec![],
+        charge: 0,
+    };
+    compare(&plan.name, &obs, &want)?;
+    if !obs.proposal().is_empty() {
+        return Err("a violation carries no proposal".to_owned());
+    }
+    // the admission helper rejects the same grant for the same plan
+    let admitted = AdmittedContext::admit(&plan, grant, typed_atom_versions(), published());
+    if admitted != Err(AdmissionError::CapabilityNotGranted(Capability::ReadAtoms)) {
+        return Err(format!(
+            "admission: expected CapabilityNotGranted(ReadAtoms), got {admitted:?}"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn typed_read_without_read_capability_is_a_violation() {
+    assert_eq!(read_capability_witness(), Ok(()));
 }
 
 mod run {
