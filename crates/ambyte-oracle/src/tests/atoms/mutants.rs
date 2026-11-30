@@ -12,16 +12,16 @@ use crate::tests::Witness;
 
 const SUITE: &[(&str, Witness)] = &[
     (
-        "one_byte_under_maximum_8_costs_13",
-        w::one_byte_under_maximum_8_costs_13,
+        "one_byte_under_maximum_8_costs_9",
+        w::one_byte_under_maximum_8_costs_9,
     ),
     (
-        "five_bytes_under_maximum_8_cost_25",
-        w::five_bytes_under_maximum_8_cost_25,
+        "five_bytes_under_maximum_8_cost_13",
+        w::five_bytes_under_maximum_8_cost_13,
     ),
     (
-        "five_bytes_under_maximum_16_cost_25_with_bound_58",
-        w::five_bytes_under_maximum_16_cost_25_with_bound_58,
+        "five_bytes_under_maximum_16_cost_13_with_bound_24",
+        w::five_bytes_under_maximum_16_cost_13_with_bound_24,
     ),
     (
         "empty_value_costs_the_lookup",
@@ -92,15 +92,16 @@ fn atom_suite_passes_with_no_fault() {
 
 /// The charge-only mutant. Every witness with slack below its bound fails, and in the charge field alone:
 /// outcome, reads and bound are as expected, and the mutant's charge never exceeds the bound, so no
-/// violation gives it away. The witness at exactly the maximum has no slack and cannot see it.
+/// violation gives it away. The witness at exactly the maximum has no slack and cannot see it. Under
+/// `ambyte-tariff/2` the mutant charges five bytes as eight: (5 + 8) + 2 + 1 = 16 for 13.
 #[test]
 fn charging_the_declared_maximum_is_caught_by_the_charge_assertion_alone() {
     let caught = only(
         "charge",
         &[
-            "one_byte_under_maximum_8_costs_13",
-            "five_bytes_under_maximum_8_cost_25",
-            "five_bytes_under_maximum_16_cost_25_with_bound_58",
+            "one_byte_under_maximum_8_costs_9",
+            "five_bytes_under_maximum_8_cost_13",
+            "five_bytes_under_maximum_16_cost_13_with_bound_24",
             "empty_value_costs_the_lookup",
             "two_reads_of_one_atom_are_charged_twice_with_one_dependency",
             "failed_guard_after_a_read_refunds_nothing",
@@ -111,14 +112,14 @@ fn charging_the_declared_maximum_is_caught_by_the_charge_assertion_alone() {
 }
 
 #[test]
-fn charge_only_mutant_reports_the_slack_case_charge_34_for_25() {
+fn charge_only_mutant_reports_the_slack_case_charge_16_for_13() {
     let err = with_fault(
         Fault::AtomChargeDeclaredMax,
-        w::five_bytes_under_maximum_8_cost_25,
+        w::five_bytes_under_maximum_8_cost_13,
     );
     let message = err.expect_err("the charge mutant must be detected");
     assert!(
-        message.starts_with("mismatch in [\"charge\"]; charge: expected 25, got 34"),
+        message.starts_with("mismatch in [\"charge\"]; charge: expected 13, got 16"),
         "detected by another assertion: {message}"
     );
 }

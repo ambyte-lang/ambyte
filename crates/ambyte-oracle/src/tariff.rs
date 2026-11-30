@@ -1,5 +1,6 @@
 //! This module owns the versioned tariffs (contract C1, C2). Tariff 1 gives one price per charged event, by
-//! static type only. The draft structure of tariff 2 prices a typed atom read by what it delivers.
+//! static type only. The published `ambyte-tariff/2` (`docs/design/ambyte-tariff-2-decision.md`) carries
+//! those twelve prices and prices a typed atom read by the payload bytes it delivers: `5 + n`.
 //!
 //! Charged events (ruling #9, 2026-11-27): every executed primitive step, including one that ends in failure;
 //! one branch-selection event per branch whose condition was available; one event per executed loop round;
@@ -10,7 +11,9 @@ use std::collections::BTreeMap;
 
 use crate::ir::IntTy;
 
-/// A priced primitive. The vocabulary is fixed (C2); prices never depend on run-time sizes (C1).
+/// A priced primitive. The vocabulary is fixed (C2). A price depends only on the primitive, the static facts
+/// of its site and the logical measures the tariff names (C1): `ambyte-oracle-tariff/1` names none, and
+/// `ambyte-tariff/2` names one, the payload bytes a typed atom read delivers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Primitive {
     /// A constant.
@@ -51,8 +54,8 @@ pub enum AtomReadPrice {
 /// The coefficients of the adopted read pricing basis: `a`, the lookup fee of every attempt, and `b`, the
 /// price of each payload byte a read delivers. Both are positive.
 ///
-/// The real coefficients are undecided: choosing them is W9 Stage B. Every value built here is a parameter
-/// of a draft tariff, and tests use coefficients labelled as test values.
+/// `ambyte-tariff/2` uses `a = 5` and `b = 1`. Any other pair is a parameter of the test-only draft, used
+/// by discriminating tests that are labelled as not the published tariff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadCoefficients {
     lookup: u64,
@@ -143,15 +146,27 @@ impl Tariff {
         }
     }
 
-    /// A draft of the structure of tariff 2, not `ambyte-tariff/2`: a typed atom read costs `a + b*n` for `n`
-    /// payload bytes delivered, a missing or wrongly typed read costs `a`, an inactive read costs nothing,
-    /// and the bound of a read with declared maximum `M` is `a + b*M`.
-    ///
-    /// Nothing numerical is decided here. The coefficients are the caller's and appear in the version text.
-    /// Every other price is carried from tariff 1 as a placeholder, because the complete event schedule of
-    /// tariff 2 is also Stage B work.
+    /// The published tariff `ambyte-tariff/2` (Table 1 of `docs/design/ambyte-tariff-2-decision.md`): the
+    /// twelve prices of `ambyte-oracle-tariff/1` unchanged, and a typed atom read that costs `5 + n` for `n`
+    /// payload bytes delivered, 5 for an attempt that delivers nothing, nothing when inactive, with the
+    /// bound `5 + M` for declared maximum `M`.
     #[must_use]
-    pub fn draft_v2(read: ReadCoefficients) -> Self {
+    pub fn ambyte_v2() -> Self {
+        Self {
+            version: "ambyte-tariff/2".to_owned(),
+            atom_read: Some(AtomReadPrice::LookupAndPayload(ReadCoefficients {
+                lookup: 5,
+                per_byte: 1,
+            })),
+            ..Self::oracle_v1()
+        }
+    }
+
+    /// NOT the published tariff: the structure of `ambyte-tariff/2` under the caller's coefficients, for
+    /// discriminating tests only. The coefficients appear in the version text.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn draft_v2(read: ReadCoefficients) -> Self {
         Self {
             version: format!(
                 "ambyte-oracle-tariff/2-draft(a={},b={})",
@@ -192,7 +207,7 @@ impl Tariff {
     }
 
     /// The charge of one typed atom read attempt. `delivered` is the payload length of a successful read,
-    /// and `None` for an attempt that delivered no payload (a missing or wrongly typed atom).
+    /// and `None` for an attempt that delivered no payload (missing, not an atom, wrong type or too large).
     ///
     /// # Errors
     ///
