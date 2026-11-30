@@ -16,7 +16,7 @@ versions still track specification maturity rather than a released product.
   read failure, and the bound 1,048,584. Its successful read must also settle
   and commit in Echo's full tick. While rule P7 stands, a successful typed
   read cannot settle, so W9 cannot yet be met; the resolution is an open
-  decision (flyingrobots/echo#PENDING). W9's status is unchanged. The typed-atom
+  decision (flyingrobots/echo#1102). W9's status is unchanged. The typed-atom
   amendment lands specification-first under the owner's exception to the
   executable-evidence rule; flyingrobots/amblicit#390 lists every known gap
   between the oracle and the rules. Refs #386.
