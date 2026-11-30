@@ -201,6 +201,8 @@ def closure(
     if start not in store.nodes:
         raise Obstruction("FactMissing", "closure: start missing")
     occs: List[Dict[str, object]] = [{"nodeId": start, "atom": row(start), "depth": 0, "slot": 0, "parent": 0, "guide": dict(guide)}]
+    if len(occs) > spec.max_occurrences:
+        raise Obstruction("ResourceLimitExceeded", "closure nodeBound: occurrences")
     expand = [True]
     scans = 0
     i = 0

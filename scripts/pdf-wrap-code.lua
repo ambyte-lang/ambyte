@@ -19,7 +19,7 @@ local latex_escape = {
 
 local function latex_code(text)
   local out = text:gsub("[\\{}$&#^_%%~]", latex_escape)
-  out = out:gsub("([/%.:%-])", "%1\\allowbreak{}")
+  out = out:gsub("([_/%.:%-])", "%1\\allowbreak{}")
   return "\\texttt{" .. out .. "}"
 end
 

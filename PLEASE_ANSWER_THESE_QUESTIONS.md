@@ -11,7 +11,7 @@ cargo test -p ambyte-oracle
 
 ## Questions
 
-1. **Is the proof sketch for L1 sound?** L1 is schedule invariance, in Section 5. Step 4, commutation, does most of the work: it argues that two enabled transitions on different instances commute with respect to the final observation. Is that step true, and does the hypothesis of a complete schedule do what the sketch needs?
+1. **Is the proof of L1 sound?** L1 is schedule invariance, in Section 5. The proof rests on determinacy, not on commuting transitions: Lemma 4 shows that every instance that leaves `blocked` reaches the same final state in every run, and the theorem combines it with progress (Lemma 3) and the result lemma (Lemma 5). Is Lemma 4 true, and does the theorem follow from the five lemmas as stated?
 2. **Is each operation rule in Table 4 a function of its explicit inputs only?** Those inputs are the values of its predecessors, the invocation, the frozen basis and the admitted context. Name any rule that depends on anything else: timing, the order steps are fired in, the state of a worker, or anything left unstated.
 3. **Do the rule records in Table 10 claim more than the named tests show?** For each rule marked "tested", is the named test strong enough? Would it fail under a plausible wrong implementation?
 4. **Is anything in the "Covered" column of Table 1 under-specified?** Could two careful people implement it differently and both claim to conform?

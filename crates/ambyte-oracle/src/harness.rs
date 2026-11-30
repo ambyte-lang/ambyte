@@ -453,10 +453,18 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
         });
         let reads: BTreeSet<String> = obs.reads().iter().map(atoms::key_text).collect();
         let writes: BTreeSet<String> = obs.proposal().iter().map(|e| e.target.clone()).collect();
+        let atom_reads = obs
+            .reads()
+            .iter()
+            .filter(|d| d.slot().is_none())
+            .map(atoms::key_text);
         let outside: Vec<String> = reads
             .union(&writes)
             .filter(|s| !keys.iter().any(|k| covers(k, s)))
             .cloned()
+            .chain(atom_reads)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect();
         if !outside.is_empty() {
             defects.push(KeyDefect::OutsideKeys {

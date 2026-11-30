@@ -62,6 +62,14 @@ class SList:
     max: int
 
 
+class BoundedList(list):  # type: ignore[type-arg]
+    """A concrete list that remembers its declared maximum, so an append cannot pass it."""
+
+    def __init__(self, items: List[object], mx: int) -> None:
+        super().__init__(items)
+        self.max = mx
+
+
 @dataclass(frozen=True)
 class SView:
     ty: object
@@ -91,9 +99,16 @@ class Arena:
             raise LinearityError("arena handle used after push consumed it")
 
 
-def merge(a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None) -> object:
-    """The static join of two arm results. Two different arena handles join into a fresh
-    handle (`fresh`): the branch's result is the one live handle after it."""
+def merge(
+    a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None,
+    _joined: Optional[Dict[Tuple[int, int], Arena]] = None,
+) -> object:
+    """The static join of two arm results. Two different arena handles of one type and
+    capacity join into a fresh handle (`fresh`): the branch's result is the one live handle
+    after it. The same pair of handles joins into the same fresh handle wherever it occurs, so
+    two fields that alias one arena in both arms still alias after the join."""
+    if _joined is None:
+        _joined = {}
     if isinstance(a, Never):
         return b
     if isinstance(b, Never):
@@ -101,13 +116,19 @@ def merge(a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None
     if isinstance(a, dict) and isinstance(b, dict):
         if a.keys() != b.keys():
             raise TypeError(f"arms build records of different shapes: {sorted(a)} vs {sorted(b)}")
-        return {k: merge(a[k], b[k], fresh) for k in a}
+        return {k: merge(a[k], b[k], fresh, _joined) for k in a}
     if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b):
-        return tuple(merge(x, y, fresh) for x, y in zip(a, b))
-    if isinstance(a, Arena) and isinstance(b, Arena) and a is not b and fresh is not None and a.ty == b.ty:
-        return fresh(a)
+        return tuple(merge(x, y, fresh, _joined) for x, y in zip(a, b))
+    if (
+        isinstance(a, Arena) and isinstance(b, Arena) and a is not b and fresh is not None
+        and a.ty == b.ty and a.cap == b.cap
+    ):
+        key = (id(a), id(b))
+        if key not in _joined:
+            _joined[key] = fresh(a)
+        return _joined[key]
     if isinstance(a, SList) and isinstance(b, SList):
-        return SList(merge(a.item, b.item, fresh), max(a.max, b.max))
+        return SList(merge(a.item, b.item, fresh, _joined), max(a.max, b.max))
     if isinstance(a, SView) and isinstance(b, SView) and a.ty == b.ty:
         return SView(a.ty, max(a.bound, b.bound))
     if isinstance(a, SSpan) and isinstance(b, SSpan):
@@ -552,7 +573,7 @@ class Concrete(Machine):
         raise Obstruction(code)
 
     def _lst(self, items: List[object], mx: int) -> object:
-        return items
+        return BoundedList(items, mx)
 
     def _lst_get(self, lst: object, i: object) -> object:
         assert isinstance(lst, list) and isinstance(i, int)
@@ -564,8 +585,12 @@ class Concrete(Machine):
 
     def _lst_append(self, lst: object, item: object) -> object:
         assert isinstance(lst, list)
+        mx = getattr(lst, "max", None)
+        if mx is not None and len(lst) + 1 > mx:
+            # Static prices a list at its declared maximum; a longer list would escape the bound.
+            raise ValueError(f"append past the list's declared maximum {mx}")
         self.charge_cost(C.list_shell(len(lst) + 1))
-        return lst + [item]
+        return lst + [item] if mx is None else BoundedList(lst + [item], mx)
 
     def _field(self, v: object, name: str) -> object:
         assert isinstance(v, L.View)
@@ -585,7 +610,8 @@ class Concrete(Machine):
 
     def _word_at(self, s: object, i: object) -> object:
         assert isinstance(s, L.Span) and isinstance(i, int)
-        chunk = s.data()[8 * i : 8 * i + 8]
+        lo = s.start + 8 * i
+        chunk = s.base[lo : min(lo + 8, s.end)] if 0 <= i and lo < s.end else b""
         return int.from_bytes(chunk + bytes(8 - len(chunk)), "big")
 
     def _count_byte(self, s: object, b: int) -> object:
@@ -620,6 +646,10 @@ class Concrete(Machine):
         return L.Span(s.base, s.start + a, s.start + b, s.bound)
 
     def _view_eq(self, a: object, b: object) -> object:
+        if isinstance(a, L.View) and isinstance(b, L.View) and _fixed(a.ty) and _fixed(b.ty):
+            # Compare only the bits each view selects, wherever it sits in its atom.
+            w = a.ty.bits
+            return w == b.ty.bits and L.read_bits(a.base, a.bit, w) == L.read_bits(b.base, b.bit, w)
         return _bytes_of(a) == _bytes_of(b)
 
     def _id_eq(self, a: object, b: object) -> object:
@@ -694,11 +724,17 @@ class Concrete(Machine):
 def _plain(fields: Dict[str, object]) -> Dict[str, L.Value]:
     out: Dict[str, L.Value] = {}
     for k, v in fields.items():
-        if isinstance(v, L.View) and isinstance(v.ty, L.Array):
-            out[k] = [v.elem(i) for i in range(v.ty.n)]
+        if isinstance(v, L.View) and _fixed(v.ty):
+            # A view of a fixed layout (array, vector or struct) becomes the value it shows.
+            out[k] = L._decode(v.ty, v.base, v.bit)
         else:
             out[k] = v  # type: ignore[assignment]
     return out
+
+
+def _fixed(ty: object) -> bool:
+    """A layout of fixed size: anything but a struct with a tail."""
+    return not (isinstance(ty, L.Struct) and ty.tail_max is not None)
 
 
 def _bytes_of(v: object) -> bytes:
@@ -899,13 +935,17 @@ class Static(Machine):
         out: object = start
         assert isinstance(start, dict)
         before = self._alive()
+        dead = [False] * len(before)
         for _, (budget, step) in phases.items():
             self._restore(before)
             sub, res = self._sub_acc(lambda step=step: step(dict(start)))  # type: ignore[misc]
             sub.setdefault(self.term_name, Cost()).steps += C.OWN_STEP + C.LOCAL_READ  # the call
             self._add_acc(sub, budget)
             _same_shape(start, abstract(res), "phased fold")
+            dead = [d or not a.alive for d, a in zip(dead, self.arenas)]
             out = merge(out, abstract(res), self._fresh)
+        # As for branch arms (`_arms`): a handle any phase consumed is dead after the fold.
+        self._restore([b and not d for b, d in zip(before, dead)])
         self.charge(total + 1)  # reference: "plus `total + 1`" dispatches
         assert isinstance(out, dict)
         return out

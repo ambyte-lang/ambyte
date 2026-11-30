@@ -52,7 +52,7 @@ Each stage is one pull request. Each stage leaves `main` in a working state.
 | 1 | Product prose: the root `README.md`, this note, and one entry in the documentation router that links to this note | Current |
 | 2 | Package names, the facade library `amblicit` and the CLI binary `amblicit` | Current |
 | 3 | Source extension `.amblicit`, editor grammars and the scope name `source.amblicit` | Current |
-| 4 | Wire identifiers `amblicit.*/vN` as new versions | Planned |
+| 4 | Wire identifiers `amblicit.*/vN` as new versions | Superseded by the [Ambyte name decision](./ambyte-name.md), which moves them to `ambyte.*/vN` |
 
 Rules for the stages:
 
@@ -91,7 +91,7 @@ with a planned name keeps its current name until the matching stage lands:
 | Tree-sitter grammar | `amblicit` in `grammars/tree-sitter-amblicit` (previously `edict` in `grammars/tree-sitter-edict`) | none, renamed | 3 |
 | TextMate grammar | `grammars/textmate/amblicit.tmLanguage.json`, name `Amblicit` (previously `edict.tmLanguage.json`, name `Edict`) | none, renamed | 3 |
 | VS Code/Cursor extension | package `amblicit-vscode`, language id `amblicit` (previously `edict-vscode`, `edict`) | none, renamed | 3 |
-| Wire identifiers | `edict.*/vN` | `amblicit.*/vN`, new versions | 4 |
+| Wire identifiers | `edict.*/vN` | `amblicit.*/vN`, new versions (superseded: `ambyte.*/vN`, see the [Ambyte name decision](./ambyte-name.md)) | 4 |
 | Repository | `flyingrobots/amblicit` (previously `flyingrobots/edict`; GitHub redirects) | none, renamed | after 1 |
 
 ## Relationships

@@ -10,6 +10,7 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import AbstractSet, Dict, List, Optional, Sequence, Tuple
 
+import layout as L
 from layout import Malformed, Struct, validate
 
 
@@ -25,10 +26,26 @@ def type_id(name: str) -> bytes:
     return h(b"type", name.encode())
 
 
+def _shape(t: object) -> object:
+    """The full structure of a layout, nested types and bounds included, without any names."""
+    if isinstance(t, L.Struct):
+        return ("struct", tuple(_shape(ft) for _, ft in t.fields), t.tail_max)
+    if isinstance(t, L.Count):
+        return ("count", t.n)
+    if isinstance(t, L.Array):
+        return ("array", _shape(t.elem), t.n)
+    if isinstance(t, L.Vector):
+        return ("vector", _shape(t.elem), t.n)
+    if isinstance(t, L.Scalar):
+        return ("scalar", t.name, t.bits)
+    raise TypeError(f"not a layout: {t!r}")
+
+
 def atom_type_id(coordinate: str, ty: Struct) -> bytes:
-    """Coordinate plus a digest of the layout ("Binding a type to an atom"); names excluded."""
-    layout = repr([(t.name, t.bits) for _, t in ty.fields] + [ty.tail_max])
-    return h(b"atom-type", coordinate.encode(), layout.encode())
+    """Coordinate plus a digest of the layout ("Binding a type to an atom"). The digest covers
+    nested field types and their bounds, so two layouts that validate different bytes never share
+    an identifier; field and struct names are excluded."""
+    return h(b"atom-type", coordinate.encode(), repr(_shape(ty)).encode())
 
 
 def attachment_digest(atom_type: bytes, atom: bytes) -> bytes:
@@ -54,14 +71,14 @@ def slot_edge_id(warp: bytes, frm: bytes, edge_type: bytes) -> bytes:
     return h(b"slot", warp, frm, edge_type)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Node:
     node_type: bytes
     atom_type: bytes
     atom: bytes
 
 
-@dataclass
+@dataclass(frozen=True)
 class Edge:
     edge_id: bytes
     frm: bytes

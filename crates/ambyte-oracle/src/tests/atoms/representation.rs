@@ -475,3 +475,51 @@ fn host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys() {
         report.decisions
     );
 }
+
+/// A key with no components covers every slot; it must still not cover an atom dependency.
+#[test]
+fn host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot() {
+    use crate::harness::{run_tick, CompletionOrder, Decision, Intent, MemoryStore, Operation};
+    let at = address(1, 2, DOCUMENT);
+    let plan = read_only(8);
+    let op = Operation {
+        context: admit(&plan, flat()),
+        plan,
+        keys: |_| [String::new(), "/".to_owned()].into_iter().collect(),
+    };
+    let intent = Intent {
+        seq: 0,
+        op: &op,
+        invocation: invocation(&[("address", Value::Address(at))], 0),
+    };
+    // The store has no atoms, so the evaluation is given a snapshot of the same parent that has one.
+    let basis = atoms(&[(at, b"alpha")]);
+    let mut with_atoms = |intent: &Intent<'_>, _: &crate::harness::MemoryBasis| {
+        let (plan, ctx) = (&intent.op.plan, &intent.op.context);
+        Ok(evaluate(
+            plan,
+            &intent.invocation,
+            ctx,
+            &basis,
+            &MemoryIntrinsics,
+            &mut Standard::Source,
+        ))
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let report = run_tick(
+        &mut store,
+        &[intent],
+        &mut BTreeMap::new(),
+        8,
+        CompletionOrder::Ingress,
+        &mut with_atoms,
+    );
+    assert!(
+        matches!(
+            report.decisions.get(&0),
+            Some(Decision::RefusedOutsideKeys(_))
+        ),
+        "got {:?}",
+        report.decisions
+    );
+}

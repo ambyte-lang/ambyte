@@ -1,7 +1,9 @@
 """The test oracle: the expected outcome of a ReplaceRange, from plain bytes and the tree's shape.
 
-Independent of `rope.py`: it reads the tree through `ropeutil.read_tree` (decoded leaves and
-their paths) and applies the contract and the fill policy as the README states them.
+Independent of `rope.py`'s edit logic, not of all its inputs: it takes the sizing values from
+`rope.Config` (chunk target, fan-out, maximum height) and reads the tree through
+`ropeutil.read_tree`, which decodes leaves and their paths with the environment `rope.make_env`
+builds. It applies the contract and the fill policy as the README states them.
 Deliberate departures from today's contract are encoded here, each named.
 """
 from __future__ import annotations

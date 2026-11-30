@@ -302,8 +302,8 @@ default; an omitted tail is empty.
 | --- | --- | --- | --- |
 | `Bytes<exact=N>` value | `View<Array<U8, N>>` | `viewBytes(b)` | view |
 | `Bytes<max=N>` value | `Span<max=N>` | `span(b)` | view |
-| `View<T>` | value of `T` | `copy(v)` | build |
-| `View<Array<U8, N>>` | `Bytes<exact=N>` | `bytes(v)` | build |
+| `View<T>`, `T` not `Array<U8, N>` | value of `T` | `copy(v)` | build |
+| `View<Array<U8, N>>` | `Bytes<exact=N>` | `copy(v)` | build |
 | `Span<max=N>` | `Bytes<max=N>` | `bytes(s)` | build |
 | value of `T` | `View<T>` | implicit | view |
 | scalar | wider scalar of the same signedness | `widen<T>(x)` | scalar |
@@ -398,7 +398,7 @@ For operands of one scalar type `T` of `N` bits:
 | Form | Result |
 | --- | --- |
 | `bitAnd(a, b)`, `bitOr(a, b)`, `bitXor(a, b)`, `bitNot(a)` | bitwise, on `N` bits |
-| `shl(a, n)`, `shr(a, n)`, `n: U64` | the shift when `n < N`: logical for unsigned types, arithmetic right shift for signed. Otherwise zero, or the sign fill for a signed right shift |
+| `shl(a, n)`, `shr(a, n)`, `n: U64` | the shift when `n < N`: logical for unsigned types, arithmetic right shift for signed. Otherwise zero, for signed operands too; a constant `n >= N` does not build |
 | `wrappingAdd`, `wrappingSub`, `wrappingMul` | the result modulo `2^N` |
 | `select(c, a, b)` | `a` when `c`, else `b`; both operands are evaluated first |
 | `popcount`, `leadingZeros`, `trailingZeros` | a `U64` |
@@ -470,7 +470,7 @@ listed keep their shared-read rule.
 | `==`, `!=` on layout values, views or spans | `1 + words` of the larger static size | 0 |
 | struct or array literal | 1 per scalar field or element, plus `words` of each aggregate field or tail operand copied in, at its static size | `bytesof` the value, or the fixed size plus the smaller of the tail's bound and the operands' total static size |
 | union literal, `buffer<N>` | 1, plus `words` of the payload or bytes copied in | `bytesof` the value |
-| `copy(v)`, `bytes(v)` | `words` of the value | `maxBytes(v)` |
+| `copy(v)`, `bytes(s)` | `words` of the value | `maxBytes(v)` |
 | `arenaNew<T, N>()` | 1 | `N` times `bytesof(T)`, or `N` times the maximum size for a tailed `T` |
 | `arenaPush(a, v)` | 1, plus the steps to build `v` if it is a literal, or `words(v)` if it is copied from a view | 0 |
 | `arenaGet`, `arenaLen` | 1 | 0 |

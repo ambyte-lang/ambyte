@@ -629,7 +629,7 @@ _Table 9. Claim status. "Tests pass" never becomes "proved" by repetition._
 
 ### 7.2 Rule records
 
-Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`. The records describe the oracle in the commit that contains this file, where `cargo test -p ambyte-oracle` reports 68 passed. A test is a witness for the concrete case it names, not universal conformance; where a row's evidence is narrower than its rule, the row says so after "Limit".
+Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`. The records describe the oracle in the commit that contains this file, where `cargo test -p ambyte-oracle` reports 149 passed. A test is a witness for the concrete case it names, not universal conformance; where a row's evidence is narrower than its rule, the row says so after "Limit".
 
 | Rule | Status | Evidence |
 | -- | -- | ------ |
@@ -647,8 +647,8 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | Read dependencies | Adopted, tested | `w3_passing_guard_reads_the_element`, `missing_read_records_an_absence_dependency` |
 | C3 | Adopted 2026-11-27, tested | mutant `charging_what_physically_ran_is_detected`. Limit: the mutant also changes the failures, so it does not isolate a charge-only error |
 | F4 | Adopted, tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f4_bound_counts_a_comparison_that_can_fail` |
-| F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`. Limit: its plan makes no reads or effects, so clearing them is untested |
-| Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`. Limit: no witness for a non-scalar key part or call argument, which the oracle does not yet report (Section 7.4) |
+| F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`, `f5_bound_violation_clears_reads_and_effects` (a read and a staged write are cleared) |
+| Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation` |
 | Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
 | A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
 | Key adapter (2.8) | Adopted 2026-11-29 (ADR-0003), tested | `non_canonical_literal_key_is_not_well_formed`, `non_canonical_rendered_key_is_a_violation`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation`, `gap_a_key_value_can_add_path_components`. Not tested: canonical slots in the basis itself |
@@ -690,7 +690,10 @@ The owner's rulings of 2026-11-29 closed three earlier rows. A violation is refu
 | Question | Oracle today | Pinned by |
 | --- | ---- | ---- |
 | Slots and key rendering: resolved by Section 2.8. Remaining: how to admit a selector string read from the basis, and canonical slots in the basis | Refuses a non-canonical or non-scalar rendered key as a violation. `buf/` followed by the value `1/head` is the slot `buf/1/head` | `gap_a_key_value_can_add_path_components`, `non_canonical_rendered_key_is_a_violation` |
-| Are parameters typed? | No. A wrongly typed argument is an $\mathsf{operand\_type}$ failure in arithmetic or a comparison, and a violation as the condition of a `require` or `if` or the value of a `write`. A $\mathsf{Unit}$ or $\mathsf{List}$ key part renders as the empty string, and a call accepts a $\mathsf{Unit}$ or $\mathsf{List}$ argument; Section 3.4 makes both violations | `f4_bound_counts_a_comparison_that_can_fail`, `violation_observation_does_not_depend_on_the_schedule` |
+| Are parameters typed? | No. A wrongly typed argument is an $\mathsf{operand\_type}$ failure in arithmetic or a comparison, and a violation as the condition of a `require` or `if` or the value of a `write`. A $\mathsf{Unit}$ or $\mathsf{List}$ key part or call argument is a violation (Section 3.4) | `f4_bound_counts_a_comparison_that_can_fail`, `violation_observation_does_not_depend_on_the_schedule`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation` |
+| Which violation does an evaluation report when several instances violate? Section 4.3 leaves it unspecified, so the observation of a violation can differ between schedules | Names the first violation its schedule fires | `gap_violation_named_depends_on_the_schedule` |
+| Is a basis adapter whose slot value does not match its tag a violation or `wrong_type`? | Trusts the tag and delivers the value | `gap_a_mistagged_slot_delivers_its_value` |
+| What does the host do with two intents in one batch that share a sequence number: ignore the later one, refuse the batch, or report a violation? | Selects both; the later observation overwrites the earlier, so the decision depends on completion order | `gap_repeated_sequence_number_depends_on_completion_order` |
 | May an evaluator stop as soon as the charge passes $U$? | No. F5 reports the charge $C$ of the complete run, so the run must finish | `f5_charge_above_bound_is_reported_alone` |
 
 _Table 11. Open decisions. The capacity unit and scan (O5, O14) and the identity of a commit without effects (O11) were decided by the owner on 2026-11-29 and are stated in L4; `gap_capacity_skips_a_candidate_that_does_not_fit` still pins the capacity behaviour._

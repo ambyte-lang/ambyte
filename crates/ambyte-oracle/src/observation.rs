@@ -4,7 +4,8 @@
 //! outcome, effects, reads and charge only: it does not identify which plan, invocation, basis or context
 //! ran. Contextual evaluation evidence (this digest with plan, invocation, basis and pinned-context digests)
 //! is an obligation at the host integration boundary, owned by Echo; this crate builds no receipt. The encoding writes one tag
-//! byte per variant, every integer as 8 big-endian bytes, every string and sequence as an 8-byte big-endian
+//! byte per variant, every integer as 8 big-endian bytes except an `I8` value (one two's-complement byte) and a
+//! `Bool` value (one byte, `00` or `01`), every string and sequence as an 8-byte big-endian
 //! length followed by its items. Sequences are written in their canonical order, never in run order.
 //!
 //! That is encoding version 0, the first profile's. The typed-atom profile uses encoding version 1: the byte

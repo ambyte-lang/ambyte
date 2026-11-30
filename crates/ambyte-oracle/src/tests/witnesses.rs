@@ -205,6 +205,57 @@ pub(crate) fn f5_charge_above_bound_is_reported_alone() -> Result<(), String> {
     )
 }
 
+pub(crate) fn f5_bound_violation_clears_reads_and_effects() -> Result<(), String> {
+    // read.slot 5 + write 6 = 11; an admitted bound of 10 is broken. The violation keeps the whole charge
+    // and reports no reads and no proposal, although the run read `buf/0` and staged a write to `out`.
+    use crate::ir::{KeyPart, Op};
+    let plan = super::program(
+        "read-then-write-over-bound",
+        &[],
+        super::region(
+            vec![
+                super::step(
+                    1,
+                    "v",
+                    Op::Read(vec![KeyPart::Text("buf/0".to_owned())], U64),
+                ),
+                super::step(
+                    2,
+                    "w",
+                    Op::Write {
+                        key: vec![KeyPart::Text("out".to_owned())],
+                        value: "v".to_owned(),
+                        ty: U64,
+                        after: vec![],
+                    },
+                ),
+            ],
+            Some("w"),
+        ),
+    );
+    let ctx = AdmittedContext::with_bound(
+        super::all_capabilities(),
+        super::versions(),
+        Tariff::oracle_v1(),
+        10,
+    );
+    check(
+        &plan,
+        &ctx,
+        &buf(),
+        &invocation(&[], 0),
+        &Expected {
+            outcome: Outcome::Violation(Violation::ChargeExceedsBound {
+                charge: 11,
+                bound: 10,
+            }),
+            proposal: vec![],
+            reads: vec![],
+            charge: 11,
+        },
+    )
+}
+
 pub(crate) fn ungranted_capability_is_a_violation() -> Result<(), String> {
     // the core rechecks the grant before any step runs: nothing is charged
     let plan = programs::edit();
@@ -264,6 +315,11 @@ pub(crate) fn digest_distinguishes_observations() -> Result<(), String> {
 }
 
 mod run {
+    #[test]
+    fn f5_bound_violation_clears_reads_and_effects() {
+        assert_eq!(super::f5_bound_violation_clears_reads_and_effects(), Ok(()));
+    }
+
     super::super::witness_tests!(
         w1_both_failures_in_source_order,
         w2_strict_unused_failure_fails,
