@@ -1,5 +1,6 @@
 //! This module owns the static role checks of the typed-atom profile: checks S1 to S8 of rule P1 of the
-//! specification (Section 1.5). Each check reads only the plan.
+//! specification (Section 1.5), and one inherited check of Section 2.2's step form, that a `require` carries
+//! no name. Each check reads only the plan.
 //!
 //! A name has an evident kind when its binding step alone fixes the kind of its value: a constant has the
 //! kind of its value, a typed atom read gives `Bytes`, `arith`, `cmp` and `has` give a first-profile value,

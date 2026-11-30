@@ -40,7 +40,9 @@ pub enum AdmissionError {
     Versions(UnknownVersions),
     /// The plan uses a construct the pinned profile does not have.
     NotInProfile(Construct),
-    /// A typed-atom plan breaks one of the static role checks S1 to S8 (specification Section 1.5, rule P1).
+    /// A typed-atom plan breaks one of the static role checks S1 to S8 (specification Section 1.5, rule P1),
+    /// or, as an inherited check of Section 2.2's step form, has a `require` that carries a name
+    /// (`RoleCheck::NamedRequire`).
     Role(RoleRefusal),
     /// The tariff is not the one the pinned profile's version set names (rule P5): the typed-atom profile
     /// pins `ambyte-tariff/2`. Carries the tariff version found.
@@ -68,12 +70,15 @@ impl AdmittedContext {
     ///
     /// 1. the semantic versions pin a supported profile (`Profile::of`);
     /// 2. under the first profile, the plan uses no typed-atom construct; under the typed-atom profile, the
-    ///    tariff is `ambyte-tariff/2` and the plan passes the static role checks S1 to S8 (`roles::check`);
+    ///    tariff is `ambyte-tariff/2`, and then, step by step in source order (`roles::check`), no `require`
+    ///    carries a name (Section 2.2's step form, an inherited check) and the plan passes the eight
+    ///    profile-specific role checks S1 to S8;
     /// 3. every charged event has a price and the static bound does not overflow;
     /// 4. the grant holds every capability the plan needs.
     ///
     /// It does not check the first profile's tariff, a host-profile pin (the API has none), the delegated
-    /// budget, or Section 2.2's well-formedness rules beyond those S1 to S8 cover. Rules 6 and 7 are checked
+    /// budget, or Section 2.2's well-formedness rules beyond the named-`require` check and those S1 to S8
+    /// cover. Rules 6 and 7 are checked
     /// when evaluation starts and others at firing; the oracle topic shelf lists each rule and where it is
     /// enforced.
     ///

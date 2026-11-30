@@ -106,7 +106,7 @@ If the admitted context of a plan that contains a typed atom read does not grant
 
 **TA-Scope.** Under the typed-atom profile, the rules, definitions and tables of Sections 2 to 7 apply as written, within the limits Table 1b states: a stated difference, a part that does not apply, or a question that rule P1 to P7 settles. A context of this profile pins plan format 2, primitive semantics 2, observation encoding 1, the tariff `ambyte-tariff/2` (Table 6b, "the published tariff `ambyte-tariff/2` of the typed-atom profile") and the first host profile. Table 2's tariff row names the first profile's tariff; this sentence names the typed-atom profile's. Whether any other combination of versions is supported is P5. The host profile is not one of the parts the typed-atom profile changes (Section 1.2), so "first profile" in Section 6.2 and Table 8 names the first host profile, and a typed-atom context pins it.
 
-Rules P1 to P7 change the inherited text only where Table 1j of P1 names an inherited sentence and its different disposition for the two new kinds. Every other rejection, type, version and host requirement that the inherited text states still applies to the typed-atom profile.
+Where this section states a difference, it takes precedence over the inherited text: Table 1b, the rules TA-Values, E-ReadAtom, TA-Obs and TA-Viol, rules P1 to P7, and P1's loop-join rule, which changes Table 4a, Settle and $F^*$. Table 1j governs one kind of difference specifically: the inherited sentences that restrict a value's kind, each with its disposition for the two new kinds. Every other rejection, type, version and host requirement that the inherited text states still applies to the typed-atom profile.
 
 **The laws.** The laws of Section 5 and the L1 proof stay stated for the first profile unless separately extended. This section extends none of them. So, for the typed-atom profile, no claim that rests on them is established, wherever the inherited text states it:
 
@@ -240,7 +240,7 @@ _Table 1h. Relationships of rule TA-Scope. It replaces the exclusion sentence of
 
 #### Rules P1 to P7
 
-**Adopted 2026-11-30 (flyingrobots/amblicit#386).** Table 10 records, for each, what a named test covers and the witnesses still owed. They change inherited text only where Table 1j names it.
+**Adopted 2026-11-30 (flyingrobots/amblicit#386).** Table 10 records, for each, what a named test covers and the witnesses still owed. Where they state a difference, it takes precedence over the inherited text; Table 1j lists the inherited value-kind restrictions they change.
 
 **P1. Roles of the new values.** Table 1i gives every role a $\mathsf{Bytes}$ value or a typed address may take in plan format 2.
 

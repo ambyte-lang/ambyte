@@ -89,10 +89,10 @@ Such a gap is covered by the owner's specification-first exception of 2026-11-30
 | --- | --- | --- | --- |
 | 2.2 rule 1: every name in scope where used | At evaluation start, or when a nested region is entered | `evaluator/structure.rs:203` (`lookup`) | `return y` with `y` never bound |
 | 2.2 rule 1: a call passes as many arguments as its function has parameters | Nowhere; an unused missing parameter is never looked up | `evaluator/structure.rs:157` (`zip`) | `f()` calling `f(x)` whose body returns `const U64(1)`: admitted, value `U64(1)`, charge 5 |
-| 2.2 step form: a `require` binds no name | At admission, for a typed-atom plan; admission and evaluation share one binding rule (`Op::binds_name`) | `roles.rs` (`RoleCheck::NamedRequire`) | none |
+| 2.2 step form: a `require` binds no name | At admission, for a typed-atom plan; admission and evaluation share one binding rule (`Op::binds_name`) | `roles.rs:75` (`RoleCheck::NamedRequire`) | none |
 | 2.2 rule 2: static loop counts; acyclic call graph | Unrepresentable | `ir.rs` (`rounds: u32`; functions held by `Rc`, no cycle without interior mutability) | none |
 | 2.2 rule 3: unique sites within a body | Nowhere | none | two steps at site 1 |
-| 2.2 rule 4: every name in `after` is bound by a write | Nowhere; any bound name is accepted as an input | `ir.rs:211` (`inputs`) | a write whose `after` names a constant |
+| 2.2 rule 4: every name in `after` is bound by a write | Nowhere; any bound name is accepted as an input | `ir.rs:218` (`Op::inputs`; `after` appended at `:231`) | a write whose `after` names a constant |
 | 2.2 rule 5: arithmetic operands of type $\tau$ | At firing (`operand_type`) | `harness.rs:149` | `b = const Bool(true)`, `arith<+, U64>(b, b)`: admitted, `operand_type` at firing |
 | 2.2 rule 5: a `require` or `if` condition is a `Bool` | At firing (violation) | `evaluator/mod.rs:366`, `:372` | `c = const U64(1)`, `require c` |
 | 2.2 rule 5: a written value of type $\tau$ | At firing (violation) | `evaluator/slots.rs:49` | `v = const Str("a")`, `write<U64>(k, v)` |
@@ -100,22 +100,22 @@ Such a gap is covered by the owner's specification-first exception of 2026-11-30
 | 2.2 rule 6: distinct parameter names; fold index differs from accumulator | At evaluation start (violation) | `evaluator/wellformed.rs:21`, `:45`, called at `evaluator/mod.rs:109` | parameters `x, x` |
 | 2.2 rule 7: a literal-only key spells a canonical slot | At evaluation start (violation) | `evaluator/wellformed.rs:72` | `has("a//b")` |
 | 2.1 and Table 1j: arithmetic selector is `I8` or `U64` | Unrepresentable | `ir.rs` (`IntTy`) | none |
-| 3.6 (Table 6 caption): every charged event has a price | At admission | `static_bound.rs:50`, via `context.rs:126` | none |
+| 3.6 (Table 6 caption): every charged event has a price | At admission | `static_bound.rs:50`, via `context.rs:139` | none |
 | L2: bound arithmetic rejects overflow | At admission | `static_bound.rs:50` | none |
 | 2.5: $U \le B$ checked at admission | Nowhere; the oracle takes no $B$ | none | any plan with a budget below its bound |
-| 3.4 and TA-Cap: needed capabilities granted | At admission (and as a violation at evaluation start) | `context.rs:131`; `evaluator/mod.rs:103` | none |
-| P5: semantic pins name a supported profile | At admission, except omitted first-profile entries (next row) | `context.rs:110` (`Profile::of`) | none |
-| 1.2 and P5: every versioned part is pinned | Nowhere for the first profile: `Profile::of` treats an absent entry as the first profile's version, for contexts older than the typed-atom profile (`profile.rs:70` to `:73`); base behaviour, preserved | `profile.rs:78` | an empty semantic-version map, tariff 1 and a constant plan: admitted |
-| P5: a typed-atom context pins `ambyte-tariff/2` | At admission | `context.rs:119` | none |
-| P5: the first profile's set includes `ambyte-oracle-tariff/1` | Nowhere | `context.rs:111` | first-profile pins with `ambyte-tariff/2` and a constant plan: admitted |
+| 3.4 and TA-Cap: needed capabilities granted | At admission (and as a violation at evaluation start) | `context.rs:144`; `evaluator/mod.rs:103` | none |
+| P5: semantic pins name a supported profile | At admission, except omitted first-profile entries (next row) | `context.rs:123` (`Profile::of`) | none |
+| 1.2 and P5: every versioned part is pinned | Nowhere for the first profile: `Profile::of` treats an absent entry as the first profile's version, for contexts older than the typed-atom profile (documented above `Profile::of`, `profile.rs:78`); base behaviour, preserved | `profile.rs:78` | an empty semantic-version map, tariff 1 and a constant plan: admitted |
+| P5: a typed-atom context pins `ambyte-tariff/2` | At admission | `context.rs:131` | none |
+| P5: the first profile's set includes `ambyte-oracle-tariff/1` | Nowhere | `context.rs:124` | first-profile pins with `ambyte-tariff/2` and a constant plan: admitted |
 | P5: the host-profile pin | Nowhere; no host profile in the API | none | none expressible |
 | P3: zero or one attachment per node | Nowhere; the basis type cannot hold more | `harness/atoms.rs:25` | none expressible |
 | 2.8: a string read from the basis and used as a key fragment needs a proof over the admitted basis or a checked admission restriction; otherwise the invocation is not admitted | Nowhere; `admit` sees no basis or selector evidence, and the evaluator rejects the rendered key at firing (`evaluator/slots.rs:75`) | `context.rs` (`admit`) | a basis with slot `sel` holding `Str("a//b")`; `s = read<Str>("sel")`; `has(s)`: admitted, a violation when the key renders |
 | 2.8: every slot of an admitted basis is canonical | Nowhere | `harness.rs` (`MemoryBasis`) | a basis slot `a//b` |
 | 4.2 and 6.4: contextual evidence binds the digest to the plan, invocation, basis and versions | Not the oracle's obligation: the specification gives it to the host, owned by Echo; the oracle builds no receipt (`observation.rs:5`) | none | none (not a gap of the oracle) |
-| S1 to S8 (rule P1, with P2 and P4) | At admission | `roles.rs:63`, via `context.rs:123` | none |
+| S1 to S8 (rule P1, with P2 and P4) | At admission | `roles.rs:66`, via `context.rs:136` | none |
 
-The table has 34 rows when S1 to S8 are counted separately. Seventeen are known gaps: rule 1 (scope and arity), rule 3, rule 4, rule 5 (four rows), rule 6, rule 7, $U \le B$, omitted first-profile pins, the first-profile tariff, the host-profile pin, P3, selectors read from the basis and canonical basis slots. The contextual-evidence row belongs to the host and is not counted.
+The table has 27 physical rows; counting S1 to S8 separately gives 34 expanded rows, including one host evidence row. Seventeen are known gaps: rule 1 (scope and arity), rule 3, rule 4, rule 5 (four rows), rule 6, rule 7, $U \le B$, omitted first-profile pins, the first-profile tariff, the host-profile pin, P3, selectors read from the basis and canonical basis slots. The contextual-evidence row belongs to the host and is not counted.
 
 ## What is not established
 
@@ -125,6 +125,9 @@ The table has 34 rows when S1 to S8 are counted separately. Seventeen are known 
   not claimed for the typed-atom profile or for `ambyte-tariff/2`.
 - The oracle has no host-profile pin, so rule P5's host-profile part is not
   checked. A context is not bound to the plan it was admitted for.
+- Under the first profile, a loop without a fold can collect values of
+  different types, which Section 2.1's `List(τ)` does not allow; that
+  inherited gap is flyingrobots/amblicit#393.
 - The in-memory basis keeps one attachment per node, so rule P3's refusal of
   a node with two attachments cannot be exercised (ORACLE-TP-011).
 - The in-memory host records no coverage evidence beside a failed

@@ -26,10 +26,12 @@ versions still track specification maturity rather than a released product.
   checks S1 to S8 of rule P1 (module `roles`, refusal
   `AdmissionError::Role`). A loop join that would collect a `Bytes` value or a
   typed address is a violation. A `Bytes` value and a typed address are
-  permitted call arguments. An ordering comparison of `Bytes`, or any
-  comparison of an address, is the language failure `operand_type` (rule P2),
-  which replaces the violation the oracle gave before; the test that asserted
-  that violation now asserts `operand_type`. New witnesses cover rule P4's
+  permitted call arguments. Under rule P2, an ordering comparison (`<`, `<=`)
+  of `Bytes` or of an address is the language failure `operand_type`, which
+  replaces the violation the oracle gave before; the test that asserted that
+  violation now asserts `operand_type`. Equality on addresses already gave
+  `operand_type` through the comparison intrinsic; the typed-atom profile now
+  gives it directly, with the same result. New witnesses cover rule P4's
   operands, rule P5's fully pinned mixed version set, rule P7 under the single
   root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
   Typed-atom admission and the evaluator share one rule for which steps bind
@@ -46,7 +48,7 @@ versions still track specification maturity rather than a released product.
   is refused as `TariffNotInProfile` (P5). Not implemented: every
   known gap is listed in flyingrobots/amblicit#390, and the oracle topic
   shelf's table "Admission rules and where the oracle enforces them" gives each
-  admission rule with the place the oracle enforces it (34 rows, 17 known
+  admission rule with the place the oracle enforces it (34 expanded rows, one a host evidence row; 17 known
   gaps; not claimed complete). P6
   is Echo's rule and has no oracle witness. Refs #386.
 
