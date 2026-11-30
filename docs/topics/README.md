@@ -33,6 +33,8 @@ cargo xtask verify
 
 - [Admission](./admission/README.md): typed Gate C admission-boundary checks
   for Edict-owned artifact and invocation evidence semantics.
+- [Ambyte Reference Oracle](./ambyte-oracle/README.md): the oracle's typed-atom
+  profile under the published `ambyte-tariff/2`.
 - [Assurance](./assurance/README.md): optional, hash-bound HOLMES, Watson, and
   Moriarty evidence references at the contract-bundle boundary.
 - [Core Cost Schedules](./core-cost-schedules/README.md): how Core evaluation
