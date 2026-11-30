@@ -300,7 +300,13 @@ The legality of a schedule depends only on which transitions are enabled. It nev
 
 ### 3.6 Tariff and charge
 
-The tariff $T$ gives each charged event a price from its primitive and the **static** sizes of its operands (**C1**, **C2**). Table 5 gives the charged events (contract Table 10b).
+The tariff $T$ gives each charged event a price (**C1**, **C2**). The governing text of C1 is fixed by `docs/design/ambyte-tariff-2-decision.md`:
+
+> **C1.** The tariff is versioned. It defines the price of each charged event as a pure function of the event's primitive or entry, the declared static facts of its site, and any logical measures the tariff names for that primitive. For each measure it names, the tariff states the unit, the value on success, the value on failure, and the static bound. For a typed atom read under `ambyte-tariff/2` the measure is the number of logical payload bytes delivered, which excludes storage encoding, compression, framing and buffer capacity. For every admitted event the tariff defines a statically established upper bound on its price over all invocations and bases the plan admits. Timing, scheduling, caching and physical execution strategy cannot affect a price or a measure. `ambyte-oracle-tariff/1` names no measure, so under the first profile every price depends only on the primitive or entry and the static sizes of its operands.
+
+A primitive that fires is charged whether it succeeds or fails, according to the tariff's rule for that event. For a typed atom read, the delivered-payload-byte measure is zero when the read fails without delivering a payload; the lookup fee still applies.
+
+Table 5 gives the charged events (contract Table 10b).
 
 | Event | Charged |
 | --- | ------ |
@@ -325,7 +331,29 @@ Table 6 gives the tariff `ambyte-oracle-tariff/1`, in steps, as the oracle imple
 | Fail | 1 | Has | 4 |
 | Require | 1 | Write | 6 |
 
-_Table 6. Tariff `ambyte-oracle-tariff/1`. The prices are placeholders until W9 reconciles them with Echo's meter. This edition fixes the tariff's structure, not its numbers. A plan that uses a primitive with no price is not admissible._
+_Table 6. Tariff `ambyte-oracle-tariff/1`. Its prices are not reconciled with any runtime. A plan that uses a primitive with no price is not admissible._
+
+Table 6b gives the published tariff `ambyte-tariff/2` of the typed-atom profile, in tariff units, as the oracle implements it (`Tariff::ambyte_v2`). It is not a byte count and not a step of any runtime. Its twelve other prices are those of Table 6. The laws of Section 5 are stated for the first profile, and nothing here extends the L1 proof to this tariff.
+
+| Event | Price | Static bound |
+| --- | --- | --- |
+| Const | 1 | 1 |
+| Arith I8 | 2 | 2 |
+| Arith U64 | 3 | 3 |
+| Cmp | 2 | 2 |
+| Fail | 1 | 1 |
+| Require | 1 | 1 |
+| Branch selection | 2 | 2 |
+| Loop round | 1 | 1 |
+| Call overhead | 4 | 4 |
+| Read (slot) | 5 | 5 |
+| Has | 4 | 4 |
+| Write | 6 | 6 |
+| Typed atom read that delivers $n$ payload bytes, declared maximum $M$ | $5 + n$ | $5 + M$ |
+| Typed atom read that delivers nothing (missing, not an atom, wrong type, too large) | 5 | $5 + M$ |
+| Typed atom read that is inactive | 0 | $5 + M$ |
+
+_Table 6b. Tariff `ambyte-tariff/2`: lookup fee $a = 5$, price of a delivered payload byte $b = 1$. A typed atom read checks in order: missing ($\mathsf{missing}$, dependency $\mathsf{atom\_absent}(a)$), an attachment that is not an atom ($\mathsf{wrong\_type}$), an atom of another type ($\mathsf{wrong\_type}$), an atom of the right type longer than $M$ ($\mathsf{too\_large}$); the last three record $\mathsf{atom}(a)$. None delivers a payload, and later sites that depend on the read are inactive. An adapter that delivers more than $M$ bytes has broken its port contract: that is a violation, not a failure._
 
 ## 4. The observation
 
@@ -520,6 +548,8 @@ U(\mathsf{call}\,f)&=T(\mathsf{call})+U(\mathit{body}_f).
 \end{aligned}
 $$
 
+For a tariff with a measure, $U(\mathsf{primitive})$ is the tariff's static bound for that site, which is $5 + M$ for a typed atom read under `ambyte-tariff/2`.
+
 Inactive work costs zero; a selected branch costs at most the maximum arm bound; a loop charges at most its declared rounds, one round event for each round entry that fires and nothing for a round that is not entered or for the loop's head; joins are free. Structural induction therefore gives cost domination under the rules of Section 3. It does **not** require the selected arm's events to be a sub-multiset of the more expensive arm's events: a cheaper arm can contain different primitives. The finite instance set containing both alternatives supplies the event-count bound for termination; the max recurrence supplies the tighter numeric cost bound.
 
 The arithmetic for $U$ must reject overflow and missing prices. The real compiler, lowerer and verifier must agree on the bound and prove their translation preserves these charged events (**C5**); W9 still owes that connection. The oracle's admission helper does not accept or check the delegated budget $B$.
@@ -710,5 +740,6 @@ For $V_{\text{obs}} = 1$, $\mathrm{enc}_1 =$ `FF` $\Vert$ $\mathrm{u64}(1)$ $\Ve
 | Type | `04` $\mathsf{Bytes}$ |
 | Value | `06` $\Vert$ $\mathrm{u64}$ of the length $\Vert$ the bytes, for a $\mathsf{Bytes}$; `07` $\Vert$ typed address, for an address |
 | Read dependency | `02` $\Vert$ typed address for $\mathsf{atom}(a)$; `03` $\Vert$ typed address for $\mathsf{atom\_absent}(a)$ |
+| Occurrence code | `06` $\mathsf{too\_large}$ |
 
-_Table 14. Additions of encoding version 1. Two $\mathsf{Bytes}$ values are equal when their bytes are equal. Two typed addresses are equal when all three identities are equal, and they order by warp, then node, then type, as unsigned bytes. The reads are ordered by kind ($\mathsf{slot}$, $\mathsf{absent}$, $\mathsf{atom}$, $\mathsf{atom\_absent}$), then by slot string or address. The script `golden_digests_v1.py` computes three test vectors from this table alone, and the test `observation_digests_match_the_version_1_vectors` compares them with the oracle._
+_Table 14. Additions of encoding version 1. Two $\mathsf{Bytes}$ values are equal when their bytes are equal. Two typed addresses are equal when all three identities are equal, and they order by warp, then node, then type, as unsigned bytes. The reads are ordered by kind ($\mathsf{slot}$, $\mathsf{absent}$, $\mathsf{atom}$, $\mathsf{atom\_absent}$), then by slot string or address. A decoder of version 1 rejects an unknown failure tag. Version 0 has no $\mathsf{too\_large}$, so no version-0 encoding contains code `06`. The script `golden_digests_v1.py` computes four test vectors from this table alone, one of them a $\mathsf{too\_large}$ failure, and the test `observation_digests_match_the_version_1_vectors` compares them with the oracle._

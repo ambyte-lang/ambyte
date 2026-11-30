@@ -8,6 +8,17 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the Ambyte reference oracle (`crates/ambyte-oracle`) prices plans
+  under the published `ambyte-tariff/2`: the twelve prices of
+  `ambyte-oracle-tariff/1` unchanged and a typed atom read at `5 + n` tariff
+  units, bound `5 + M` (`Tariff::ambyte_v2`). A stored atom of the right type
+  longer than its declared maximum is now the language failure `too_large`
+  (failure tag `06` of observation encoding 1) with the lookup charge, not a
+  violation; an adapter that delivers more than the maximum is the violation
+  `AdapterExceededBound`; an attachment that is not an atom is `wrong_type`.
+  The specification gains the tariff table, the reworded C1 and the tag.
+  `ambyte-oracle-tariff/1` and the first profile's digest vectors are
+  unchanged. Refs #358.
 - Fixed: under the shared-read schedule with a `/v3` intrinsics catalog, an
   effect with a provider cost template whose input was written as a record
   literal (or a conditional of literals) could not be costed: the build
