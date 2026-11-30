@@ -10,11 +10,24 @@
 
 use std::collections::BTreeMap;
 
-use crate::ir::{CmpOp, Op, Program, Region, Site, Step, Ty, Value};
+use crate::ir::{CmpOp, KeyPart, Op, Program, Region, Site, Step, Ty, Value};
 
 /// The static check of rule P1 that refused a plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoleCheck {
+    /// S1: a slot read or write declares the type `Bytes`.
+    BytesSlotType,
+    /// S2: a key expression names a value of evident kind `Bytes` or typed address.
+    NewKindInKey,
+    /// S3: the condition of a `require` or an `if` has evident kind `Bytes` or typed address.
+    NewKindCondition,
+    /// S4: the value of a write has evident kind `Bytes` or typed address.
+    NewKindWritten,
+    /// S7: an arithmetic operand has evident kind `Bytes` or typed address.
+    NewKindArithmetic,
+    /// S8: a loop without a fold returns a value of evident kind `Bytes` or typed address each round, or a
+    /// list constant holds one.
+    NewKindListElement,
     /// S5: the operand of a typed atom read has an evident kind other than typed address.
     NonAddressReadOperand,
     /// S6: an ordering comparison with an operand of evident kind `Bytes`, or any comparison with an operand
@@ -95,6 +108,42 @@ fn kind_of(scope: &Scope, name: &str) -> Option<Kind> {
     scope.get(name).copied().flatten()
 }
 
+/// Whether `name` has evident kind `Bytes` or typed address.
+fn new_kind(scope: &Scope, name: &str) -> bool {
+    matches!(kind_of(scope, name), Some(Kind::Bytes | Kind::Address))
+}
+
+/// Whether a value is, or is a list that holds, a `Bytes` value or a typed address.
+fn holds_new_kind(v: &Value) -> bool {
+    match v {
+        Value::List(items) => items.iter().any(holds_new_kind),
+        other => value_kind(other) != Kind::FirstProfile,
+    }
+}
+
+/// S1, S2 and S4 for a slot step: its declared type, its key's names and a written value.
+fn slot(
+    s: &Step,
+    scope: &Scope,
+    key: &[KeyPart],
+    ty: Option<Ty>,
+    written: Option<&str>,
+) -> Result<(), RoleRefusal> {
+    if ty == Some(Ty::Bytes) {
+        return refuse(RoleCheck::BytesSlotType, s);
+    }
+    if key
+        .iter()
+        .any(|part| matches!(part, KeyPart::Ref(name) if new_kind(scope, name)))
+    {
+        return refuse(RoleCheck::NewKindInKey, s);
+    }
+    if written.is_some_and(|name| new_kind(scope, name)) {
+        return refuse(RoleCheck::NewKindWritten, s);
+    }
+    Ok(())
+}
+
 fn refuse(check: RoleCheck, s: &Step) -> Result<(), RoleRefusal> {
     Err(RoleRefusal {
         check,
@@ -121,6 +170,17 @@ fn step(s: &Step, scope: &Scope) -> Result<(), RoleRefusal> {
             None | Some(Kind::Address) => Ok(()),
             Some(_) => refuse(RoleCheck::NonAddressReadOperand, s),
         },
+        Op::Read(key, ty) => slot(s, scope, key, Some(*ty), None),
+        Op::Has(key) => slot(s, scope, key, None, None),
+        Op::Write { key, value, ty, .. } => slot(s, scope, key, Some(*ty), Some(value)),
+        Op::Require(c) if new_kind(scope, c) => refuse(RoleCheck::NewKindCondition, s),
+        Op::Arith(_, _, a, b) if new_kind(scope, a) || new_kind(scope, b) => {
+            refuse(RoleCheck::NewKindArithmetic, s)
+        }
+        Op::Const(v) if matches!(v, Value::List(_)) && holds_new_kind(v) => {
+            refuse(RoleCheck::NewKindListElement, s)
+        }
+        Op::If(c, _, _) if new_kind(scope, c) => refuse(RoleCheck::NewKindCondition, s),
         Op::If(_, then, orelse) => {
             region(then, scope.clone())?;
             region(orelse, scope.clone()).map(|_| ())
@@ -133,18 +193,18 @@ fn step(s: &Step, scope: &Scope) -> Result<(), RoleRefusal> {
             if let Some(f) = fold {
                 inner.insert(f.acc.clone(), None);
             }
-            region(body, inner).map(|_| ())
+            let end = region(body, inner)?;
+            let collects_new_kind =
+                fold.is_none() && body.result.as_deref().is_some_and(|r| new_kind(&end, r));
+            if collects_new_kind {
+                return refuse(RoleCheck::NewKindListElement, s);
+            }
+            Ok(())
         }
         Op::Call(function, _) => {
             let params = function.params.iter().map(|p| (p.clone(), None)).collect();
             region(&function.body, params).map(|_| ())
         }
-        Op::Const(_)
-        | Op::Arith(..)
-        | Op::Fail(_)
-        | Op::Require(_)
-        | Op::Read(..)
-        | Op::Has(_)
-        | Op::Write { .. } => Ok(()),
+        Op::Const(_) | Op::Arith(..) | Op::Fail(_) | Op::Require(_) => Ok(()),
     }
 }

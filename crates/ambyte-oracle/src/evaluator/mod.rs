@@ -275,6 +275,15 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         };
         if let Some(join) = &inst.join {
             let values: Option<Vec<Value>> = join.results.iter().map(|b| self.value(b)).collect();
+            // Rule P1's loop join (specification Section 1.5): neither `Bytes` nor a typed address may be
+            // an element of a list.
+            let new_kind = |v: &Value| matches!(v, Value::Bytes(_) | Value::Address(_));
+            if join.collect && values.as_ref().is_some_and(|v| v.iter().any(new_kind)) {
+                return Err(Violation::MalformedPlan(format!(
+                    "loop at site {} would collect a Bytes value or a typed address",
+                    inst.step.site.0
+                )));
+            }
             let state = match values {
                 Some(v) if join.collect => State::Done(Value::List(v)),
                 Some(mut v) => State::Done(v.pop().unwrap_or(Value::Unit)),

@@ -9,11 +9,11 @@ use super::{
     address, admit, atoms, bytes, check_fields, grant, observe, published, read_only,
     typed_atom_versions, Want,
 };
-use crate::context::{AdmissionError, AdmittedContext};
-use crate::ir::{CmpOp, Op, Site, Value};
+use crate::context::{AdmissionError, AdmittedContext, Capability};
+use crate::ir::{ArithOp, CmpOp, IntTy, Op, Program, Region, Site, Ty, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::roles::{RoleCheck, RoleRefusal};
-use crate::tests::{invocation, n, occ, program, region, step};
+use crate::tests::{invocation, n, occ, program, region, step, text, var};
 
 /// Admission of `plan` under the typed-atom profile and the published tariff.
 fn admission(plan: &crate::ir::Program) -> Result<AdmittedContext, AdmissionError> {
@@ -233,4 +233,261 @@ fn an_address_constant_as_the_read_operand_is_admitted_and_read() {
         ),
         Ok(())
     );
+}
+
+// P1: checks S1 to S4, S7 and S8, and their run-time counterparts.
+
+/// Every capability, so a refusal can only come from a role check.
+fn all_capabilities() -> std::collections::BTreeSet<Capability> {
+    [
+        Capability::ReadSlots,
+        Capability::WriteSlots,
+        Capability::ReadAtoms,
+    ]
+    .into_iter()
+    .collect()
+}
+
+fn admission_with_slots(plan: &Program) -> Result<AdmittedContext, AdmissionError> {
+    AdmittedContext::admit(plan, all_capabilities(), typed_atom_versions(), published())
+}
+
+/// A plan whose step at site 2 uses `name`, after `name` is bound at site 1 by a typed read of `address`
+/// (`from_read`), or with `name` a plan parameter.
+fn using(name_from_read: bool, use_step: Op) -> Program {
+    let mut steps = Vec::new();
+    let params: &[&str] = if name_from_read {
+        steps.push(step(1, "v", read_atom("address")));
+        &["address"]
+    } else {
+        &["v"]
+    };
+    steps.push(step(2, "use", use_step));
+    program("role-use", params, region(steps, None))
+}
+
+fn key_use() -> Op {
+    Op::Has(vec![text("buf/"), var("v")])
+}
+
+fn condition_use() -> Op {
+    Op::Require(n("v"))
+}
+
+fn written_use() -> Op {
+    Op::Write {
+        key: vec![text("out")],
+        value: n("v"),
+        ty: Ty::Int(IntTy::U64),
+        after: vec![],
+    }
+}
+
+fn arithmetic_use() -> Op {
+    Op::Arith(ArithOp::Add, IntTy::U64, n("v"), n("v"))
+}
+
+/// Evaluate a parameter-fed plan, admitted with every capability, with `v` a `Bytes` argument.
+fn with_bytes_argument(plan: &Program) -> crate::Observation {
+    let ctx = admission_with_slots(plan).expect("the parameter-fed plan is admitted");
+    observe(
+        plan,
+        &ctx,
+        &atoms(&[]),
+        &invocation(&[("v", bytes(b"alpha"))], 0),
+    )
+    .expect("one observation")
+}
+
+/// A violation reported alone: no reads, no proposal, charge 0. Its name is not normative.
+fn assert_violation_alone(got: &crate::Observation) {
+    assert!(
+        matches!(got.outcome(), Outcome::Violation(_)),
+        "got {:?}",
+        got.outcome()
+    );
+    assert_eq!(
+        (got.reads(), got.proposal().len(), got.charge()),
+        (&[][..], 0, 0)
+    );
+}
+
+#[test]
+fn a_bytes_slot_read_is_refused_at_admission() {
+    let plan = program(
+        "bytes-slot",
+        &[],
+        region(
+            vec![step(1, "v", Op::Read(vec![text("x")], Ty::Bytes))],
+            Some("v"),
+        ),
+    );
+    assert_eq!(
+        admission_with_slots(&plan),
+        refused(RoleCheck::BytesSlotType, 1)
+    );
+}
+
+#[test]
+fn a_u64_slot_read_is_admitted() {
+    let plan = program(
+        "u64-slot",
+        &[],
+        region(
+            vec![step(1, "v", Op::Read(vec![text("x")], Ty::Int(IntTy::U64)))],
+            Some("v"),
+        ),
+    );
+    // Positive control for S1 with a legal slot type. Bound: one slot read, 5.
+    assert_eq!(admission_with_slots(&plan).map(|c| c.static_bound()), Ok(5));
+}
+
+#[test]
+fn a_typed_read_value_in_a_key_is_refused_at_admission() {
+    assert_eq!(
+        admission_with_slots(&using(true, key_use())),
+        refused(RoleCheck::NewKindInKey, 2)
+    );
+}
+
+#[test]
+fn a_typed_read_value_as_a_condition_is_refused_at_admission() {
+    assert_eq!(
+        admission_with_slots(&using(true, condition_use())),
+        refused(RoleCheck::NewKindCondition, 2)
+    );
+}
+
+#[test]
+fn a_typed_read_value_as_a_written_value_is_refused_at_admission() {
+    assert_eq!(
+        admission_with_slots(&using(true, written_use())),
+        refused(RoleCheck::NewKindWritten, 2)
+    );
+}
+
+#[test]
+fn a_typed_read_value_in_arithmetic_is_refused_at_admission() {
+    assert_eq!(
+        admission_with_slots(&using(true, arithmetic_use())),
+        refused(RoleCheck::NewKindArithmetic, 2)
+    );
+}
+
+#[test]
+fn a_bytes_argument_in_a_key_is_a_violation_reported_alone() {
+    assert_violation_alone(&with_bytes_argument(&using(false, key_use())));
+}
+
+#[test]
+fn a_bytes_argument_as_a_condition_is_a_violation_reported_alone() {
+    assert_violation_alone(&with_bytes_argument(&using(false, condition_use())));
+}
+
+#[test]
+fn a_bytes_argument_as_a_written_value_is_a_violation_reported_alone() {
+    assert_violation_alone(&with_bytes_argument(&using(false, written_use())));
+}
+
+#[test]
+fn a_bytes_argument_in_arithmetic_fails_with_operand_type() {
+    let got = with_bytes_argument(&using(false, arithmetic_use()));
+    // E-Arith: an operand not of type U64 is `operand_type`. charge: one U64 addition, 3
+    assert_eq!(
+        (got.outcome(), got.charge()),
+        (
+            &Outcome::Failures(vec![occ(&[], 2, &[], FailureCode::OperandType)]),
+            3
+        )
+    );
+}
+
+/// `L = loop_{rounds} i { body }` without a fold, its join the plan's result.
+fn collecting(params: &[&str], rounds: u32, body: Region) -> Program {
+    let lp = Op::Loop {
+        rounds,
+        index: n("i"),
+        body,
+        fold: None,
+    };
+    program(
+        "collect",
+        params,
+        region(vec![step(1, "list", lp)], Some("list")),
+    )
+}
+
+#[test]
+fn a_loop_collecting_a_typed_read_value_is_refused_at_admission() {
+    let body = region(vec![step(2, "y", read_atom("address"))], Some("y"));
+    // S8: the round result `y` has evident kind `Bytes`.
+    assert_eq!(
+        admission(&collecting(&["address"], 1, body)),
+        refused(RoleCheck::NewKindListElement, 1)
+    );
+}
+
+#[test]
+fn a_list_constant_holding_bytes_is_refused_at_admission() {
+    let plan = program(
+        "bytes-list",
+        &[],
+        region(
+            vec![step(1, "k", Op::Const(Value::List(vec![bytes(b"a")])))],
+            Some("k"),
+        ),
+    );
+    assert_eq!(admission(&plan), refused(RoleCheck::NewKindListElement, 1));
+}
+
+#[test]
+fn a_list_constant_of_u64_is_admitted() {
+    let plan = program(
+        "u64-list",
+        &[],
+        region(
+            vec![step(1, "k", Op::Const(Value::List(vec![Value::U64(1)])))],
+            Some("k"),
+        ),
+    );
+    // Positive control for S8's literal case. Bound: one constant, 1.
+    assert_eq!(admission(&plan).map(|c| c.static_bound()), Ok(1));
+}
+
+fn collect_argument(argument: Value) -> crate::Observation {
+    let plan = collecting(&["p"], 1, region(vec![], Some("p")));
+    let ctx = admission(&plan).expect("a parameter-fed loop is admitted");
+    observe(&plan, &ctx, &atoms(&[]), &invocation(&[("p", argument)], 0)).expect("one observation")
+}
+
+#[test]
+fn a_loop_collecting_a_bytes_argument_is_a_violation_reported_alone() {
+    assert_violation_alone(&collect_argument(bytes(b"alpha")));
+}
+
+#[test]
+fn a_loop_collecting_an_address_argument_is_a_violation_reported_alone() {
+    assert_violation_alone(&collect_argument(Value::Address(address(1, 2, DOCUMENT))));
+}
+
+#[test]
+fn a_loop_collecting_bytes_then_u64_is_a_violation_reported_alone() {
+    // Round 0 returns the `Bytes` parameter `p`, round 1 the `U64` parameter `q`.
+    let pick = Op::If(
+        n("first"),
+        region(vec![], Some("p")),
+        region(vec![], Some("q")),
+    );
+    let body = region(
+        vec![
+            step(2, "zero", Op::Const(Value::U64(0))),
+            step(3, "first", Op::Cmp(CmpOp::Eq, n("i"), n("zero"))),
+            step(4, "round", pick),
+        ],
+        Some("round"),
+    );
+    let plan = collecting(&["p", "q"], 2, body);
+    let ctx = admission(&plan).expect("admitted: no evident new kind");
+    let inv = invocation(&[("p", bytes(b"a")), ("q", Value::U64(1))], 0);
+    assert_violation_alone(&observe(&plan, &ctx, &atoms(&[]), &inv).expect("one observation"));
 }
