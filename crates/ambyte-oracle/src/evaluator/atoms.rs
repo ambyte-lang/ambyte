@@ -9,6 +9,7 @@ use crate::fault::{self, Fault};
 use crate::ir::{CmpOp, Op, Step, Value};
 use crate::observation::{FailureCode, ReadDep, Violation};
 use crate::ports::{AtomRead, Basis, Intrinsics};
+use crate::profile::Profile;
 use crate::tariff::{AtomPriceError, Primitive};
 
 impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
@@ -95,6 +96,28 @@ fn read_address(address: TypedAddress) -> TypedAddress {
     TypedAddress {
         node: NodeId(node),
         ..address
+    }
+}
+
+impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
+    /// Under the first profile, refuse an ordering comparison of `Bytes` or typed addresses as a violation,
+    /// as the core always has. A first-profile plan meets such a value only through a mistagged slot.
+    /// Under the typed-atom profile rule P2 decides instead, in `execute`.
+    pub(super) fn first_profile_ordering(
+        &self,
+        op: CmpOp,
+        step: &Step,
+        args: &[Value],
+    ) -> Result<&Self, Violation> {
+        let unordered = |v: &Value| matches!(v, Value::Bytes(_) | Value::Address(_));
+        let ordering = matches!(op, CmpOp::Lt | CmpOp::Le);
+        if self.profile == Profile::First && ordering && args.iter().any(unordered) {
+            return Err(Violation::MalformedPlan(format!(
+                "comparison at site {} orders Bytes or addresses, which this profile does not define",
+                step.site.0
+            )));
+        }
+        Ok(self)
     }
 }
 

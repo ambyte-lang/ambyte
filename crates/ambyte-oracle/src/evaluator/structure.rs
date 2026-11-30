@@ -6,6 +6,7 @@ use crate::fault::{self, Fault};
 use crate::ir::{Op, Region, Site, Step, Value};
 use crate::observation::{Identity, Violation};
 use crate::ports::{Basis, Intrinsics};
+use crate::profile::Profile;
 
 impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
     /// Create the instances of one region; return the binding of its result.
@@ -137,11 +138,13 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             return Ok(());
         };
         // Section 3.4: a `Unit` or `List` call argument is a violation. Under the typed-atom profile a `Bytes`
-        // value and a typed address are permitted arguments (rule P1, Table 1j of the specification).
-        if args
-            .iter()
-            .any(|a| matches!(a, Value::Unit | Value::List(_)))
-        {
+        // value and a typed address are permitted arguments (rule P1, Table 1j of the specification); under
+        // the first profile every non-scalar argument stays a violation, as it always has been.
+        let refused = |a: &Value| match self.profile {
+            Profile::TypedAtoms => matches!(a, Value::Unit | Value::List(_)),
+            Profile::First => a.ty().is_none(),
+        };
+        if args.iter().any(refused) {
             return Err(Violation::MalformedPlan(format!(
                 "call argument at site {} is not a scalar",
                 step.site.0
