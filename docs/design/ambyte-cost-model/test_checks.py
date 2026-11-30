@@ -296,3 +296,20 @@ class ArenaJoins(unittest.TestCase):
         from machine import Arena, _same_shape
         with self.assertRaises(TypeError):
             _same_shape(Arena(self.TY, 1), Arena(self.TY, 2), "loop")
+
+
+class PhasedLinearity(unittest.TestCase):
+    def test_an_arena_one_phase_consumed_stays_dead_after_the_fold(self) -> None:
+        st = Static()
+        arena = st.arena_new(L.Struct("Item", (("v", L.U64),)), 4)
+
+        def pushes(s: Dict[str, object]) -> Dict[str, object]:
+            new, _ = st.push(s["a"], {"v": 1})  # type: ignore[arg-type]
+            return {"phase": s["phase"], "a": new}
+
+        def forwards(s: Dict[str, object]) -> Dict[str, object]:
+            return s
+
+        st.phased({"phase": 0, "a": arena}, {0: (2, pushes), 1: (2, forwards)}, 2, 4, "Exhausted")
+        with self.assertRaises(LinearityError):
+            st.arena_get(arena, 0)

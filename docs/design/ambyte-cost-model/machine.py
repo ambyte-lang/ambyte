@@ -925,13 +925,17 @@ class Static(Machine):
         out: object = start
         assert isinstance(start, dict)
         before = self._alive()
+        dead = [False] * len(before)
         for _, (budget, step) in phases.items():
             self._restore(before)
             sub, res = self._sub_acc(lambda step=step: step(dict(start)))  # type: ignore[misc]
             sub.setdefault(self.term_name, Cost()).steps += C.OWN_STEP + C.LOCAL_READ  # the call
             self._add_acc(sub, budget)
             _same_shape(start, abstract(res), "phased fold")
+            dead = [d or not a.alive for d, a in zip(dead, self.arenas)]
             out = merge(out, abstract(res), self._fresh)
+        # As for branch arms (`_arms`): a handle any phase consumed is dead after the fold.
+        self._restore([b and not d for b, d in zip(before, dead)])
         self.charge(total + 1)  # reference: "plus `total + 1`" dispatches
         assert isinstance(out, dict)
         return out
