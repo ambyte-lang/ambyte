@@ -1458,6 +1458,13 @@ fn target_ir_intent_review(intent: &TargetIrIntent) -> Value {
             .as_deref()
             .map(target_ir_order_review),
     );
+    insert_optional_review_field(
+        &mut review,
+        "semanticBound",
+        intent
+            .semantic_bound
+            .map(|bound| json!({ "tariff": bound.tariff.identifier(), "units": bound.units })),
+    );
     if !intent.pure_bindings.is_empty() {
         insert_optional_review_field(
             &mut review,

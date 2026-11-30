@@ -25,7 +25,8 @@ versions still track specification maturity rather than a released product.
   calculation, a malformed Echo configuration fails the build with
   `TargetConfigurationInvalid`, and, while the owner's proposal N2 is pending,
   a bounded-read configuration declaring `graphReads` fails with
-  `InvalidBound`. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
+  `InvalidBound`. The `project` command's Target IR review shows
+  `semanticBound` when an intent carries it. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
   `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
   `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained
   `node-atom-read` source, copied from Echo into `fixtures/lang/bounded-read/`,

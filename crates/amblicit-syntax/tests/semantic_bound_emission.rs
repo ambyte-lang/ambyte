@@ -487,3 +487,49 @@ fn graph_reads_is_classified_by_key_presence() {
         })
     );
 }
+
+#[test]
+fn workspace_request_profiles_without_program_kind_are_another_kind() {
+    // These configurations have a text `apiVersion` that is not Echo's
+    // lowering-configuration API and no `programKind`; Echo's bounded-read
+    // predicate is false for them, and so is the compiler's.
+    for bytes in [
+        &include_bytes!(
+            "../../../fixtures/lawpack/workspace-snapshot/request-profile-configuration.cbor"
+        )[..],
+        &include_bytes!(
+            "../../../fixtures/lawpack/workspace-patch/request-profile-configuration.cbor"
+        )[..],
+    ] {
+        assert_eq!(
+            classify_lowering_configuration("echo.dpo@1", bytes),
+            Ok(ProgramKindFact::OtherKind)
+        );
+    }
+}
+
+#[test]
+fn a_bounded_read_program_kind_under_another_api_version_is_another_kind() {
+    // Echo's predicate requires both values; so does the compiler's.
+    let bytes = configuration_bytes(vec![
+        (
+            "apiVersion",
+            text("echo.operation-lowering-configuration/v2"),
+        ),
+        ("programKind", text("compiler-produced-bounded-read/v1")),
+    ]);
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@1", &bytes),
+        Ok(ProgramKindFact::OtherKind)
+    );
+}
+
+#[test]
+fn configurations_outside_echo_dpo_1_are_not_read() {
+    // The kind exists only under `echo.dpo@1`; other profiles' bytes are the
+    // lowerer's to validate.
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@2", &[0xff]),
+        Ok(ProgramKindFact::OtherKind)
+    );
+}
