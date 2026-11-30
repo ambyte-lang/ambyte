@@ -12,8 +12,10 @@ of Echo's retained `node-atom-read` package. Their SHA-256 digests are
 The source imports the lawpack by the manifest digest that this compiler
 authors from `edict.lawpack.json`, so it compiles unchanged. The `lawpack`
 member of the build document is the authoring definition; its local resource
-`echo-config` selects Echo's `compiler-produced-bounded-read/v1`, which the
-compiler does not read.
+`echo-config` selects Echo's `compiler-produced-bounded-read/v1`. The
+application build and the `echo-bounded-read` golden producer classify that
+configuration (Echo ruling C012); it declares no `graphReads`, so the
+retained intent carries `semanticBound`.
 
 `crates/amblicit-syntax/tests/semantic_bound_emission.rs` and the
 `echo-bounded-read` case of `cargo xtask target-ir-goldens` compile these files

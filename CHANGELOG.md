@@ -13,21 +13,25 @@ versions still track specification maturity rather than a released product.
   `units` (Echo ruling C008, Table 55), in the one current schema:
   `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
   `target-ir-intent-common`, and the current contract pack
-  (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. An
-  intent of the bounded-read kind must carry the field. A bound the calculation refuses fails lowering with the new
+  (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. Every
+  intent of a build whose selected configuration is the bounded-read kind
+  and declares no `graphReads` must carry the field. A bound the calculation refuses fails lowering with the new
   `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
   artifact. Which intents carry it follows Echo ruling C012: the application
   build classifies its selected, digest-checked lowering configuration
   (`classify_lowering_configuration`) and lowers with that fact
   (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
-  (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) carries the field,
+  (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) without
+  `graphReads` carries the field, and only when the read's `Bytes` maximum is
+  in `1..=67,108,864` (C008 D3; anything else refuses with `InvalidBound`),
   effect programs and configuration-free paths carry none and do not run the
   calculation, external-action builds are not classified, a malformed
   Echo configuration fails a build that proceeds to provider lowering with
   `TargetConfigurationInvalid`, and a bounded-read configuration declaring
   `graphReads` carries no bound (the owner's decision on proposal N2,
-  flyingrobots/echo#1097). The `project` command's Target IR review shows
-  `semanticBound` when an intent carries it. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
+  flyingrobots/echo#1097). The `project` command's Target IR review can
+  render `semanticBound`, but `project` has no configuration, so its output
+  never carries the field. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
   `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
   `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained
   `node-atom-read` source, copied from Echo into `fixtures/lang/bounded-read/`,

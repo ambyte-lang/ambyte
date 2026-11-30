@@ -34,10 +34,10 @@
 use std::fmt;
 
 use crate::canonical::{decode_canonical_cbor, CanonicalValue};
-use crate::core_ir::CoreModule;
+use crate::core_ir::{resolved_core_type, CoreModule, CoreType};
 use crate::ECHO_DPO_TARGET_PROFILE;
 
-use super::semantic_bound::{typed_read_semantic_bound, SemanticBoundError};
+use super::semantic_bound::{typed_read_semantic_bound, BoundDomainRule, SemanticBoundError};
 use super::TargetIrIntent;
 
 /// The `apiVersion` of Echo's lowering configurations.
@@ -234,10 +234,33 @@ pub(super) fn intent_semantic_bound(
     if !requires_semantic_bound(kind) {
         return Ok(None);
     }
-    typed_read_semantic_bound(core, intent).map(|units| {
-        Some(SemanticBound {
-            tariff: SemanticBoundTariff::AmbyteTariff2,
-            units,
-        })
+    let units = typed_read_semantic_bound(core, intent)?;
+    if !read_maximum_in_domain(core, intent) {
+        return Err(SemanticBoundError::UnsupportedConstruct {
+            rule: BoundDomainRule::OneRead,
+        });
+    }
+    Ok(Some(SemanticBound {
+        tariff: SemanticBoundTariff::AmbyteTariff2,
+        units,
+    }))
+}
+
+/// The largest read maximum `M` of ruling C008's domain.
+const READ_MAXIMUM_LIMIT: u64 = 67_108_864;
+
+/// Ruling C008, D3: the read's `Bytes` maximum `M` lies in
+/// `1 ..= 67,108,864`, the limit of Echo's read decoder that D3 inherits.
+/// This is a limit of the domain, checked at emission, so the calculation
+/// itself keeps the calculator-level vectors of C008's Table 53 outside it.
+/// It is not an operational ceiling: `maxReadBytes` stays the lowerer's.
+/// Called only after the calculation accepted the intent, which established
+/// that it has exactly one read, bound to a `Bytes` type.
+fn read_maximum_in_domain(core: &CoreModule, intent: &TargetIrIntent) -> bool {
+    intent.steps.first().is_some_and(|read| {
+        matches!(
+            resolved_core_type(core, &read.binding.ty),
+            Some(CoreType::Bytes { max, .. }) if (1..=READ_MAXIMUM_LIMIT).contains(&max)
+        )
     })
 }

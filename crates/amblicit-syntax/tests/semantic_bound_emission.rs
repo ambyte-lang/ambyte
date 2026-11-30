@@ -546,3 +546,78 @@ fn configurations_outside_echo_dpo_1_are_not_read() {
         Ok(ProgramKindFact::OtherKind)
     );
 }
+
+/// The retained program under its bounded-read configuration with the read
+/// type `Bytes<max=M>` and ample operational ceilings, compiled and lowered.
+fn retained_with_read_maximum(max: u64) -> TargetLoweringReport {
+    let mut definition = definition();
+    let fact_bytes = definition
+        .exports
+        .types
+        .iter_mut()
+        .find(|ty| ty.coordinate == "jedit.text@1.FactBytes")
+        .expect("FactBytes");
+    fact_bytes.definition = format!("Bytes<max={max}>");
+    // Operational ceilings large enough for any read of the domain; they are
+    // not inputs of `U`.
+    for budget in definition.target_adapters[0].budgets.values_mut() {
+        budget.max_steps = 1 << 40;
+        budget.max_allocated_bytes = 1 << 40;
+        budget.max_output_bytes = 1 << 40;
+    }
+    compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core")
+}
+
+// Ruling C008, D3: the read is "bound to a `Bytes` type with `max` = `M`",
+// and Echo's read decoder limits that type to `Bytes { min: 0, max }` with
+// `1 ≤ max ≤ 67,108,864`, a limit D3 inherits. `U` = (5 + M) + 2 + 1.
+
+#[test]
+fn a_read_maximum_of_one_emits_its_bound() {
+    let artifact = lowered(retained_with_read_maximum(1));
+    assert_eq!(
+        artifact.intents["replaceRange"].semantic_bound,
+        Some(SemanticBound {
+            tariff: SemanticBoundTariff::AmbyteTariff2,
+            units: 9,
+        })
+    );
+}
+
+#[test]
+fn the_largest_read_maximum_in_the_domain_emits_its_bound() {
+    let artifact = lowered(retained_with_read_maximum(67_108_864));
+    assert_eq!(
+        artifact.intents["replaceRange"].semantic_bound,
+        Some(SemanticBound {
+            tariff: SemanticBoundTariff::AmbyteTariff2,
+            units: 67_108_872,
+        })
+    );
+}
+
+#[test]
+fn a_read_maximum_above_the_domain_is_refused() {
+    let report = retained_with_read_maximum(67_108_865);
+    assert_eq!(
+        report.artifact, None,
+        "no intent is emitted without its bound"
+    );
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
+}
+
+#[test]
+fn a_read_maximum_of_zero_is_refused() {
+    let report = retained_with_read_maximum(0);
+    assert_eq!(
+        report.artifact, None,
+        "no intent is emitted without its bound"
+    );
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
+}

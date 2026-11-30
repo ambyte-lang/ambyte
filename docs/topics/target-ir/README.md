@@ -44,8 +44,10 @@ lowerer predicate: target profile `echo.dpo@1`, `apiVersion`
 `echo.operation-lowering-configuration/v1`, `programKind`
 `compiler-produced-bounded-read/v1`; `graphReads` by key presence) and lowers
 with that `ProgramKindFact` (`lower_to_target_ir_for_program_kind`). A
-bounded-read configuration requires the field; an effect configuration or any
-other kind gets none, and the calculation is not run. Paths without a
+bounded-read configuration that declares no `graphReads` requires the field;
+an effect configuration (even with the same read intrinsic), a bounded-read
+configuration that declares `graphReads`, and any other kind get none, and
+the calculation is not run. Paths without a
 configuration (`lower_to_target_ir`, the `project` command, the
 configuration-free goldens) emit no field; that is not evidence of another
 kind. An external-action build never reaches a lowerer: it is not
@@ -61,9 +63,12 @@ an intent that requires the field is outside the bound's domain, lowering
 refuses with
 `TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
 `InvalidBound` message naming the subreason, and emits no artifact; an intent
-is never emitted without its bound or with zero units. `Overflow` cannot be
-reached from source: Core already refuses a `Bytes` maximum within 8 of
-`2^64` because its return-size bound leaves U64. The tariff is the constant
+is never emitted without its bound or with zero units. Emission also
+requires the read's `Bytes` maximum `M` to lie in `1..=67,108,864`, the
+limit of Echo's read decoder that C008's D3 inherits, and refuses any other
+`M` with `UnsupportedConstruct (OneRead)`; the calculation itself still
+accepts any `M`, for C008's calculator-level vectors. So `Overflow` cannot be
+reached from emission. The tariff is the constant
 `SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and
 `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
 the oracle's `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. Until Echo
