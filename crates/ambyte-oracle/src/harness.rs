@@ -283,7 +283,9 @@ pub fn default_evaluate(
     ))
 }
 
-/// Run one tick over the recorded ingress. `status` is updated in place.
+/// Run one tick over the recorded ingress. `status` is updated in place. Each sequence number names one
+/// intent; only the first intent in `ingress` with a given number takes part in the tick, so
+/// the report cannot depend on which of two same-numbered evaluations finishes last.
 pub fn run_tick(
     store: &mut MemoryStore,
     ingress: &[Intent<'_>],
@@ -296,7 +298,11 @@ pub fn run_tick(
     let mut decisions = BTreeMap::new();
     let mut held = BTreeSet::new();
     let mut selected = Vec::new();
+    let mut seen = BTreeSet::new();
     for intent in ingress {
+        if !seen.insert(intent.seq) {
+            continue;
+        }
         if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
             continue;
         }

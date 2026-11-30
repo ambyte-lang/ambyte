@@ -324,6 +324,45 @@ pub(crate) fn capability_is_checked_for_the_whole_plan_before_any_step() -> Resu
     )
 }
 
+/// Two intents in one batch that share a sequence number. The report must not depend on completion order:
+/// the first in ingress order is the one the tick settles, and the later duplicate is ignored.
+pub(crate) fn repeated_sequence_number_settles_the_first_intent() -> Result<(), String> {
+    use crate::harness::{run_tick, CompletionOrder};
+    let ok = operation(
+        program("ok", &[], region(vec![step(1, "v", c(1))], Some("v"))),
+        |_| key("A"),
+    );
+    let failing = operation(
+        program(
+            "failing",
+            &[],
+            region(vec![step(1, "f", fail("Q"))], Some("f")),
+        ),
+        |_| key("B"),
+    );
+    let ingress = [intent(0, &ok, &[]), intent(0, &failing, &[])];
+    let mut reports = Vec::new();
+    for order in [CompletionOrder::Ingress, CompletionOrder::Reversed] {
+        let mut store = MemoryStore::new(BTreeMap::new());
+        reports.push(
+            run_tick(
+                &mut store,
+                &ingress,
+                &mut BTreeMap::new(),
+                8,
+                order,
+                &mut crate::harness::default_evaluate,
+            )
+            .decisions,
+        );
+    }
+    let want: BTreeMap<u64, Decision> = [(0, Decision::Committed)].into_iter().collect();
+    ensure(
+        reports.iter().all(|r| *r == want),
+        &format!("decisions by completion order: {reports:?}"),
+    )
+}
+
 /// D8: the duplicate-target refusal comes before capacity. With capacity for one effect, a proposal of two
 /// effects on one target is refused terminally, not deferred. The existing test has spare capacity, so it
 /// passes a host that checks capacity first.
@@ -399,6 +438,7 @@ pub(crate) fn callee_returning_its_parameter_waits_for_the_call() -> Result<(), 
 
 mod run {
     crate::tests::witness_tests!(
+        repeated_sequence_number_settles_the_first_intent,
         read_of_a_mistagged_slot_is_wrong_type,
         a1_then_arm_runs_when_the_condition_is_true,
         a2_inactive_guard_deactivates_what_follows,
