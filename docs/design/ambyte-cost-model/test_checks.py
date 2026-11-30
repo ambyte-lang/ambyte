@@ -264,3 +264,20 @@ class StaticLinearity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConcreteLists(unittest.TestCase):
+    def test_append_past_the_declared_maximum_is_refused(self) -> None:
+        m = Concrete()
+        with self.assertRaises(ValueError):
+            m._lst_append(m._lst([1], 1), 2)
+        self.assertEqual(m._lst_append(m._lst([], 1), 5), [5])
+
+
+class ConcreteWords(unittest.TestCase):
+    def test_word_at_reads_the_subspan_with_zero_padding(self) -> None:
+        s = L.Span(bytes(range(1, 21)), 2, 13, 11)  # bytes 3..13, eleven of them
+        m = Concrete()
+        self.assertEqual(m._word_at(s, 0), int.from_bytes(bytes(range(3, 11)), "big"))
+        self.assertEqual(m._word_at(s, 1), int.from_bytes(bytes([11, 12, 13]) + bytes(5), "big"))
+        self.assertEqual(m._word_at(s, 2), 0)

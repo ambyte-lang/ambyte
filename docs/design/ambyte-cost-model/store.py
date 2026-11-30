@@ -71,14 +71,14 @@ def slot_edge_id(warp: bytes, frm: bytes, edge_type: bytes) -> bytes:
     return h(b"slot", warp, frm, edge_type)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Node:
     node_type: bytes
     atom_type: bytes
     atom: bytes
 
 
-@dataclass
+@dataclass(frozen=True)
 class Edge:
     edge_id: bytes
     frm: bytes

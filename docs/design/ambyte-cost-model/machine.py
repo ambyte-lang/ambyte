@@ -62,6 +62,14 @@ class SList:
     max: int
 
 
+class BoundedList(list):  # type: ignore[type-arg]
+    """A concrete list that remembers its declared maximum, so an append cannot pass it."""
+
+    def __init__(self, items: List[object], mx: int) -> None:
+        super().__init__(items)
+        self.max = mx
+
+
 @dataclass(frozen=True)
 class SView:
     ty: object
@@ -552,7 +560,7 @@ class Concrete(Machine):
         raise Obstruction(code)
 
     def _lst(self, items: List[object], mx: int) -> object:
-        return items
+        return BoundedList(items, mx)
 
     def _lst_get(self, lst: object, i: object) -> object:
         assert isinstance(lst, list) and isinstance(i, int)
@@ -564,8 +572,12 @@ class Concrete(Machine):
 
     def _lst_append(self, lst: object, item: object) -> object:
         assert isinstance(lst, list)
+        mx = getattr(lst, "max", None)
+        if mx is not None and len(lst) + 1 > mx:
+            # Static prices a list at its declared maximum; a longer list would escape the bound.
+            raise ValueError(f"append past the list's declared maximum {mx}")
         self.charge_cost(C.list_shell(len(lst) + 1))
-        return lst + [item]
+        return lst + [item] if mx is None else BoundedList(lst + [item], mx)
 
     def _field(self, v: object, name: str) -> object:
         assert isinstance(v, L.View)
@@ -585,7 +597,8 @@ class Concrete(Machine):
 
     def _word_at(self, s: object, i: object) -> object:
         assert isinstance(s, L.Span) and isinstance(i, int)
-        chunk = s.data()[8 * i : 8 * i + 8]
+        lo = s.start + 8 * i
+        chunk = s.base[lo : min(lo + 8, s.end)] if 0 <= i and lo < s.end else b""
         return int.from_bytes(chunk + bytes(8 - len(chunk)), "big")
 
     def _count_byte(self, s: object, b: int) -> object:
