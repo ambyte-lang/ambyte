@@ -83,6 +83,15 @@ This document keeps three facts apart: a rule is **adopted** (this is the meanin
 
 **Status: adopted 2026-11-30 (flyingrobots/amblicit#382).** This section states a rule for the typed-atom profile itself. It does not extend Sections 2 to 7 to that profile, and Section 1.2 stays as written. It does not decide whether a basis other than the one the invocation names is a violation of this profile, or any order among violations; that question is open (flyingrobots/amblicit#386).
 
+| Relationship | Targets |
+| --- | --- |
+| `refines` | none |
+| `supersedes` | none |
+| `depends_on` | [Section 1.2, typed-atom profile](#12-versioned-parts), [Appendix A.1, encoding version 1](#a1-encoding-version-1-typed-atom-profile) |
+| `related` | [Section 3.4, first-profile capabilities](#34-operation-rules), [Section 4.3, violations](#43-violations), [flyingrobots/amblicit#386](https://github.com/flyingrobots/amblicit/issues/386) |
+
+_Table 1a. Relationships of rule TA-Cap. It does not refine or supersede Section 3.4, which stays the first profile's rule and is not extended._
+
 **TA-Cap.** A typed-atom plan that contains a typed atom read needs the **atom-read capability**, wherever in the plan the read is. The check does not depend on which arms would be selected. The atom-read capability is distinct from the read capability of Section 3.4, and neither grants the other, so authority to read attachments and authority to read slots can be granted independently. This rule states no other capability a typed-atom plan needs.
 
 If the admitted context of a plan that contains a typed atom read does not grant the atom-read capability, the evaluation is a violation, not an outcome. The violation is decided for the whole plan before any step fires. It produces no Ambyte evaluation outcome: the report carries charge 0, no reads and no proposal. It is not a language failure and has no failure occurrence. TA-Cap does not apply to a plan that contains no typed atom read, whether or not the atom-read capability is granted, or to a plan that contains a typed atom read and is granted the atom-read capability.
