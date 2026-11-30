@@ -707,7 +707,7 @@ fn a_successful_read_under_the_root_key_alone_is_refused_outside_keys() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(8);
     let op = Operation {
-        context: admit_fixture(&plan, flat()),
+        context: admit(&plan, super::published()),
         plan,
         keys: |_| [String::new()].into_iter().collect(),
     };
