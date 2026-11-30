@@ -17,6 +17,15 @@ Table 1 records each decision in one line. The edition holds the alternatives, t
 
 **Supersession.** O10 supersedes Ambyte host ruling 5 of 2026-11-29 ("a violation is its own host outcome", which refused only the violating candidate). The specification's Table 8 states the O10 rule and its dispositions.
 
+| Relationship | Targets |
+| --- | --- |
+| `refines` | none |
+| `supersedes` | [Ambyte host ruling 5 of 2026-11-29 (specification Section 6.2)](../SPEC_ambyte-core-semantics-v0.md#62-the-hosts-contract-first-profile) |
+| `depends_on` | none |
+| `related` | [Ambyte core semantics v0](../SPEC_ambyte-core-semantics-v0.md), [Ambyte evaluation contract](./ambyte-evaluation-contract.md), [W9 read pricing decision](./ambyte-w9-read-pricing-decision.md) |
+
+_Decision relationships._
+
 | ID | Decision |
 | --- | --- |
 | O1 | Native rules: adapt only the operations that still have a production need and can meet section B7; retire the rest. No permanent bypass |

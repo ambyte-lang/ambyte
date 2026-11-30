@@ -18,6 +18,15 @@ Adopted by the owner on 2026-11-29. The complete consultation record (frozen rou
 
 The user delegated the pricing choice in the current conversation and reported that writes returning Unit are now ruled and implemented in the newer oracle. Treat that issue as settled for the new work and pin the fixed oracle revision. The source files retained here are from the older reviewed proposal, so their historical write-result finding is not evidence that the newer fix is absent.
 
+| Relationship | Targets |
+| --- | --- |
+| `refines` | none |
+| `supersedes` | none |
+| `depends_on` | none |
+| `related` | [Ambyte core semantics v0](../SPEC_ambyte-core-semantics-v0.md), [Ambyte evaluation contract](./ambyte-evaluation-contract.md), [`ambyte-tariff/2` decision](./ambyte-tariff-2-decision.md) |
+
+_Decision relationships. The [`ambyte-tariff/2` decision](./ambyte-tariff-2-decision.md) refines this record with the numbers and boundary rules; this record stays authoritative for the form of the read price._
+
 ## Contents
 
 1. [Ruling and authority](#ruling-and-authority)
