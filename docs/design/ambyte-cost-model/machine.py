@@ -646,6 +646,10 @@ class Concrete(Machine):
         return L.Span(s.base, s.start + a, s.start + b, s.bound)
 
     def _view_eq(self, a: object, b: object) -> object:
+        if isinstance(a, L.View) and isinstance(b, L.View) and _fixed(a.ty) and _fixed(b.ty):
+            # Compare only the bits each view selects, wherever it sits in its atom.
+            w = a.ty.bits
+            return w == b.ty.bits and L.read_bits(a.base, a.bit, w) == L.read_bits(b.base, b.bit, w)
         return _bytes_of(a) == _bytes_of(b)
 
     def _id_eq(self, a: object, b: object) -> object:
@@ -720,11 +724,17 @@ class Concrete(Machine):
 def _plain(fields: Dict[str, object]) -> Dict[str, L.Value]:
     out: Dict[str, L.Value] = {}
     for k, v in fields.items():
-        if isinstance(v, L.View) and isinstance(v.ty, L.Array):
-            out[k] = [v.elem(i) for i in range(v.ty.n)]
+        if isinstance(v, L.View) and _fixed(v.ty):
+            # A view of a fixed layout (array, vector or struct) becomes the value it shows.
+            out[k] = L._decode(v.ty, v.base, v.bit)
         else:
             out[k] = v  # type: ignore[assignment]
     return out
+
+
+def _fixed(ty: object) -> bool:
+    """A layout of fixed size: anything but a struct with a tail."""
+    return not (isinstance(ty, L.Struct) and ty.tail_max is not None)
 
 
 def _bytes_of(v: object) -> bytes:

@@ -313,3 +313,20 @@ class PhasedLinearity(unittest.TestCase):
         st.phased({"phase": 0, "a": arena}, {0: (2, pushes), 1: (2, forwards)}, 2, 4, "Exhausted")
         with self.assertRaises(LinearityError):
             st.arena_get(arena, 0)
+
+
+class ConcreteViews(unittest.TestCase):
+    PAIR = L.Struct("Pair", (("a", L.U32), ("b", L.U32)))
+
+    def test_equal_fields_of_different_atoms_are_equal(self) -> None:
+        x = L.struct_view(self.PAIR, L.encode(self.PAIR, {"a": 7, "b": 1}))
+        y = L.struct_view(self.PAIR, L.encode(self.PAIR, {"a": 7, "b": 2}))
+        m = Concrete()
+        self.assertTrue(m._view_eq(x.sub("a"), y.sub("a")))
+        self.assertFalse(m._view_eq(x.sub("b"), y.sub("b")))
+
+    def test_a_struct_view_in_a_literal_becomes_its_fields(self) -> None:
+        from machine import _plain
+        outer = L.Struct("Outer", (("p", self.PAIR),))
+        x = L.struct_view(outer, L.encode(outer, {"p": {"a": 3, "b": 4}}))
+        self.assertEqual(L.encode(outer, _plain({"p": x.sub("p")})), x.base)  # type: ignore[arg-type]
