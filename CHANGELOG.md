@@ -14,7 +14,8 @@ versions still track specification maturity rather than a released product.
   `too_large`, each with its bytes, length and SHA-256 digest. The vectors are
   derived from the written rules and checked by
   `scripts/check-typed-atom-vectors.py`, which shares no code with the oracle;
-  the oracle reproduces all five digests. Refs #380.
+  the oracle test `typed_atom_observation_vectors_match_the_specification`
+  reproduces all five byte for byte, and CI runs the script. Refs #380.
 - Added: the Ambyte reference oracle (`crates/ambyte-oracle`) prices plans
   under the published `ambyte-tariff/2`: the twelve prices of
   `ambyte-oracle-tariff/1` unchanged and a typed atom read at `5 + n` tariff

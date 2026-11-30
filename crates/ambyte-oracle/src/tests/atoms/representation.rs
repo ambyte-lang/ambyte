@@ -2,8 +2,8 @@
 //!
 //! Oracle: the profile as `profile.rs`, `atom.rs` and `observation.rs` define it. Charges here use the flat
 //! comparison reading of tariff 1 (read 5, cmp 2, require 1), so that representation is tested apart from
-//! the pricing rule. The digest literals come from `fixtures/golden_digests_v1.py`, which shares no code
-//! with `observation.rs`.
+//! the pricing rule; only the specification's Table 15 vectors run under `ambyte-tariff/2`. The version-1
+//! digest literals come from `fixtures/golden_digests_v1.py`, which shares no code with `observation.rs`.
 
 use std::collections::BTreeMap;
 
@@ -427,6 +427,163 @@ fn tariff_1_is_unchanged_and_does_not_price_an_atom_read() {
         got.outcome(),
         &Outcome::Violation(Violation::Unpriced(Primitive::ReadAtom))
     );
+}
+
+/// One row of Table 15 of the specification, with the stored atoms and the invocation that produce it.
+struct Vector {
+    name: &'static str,
+    stored: Vec<(crate::atom::TypedAddress, Vec<u8>)>,
+    asked: crate::atom::TypedAddress,
+    expected: &'static [u8],
+    outcome: Outcome,
+    reads: Vec<ReadDep>,
+    charge: u64,
+    len: usize,
+    digest: &'static str,
+    encoding: &'static str,
+}
+
+/// Table 15 of Appendix A.1 of `docs/SPEC_ambyte-core-semantics-v0.md`, copied as literals.
+fn specification_table_15() -> Vec<Vector> {
+    // Table 15: a = (01^32, 02^32, 03^32), a' = (01^32, 09^32, 03^32).
+    let (a, a_gone) = (address(1, 2, 3), address(1, 9, 3));
+    let fail = |code| Outcome::Failures(vec![occ(&[], 1, &[], code)]);
+    vec![
+        Vector {
+            name: "T1",
+            stored: vec![(a, b"alpha".to_vec())],
+            asked: a,
+            expected: b"alpha",
+            outcome: Outcome::Value(bytes(b"alpha")),
+            reads: vec![ReadDep::Atom(a)],
+            charge: 13,
+            len: 145,
+            digest: "af572794ee2d1c1449a4e7f16b250908e31a34ec8e88c6eebbacf80c8220bbde",
+            encoding: concat!(
+                "ff000000000000000100060000000000000005616c706861000000000000000000000000000000010201010101010101",
+                "010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202",
+                "020202020202020202030303030303030303030303030303030303030303030303030303030303030300000000000000",
+                "0d",
+            ),
+        },
+        Vector {
+            name: "T2",
+            stored: vec![(a, Vec::new())],
+            asked: a,
+            expected: b"",
+            outcome: Outcome::Value(bytes(b"")),
+            reads: vec![ReadDep::Atom(a)],
+            charge: 8,
+            len: 140,
+            digest: "75ce83c8d7d8892c0cdbb0062a1a7a99c535ca4960592153d3bf8b1b4fd5c5f6",
+            encoding: concat!(
+                "ff0000000000000001000600000000000000000000000000000000000000000000000102010101010101010101010101",
+                "010101010101010101010101010101010101010102020202020202020202020202020202020202020202020202020202",
+                "0202020203030303030303030303030303030303030303030303030303030303030303030000000000000008",
+            ),
+        },
+        Vector {
+            name: "T3",
+            stored: vec![(a, b"alpha".to_vec())],
+            asked: a_gone,
+            expected: b"alpha",
+            outcome: fail(FailureCode::Missing),
+            reads: vec![ReadDep::AtomAbsent(a_gone)],
+            charge: 5,
+            len: 164,
+            digest: "6332d4636c7ae7954d0598bbb285f3641cbda33b161432a12df08a05ec2c71ba",
+            encoding: concat!(
+                "ff0000000000000001010000000000000001000000000000000000000000000000010000000000000000030000000000",
+                "000000000000000000000103010101010101010101010101010101010101010101010101010101010101010109090909",
+                "090909090909090909090909090909090909090909090909090909090303030303030303030303030303030303030303",
+                "0303030303030303030303030000000000000005",
+            ),
+        },
+        Vector {
+            name: "T4",
+            stored: vec![(address(1, 2, DOCUMENT), b"alpha".to_vec())],
+            asked: a,
+            expected: b"alpha",
+            outcome: fail(FailureCode::WrongType),
+            reads: vec![ReadDep::Atom(a)],
+            charge: 5,
+            len: 164,
+            digest: "ac77d5da3aab10d74f877d73863423783283eb2a40be6198a556435329b84519",
+            encoding: concat!(
+                "ff0000000000000001010000000000000001000000000000000000000000000000010000000000000000040000000000",
+                "000000000000000000000102010101010101010101010101010101010101010101010101010101010101010102020202",
+                "020202020202020202020202020202020202020202020202020202020303030303030303030303030303030303030303",
+                "0303030303030303030303030000000000000005",
+            ),
+        },
+        Vector {
+            name: "T5",
+            stored: vec![(a, vec![0x5A; 1_048_577])],
+            asked: a,
+            expected: b"alpha",
+            outcome: fail(FailureCode::TooLarge),
+            reads: vec![ReadDep::Atom(a)],
+            charge: 5,
+            len: 164,
+            digest: "0179bf4a86cbf8c15323d641aa07dd43d39a2071f85d0149cff38c78eeb9f5ca",
+            encoding: concat!(
+                "ff0000000000000001010000000000000001000000000000000000000000000000010000000000000000060000000000",
+                "000000000000000000000102010101010101010101010101010101010101010101010101010101010101010102020202",
+                "020202020202020202020202020202020202020202020202020202020303030303030303030303030303030303030303",
+                "0303030303030303030303030000000000000005",
+            ),
+        },
+    ]
+}
+
+/// The typed-atom vectors of the specification, pinned to the oracle. Every expected value (bytes, length,
+/// digest, outcome, reads, charge) is a literal copied from Table 15 of Appendix A.1 of
+/// `docs/SPEC_ambyte-core-semantics-v0.md`, which derives them from the written encoding rules; nothing
+/// here is computed with the oracle. The oracle is compared by digest and, through the test-only
+/// `Observation::encoding`, byte for byte. The independent check of the table itself is
+/// `scripts/check-typed-atom-vectors.py`.
+#[test]
+fn typed_atom_observation_vectors_match_the_specification() {
+    // The retained program's shape with M = 1,048,576 under the published tariff `ambyte-tariff/2`.
+    let plan = read_guard(1_048_576);
+    let ctx = admit(&plan, super::published());
+    let vectors = specification_table_15();
+    for v in vectors {
+        let stored: Vec<(crate::atom::TypedAddress, &[u8])> =
+            v.stored.iter().map(|(at, p)| (*at, p.as_slice())).collect();
+        let obs = observe(
+            &plan,
+            &ctx,
+            &atoms(&stored),
+            &read_guard_args(v.asked, v.expected),
+        )
+        .expect("one observation");
+        let got = (
+            obs.outcome().clone(),
+            obs.reads().to_vec(),
+            obs.charge(),
+            obs.encoding().len(),
+            hex_bytes(obs.encoding()),
+            hex(obs.observation_digest()),
+        );
+        let want = (
+            v.outcome,
+            v.reads,
+            v.charge,
+            v.len,
+            v.encoding.to_owned(),
+            v.digest.to_owned(),
+        );
+        assert_eq!(got, want, "vector {}", v.name);
+    }
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
 }
 
 #[test]
