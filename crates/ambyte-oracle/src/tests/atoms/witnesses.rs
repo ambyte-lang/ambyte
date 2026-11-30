@@ -252,7 +252,7 @@ pub(crate) fn dependency_names_the_address_read_among_identical_payloads() -> Re
 /// precedes the read. The context is built with `with_bound`, as the missing-write witness builds its own
 /// (`ungranted_capability_is_a_violation`), bypassing admission. Oracle: the specification's rule that an
 /// ungranted capability is a violation, with charge 0, no reads and no proposal.
-pub(crate) fn typed_read_without_read_capability_is_a_violation() -> Result<(), String> {
+fn read_capability_witness() -> Result<(), String> {
     let plan = program(
         "const-then-atom-read",
         &["address"],
@@ -295,6 +295,11 @@ pub(crate) fn typed_read_without_read_capability_is_a_violation() -> Result<(), 
     Ok(())
 }
 
+#[test]
+fn typed_read_without_read_capability_is_a_violation() {
+    assert_eq!(read_capability_witness(), Ok(()));
+}
+
 mod run {
     super::witness_tests!(
         one_byte_under_maximum_8_costs_9,
@@ -310,7 +315,6 @@ mod run {
         two_reads_of_one_atom_are_charged_twice_with_one_dependency,
         failed_guard_after_a_read_refunds_nothing,
         dependency_names_the_address_read_among_identical_payloads,
-        typed_read_without_read_capability_is_a_violation,
     );
 }
 

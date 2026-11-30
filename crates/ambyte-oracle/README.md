@@ -147,7 +147,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 149 tests pass (2026-11-29, after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
+All 150 tests pass (2026-11-30, after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ All 149 tests pass (2026-11-29, after the review fixes on the design branch; the
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
 | Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 24 | Pass |
-| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 66 | Pass |
+| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 68 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
