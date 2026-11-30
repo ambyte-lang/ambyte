@@ -135,14 +135,14 @@ The transition rules, the per-run charge and observation, the sorting, the encod
 | 2.5 Contexts | Basis identity, $\Gamma = (\mathit{caps}, T, U, B)$, $U \le B$ checked at admission | TA-Values: node attachments in the basis; TA-Cap: the atom-read capability; P1, Table 1j: arguments of the new kinds | none | P3 the basis domain; P6 admission of $U$ |
 | 2.6 Failure occurrences | Identity and order | TA-Obs: $\mathsf{too\_large}$ | none | none |
 | 2.7 Instance states | All | none | none | none |
-| 2.8 Keys and slots | All, for the four slot types | none | none | P1: the new values are not fragments |
+| 2.8 Keys and slots | All, for the four slot types. Its "coverage (L3) applies to the whole resulting path" names the path the host's coverage check uses, not L3's theorem (row 5) | none | none | P1: the new values are not fragments |
 | 3.1 Configurations | All | TA-Obs: atom dependencies in $\mathcal{R}$ | none | none |
 | 3.2 Activity | A1 to A6, the round-entry rule, Table 4a except one case | P1, loop join: the join of a loop without a fold whose round results are done is a violation when a round's result is a $\mathsf{Bytes}$ value or a typed address | none | none |
 | 3.3 Step judgment | Settle, fire, violation, sorting of $\mathcal{W}$ | P1, loop join: Settle of that join gives the violation, not $\mathsf{done}$, and no transition is taken | "Firing order does not change the observation" | none |
 | 3.4 Operation rules | Determinism, E-Const to E-Write for the values they already take, keys, the capability rule for `read`, `has` and `write` | E-ReadAtom; TA-Cap; E-Cmp $=$ and $\ne$ on $\mathsf{Bytes}$ | Invariant H | P1 run-time roles; P2; P4 a bad read operand |
 | 3.5 Schedules and runs | Schedules, runs, completeness, observation of a complete run, legality | none | Existence of a complete run; maximal means complete (Lemma 3) | none |
 | 3.6 Tariff and charge | C1 to C3, Table 5, Tables 6 and 6b. A typed atom read has no price under `ambyte-oracle-tariff/1`, so a plan with one is not admissible under that tariff | none: C1 and Table 6b already state the profile's prices | none | none |
-| 4.1 Observation | F1's value case, F2, F3, proposal, D8 | TA-Obs: reads, digest, F4 counting | F1's appeal to Lemma 5; the global F4 bound | none |
+| 4.1 Observation | F1's value case, F2, F3, proposal, and D8's within-proposal rule: both effects on one target are kept and the host refuses such a proposal (D8's cross-candidate claim: row 6) | TA-Obs: reads, digest, F4 counting | F1's appeal to Lemma 5; the global F4 bound | none |
 | 4.2 Canonical encoding | $H$, the `u64` limits on each run, what the digest binds | TA-Obs: $\mathrm{enc}_1$ | Schedule independence of the limits | none |
 | 4.3 Violations | F5, meter, capability, basis mismatch, an instance that cannot fire, charge 0 except F5, $F^*$ as a prescription, the unnamed choice among several violations | TA-Viol; TA-Cap; TA-Obs: meter ceiling for encoding 1; P1: the loop-join case of $F^*$ and the new kinds in a key, condition or written value; P4 | Well-definedness of $F^*$; schedule independence of firing violations | P5; P6 |
 | 4.4 Three layers | Table 7 | none | none | none |
