@@ -1,0 +1,494 @@
+//! The compiler's semantic bound `U` for the v0 typed-read shape.
+//!
+//! Boundary: the public compiler API `typed_read_semantic_bound`, over the
+//! compiler's own representation (a Core module's type table and one Target IR
+//! intent). Expected values come from the specification and Echo's ruling C008,
+//! never from a run:
+//!
+//! - prices: `ambyte-tariff/2`, `docs/design/ambyte-tariff-2-decision.md`
+//!   Table 2 (typed atom read bounded by `5 + M`; `Cmp` 2; `Require` 1);
+//! - the retained program's sum: the same document, Table 4, and ruling C008
+//!   Table 54: `(5 + 1,048,576) + 2 + 1`;
+//! - overflow locations: ruling C008 Table 53, which adds the read, the
+//!   comparison and the guard as three events in `executionOrder`;
+//! - refusals: ruling C008's domain check D1 to D7 and its list of the
+//!   calculator's first tests.
+
+use std::collections::BTreeMap;
+
+use amblicit_syntax::{
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, CompareOp, CompilerErrorKind,
+    CoreBudget, CoreExpr, CoreModule, CoreObstructionReason, CorePredicate, CoreType, CoreValue,
+    InputConstraint, InputConstraintSource, LocalRef, SemanticBoundError, TargetIrBranchEntry,
+    TargetIrExternalActionRequest, TargetIrIntent, TargetIrOrderEntry, TargetIrPureBinding,
+    TargetIrRequireFailure, TargetIrRequirement, TargetIrStep, CORE_API_VERSION,
+};
+
+/// `ambyte-tariff/2`, Table 2: the typed atom read's lookup fee `a`.
+const READ_LOOKUP: u64 = 5;
+/// `ambyte-tariff/2`, Table 2: the price `b` of one payload byte.
+const READ_PER_BYTE: u64 = 1;
+/// `ambyte-oracle-tariff/1` price kept by `ambyte-tariff/2`: one comparison.
+const CMP: u64 = 2;
+/// `ambyte-oracle-tariff/1` price kept by `ambyte-tariff/2`: one guard.
+const REQUIRE: u64 = 1;
+/// The `max` of `jedit.text@1.FactBytes` in the retained package (ruling C008,
+/// "Worked sum for the retained program").
+const RETAINED_M: u64 = 1_048_576;
+
+const READ_TYPE: &str = "jedit.text@1.FactBytes";
+const READ_INTRINSIC: &str = "echo.dpo@1.node-atom-read";
+const STEP_ID: &str = "replaceRange.step.0";
+const REQUIRE_ID: &str = "replaceRange.require.0";
+
+/// Spec Section L2 written out by hand: the read's `a + b × M`, then the
+/// comparison, then the guard, each by checked addition.
+fn hand_recurrence(max: u64) -> Option<u64> {
+    let read = READ_PER_BYTE.checked_mul(max)?.checked_add(READ_LOOKUP)?;
+    read.checked_add(CMP)?.checked_add(REQUIRE)
+}
+
+fn local(id: &str, alpha_name: &str, ty: &str) -> LocalRef {
+    LocalRef {
+        id: id.to_owned(),
+        alpha_name: alpha_name.to_owned(),
+        ty: ty.to_owned(),
+    }
+}
+
+fn input() -> CoreExpr {
+    CoreExpr::Local {
+        reference: local("arg.0", "request", "jedit.text@1.ReplaceRange"),
+    }
+}
+
+fn input_field(field: &str) -> CoreExpr {
+    CoreExpr::Field {
+        base: Box::new(input()),
+        field: field.to_owned(),
+    }
+}
+
+fn read_binding() -> CoreExpr {
+    CoreExpr::Local {
+        reference: local("local.0", "current", READ_TYPE),
+    }
+}
+
+fn types(max: u64) -> CoreModule {
+    CoreModule {
+        api_version: CORE_API_VERSION.to_owned(),
+        coordinate: "jedit.text.replace_range@1".to_owned(),
+        imports: Vec::new(),
+        types: BTreeMap::from([(READ_TYPE.to_owned(), CoreType::Bytes { min: None, max })]),
+        functions: BTreeMap::new(),
+        intents: BTreeMap::new(),
+        required_core_capabilities: Vec::new(),
+    }
+}
+
+fn read_step(id: &str) -> TargetIrStep {
+    TargetIrStep {
+        id: id.to_owned(),
+        binding: local("local.0", "current", READ_TYPE),
+        effect: "echo.node-atom-read".to_owned(),
+        target_intrinsic: READ_INTRINSIC.to_owned(),
+        input: input_field("address"),
+        obstruction_failures: Vec::new(),
+        obstruction_arms: BTreeMap::new(),
+    }
+}
+
+fn equality(left: CoreExpr, right: CoreExpr) -> CorePredicate {
+    CorePredicate::Compare {
+        op: CompareOp::Eq,
+        left,
+        right,
+    }
+}
+
+fn requirement(predicate: CorePredicate) -> TargetIrRequirement {
+    TargetIrRequirement {
+        id: REQUIRE_ID.to_owned(),
+        predicate,
+        on_failure: TargetIrRequireFailure::Terminal {
+            reason: CoreObstructionReason {
+                kind: "jedit.text@1.StaleText".to_owned(),
+                payload: BTreeMap::new(),
+            },
+        },
+    }
+}
+
+fn order(ids: &[&str]) -> Vec<TargetIrOrderEntry> {
+    ids.iter()
+        .map(|id| TargetIrOrderEntry::Instruction((*id).to_owned()))
+        .collect()
+}
+
+/// The retained `node-atom-read` program's shape (ruling C008, Table 54): read
+/// `local.0`, require `local.0 == arg.0.expected`, return `local.0`.
+fn retained() -> TargetIrIntent {
+    TargetIrIntent {
+        operation_profile: "continuum.profile.read-only/v1".to_owned(),
+        execution_order: Some(order(&[STEP_ID, REQUIRE_ID])),
+        basis: Some(input_field("basis")),
+        input_constraints: Vec::new(),
+        core_evaluation_budget: CoreBudget {
+            max_steps: 1_048_576,
+            max_allocated_bytes: 2_097_152,
+            max_output_bytes: 1_048_576,
+        },
+        pure_bindings: Vec::new(),
+        requirements: vec![requirement(equality(
+            read_binding(),
+            input_field("expected"),
+        ))],
+        steps: vec![read_step(STEP_ID)],
+        external_action_requests: Vec::new(),
+        result: read_binding(),
+    }
+}
+
+fn bound(intent: &TargetIrIntent, max: u64) -> Result<u64, SemanticBoundError> {
+    typed_read_semantic_bound(&types(max), intent)
+}
+
+fn unsupported(rule: BoundDomainRule) -> Result<u64, SemanticBoundError> {
+    Err(SemanticBoundError::UnsupportedConstruct { rule })
+}
+
+#[test]
+fn node_atom_read_bound_is_1_048_584() {
+    // ambyte-tariff/2 Table 4 and ruling C008 Table 54: (5 + 1,048,576) + 2 + 1.
+    let expected = (READ_LOOKUP + READ_PER_BYTE * RETAINED_M) + CMP + REQUIRE;
+    assert_eq!(expected, 1_048_584);
+    assert_eq!(bound(&retained(), RETAINED_M), Ok(expected));
+}
+
+#[test]
+fn table_53_rows_hold_at_the_calculator() {
+    // Ruling C008 Table 53, row by row.
+    let ceiling = u64::MAX; // 2^64 - 1
+    let rows: [(u64, Result<u64, SemanticBoundError>); 4] = [
+        (0, Ok(READ_LOOKUP + CMP + REQUIRE)),
+        (RETAINED_M, Ok(1_048_584)),
+        (ceiling - 8, Ok(ceiling)), // 2^64 - 9
+        (
+            ceiling - 7, // 2^64 - 8
+            Err(SemanticBoundError::Overflow {
+                event: ChargedEvent::Guard,
+            }),
+        ),
+    ];
+    for (max, expected) in rows {
+        assert_eq!(bound(&retained(), max), expected, "M = {max}");
+    }
+    for max in [ceiling - 6, ceiling - 5] {
+        // 2^64 - 7 and 2^64 - 6
+        assert_eq!(
+            bound(&retained(), max),
+            Err(SemanticBoundError::Overflow {
+                event: ChargedEvent::Comparison
+            }),
+            "M = {max}"
+        );
+    }
+    for max in (ceiling - 4)..=ceiling {
+        // 2^64 - 5 to 2^64 - 1
+        assert_eq!(
+            bound(&retained(), max),
+            Err(SemanticBoundError::Overflow {
+                event: ChargedEvent::TypedAtomRead
+            }),
+            "M = {max}"
+        );
+    }
+}
+
+#[test]
+fn bound_agrees_with_the_hand_recurrence_across_m() {
+    let mut samples: Vec<u64> = (0..=64).map(|shift| 1u64 << shift.min(63)).collect();
+    samples.extend((0..=16).map(|back| u64::MAX - back));
+    samples.extend([0, 1, 7, 8, 9, 67_108_864, RETAINED_M - 1, RETAINED_M + 1]);
+    for max in samples {
+        assert_eq!(
+            bound(&retained(), max).ok(),
+            hand_recurrence(max),
+            "M = {max}"
+        );
+    }
+}
+
+#[test]
+fn bound_follows_m_and_not_the_ceilings() {
+    let base = bound(&retained(), RETAINED_M);
+    let ceilings: [fn(&mut CoreBudget); 3] = [
+        |budget| budget.max_steps = 1,
+        |budget| budget.max_allocated_bytes = u64::MAX,
+        |budget| budget.max_output_bytes = 0,
+    ];
+    for change in ceilings {
+        let mut intent = retained();
+        change(&mut intent.core_evaluation_budget);
+        assert_eq!(bound(&intent, RETAINED_M), base);
+    }
+    assert_eq!(
+        bound(&retained(), RETAINED_M + 1),
+        Ok(1_048_584 + READ_PER_BYTE)
+    );
+    assert_eq!(
+        bound(&retained(), RETAINED_M - 1),
+        Ok(1_048_584 - READ_PER_BYTE)
+    );
+}
+
+#[test]
+fn a_second_read_is_unsupported() {
+    let mut intent = retained();
+    intent.steps.push(read_step("replaceRange.step.1"));
+    intent.execution_order = Some(order(&[STEP_ID, "replaceRange.step.1", REQUIRE_ID]));
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::OneRead)
+    );
+}
+
+#[test]
+fn a_constant_operand_is_unsupported() {
+    let mut intent = retained();
+    intent.requirements = vec![requirement(equality(
+        read_binding(),
+        CoreExpr::Const(CoreValue::Bytes(b"text".to_vec())),
+    ))];
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::Operands)
+    );
+}
+
+#[test]
+fn control_expressions_as_operands_are_unsupported() {
+    let if_operand = CoreExpr::If {
+        predicate: Box::new(CorePredicate::True),
+        then_value: Box::new(input_field("expected")),
+        else_value: Box::new(input_field("expected")),
+    };
+    let match_operand = CoreExpr::Match {
+        scrutinee: Box::new(input_field("choice")),
+        arms: Vec::new(),
+    };
+    let fold_operand = CoreExpr::Fold {
+        initial: Box::new(input_field("expected")),
+        step: "step".to_owned(),
+        bound: 1,
+        state_type: READ_TYPE.to_owned(),
+    };
+    for operand in [if_operand, match_operand, fold_operand] {
+        let mut intent = retained();
+        intent.requirements = vec![requirement(equality(read_binding(), operand))];
+        assert_eq!(
+            bound(&intent, RETAINED_M),
+            unsupported(BoundDomainRule::Operands)
+        );
+    }
+}
+
+#[test]
+fn control_entries_in_the_order_are_unsupported() {
+    let mut intent = retained();
+    intent.execution_order = Some(vec![
+        TargetIrOrderEntry::Instruction(STEP_ID.to_owned()),
+        TargetIrOrderEntry::Branch(TargetIrBranchEntry {
+            id: "replaceRange.branch.0".to_owned(),
+            predicate: CorePredicate::True,
+            then_entries: vec![TargetIrOrderEntry::Instruction(REQUIRE_ID.to_owned())],
+            else_entries: Vec::new(),
+        }),
+    ]);
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::Order)
+    );
+}
+
+#[test]
+fn a_comparison_other_than_equality_is_unsupported() {
+    let mut intent = retained();
+    intent.requirements = vec![requirement(CorePredicate::Compare {
+        op: CompareOp::Ne,
+        left: read_binding(),
+        right: input_field("expected"),
+    })];
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::OneEqualityRequirement)
+    );
+}
+
+#[test]
+fn the_requirement_before_the_read_is_unsupported() {
+    for ids in [&[REQUIRE_ID, STEP_ID][..], &[STEP_ID][..]] {
+        let mut intent = retained();
+        intent.execution_order = Some(order(ids));
+        assert_eq!(
+            bound(&intent, RETAINED_M),
+            unsupported(BoundDomainRule::Order)
+        );
+    }
+    let mut legacy = retained();
+    legacy.execution_order = None;
+    assert_eq!(
+        bound(&legacy, RETAINED_M),
+        unsupported(BoundDomainRule::Order)
+    );
+}
+
+#[test]
+fn a_nonempty_input_constraint_is_unsupported() {
+    let mut intent = retained();
+    intent.input_constraints = vec![InputConstraint {
+        coordinate: "jedit.text@1.ReplaceRange.where.0".to_owned(),
+        source: InputConstraintSource::Where,
+        predicate: CorePredicate::True,
+    }];
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::NoInputConstraints)
+    );
+}
+
+#[test]
+fn extra_intent_tables_are_unsupported() {
+    let mut bindings = retained();
+    bindings.pure_bindings = vec![TargetIrPureBinding {
+        id: "replaceRange.binding.0".to_owned(),
+        binding: local("local.1", "copy", READ_TYPE),
+        value: input_field("expected"),
+        failure_arms: BTreeMap::new(),
+    }];
+    let mut actions = retained();
+    actions.external_action_requests = vec![external_action()];
+    for intent in [bindings, actions] {
+        assert_eq!(
+            bound(&intent, RETAINED_M),
+            unsupported(BoundDomainRule::IntentFields)
+        );
+    }
+}
+
+#[test]
+fn a_read_that_is_not_a_bounded_node_atom_read_is_unsupported() {
+    let mut other_intrinsic = retained();
+    "echo.dpo@1.outgoing-edge-read".clone_into(&mut other_intrinsic.steps[0].target_intrinsic);
+    assert_eq!(
+        bound(&other_intrinsic, RETAINED_M),
+        unsupported(BoundDomainRule::OneRead)
+    );
+    let mut unknown_type = types(RETAINED_M);
+    unknown_type.types = BTreeMap::from([(
+        READ_TYPE.to_owned(),
+        CoreType::String {
+            max: RETAINED_M,
+            canonical: "raw-utf8".to_owned(),
+        },
+    )]);
+    assert_eq!(
+        typed_read_semantic_bound(&unknown_type, &retained()),
+        unsupported(BoundDomainRule::OneRead)
+    );
+}
+
+#[test]
+fn a_result_or_basis_outside_the_domain_is_unsupported() {
+    let mut result = retained();
+    result.result = input_field("expected");
+    let mut basis = retained();
+    basis.basis = None;
+    let mut constant_basis = retained();
+    constant_basis.basis = Some(CoreExpr::Const(CoreValue::Null));
+    for intent in [result, basis, constant_basis] {
+        assert_eq!(
+            bound(&intent, RETAINED_M),
+            unsupported(BoundDomainRule::ResultAndBasis)
+        );
+    }
+}
+
+#[test]
+fn refusals_become_invalid_bound_compiler_errors() {
+    let span = amblicit_syntax::Span { start: 0, end: 0 };
+    let cases = [
+        (
+            SemanticBoundError::Overflow {
+                event: ChargedEvent::Guard,
+            },
+            "Overflow",
+        ),
+        (
+            SemanticBoundError::MissingPrice {
+                event: ChargedEvent::Comparison,
+            },
+            "MissingPrice",
+        ),
+        (
+            SemanticBoundError::UnsupportedConstruct {
+                rule: BoundDomainRule::Order,
+            },
+            "UnsupportedConstruct",
+        ),
+    ];
+    for (refusal, subreason) in cases {
+        let error = refusal.to_compiler_error(span);
+        assert_eq!(error.kind, CompilerErrorKind::InvalidBound);
+        assert!(error.message.contains(subreason), "{}", error.message);
+    }
+}
+
+#[test]
+fn compiler_bound_agrees_with_the_reference_oracle() {
+    // Independence check: the oracle translates Echo's retained package with
+    // its own decoder and computes its own static bound; the compiler computes
+    // U from its own representation. Neither value is derived from the other.
+    let hex = include_str!(
+        "../../ambyte-oracle/src/tests/fixtures/node-atom-read/single-executable-operation-package.hex"
+    );
+    let package: Vec<u8> = hex
+        .trim()
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect();
+    let pin = ambyte_oracle::package::package_digest(&package);
+    let translation = ambyte_oracle::package::translate(&package, pin).unwrap();
+    let oracle = ambyte_oracle::static_bound::program_bound(
+        &translation.plan,
+        &ambyte_oracle::tariff::Tariff::ambyte_v2(),
+    )
+    .unwrap();
+    assert_eq!(bound(&retained(), RETAINED_M), Ok(oracle.charge));
+}
+
+fn external_action() -> TargetIrExternalActionRequest {
+    let resource = amblicit_syntax::ResourceRef {
+        coordinate: "example.action@1".to_owned(),
+        digest: None,
+    };
+    TargetIrExternalActionRequest {
+        id: "replaceRange.action.0".to_owned(),
+        binding: local("local.2", "action", "example.Action"),
+        operation: resource.clone(),
+        input_type: "example.Input".to_owned(),
+        settlement_type: "example.Settlement".to_owned(),
+        input_schema: resource.clone(),
+        settlement_schema: resource.clone(),
+        input: input_field("expected"),
+        authority_scope: input_field("expected"),
+        basis: input_field("basis"),
+        budget: amblicit_syntax::CoreExternalActionBudget {
+            max_settlement_bytes: input_field("limit"),
+            max_attempts: input_field("attempts"),
+        },
+        reconciliation_law: resource,
+    }
+}

@@ -17,6 +17,16 @@ Missing or disjunctive proof refuses raw Core with
 `InvalidCoreIdentity` and no Target artifact. Source compilation is not proof
 at this boundary. Provider and runtime support remain separate. [TIR-REQ-056]
 
+The compiler computes the semantic bound `U` of a bounded typed read with
+`typed_read_semantic_bound`, under `ambyte-tariff/2` and over Echo ruling
+C008's domain: one `echo.dpo@1.node-atom-read` step bound to a `Bytes` type
+of maximum `M`, one terminal `==` requirement whose operands are the read
+binding or one input field, the read ordered before the requirement, no input
+constraints, pure bindings or external action requests. `U` is
+`(5 + M) + 2 + 1`, added event by event with checked `u64` arithmetic; any
+other intent refuses with `UnsupportedConstruct`, and overflow refuses with
+`Overflow`. `U` is not emitted into any artifact. [TIR-REQ-082]
+
 The current target IR implementation is deliberately narrow:
 
 - selected target profile: `echo.dpo@1`, `echo.dpo@2`, or
