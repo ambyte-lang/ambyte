@@ -1,34 +1,178 @@
 //! This module owns the typed read's emitted bound: the `semanticBound` value
-//! of a Target IR intent (Echo's ruling C008, "The two fields", Table 55) and
-//! the rule that decides which intents carry it.
+//! of a Target IR intent (Echo's ruling C008, "The two fields", Table 55), and
+//! the decision, by Echo's ruling C012, of which intents carry it.
 //!
 //! The value is computed by `typed_read_semantic_bound` and is never an input
 //! to that calculation. It is tagged with the one tariff the calculation
 //! prices, [`SemanticBoundTariff::AmbyteTariff2`]; no compiler input selects a
 //! tariff.
 //!
-//! # Which intents carry it
+//! # Which intents carry it (ruling C012)
 //!
-//! An intent carries `semanticBound` exactly when one of its target steps
-//! calls `echo.dpo@1.node-atom-read`. The compiler does not read the lowering
-//! configuration that names Echo's program kind; under `echo.dpo@1` that read
-//! intrinsic belongs to the bounded-read kind alone, and `echo.dpo@2` (whose
-//! read intrinsic is `echo.dpo@2.node-atom-read`) admits only authored effect
-//! programs. Such an intent must lie in the bound's domain: a calculation
-//! failure refuses lowering with `InvalidBound` and no artifact, never an
-//! intent without the field or with zero units. Every other intent, including
-//! every `echo.dpo@2` intent, carries no field.
+//! The kind of an intent is a value of the lowering configuration, not a
+//! property of the program: Echo's lowerer dispatches on the configuration's
+//! `apiVersion` and `programKind` before it reads the program, and an authored
+//! effect program under `echo.dpo@1` may contain the same
+//! `echo.dpo@1.node-atom-read` step as a bounded read. So the application
+//! build classifies the configuration it selected and digest-checked
+//! ([`classify_lowering_configuration`]) and passes the resulting
+//! [`ProgramKindFact`] to emission. Paths without a configuration pass
+//! [`ProgramKindFact::NoConfiguration`]; that never certifies another kind.
 //!
-//! The lowering ceilings `maxReads`, `maxReadBytes` and `graphReads` live in
-//! the lowering configuration, which the compiler does not see; the lowerer
-//! and Echo's admission enforce them, and none of them enters `U`.
+//! An intent that need not carry the field gets none, and the calculation is
+//! not run on it. An intent that must carry it gets the computed bound, or
+//! lowering refuses with `InvalidBound` and no artifact: never an omission
+//! and never zero units. Whether a graph-read configuration must carry it is
+//! decided in one place, `bound_requirement`.
+//!
+//! The lowering ceilings `maxReads`, `maxReadBytes` and `graphReads` are not
+//! inputs of the calculation, and none of them enters `U`. The lowerer
+//! validates them; only the presence of `graphReads` is read here.
 
 use std::fmt;
 
+use crate::canonical::{decode_canonical_cbor, CanonicalValue};
 use crate::core_ir::CoreModule;
+use crate::ECHO_DPO_TARGET_PROFILE;
 
-use super::semantic_bound::{typed_read_semantic_bound, SemanticBoundError, NODE_ATOM_READ};
+use super::semantic_bound::{typed_read_semantic_bound, BoundDomainRule, SemanticBoundError};
 use super::TargetIrIntent;
+
+/// The `apiVersion` of Echo's lowering configurations.
+const ECHO_LOWERING_CONFIGURATION_API: &str = "echo.operation-lowering-configuration/v1";
+/// The `programKind` of Echo's bounded-read kind.
+const BOUNDED_READ_PROGRAM_KIND: &str = "compiler-produced-bounded-read/v1";
+
+/// What the selected lowering configuration says about the bounded-read kind.
+/// A fact of one build and its one selected configuration (ruling C012,
+/// rule 1); it is never cached, defaulted from another build or derived from
+/// the program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramKindFact {
+    /// This path has no configuration (projection, the configuration-free
+    /// goldens, direct library lowering). It does not certify that the
+    /// program is of another kind.
+    NoConfiguration,
+    /// The selected configuration establishes a kind other than the bounded
+    /// read, or the target profile is not `echo.dpo@1`.
+    OtherKind,
+    /// `programKind` `compiler-produced-bounded-read/v1` under `echo.dpo@1`.
+    BoundedRead {
+        /// The configuration has a `graphReads` key, whatever its value.
+        declares_graph_reads: bool,
+    },
+}
+
+/// Why a selected configuration acquires no classification; the build fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoweringConfigurationError {
+    /// The bytes do not decode as canonical CBOR.
+    NotCanonicalCbor,
+    /// The value is not a map.
+    NotAMap,
+    /// There is no text `apiVersion`.
+    MissingApiVersion,
+    /// An Echo lowering configuration has no text `programKind`.
+    MissingProgramKind,
+}
+
+impl fmt::Display for LoweringConfigurationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NotCanonicalCbor => "the target configuration is not canonical CBOR",
+            Self::NotAMap => "the target configuration is not a map",
+            Self::MissingApiVersion => "the target configuration has no text `apiVersion`",
+            Self::MissingProgramKind => "the Echo lowering configuration has no text `programKind`",
+        })
+    }
+}
+
+impl std::error::Error for LoweringConfigurationError {}
+
+/// Classify the configuration a build selected and digest-checked, with the
+/// predicate of Echo's lowerer (ruling C012, rule 1): the bounded-read kind
+/// exactly when the target profile is `echo.dpo@1`, `apiVersion` is
+/// `echo.operation-lowering-configuration/v1` and `programKind` is
+/// `compiler-produced-bounded-read/v1`. Only the classification is
+/// established; every other validation stays the lowerer's.
+///
+/// Under any other target profile the kind cannot occur, so the bytes are not
+/// read. Under `echo.dpo@1` a configuration with another text `apiVersion`
+/// (such as a workspace request profile, which has no `programKind`) is
+/// another kind.
+///
+/// # Errors
+/// [`LoweringConfigurationError`] under `echo.dpo@1` when the bytes are not a
+/// canonical CBOR map with a text `apiVersion`, or when an Echo lowering
+/// configuration has no text `programKind`.
+pub fn classify_lowering_configuration(
+    target_profile: &str,
+    configuration: &[u8],
+) -> Result<ProgramKindFact, LoweringConfigurationError> {
+    if target_profile != ECHO_DPO_TARGET_PROFILE {
+        return Ok(ProgramKindFact::OtherKind);
+    }
+    let value = decode_canonical_cbor(configuration)
+        .map_err(|_| LoweringConfigurationError::NotCanonicalCbor)?;
+    let CanonicalValue::Map(entries) = value else {
+        return Err(LoweringConfigurationError::NotAMap);
+    };
+    let text = |key: &str| {
+        entries
+            .iter()
+            .find_map(|(name, value)| match (name, value) {
+                (CanonicalValue::Text(name), CanonicalValue::Text(value)) if name == key => {
+                    Some(value.as_str())
+                }
+                _ => None,
+            })
+    };
+    let api_version = text("apiVersion").ok_or(LoweringConfigurationError::MissingApiVersion)?;
+    if api_version != ECHO_LOWERING_CONFIGURATION_API {
+        return Ok(ProgramKindFact::OtherKind);
+    }
+    let program_kind = text("programKind").ok_or(LoweringConfigurationError::MissingProgramKind)?;
+    if program_kind != BOUNDED_READ_PROGRAM_KIND {
+        return Ok(ProgramKindFact::OtherKind);
+    }
+    let declares_graph_reads = entries
+        .iter()
+        .any(|(name, _)| *name == CanonicalValue::Text("graphReads".to_owned()));
+    Ok(ProgramKindFact::BoundedRead {
+        declares_graph_reads,
+    })
+}
+
+/// What an intent of a build's kind must do about `semanticBound`.
+enum BoundRequirement {
+    /// Carry no field; the calculation is not run.
+    NoField,
+    /// Carry the computed bound, or refuse with `InvalidBound`.
+    Compute,
+    /// Refuse with `InvalidBound`: the configuration is outside the domain.
+    Refuse(BoundDomainRule),
+}
+
+/// The one decision point of ruling C012, rule 2: which kinds must carry
+/// `semanticBound`.
+///
+/// State "N2 pending" (flyingrobots/echo#1097, proposal N2, awaiting the
+/// owner): every bounded-read intent must carry it, including one whose
+/// configuration declares `graphReads`. C008's domain check D8 refuses such a
+/// configuration, so its build fails with `InvalidBound`. If the owner adopts
+/// N2, the `declares_graph_reads: true` arm becomes `NoField`, and nothing
+/// else changes.
+fn bound_requirement(kind: ProgramKindFact) -> BoundRequirement {
+    match kind {
+        ProgramKindFact::BoundedRead {
+            declares_graph_reads: false,
+        } => BoundRequirement::Compute,
+        ProgramKindFact::BoundedRead {
+            declares_graph_reads: true,
+        } => BoundRequirement::Refuse(BoundDomainRule::GraphReads),
+        ProgramKindFact::NoConfiguration | ProgramKindFact::OtherKind => BoundRequirement::NoField,
+    }
+}
 
 /// The tariff a [`SemanticBound`] is counted in. Closed: the compiler prices
 /// exactly one tariff, so every value of this type is supported.
@@ -93,18 +237,19 @@ pub struct SemanticBound {
     pub units: u64,
 }
 
-/// The bound an intent must carry: `None` for an intent without an
-/// `echo.dpo@1.node-atom-read` step, otherwise the computed bound.
+/// The bound an intent must carry: `None`, without running the calculation,
+/// when the build's kind does not require it; otherwise the computed bound.
 pub(super) fn intent_semantic_bound(
     core: &CoreModule,
     intent: &TargetIrIntent,
+    kind: ProgramKindFact,
 ) -> Result<Option<SemanticBound>, SemanticBoundError> {
-    if !intent
-        .steps
-        .iter()
-        .any(|step| step.target_intrinsic == NODE_ATOM_READ)
-    {
-        return Ok(None);
+    match bound_requirement(kind) {
+        BoundRequirement::NoField => return Ok(None),
+        BoundRequirement::Refuse(rule) => {
+            return Err(SemanticBoundError::UnsupportedConstruct { rule });
+        }
+        BoundRequirement::Compute => {}
     }
     typed_read_semantic_bound(core, intent).map(|units| {
         Some(SemanticBound {

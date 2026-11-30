@@ -28,7 +28,10 @@ mod unsigned_subtraction;
 mod variant_constructors;
 mod variant_matches;
 
-pub use emitted_bound::{SemanticBound, SemanticBoundTariff, UnsupportedTariff};
+pub use emitted_bound::{
+    classify_lowering_configuration, LoweringConfigurationError, ProgramKindFact, SemanticBound,
+    SemanticBoundTariff, UnsupportedTariff,
+};
 pub use semantic_bound::{
     typed_read_semantic_bound, BoundDomainRule, ChargedEvent, SemanticBoundError,
 };
@@ -545,8 +548,9 @@ pub struct TargetIrIntent {
     pub steps: Vec<TargetIrStep>,
     pub external_action_requests: Vec<TargetIrExternalActionRequest>,
     pub result: CoreExpr,
-    /// The typed read's bound `U` (`semanticBound`): present exactly when a
-    /// step calls `echo.dpo@1.node-atom-read`, absent in every other intent.
+    /// The typed read's bound `U` (`semanticBound`): present exactly when the
+    /// build's lowering configuration selects a kind that requires it (Echo
+    /// ruling C012), absent in every other intent.
     pub semantic_bound: Option<SemanticBound>,
 }
 
@@ -648,6 +652,19 @@ pub fn lower_to_target_ir(
     core: &CoreModule,
     facts: &TargetIrLoweringFacts,
 ) -> TargetLoweringReport {
+    lower_to_target_ir_for_program_kind(core, facts, ProgramKindFact::NoConfiguration)
+}
+
+/// Lower like [`lower_to_target_ir`], for a build whose selected lowering
+/// configuration was classified as `kind` (ruling C012). An intent of a kind
+/// that must carry `semanticBound` gets the computed bound, or lowering
+/// refuses with [`TargetLoweringFailureKind::InvalidBound`] and no artifact.
+#[must_use]
+pub fn lower_to_target_ir_for_program_kind(
+    core: &CoreModule,
+    facts: &TargetIrLoweringFacts,
+    kind: ProgramKindFact,
+) -> TargetLoweringReport {
     let target_selection = match validate_target_selection(facts) {
         Ok(target_selection) => target_selection,
         Err(failures) => return unsupported(failures),
@@ -708,7 +725,7 @@ pub fn lower_to_target_ir(
             &context,
             &mut failures,
         );
-        match emitted_bound::intent_semantic_bound(core, &lowered) {
+        match emitted_bound::intent_semantic_bound(core, &lowered, kind) {
             Ok(bound) => lowered.semantic_bound = bound,
             Err(error) => failures.push(TargetLoweringFailure {
                 kind: TargetLoweringFailureKind::InvalidBound,

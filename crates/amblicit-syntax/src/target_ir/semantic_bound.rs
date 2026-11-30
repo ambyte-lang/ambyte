@@ -13,12 +13,14 @@
 //!
 //! Domain check D8 (`graphReads`) and the lowering ceilings `maxReads` and
 //! `maxReadBytes` are lowering configuration, outside the intent. This helper
-//! neither observes nor enforces them; the configuration-aware lowerer and
-//! Echo's admission must. No operational ceiling ever enters `U`: of C008's
-//! five ceilings, the three the intent carries (`core_evaluation_budget`) are
-//! read by nothing here. The calculator accepts any `M`, including values
-//! Echo's read decoder refuses (above 67,108,864), because C008's overflow
-//! vectors are calculator-level.
+//! neither observes nor enforces them. The compiler's application build
+//! applies D8 when it classifies the selected configuration (Echo ruling
+//! C012; `emitted_bound`), and the configuration-aware lowerer and Echo's
+//! admission enforce D8 and the ceilings again. No operational ceiling ever
+//! enters `U`: of C008's five ceilings, the three the intent carries
+//! (`core_evaluation_budget`) are read by nothing here. The calculator accepts
+//! any `M`, including values Echo's read decoder refuses (above 67,108,864),
+//! because C008's overflow vectors are calculator-level.
 //!
 //! # Every field and variant the intent can carry
 //!
@@ -130,7 +132,7 @@ use super::{
 };
 
 /// The one read intrinsic of the domain (ruling C008, D3).
-pub(super) const NODE_ATOM_READ: &str = "echo.dpo@1.node-atom-read";
+const NODE_ATOM_READ: &str = "echo.dpo@1.node-atom-read";
 
 /// A charged event of the domain, in `executionOrder` (ruling C008, Table 52).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +165,10 @@ pub enum BoundDomainRule {
     Order,
     /// D7: the result is the read binding and the basis a chain of input fields.
     ResultAndBasis,
+    /// D8: the lowering configuration declares no `graphReads`. The intent
+    /// cannot show this; the application build's classification of the
+    /// configuration does (`emitted_bound`), never this calculation.
+    GraphReads,
 }
 
 /// Why the compiler could not compute `U`.

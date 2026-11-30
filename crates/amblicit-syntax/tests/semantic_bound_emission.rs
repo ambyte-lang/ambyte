@@ -1,8 +1,12 @@
 //! The compiler writes the typed read's bound `U` into its Target IR intent.
 //!
 //! Boundary: the compiler's Target IR output, produced from authored source
-//! through the public lawpack path (`author_lawpack`, `compile_to_core`,
-//! `lower_to_target_ir`) and encoded by `encode_target_ir_artifact`. The
+//! through the public lawpack path (`author_lawpack`, `compile_to_core`), the
+//! classification of the lawpack's own digest-bound lowering configuration
+//! (`classify_lowering_configuration`) and `lower_to_target_ir_for_program_kind`,
+//! the two calls the application build makes after its digest check, and
+//! encoded by `encode_target_ir_artifact`. Witnesses W1 to W8 are those of
+//! Echo ruling C012, Table 56b. The
 //! retained program's source and lawpack are copied byte for byte from Echo
 //! (`fixtures/lang/bounded-read/README.md`); no Target IR is built by hand.
 //!
@@ -16,12 +20,13 @@
 )]
 
 use amblicit_syntax::{
-    author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
-    encode_target_ir_artifact, lower_to_target_ir, parse_module, prepare_lawpack_compilation,
+    author_lawpack, classify_lowering_configuration, compile_to_core, decode_lawpack_adapter,
+    decode_lawpack_bundle, encode_canonical_cbor, encode_target_ir_artifact,
+    lower_to_target_ir_for_program_kind, parse_module, prepare_lawpack_compilation, CanonicalValue,
     CompilerError, CompilerErrorKind, CompilerStage, LawpackArtifactKind,
-    LawpackAuthoringDefinition, SemanticBound, SemanticBoundTariff, TargetIrArtifact,
-    TargetLoweringFailure, TargetLoweringFailureKind, TargetLoweringReport, TargetLoweringStatus,
-    UnsupportedTariff,
+    LawpackAuthoringDefinition, LoweringConfigurationError, ProgramKindFact, SemanticBound,
+    SemanticBoundTariff, TargetIrArtifact, TargetLoweringFailure, TargetLoweringFailureKind,
+    TargetLoweringReport, TargetLoweringStatus, UnsupportedTariff,
 };
 
 const SOURCE: &str = include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
@@ -66,10 +71,39 @@ fn compile_retained(definition: &LawpackAuthoringDefinition) -> TargetLoweringRe
     compile(definition, SOURCE, "echo.dpo@1").expect("compiles to Core")
 }
 
+/// The lowering configuration the lawpack authors, `echo-config`.
+fn configuration_mut(definition: &mut LawpackAuthoringDefinition) -> &mut serde_json::Value {
+    &mut definition
+        .local_resources
+        .iter_mut()
+        .find(|resource| resource.name == "echo-config")
+        .expect("echo-config")
+        .value
+}
+
+/// Compile under the lawpack's own selected configuration, as the
+/// application build does.
 fn compile(
     definition: &LawpackAuthoringDefinition,
     source: &str,
     target_profile: &str,
+) -> Result<TargetLoweringReport, Vec<CompilerError>> {
+    compile_as(definition, source, target_profile, Configuration::Selected)
+}
+
+#[derive(Clone, Copy)]
+enum Configuration {
+    /// Classify the authored, digest-bound `echo-config` bytes.
+    Selected,
+    /// A path with no configuration.
+    Absent,
+}
+
+fn compile_as(
+    definition: &LawpackAuthoringDefinition,
+    source: &str,
+    target_profile: &str,
+    configuration: Configuration,
 ) -> Result<TargetLoweringReport, Vec<CompilerError>> {
     let authored = author_lawpack(definition, &[]).expect("author the retained lawpack");
     let manifest = authored.artifact(LawpackArtifactKind::Manifest).unwrap();
@@ -88,7 +122,26 @@ fn compile(
     let preparation =
         prepare_lawpack_compilation(&module, &bundle, &adapter).expect("exact closure");
     let core = compile_to_core(&module, preparation.compiler_context())?;
-    Ok(lower_to_target_ir(&core, preparation.target_ir_facts()))
+    let kind = match configuration {
+        Configuration::Absent => ProgramKindFact::NoConfiguration,
+        Configuration::Selected => {
+            let bytes = authored
+                .artifacts()
+                .iter()
+                .find(|artifact| {
+                    artifact.kind() == LawpackArtifactKind::LocalResource
+                        && artifact.path() == "echo-operation-configuration.cbor"
+                })
+                .expect("the authored lowering configuration")
+                .bytes();
+            classify_lowering_configuration(target_profile, bytes).expect("classified")
+        }
+    };
+    Ok(lower_to_target_ir_for_program_kind(
+        &core,
+        preparation.target_ir_facts(),
+        kind,
+    ))
 }
 
 fn lowered(report: TargetLoweringReport) -> TargetIrArtifact {
@@ -298,5 +351,139 @@ fn the_supported_tariff_reads_back_as_its_identifier() {
         SemanticBoundTariff::from_identifier("ambyte-tariff/2")
             .map(SemanticBoundTariff::identifier),
         Ok("ambyte-tariff/2")
+    );
+}
+
+#[test]
+fn the_same_read_under_an_effect_configuration_carries_no_bound() {
+    // C012 W2: the kind is the configuration's, not the program's.
+    let mut definition = definition();
+    configuration_mut(&mut definition)["programKind"] = "edict-effect-program/v1".into();
+    let artifact = lowered(compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core"));
+    assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
+}
+
+#[test]
+fn a_build_without_a_configuration_carries_no_bound() {
+    // C012 W7: projection without a configuration; this certifies nothing
+    // about the kind, and the lowerer refuses such Target IR for a bounded read.
+    let report = compile_as(&definition(), SOURCE, "echo.dpo@1", Configuration::Absent)
+        .expect("compiles to Core");
+    assert_eq!(lowered(report).intents["replaceRange"].semantic_bound, None);
+}
+
+#[test]
+fn a_program_outside_the_domain_under_a_bounded_read_configuration_is_refused() {
+    // C012 W6: two reads (D3) under a bounded-read configuration without
+    // `graphReads`.
+    let source = SOURCE.replace(
+        "  require actual",
+        "  let again: text.FactBytes = text.readFact(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
+    );
+    let report = compile(&definition(), &source, "echo.dpo@1").expect("compiles to Core");
+    assert_eq!(
+        report.artifact, None,
+        "no intent is emitted without its bound"
+    );
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
+}
+
+/// C012 W8 in state "N2 pending" (flyingrobots/echo#1097): a bounded-read
+/// configuration that declares `graphReads` is outside C008's domain (D8), so
+/// the build fails with `InvalidBound` and no artifact. If the owner adopts
+/// N2, this expectation flips: lowered, with no field.
+#[test]
+fn a_bounded_read_configuration_declaring_graph_reads_is_refused_while_n2_is_pending() {
+    let mut definition = definition();
+    configuration_mut(&mut definition)["graphReads"] = serde_json::json!({});
+    let report = compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core");
+    assert_eq!(report.artifact, None);
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (GraphReads)")
+    );
+}
+
+fn configuration_bytes(entries: Vec<(&str, CanonicalValue)>) -> Vec<u8> {
+    encode_canonical_cbor(&CanonicalValue::Map(
+        entries
+            .into_iter()
+            .map(|(key, value)| (CanonicalValue::Text(key.to_owned()), value))
+            .collect(),
+    ))
+    .expect("canonical configuration")
+}
+
+fn text(value: &str) -> CanonicalValue {
+    CanonicalValue::Text(value.to_owned())
+}
+
+#[test]
+fn a_configuration_that_is_not_canonical_cbor_is_not_classified() {
+    // C012 W4: a non-minimal integer header (`18 01` for 1).
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@1", &[0xa1, 0x61, 0x61, 0x18, 0x01]),
+        Err(LoweringConfigurationError::NotCanonicalCbor)
+    );
+}
+
+#[test]
+fn an_echo_configuration_without_program_kind_is_not_classified() {
+    let bytes = configuration_bytes(vec![(
+        "apiVersion",
+        text("echo.operation-lowering-configuration/v1"),
+    )]);
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@1", &bytes),
+        Err(LoweringConfigurationError::MissingProgramKind)
+    );
+}
+
+#[test]
+fn an_echo_configuration_whose_program_kind_is_not_text_is_not_classified() {
+    let bytes = configuration_bytes(vec![
+        (
+            "apiVersion",
+            text("echo.operation-lowering-configuration/v1"),
+        ),
+        ("programKind", CanonicalValue::Integer(1)),
+    ]);
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@1", &bytes),
+        Err(LoweringConfigurationError::MissingProgramKind)
+    );
+}
+
+#[test]
+fn a_configuration_without_api_version_is_not_classified() {
+    let bytes = configuration_bytes(vec![(
+        "programKind",
+        text("compiler-produced-bounded-read/v1"),
+    )]);
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@1", &bytes),
+        Err(LoweringConfigurationError::MissingApiVersion)
+    );
+}
+
+#[test]
+fn graph_reads_is_classified_by_key_presence() {
+    // C012 rule 1: presence of the key, not its value.
+    let bytes = configuration_bytes(vec![
+        (
+            "apiVersion",
+            text("echo.operation-lowering-configuration/v1"),
+        ),
+        ("programKind", text("compiler-produced-bounded-read/v1")),
+        ("graphReads", CanonicalValue::Null),
+    ]);
+    assert_eq!(
+        classify_lowering_configuration("echo.dpo@1", &bytes),
+        Ok(ProgramKindFact::BoundedRead {
+            declares_graph_reads: true
+        })
     );
 }

@@ -19,14 +19,13 @@ use amblicit_provider_schema::{ProviderArtifactSchemaRegistry, ResolvedProviderS
 use amblicit_syntax::{
     bind_target_provider_manifest, compile_to_core, decode_canonical_cbor, decode_lawpack_adapter,
     decode_lawpack_bundle, digest_canonical_artifact, encode_core_module,
-    encode_target_ir_artifact, lower_to_target_ir, prepare_lawpack_compilation,
-    select_provider_component, validate_lawpack_dependency_graph,
-    validate_provider_lowering_request, validate_provider_verification_request,
-    verify_result_projection, CanonicalValue, ProviderArtifact, ProviderArtifactBinding,
-    ProviderArtifactKind, ProviderArtifactRef, ProviderBoundArtifact, ProviderDigest,
-    ProviderDigestAlgorithm, ProviderInvocationKind, ProviderLoweringInvocationContract,
-    ProviderLoweringOutputKind, ProviderLoweringOutputRequest, ProviderLoweringRequest,
-    ProviderResourceRef, ProviderResponseLimits, ProviderSemanticInput,
+    encode_target_ir_artifact, prepare_lawpack_compilation, select_provider_component,
+    validate_lawpack_dependency_graph, validate_provider_lowering_request,
+    validate_provider_verification_request, verify_result_projection, CanonicalValue,
+    ProviderArtifact, ProviderArtifactBinding, ProviderArtifactKind, ProviderArtifactRef,
+    ProviderBoundArtifact, ProviderDigest, ProviderDigestAlgorithm, ProviderInvocationKind,
+    ProviderLoweringInvocationContract, ProviderLoweringOutputKind, ProviderLoweringOutputRequest,
+    ProviderLoweringRequest, ProviderResourceRef, ProviderResponseLimits, ProviderSemanticInput,
     ProviderSemanticInputBinding, ProviderSemanticInputKind,
     ProviderVerificationInvocationContract, ProviderVerificationOutputKind,
     ProviderVerificationOutputRequest, ProviderVerificationRequest, ResultProjectionArtifact,
@@ -389,7 +388,15 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
     let configuration =
         single_configuration_for_core(adapter.operation_profiles(), adapter.effects(), &core)?;
     validate_target_configuration_binding(configuration, &loaded.configuration_bytes)?;
-    let target_ir_report = lower_to_target_ir(&core, &target_facts);
+    // Echo ruling C012: the kind is a fact of this build's selected,
+    // digest-checked configuration, carried to emission and nowhere else.
+    let program_kind = amblicit_syntax::classify_lowering_configuration(
+        &target_facts.target_profile.coordinate,
+        &loaded.configuration_bytes,
+    )
+    .map_err(|error| failure("TargetConfigurationInvalid", error.to_string()))?;
+    let target_ir_report =
+        amblicit_syntax::lower_to_target_ir_for_program_kind(&core, &target_facts, program_kind);
     if target_ir_report.status != TargetLoweringStatus::Lowered {
         return Err(failure(
             "TargetLoweringFailed",

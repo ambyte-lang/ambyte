@@ -1,12 +1,15 @@
 //! This module owns the source of the typed-read Target IR golden: the
 //! retained `node-atom-read` program, compiled from its authored source and
 //! lawpack (`fixtures/lang/bounded-read/`) through the public lawpack path,
-//! as an application build does under `echo.dpo@1`.
+//! as an application build does under `echo.dpo@1`. Unlike the
+//! configuration-free goldens, it supplies the kind its lawpack's own
+//! lowering configuration establishes (Echo ruling C012, rule 3).
 
 use amblicit_syntax::{
-    author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
-    lower_to_target_ir, parse_module, prepare_lawpack_compilation, LawpackArtifactKind,
-    LawpackAuthoringDefinition, TargetIrArtifact, ECHO_DPO_TARGET_PROFILE,
+    author_lawpack, classify_lowering_configuration, compile_to_core, decode_lawpack_adapter,
+    decode_lawpack_bundle, lower_to_target_ir_for_program_kind, parse_module,
+    prepare_lawpack_compilation, LawpackArtifactKind, LawpackAuthoringDefinition, TargetIrArtifact,
+    ECHO_DPO_TARGET_PROFILE,
 };
 
 const SOURCE: &str = include_str!("../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
@@ -43,7 +46,17 @@ pub(crate) fn bounded_read_target_ir() -> Result<TargetIrArtifact, String> {
         .map_err(|error| format!("prepare the bounded-read compilation: {error:?}"))?;
     let core = compile_to_core(&module, preparation.compiler_context())
         .map_err(|error| format!("compile the bounded-read source: {error:?}"))?;
-    let report = lower_to_target_ir(&core, preparation.target_ir_facts());
+    let configuration = authored
+        .artifacts()
+        .iter()
+        .find(|artifact| {
+            artifact.kind() == LawpackArtifactKind::LocalResource
+                && artifact.path() == "echo-operation-configuration.cbor"
+        })
+        .ok_or("the bounded-read lawpack has no lowering configuration")?;
+    let kind = classify_lowering_configuration(ECHO_DPO_TARGET_PROFILE, configuration.bytes())
+        .map_err(|error| format!("classify the bounded-read configuration: {error}"))?;
+    let report = lower_to_target_ir_for_program_kind(&core, preparation.target_ir_facts(), kind);
     report.artifact.ok_or_else(|| {
         format!(
             "lower the bounded-read source failed: {:?}",

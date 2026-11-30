@@ -14,11 +14,18 @@ versions still track specification maturity rather than a released product.
   `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
   `target-ir-intent-common`, and the current contract pack
   (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. An
-  intent carries the field exactly when a step calls
-  `echo.dpo@1.node-atom-read`; no other intent and no `echo.dpo@2` intent
-  carries it. A bound the calculation refuses fails lowering with the new
+  intent of the bounded-read kind must carry the field. A bound the calculation refuses fails lowering with the new
   `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
-  artifact. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
+  artifact. Which intents carry it follows Echo ruling C012: the application
+  build classifies its selected, digest-checked lowering configuration
+  (`classify_lowering_configuration`) and lowers with that fact
+  (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
+  (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) carries the field,
+  effect programs and configuration-free paths carry none and do not run the
+  calculation, a malformed Echo configuration fails the build with
+  `TargetConfigurationInvalid`, and, while the owner's proposal N2 is pending,
+  a bounded-read configuration declaring `graphReads` fails with
+  `InvalidBound`. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
   `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
   `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained
   `node-atom-read` source, copied from Echo into `fixtures/lang/bounded-read/`,

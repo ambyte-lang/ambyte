@@ -35,13 +35,26 @@ outside the intent; the lowerer and Echo's admission must enforce them.
 Lowering writes that bound into the intent as `semanticBound`, a map of
 exactly `tariff` (the text `ambyte-tariff/2`) and `units` (`U` as an unsigned
 integer), in the one current Target IR schema (`? semanticBound` in
-`target-ir-intent-common`; Echo ruling C008, Table 55). An intent carries the
-field exactly when one of its steps calls `echo.dpo@1.node-atom-read`; every
-other intent, and every `echo.dpo@2` intent, carries none. The compiler does
-not read the lowering configuration that names Echo's program kind: under
-`echo.dpo@1` that intrinsic belongs to Echo's bounded-read kind alone, and
-`echo.dpo@2` admits only authored effect programs. When such an intent is
-outside the bound's domain, lowering refuses with
+`target-ir-intent-common`; Echo ruling C008, Table 55). Which intents carry
+it is decided by Echo ruling C012 from the lowering configuration, not from
+the program: after its digest check, the application build classifies the
+configuration it selected (`classify_lowering_configuration`, with Echo's
+lowerer predicate: target profile `echo.dpo@1`, `apiVersion`
+`echo.operation-lowering-configuration/v1`, `programKind`
+`compiler-produced-bounded-read/v1`; `graphReads` by key presence) and lowers
+with that `ProgramKindFact` (`lower_to_target_ir_for_program_kind`). A
+bounded-read configuration requires the field; an effect configuration or any
+other kind gets none, and the calculation is not run. Paths without a
+configuration (`lower_to_target_ir`, the `project` command, the
+configuration-free goldens) emit no field; that is not evidence of another
+kind. Under `echo.dpo@1`, a configuration that is not a canonical CBOR map
+with a text `apiVersion`, or an Echo lowering configuration without a text
+`programKind`, fails the build with `TargetConfigurationInvalid`. While the
+owner's proposal N2 (flyingrobots/echo#1097) is pending, a bounded-read
+configuration that declares `graphReads` is outside C008's domain (D8) and
+fails with `InvalidBound`; this is one decision point in `emitted_bound`. When
+an intent that requires the field is outside the bound's domain, lowering
+refuses with
 `TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
 `InvalidBound` message naming the subreason, and emits no artifact; an intent
 is never emitted without its bound or with zero units. `Overflow` cannot be

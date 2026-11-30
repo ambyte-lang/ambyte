@@ -246,15 +246,17 @@ pub use target_ir::effect_costs::{
     TARGET_EFFECT_COST_MAX_SUM_TERMS,
 };
 pub use target_ir::{
-    lower_to_target_ir, typed_read_semantic_bound, BoundDomainRule, ChargedEvent, SemanticBound,
-    SemanticBoundError, SemanticBoundTariff, TargetEffectLowering, TargetEffectSignatureFact,
-    TargetIrArtifact, TargetIrBranchEntry, TargetIrExternalActionRequest, TargetIrForEntry,
-    TargetIrIntent, TargetIrLoweringFacts, TargetIrOrderEntry, TargetIrPureBinding,
-    TargetIrRequireFailure, TargetIrRequirement, TargetIrSemanticClosure, TargetIrStep,
-    TargetLoweringFailure, TargetLoweringFailureKind, TargetLoweringReport, TargetLoweringStatus,
-    TargetPureFunctionFact, UnsupportedTariff, ECHO_DPO_2_TARGET_PROFILE, ECHO_DPO_TARGET_PROFILE,
-    ECHO_ORDERED_SPAN_IR_DOMAIN, ECHO_SPAN_IR_DOMAIN, ECHO_STRUCTURED_SPAN_IR_DOMAIN,
-    GITWARP_COMMIT_REDUCER_IR_DOMAIN, GITWARP_REF_CRDT_TARGET_PROFILE,
+    classify_lowering_configuration, lower_to_target_ir, lower_to_target_ir_for_program_kind,
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, LoweringConfigurationError,
+    ProgramKindFact, SemanticBound, SemanticBoundError, SemanticBoundTariff, TargetEffectLowering,
+    TargetEffectSignatureFact, TargetIrArtifact, TargetIrBranchEntry,
+    TargetIrExternalActionRequest, TargetIrForEntry, TargetIrIntent, TargetIrLoweringFacts,
+    TargetIrOrderEntry, TargetIrPureBinding, TargetIrRequireFailure, TargetIrRequirement,
+    TargetIrSemanticClosure, TargetIrStep, TargetLoweringFailure, TargetLoweringFailureKind,
+    TargetLoweringReport, TargetLoweringStatus, TargetPureFunctionFact, UnsupportedTariff,
+    ECHO_DPO_2_TARGET_PROFILE, ECHO_DPO_TARGET_PROFILE, ECHO_ORDERED_SPAN_IR_DOMAIN,
+    ECHO_SPAN_IR_DOMAIN, ECHO_STRUCTURED_SPAN_IR_DOMAIN, GITWARP_COMMIT_REDUCER_IR_DOMAIN,
+    GITWARP_REF_CRDT_TARGET_PROFILE,
 };
 pub use target_profile::{
     validate_target_profile_manifest, TargetProfileConformanceFailure,
