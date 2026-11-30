@@ -262,8 +262,6 @@ class StaticLinearity(unittest.TestCase):
         self.assertGreater(U.static_bound(CFG)[0].steps, 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class ConcreteLists(unittest.TestCase):
@@ -330,3 +328,7 @@ class ConcreteViews(unittest.TestCase):
         outer = L.Struct("Outer", (("p", self.PAIR),))
         x = L.struct_view(outer, L.encode(outer, {"p": {"a": 3, "b": 4}}))
         self.assertEqual(L.encode(outer, _plain({"p": x.sub("p")})), x.base)  # type: ignore[arg-type]
+
+
+if __name__ == "__main__":
+    unittest.main()
