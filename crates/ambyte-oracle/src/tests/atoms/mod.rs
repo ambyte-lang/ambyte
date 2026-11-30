@@ -10,6 +10,7 @@
 //! The witness check compares each observation field separately and names every field that differs, so a
 //! mutant test can require that one named assertion, and no other, catches it.
 
+mod capability;
 mod mutants;
 mod pricing;
 mod representation;
