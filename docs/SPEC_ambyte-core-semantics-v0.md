@@ -79,6 +79,18 @@ The oracle also carries a second profile, the **typed-atom profile**, added for 
 
 This document keeps three facts apart: a rule is **adopted** (this is the meaning); an implementation **supports** it; there is **evidence** that it conforms. Section 7 records each one separately.
 
+### 1.4 The typed-atom profile's capability rule (proposed)
+
+**Proposed 2026-11-30 for flyingrobots/amblicit#382, not ruled.** This section states a rule for the typed-atom profile itself. It does not extend Sections 2 to 7 to that profile, and Section 1.2 stays as written. Until it is ruled, it is not adopted meaning, and no conformance claim may rest on it.
+
+**TA-Cap.** A typed-atom plan that contains a typed atom read needs the **atom-read capability**, wherever in the plan the read is. The check does not depend on which arms would be selected. The atom-read capability is distinct from the read capability of Section 3.4, and neither grants the other. This rule states no other capability a typed-atom plan needs.
+
+If the admitted context does not grant the atom-read capability, the evaluation is a violation, not an outcome. The violation is decided for the whole plan before any step fires. It replaces the observation and is reported alone, with charge 0, no reads and no proposal. It is not a language failure and has no failure occurrence.
+
+**Admission.** A host may refuse such a plan before evaluation. A refusal at admission produces no observation, and this rule does not govern it. A runtime that evaluates the plan must report the violation above.
+
+**Comparison.** Appendix A.1 defines no encoding for a violation, so the digest of this violation is not comparable between runtimes. Two runtimes agree on this case when each reports a violation of kind "capability not granted" that names the atom-read capability, with charge 0, no reads and no proposal. When the same evaluation also meets another violation condition, such as a basis other than the one the invocation names, this specification does not say which violation is named, as in Section 4.3; the runtimes then need to agree only that the result is a violation. A runtime's name for the capability, such as the oracle's `Capability::ReadAtoms`, is a representation and is not part of this rule.
+
 ## 2. Objects
 
 ### 2.1 Values and types
@@ -649,6 +661,7 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | F4 | Adopted, tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f4_bound_counts_a_comparison_that_can_fail` |
 | F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`, `f5_bound_violation_clears_reads_and_effects` (a read and a staged write are cleared) |
 | Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation` |
+| TA-Cap, typed-atom capability (1.4) | Proposed 2026-11-30 (flyingrobots/amblicit#382), not ruled; tested | `typed_read_without_read_capability_is_a_violation` (flyingrobots/amblicit#375): a plan with a typed atom read, granted only the slot read capability, gives the violation naming the atom-read capability, with charge 0, no reads and no proposal, and the oracle's admission helper refuses the same grant. Limit: one plan, with the read in the top region; no witness for a read in an unselected arm |
 | Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
 | A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
 | Key adapter (2.8) | Adopted 2026-11-29 (ADR-0003), tested | `non_canonical_literal_key_is_not_well_formed`, `non_canonical_rendered_key_is_a_violation`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation`, `gap_a_key_value_can_add_path_components`. Not tested: canonical slots in the basis itself |
