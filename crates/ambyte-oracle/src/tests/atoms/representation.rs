@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, observe, read_guard, read_guard_args,
-    read_only, typed_atom_versions, Want, DOCUMENT,
+    address, admit, admit_fixture, atoms, bytes, check_fields, grant, observe, read_guard,
+    read_guard_args, read_only, typed_atom_versions, Want, DOCUMENT,
 };
 use crate::context::{AdmissionError, AdmittedContext};
 use crate::evaluate;
@@ -47,7 +47,7 @@ fn atom_read_delivers_the_stored_bytes_and_a_typed_dependency() {
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = check_fields(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(at, b"alpha")]),
         &inv,
         &want,
@@ -69,7 +69,7 @@ fn another_type_at_the_same_node_is_a_wrong_type_failure() {
     let inv = invocation(&[("address", Value::Address(asked))], 0);
     let got = check_fields(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(stored, b"alpha")]),
         &inv,
         &want,
@@ -91,7 +91,7 @@ fn the_same_node_in_another_warp_is_missing() {
     let inv = invocation(&[("address", Value::Address(asked))], 0);
     let got = check_fields(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(stored, b"alpha")]),
         &inv,
         &want,
@@ -142,7 +142,7 @@ fn read_dependencies_order_by_kind_then_warp_node_and_type() {
     );
     let basis = atoms(&[(low, b"l"), (high, b"h")]);
     assert_eq!(
-        check_fields(&plan, &admit(&plan, flat()), &basis, &inv, &want),
+        check_fields(&plan, &admit_fixture(&plan, flat()), &basis, &inv, &want),
         Ok(())
     );
 }
@@ -157,7 +157,7 @@ fn bytes_are_equal_when_their_content_is_equal() {
         reads: vec![ReadDep::Atom(at)],
         charge: 8,
     };
-    let ctx = admit(&plan, flat());
+    let ctx = admit_fixture(&plan, flat());
     let basis = atoms(&[(at, b"alpha")]);
     assert_eq!(
         check_fields(&plan, &ctx, &basis, &read_guard_args(at, b"alpha"), &want),
@@ -184,7 +184,13 @@ fn ordering_comparison_of_two_bytes_arguments_fails_with_operand_type() {
         charge: 2,
     };
     assert_eq!(
-        check_fields(&plan, &admit(&plan, flat()), &atoms(&[]), &inv, &want),
+        check_fields(
+            &plan,
+            &admit_fixture(&plan, flat()),
+            &atoms(&[]),
+            &inv,
+            &want
+        ),
         Ok(())
     );
 }
@@ -218,7 +224,8 @@ fn bytes_slot_is_rejected() {
 fn atom_read_of_a_value_that_is_not_an_address_is_a_violation() {
     let plan = read_only(8);
     let inv = invocation(&[("address", bytes(b"not an address"))], 0);
-    let got = observe(&plan, &admit(&plan, flat()), &atoms(&[]), &inv).expect("one observation");
+    let got =
+        observe(&plan, &admit_fixture(&plan, flat()), &atoms(&[]), &inv).expect("one observation");
     assert_eq!(
         got.outcome(),
         &Outcome::Violation(Violation::MalformedPlan(
@@ -234,7 +241,7 @@ fn stored_value_longer_than_the_bound_is_a_too_large_failure() {
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = observe(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(at, b"alpha")]),
         &inv,
     )
@@ -346,7 +353,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: read 5 + cmp 2 + require 1 = 8
     let delivered = observe(
         &guard,
-        &admit(&guard, flat()),
+        &admit_fixture(&guard, flat()),
         &basis,
         &read_guard_args(present, b"alpha"),
     );
@@ -354,7 +361,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: read 5
     let missing = observe(
         &read,
-        &admit(&read, flat()),
+        &admit_fixture(&read, flat()),
         &basis,
         &invocation(&[("address", Value::Address(gone))], 0),
     );
@@ -362,7 +369,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: nothing runs
     let returned = observe(
         &echo,
-        &admit(&echo, flat()),
+        &admit_fixture(&echo, flat()),
         &basis,
         &invocation(&[("x", Value::Address(present))], 0),
     );
@@ -370,7 +377,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: read attempt 5; the five stored bytes exceed the maximum of 4, so nothing is delivered
     let too_large = observe(
         &short,
-        &admit(&short, flat()),
+        &admit_fixture(&short, flat()),
         &basis,
         &invocation(&[("address", Value::Address(present))], 0),
     );
@@ -417,7 +424,12 @@ fn tariff_1_is_unchanged_and_does_not_price_an_atom_read() {
     );
     let plan = read_only(8);
     assert_eq!(
-        AdmittedContext::admit(&plan, grant(), typed_atom_versions(), Tariff::oracle_v1()),
+        AdmittedContext::admit_with_fixture_tariff(
+            &plan,
+            grant(),
+            typed_atom_versions(),
+            Tariff::oracle_v1()
+        ),
         Err(AdmissionError::Bound(BoundError::Unpriced(
             Primitive::ReadAtom
         )))
@@ -600,7 +612,7 @@ fn host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(8);
     let op = Operation {
-        context: admit(&plan, flat()),
+        context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| ["atoms".to_owned()].into_iter().collect(),
     };
@@ -648,7 +660,7 @@ fn host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(8);
     let op = Operation {
-        context: admit(&plan, flat()),
+        context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| [String::new(), "/".to_owned()].into_iter().collect(),
     };
@@ -695,7 +707,7 @@ fn a_successful_read_under_the_root_key_alone_is_refused_outside_keys() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(8);
     let op = Operation {
-        context: admit(&plan, flat()),
+        context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| [String::new()].into_iter().collect(),
     };

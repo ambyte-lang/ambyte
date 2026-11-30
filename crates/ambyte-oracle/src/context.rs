@@ -42,21 +42,70 @@ pub enum AdmissionError {
     NotInProfile(Construct),
     /// A typed-atom plan breaks one of the static role checks S1 to S8 (specification Section 1.5, rule P1).
     Role(RoleRefusal),
+    /// The tariff is not the one the pinned profile's version set names (rule P5): the typed-atom profile
+    /// pins `ambyte-tariff/2`. Carries the tariff version found.
+    TariffNotInProfile(String),
+}
+
+/// The tariff the typed-atom profile's version set pins (specification Section 1.5, TA-Scope and rule P5).
+const TYPED_ATOM_TARIFF: &str = "ambyte-tariff/2";
+
+/// Whether admission enforces the typed-atom profile's tariff pin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TariffPin {
+    /// The public admission.
+    Enforced,
+    /// The test-only fixture route.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "constructed only by the test-only fixture route")
+    )]
+    FixtureAccepted,
 }
 
 impl AdmittedContext {
-    /// Admit a plan: check it against the pinned profile and the grant, and compute its static bound under
-    /// the tariff.
+    /// Admit a plan: check it against the pinned profile's full version set and the grant, and compute its
+    /// static bound under the tariff. This is the checked admission.
     ///
     /// # Errors
     ///
-    /// [`AdmissionError`] if the versions name no profile, the plan uses a construct outside the pinned
-    /// profile or breaks a static role check of the typed-atom profile, a needed capability is not granted or the bound cannot be computed.
+    /// [`AdmissionError`] if the versions name no profile, the tariff is not the one the typed-atom profile
+    /// pins, the plan uses a construct outside the pinned profile or breaks a static role check of the
+    /// typed-atom profile, a needed capability is not granted or the bound cannot be computed.
     pub fn admit(
         plan: &Program,
         grant: BTreeSet<Capability>,
         semantic_versions: BTreeMap<String, String>,
         tariff: Tariff,
+    ) -> Result<Self, AdmissionError> {
+        Self::admit_under(plan, grant, semantic_versions, tariff, TariffPin::Enforced)
+    }
+
+    /// TEST FIXTURES ONLY, NOT THE PUBLIC ADMISSION: [`AdmittedContext::admit`] with every check except rule
+    /// P5's tariff pin, so that a test can cost a typed-atom plan under a synthetic tariff (the flat reading
+    /// of tariff 1, or the draft structure of tariff 2 under test coefficients).
+    #[cfg(test)]
+    pub(crate) fn admit_with_fixture_tariff(
+        plan: &Program,
+        grant: BTreeSet<Capability>,
+        semantic_versions: BTreeMap<String, String>,
+        tariff: Tariff,
+    ) -> Result<Self, AdmissionError> {
+        Self::admit_under(
+            plan,
+            grant,
+            semantic_versions,
+            tariff,
+            TariffPin::FixtureAccepted,
+        )
+    }
+
+    fn admit_under(
+        plan: &Program,
+        grant: BTreeSet<Capability>,
+        semantic_versions: BTreeMap<String, String>,
+        tariff: Tariff,
+        pin: TariffPin,
     ) -> Result<Self, AdmissionError> {
         match Profile::of(&semantic_versions).map_err(AdmissionError::Versions)? {
             Profile::First => {
@@ -64,7 +113,15 @@ impl AdmittedContext {
                     return Err(AdmissionError::NotInProfile(construct));
                 }
             }
-            Profile::TypedAtoms => roles::check(plan).map_err(AdmissionError::Role)?,
+            Profile::TypedAtoms => {
+                // Rule P5: the typed-atom version set pins `ambyte-tariff/2` (TA-Scope).
+                if pin == TariffPin::Enforced && tariff.version() != TYPED_ATOM_TARIFF {
+                    return Err(AdmissionError::TariffNotInProfile(
+                        tariff.version().to_owned(),
+                    ));
+                }
+                roles::check(plan).map_err(AdmissionError::Role)?;
+            }
         }
         let bound = static_bound::program_bound(plan, &tariff).map_err(AdmissionError::Bound)?;
         if let Some(missing) = static_bound::needed_capabilities(plan)

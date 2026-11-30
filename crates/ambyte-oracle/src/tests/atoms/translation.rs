@@ -11,8 +11,8 @@
 //! `docs/design/ambyte-tariff-2-decision.md` gives the same sums.
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, published, typed_atom_versions, Want,
-    DOCUMENT,
+    address, admit, admit_fixture, atoms, bytes, check_fields, grant, published,
+    typed_atom_versions, Want, DOCUMENT,
 };
 use crate::context::{AdmissionError, AdmittedContext};
 use crate::ir::{CmpOp, Op, Site, Value};
@@ -21,8 +21,7 @@ use crate::package::{
     package_digest, translate, ArtifactVersions, CborError, DeclaredCeilings, Event, GuardSite,
     Origin, Parameter, ReadSite, TranslateError, Translation,
 };
-use crate::static_bound::BoundError;
-use crate::tariff::{Primitive, Tariff};
+use crate::tariff::Tariff;
 use crate::tests::{invocation, n, occ, program, region, step};
 
 const PACKAGE_HEX: &str =
@@ -281,12 +280,13 @@ fn translated_plan_is_not_admissible_under_tariff_1_and_costs_8_under_its_flat_r
     let plan = retained().plan;
     assert_eq!(
         AdmittedContext::admit(&plan, grant(), typed_atom_versions(), Tariff::oracle_v1()),
-        Err(AdmissionError::Bound(BoundError::Unpriced(
-            Primitive::ReadAtom
-        )))
+        // Rule P5: the typed-atom version set pins `ambyte-tariff/2`, so tariff 1 is refused before pricing.
+        Err(AdmissionError::TariffNotInProfile(
+            "ambyte-oracle-tariff/1".to_owned()
+        ))
     );
     let at = address(1, 2, DOCUMENT);
-    let flat = admit(&plan, Tariff::oracle_v1_pricing_atom_reads_as_slot_reads());
+    let flat = admit_fixture(&plan, Tariff::oracle_v1_pricing_atom_reads_as_slot_reads());
     // charge and bound under the flat reading: read 5, cmp 2, require 1: 8, whatever the payload length
     assert_eq!(flat.static_bound(), 8);
     let want = Want {

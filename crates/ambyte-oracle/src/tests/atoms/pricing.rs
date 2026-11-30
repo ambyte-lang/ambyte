@@ -6,8 +6,8 @@
 //! draft under the test coefficients a = 7, b = 3 say so in their name: they are not the published tariff.
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, published, read_guard, read_only,
-    test_tariff, typed_atom_versions, Want, DOCUMENT,
+    address, admit, admit_fixture, atoms, bytes, check_fields, grant, published, read_guard,
+    read_only, test_tariff, typed_atom_versions, Want, DOCUMENT,
 };
 use crate::atom::TypedAddress;
 use crate::context::{AdmissionError, AdmittedContext};
@@ -166,7 +166,7 @@ fn draft_under_test_coefficients_prices_the_lookup_and_the_bytes_apart() {
     let basis = atoms(&[(at(), b"alpha")]);
     let got = check_fields(
         &plan,
-        &admit(&plan, test_tariff()),
+        &admit_fixture(&plan, test_tariff()),
         &basis,
         &read_at(at()),
         &want,

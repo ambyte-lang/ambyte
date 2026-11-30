@@ -59,8 +59,16 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   evidently not an address (check S5); a non-address operand at firing is a
   violation reported alone ([ORACLE-REQ-013]).
 - **Version sets (rule P5).** Admission refuses a context whose semantic pins
-  mix the two profiles ([ORACLE-REQ-016]). It does not check the tariff pin:
-  see What is not established.
+  mix the two profiles, and a typed-atom context whose tariff is not
+  `ambyte-tariff/2` (`AdmissionError::TariffNotInProfile`) ([ORACLE-REQ-016]).
+  Tests that cost a typed-atom plan under a synthetic tariff admit through a
+  test-only fixture route.
+- **Unchecked entry.** `AdmittedContext::with_bound_unchecked` builds a
+  context without admission; its precondition is that the plan passed the
+  profile's admission checks ([ORACLE-REQ-018]).
+- **Profiles.** The typed-atom run-time rules apply only under that profile;
+  under the first profile the evaluator keeps its earlier results
+  ([ORACLE-REQ-017]).
 - **F5.** A charge above the admitted bound is reported with the full charge
   and no reads or proposal, even when the run read and staged a write
   ([ORACLE-REQ-009]).
@@ -71,9 +79,8 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   not passed.
 - The specification's laws are stated for the first profile. The L1 proof is
   not claimed for the typed-atom profile or for `ambyte-tariff/2`.
-- Admission accepts typed-atom pins with any tariff that prices the plan,
-  although rule P5 requires `ambyte-tariff/2`; the oracle has no host-profile
-  pin (ORACLE-TP-038).
+- The oracle has no host-profile pin, so rule P5's host-profile part is not
+  checked. A context is not bound to the plan it was admitted for.
 - The in-memory basis keeps one attachment per node, so rule P3's refusal of
   a node with two attachments cannot be exercised (ORACLE-TP-011).
 - The in-memory host records no coverage evidence beside a failed

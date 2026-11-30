@@ -14,6 +14,7 @@ use crate::context::{AdmissionError, AdmittedContext, Capability};
 use crate::ir::{ArithOp, CmpOp, IntTy, Op, Program, Region, Site, Ty, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::roles::{RoleCheck, RoleRefusal};
+use crate::tariff::Tariff;
 use crate::tests::{invocation, n, occ, program, region, step, text, var};
 
 /// Admission of `plan` under the typed-atom profile and the published tariff.
@@ -649,4 +650,32 @@ fn the_unchecked_interface_evaluates_a_plan_that_admission_refuses() {
         (got.outcome(), got.charge()),
         (&Outcome::Value(Value::U64(1)), 4)
     );
+}
+
+#[test]
+fn a_typed_atom_context_with_tariff_1_is_refused() {
+    let plan = program(
+        "constant",
+        &[],
+        region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
+    );
+    // P5: the typed-atom version set pins `ambyte-tariff/2` (TA-Scope).
+    let got = AdmittedContext::admit(&plan, grant(), typed_atom_versions(), Tariff::oracle_v1());
+    assert_eq!(
+        got,
+        Err(AdmissionError::TariffNotInProfile(
+            "ambyte-oracle-tariff/1".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn a_typed_atom_context_with_the_published_tariff_is_admitted() {
+    let plan = program(
+        "constant",
+        &[],
+        region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
+    );
+    // Positive control. Bound: one constant, 1.
+    assert_eq!(admission(&plan).map(|c| c.static_bound()), Ok(1));
 }
