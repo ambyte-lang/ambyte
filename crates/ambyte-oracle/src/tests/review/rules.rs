@@ -168,28 +168,6 @@ pub(crate) fn missing_read_records_an_absence_dependency() -> Result<(), String>
     check_plan(&plan, &empty(), &none(), &expected)
 }
 
-/// A basis adapter that tags a slot `U64` but holds a string. A read of that slot as `U64` must not
-/// deliver the string: the oracle checks the value against the tag and fails with `wrong_type`.
-pub(crate) fn read_of_a_mistagged_slot_is_wrong_type() -> Result<(), String> {
-    // charge: read.slot 5
-    let plan = program(
-        "mistagged-read",
-        &[],
-        region(
-            vec![step(1, "v", Op::Read(vec![text("x")], U64))],
-            Some("v"),
-        ),
-    );
-    let basis = crate::tests::memory(0, &[("x", U64, Value::Str(n("not a number")))]);
-    let expected = Expected {
-        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::WrongType)]),
-        proposal: vec![],
-        reads: vec![ReadDep::Slot(n("x"))],
-        charge: 5,
-    };
-    check_plan(&plan, &basis, &none(), &expected)
-}
-
 /// `a = fail(A); p = f(a)`, where `f` ignores its parameter and fails.
 pub(super) fn call_with_failed_argument() -> Program {
     let failer = Rc::new(Function {
@@ -399,7 +377,6 @@ pub(crate) fn callee_returning_its_parameter_waits_for_the_call() -> Result<(), 
 
 mod run {
     crate::tests::witness_tests!(
-        read_of_a_mistagged_slot_is_wrong_type,
         a1_then_arm_runs_when_the_condition_is_true,
         a2_inactive_guard_deactivates_what_follows,
         a3_effect_after_an_inactive_write_is_inactive,

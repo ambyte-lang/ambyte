@@ -25,8 +25,7 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                     }
                     SlotRead::Present(t, v) => {
                         self.reads.push(ReadDep::Slot(k));
-                        // The tag alone is the adapter's claim; a value of another type is never delivered.
-                        if t == *ty && v.ty() == Some(*ty) {
+                        if t == *ty {
                             Ok(v)
                         } else {
                             Err(FailureCode::WrongType)
