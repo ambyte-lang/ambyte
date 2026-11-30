@@ -41,6 +41,26 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   with no components does not cover it ([ORACLE-REQ-007]).
 - **Package prefixes.** Every proper prefix of the retained package fails
   translation as truncated CBOR ([ORACLE-REQ-008]).
+- **Value roles (rule P1).** For a typed-atom plan, `AdmittedContext::admit`
+  applies the specification's static checks S1 to S8 (module `roles`): no
+  `Bytes` slot type, and no `Bytes` value or typed address whose kind its
+  binding step makes evident used as a key fragment, a condition, a written
+  value, an arithmetic operand or a list element. A refusal names the check
+  and the site (`AdmissionError::Role`). At firing, a `Bytes` value or an
+  address reaching one of those roles through a parameter gives the result
+  Section 3.4 states, and a loop join that would collect one is a violation
+  reported alone ([ORACLE-REQ-014]). A `Bytes` value and an address are
+  permitted call arguments ([ORACLE-REQ-015]).
+- **Comparisons (rule P2).** An ordering comparison with a `Bytes` operand, or
+  any comparison with an address operand, is the language failure
+  `operand_type` at firing, and admission refuses an evident one (check S6)
+  ([ORACLE-REQ-012]).
+- **Read operands (rule P4).** Admission refuses a typed read whose operand is
+  evidently not an address (check S5); a non-address operand at firing is a
+  violation reported alone ([ORACLE-REQ-013]).
+- **Version sets (rule P5).** Admission refuses a context whose semantic pins
+  mix the two profiles ([ORACLE-REQ-016]). It does not check the tariff pin:
+  see What is not established.
 - **F5.** A charge above the admitted bound is reported with the full charge
   and no reads or proposal, even when the run read and staged a write
   ([ORACLE-REQ-009]).
@@ -51,6 +71,13 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   not passed.
 - The specification's laws are stated for the first profile. The L1 proof is
   not claimed for the typed-atom profile or for `ambyte-tariff/2`.
+- Admission accepts typed-atom pins with any tariff that prices the plan,
+  although rule P5 requires `ambyte-tariff/2`; the oracle has no host-profile
+  pin (ORACLE-TP-038).
+- The in-memory basis keeps one attachment per node, so rule P3's refusal of
+  a node with two attachments cannot be exercised (ORACLE-TP-011).
+- The in-memory host records no coverage evidence beside a failed
+  observation, which rule P7 requires of a host (ORACLE-TP-040).
 - The in-memory host does not settle a successful typed-atom read: a proposal
   with an atom dependency is refused as outside its keys.
 - Three behaviours are undecided and pinned by gap tests so a ruling must

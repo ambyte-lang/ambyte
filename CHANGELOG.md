@@ -8,6 +8,22 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the reference oracle follows the typed-atom rules adopted in #386,
+  each change written test-first. Admission of a typed-atom plan applies
+  checks S1 to S8 of rule P1 (module `roles`, refusal
+  `AdmissionError::Role`). A loop join that would collect a `Bytes` value or a
+  typed address is a violation. A `Bytes` value and a typed address are
+  permitted call arguments. An ordering comparison of `Bytes`, or any
+  comparison of an address, is the language failure `operand_type` (rule P2),
+  which replaces the violation the oracle gave before; the test that asserted
+  that violation now asserts `operand_type`. New witnesses cover rule P4's
+  operands, rule P5's fully pinned mixed version set, rule P7 under the single
+  root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
+  Not implemented, each recorded in the oracle test plan: P5's tariff pin at
+  admission (ORACLE-TP-038), P3's two-attachment basis (ORACLE-TP-011) and
+  P7's coverage evidence for a failed observation (ORACLE-TP-040). P6 is
+  Echo's rule and has no oracle witness. Refs #386.
+
 - Changed: Section 1.2 of the Ambyte core semantics specification now applies
   Sections 2 to 7 to the typed-atom profile except where the new Section 1.5
   lists a stated difference (owner decision 2026-11-30, option (a) of #386).
