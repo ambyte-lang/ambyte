@@ -238,5 +238,21 @@ class Fragmentation(unittest.TestCase):
               f"insert into the {len(ref)}-byte document is {o.code}")
         self.assertEqual((o.code, len(ref)), ("ResourceLimitExceeded", 2 * len(leaves)))
 
+
+class SmallLeaves(unittest.TestCase):
+    def test_a_leaf_too_small_for_distinct_cuts_is_refused(self) -> None:
+        # Cuts snap back up to 3 bytes; with a chunk target below 8 two cuts can meet and leave an
+        # empty leaf (leaf_max 4 to 6 committed a 4-byte character into a broken tree).
+        for leaf_max in range(4, 11):
+            with self.assertRaises(ValueError):
+                Config(leaf_max=leaf_max, repl_max=4)
+
+    def test_the_smallest_accepted_leaf_takes_four_byte_characters(self) -> None:
+        cfg = Config(leaf_max=11, repl_max=64)
+        env = U.load(cfg, b"a", random.Random(1), leaf_sizes=(1, 1))
+        o = U.run(env, 0, 1, "\U0001F600".encode() * 16)
+        self.assertEqual(o.code, "Committed")
+        self.assertEqual(U.read(env)[0], "\U0001F600".encode() * 16)
+
 if __name__ == "__main__":
     unittest.main()
