@@ -246,7 +246,8 @@ pub use target_ir::effect_costs::{
     TARGET_EFFECT_COST_MAX_SUM_TERMS,
 };
 pub use target_ir::{
-    lower_to_target_ir, TargetEffectLowering, TargetEffectSignatureFact, TargetIrArtifact,
+    lower_to_target_ir, typed_read_semantic_bound, BoundDomainRule, ChargedEvent,
+    SemanticBoundError, TargetEffectLowering, TargetEffectSignatureFact, TargetIrArtifact,
     TargetIrBranchEntry, TargetIrExternalActionRequest, TargetIrForEntry, TargetIrIntent,
     TargetIrLoweringFacts, TargetIrOrderEntry, TargetIrPureBinding, TargetIrRequireFailure,
     TargetIrRequirement, TargetIrSemanticClosure, TargetIrStep, TargetLoweringFailure,

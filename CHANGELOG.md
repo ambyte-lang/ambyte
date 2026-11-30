@@ -8,6 +8,19 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the compiler computes the semantic bound `U` of a bounded typed read
+  under `ambyte-tariff/2` (`typed_read_semantic_bound`): `(5 + M) + 2 + 1`,
+  added event by event with checked `u64` arithmetic, over the domain of Echo
+  ruling C008, including the read's failure table and obstruction arms,
+  which must be argument-free coordinate calls. Anything outside the domain refuses with `UnsupportedConstruct`,
+  never priced as zero; overflow refuses with `Overflow` and the event. The
+  retained `node-atom-read` shape gives 1,048,584, equal to the reference
+  oracle's bound. `U` is not emitted: the emitted language artifacts checked by
+  the target IR goldens and the five retained provider components are
+  byte-identical. The provider component inventory's source digest changes,
+  because the lock file is one of its sources.
+  Refs #378.
+
 - Added: Appendix A.1 of the Ambyte core semantics specification lists five
   typed-atom test vectors of observation encoding 1 (Table 15): a five-byte
   value, an empty value, and the failures `missing`, `wrong_type` and

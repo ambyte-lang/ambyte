@@ -19,12 +19,17 @@ mod integer_operations;
 mod list_operations;
 mod option_operations;
 mod pure_intrinsics;
+mod semantic_bound;
 mod state_fold;
 mod totality;
 mod unsigned_addition;
 mod unsigned_subtraction;
 mod variant_constructors;
 mod variant_matches;
+
+pub use semantic_bound::{
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, SemanticBoundError,
+};
 
 mod unsigned_arithmetic {
     pub(super) use super::unsigned_subtraction::type_coordinate;
