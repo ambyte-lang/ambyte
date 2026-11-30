@@ -7,11 +7,80 @@
 //! recurrence: the read's `5 + 1 × M`, then the comparison's 2, then the
 //! guard's 1, each added in `executionOrder` with checked `u64` arithmetic.
 //! Nothing here emits `U`; the value is not part of any artifact.
+//!
+//! # What this helper cannot see
+//!
+//! Domain check D8 (`graphReads`) and the lowering ceilings `maxReads` and
+//! `maxReadBytes` are lowering configuration, outside the intent. This helper
+//! neither observes nor enforces them; the configuration-aware lowerer and
+//! Echo's admission must. No operational ceiling ever enters `U`: of C008's
+//! five ceilings, the three the intent carries (`core_evaluation_budget`) are
+//! read by nothing here. The calculator accepts any `M`, including values
+//! Echo's read decoder refuses (above 67,108,864), because C008's overflow
+//! vectors are calculator-level.
+//!
+//! # Every field and variant the intent can carry
+//!
+//! PRICED names the tariff event; REFUSED names the domain rule (anything else
+//! than the stated shape is refused, never priced as zero); IRRELEVANT says why
+//! the item cannot carry or change a charged event.
+//!
+//! | Item | Treatment |
+//! | --- | --- |
+//! | `TargetIrIntent.operation_profile` | IRRELEVANT: a profile identifier, checked at admission; no execution |
+//! | `TargetIrIntent.execution_order` | REFUSED (D6) unless exactly `[Instruction(read), Instruction(requirement)]`; fixes the event order |
+//! | `TargetIrIntent.basis` | REFUSED (D7) unless a nonempty chain of input field projections, which price nothing |
+//! | `TargetIrIntent.input_constraints` | REFUSED (D2) when nonempty |
+//! | `TargetIrIntent.core_evaluation_budget` | IRRELEVANT: operational ceilings, never part of `U` |
+//! | `TargetIrIntent.pure_bindings` | REFUSED (D1) when nonempty |
+//! | `TargetIrIntent.requirements` | PRICED: exactly one; `Comparison` 2 then `Guard` 1 (D4) |
+//! | `TargetIrIntent.steps` | PRICED: exactly one; `TypedAtomRead` `5 + M` (D3) |
+//! | `TargetIrIntent.external_action_requests` | REFUSED (D1) when nonempty |
+//! | `TargetIrIntent.result` | REFUSED (D7) unless the read binding, an already priced value |
+//! | `TargetIrStep.id` | REFUSED (D6) unless named by the order and distinct from the requirement's id |
+//! | `TargetIrStep.binding` | its `id` names the read; its `ty` gives `M` (D3) |
+//! | `TargetIrStep.effect` | IRRELEVANT: the semantic effect coordinate; Echo executes `target_intrinsic`, and lowering checks the pairing against the adapter's effect lowerings |
+//! | `TargetIrStep.target_intrinsic` | REFUSED (D3) unless `echo.dpo@1.node-atom-read` |
+//! | `TargetIrStep.input` | REFUSED (D5) unless one input field projection |
+//! | `TargetIrStep.obstruction_failures` | REFUSED (`ReadObstructions`) unless strictly sorted and equal to the arms' keys |
+//! | `TargetIrStep.obstruction_arms` | REFUSED (`ReadObstructions`) unless each value is an argument-free, type-argument-free call |
+//! | `CoreObstructionArm.binder` | IRRELEVANT: an annotation; the arm's call takes no argument, so the binder is never read |
+//! | `CoreObstructionArm.value` | see `obstruction_arms`: the call names the obstruction coordinate the runtime reports; it is not evaluated, so it carries no event |
+//! | `LocalRef.id` | identity: read binding (not `arg.0`) or the input root |
+//! | `LocalRef.alpha_name` | IRRELEVANT: a display name |
+//! | `LocalRef.ty` | read binding: gives `M`; elsewhere IRRELEVANT, an annotation checked by Core type integrity |
+//! | `TargetIrRequirement.id` | REFUSED (D6) unless second in the order |
+//! | `TargetIrRequirement.predicate` | REFUSED (D4) unless `Compare` with `Eq`; operands D5 |
+//! | `TargetIrRequirement.on_failure` | REFUSED (D4) unless `Terminal` |
+//! | `CoreObstructionReason.kind` | IRRELEVANT: an obstruction coordinate reported as data |
+//! | `CoreObstructionReason.payload` | REFUSED (D4) when nonempty |
+//! | `CoreBudget.{max_steps, max_allocated_bytes, max_output_bytes}` | IRRELEVANT: operational ceilings |
+//! | `TargetIrOrderEntry::Instruction` | accepted as above; `For`, `Branch` REFUSED (D6) |
+//! | `TargetIrRequireFailure::Terminal` | accepted; `ContinueObstructed` REFUSED (D4) |
+//! | `CorePredicate::Compare` | PRICED as `Comparison`; `True`, `False`, `Not`, `All`, `Any` REFUSED (D4) |
+//! | `CompareOp::Eq` | accepted; `Ne`, `Lt`, `Le`, `Gt`, `Ge` REFUSED (D4) |
+//! | `CoreExpr::Local`, `CoreExpr::Field` | accepted only as the read binding or an input projection (D5, D7) |
+//! | `CoreExpr::Call` | accepted only as an argument-free arm value (`ReadObstructions`); REFUSED elsewhere |
+//! | `CoreExpr::{Const, Variant, Fold, Match, Record, OrderedRecord, List, If, Fail}` | REFUSED wherever they appear |
+//! | `CoreType::Bytes` with `min` absent or 0 | gives `M`; every other `CoreType` variant REFUSED (D3) |
+//! | `TargetIrPureBinding`, `TargetIrExternalActionRequest`, `InputConstraint`, `TargetIrForEntry`, `TargetIrBranchEntry` and everything only they reach (`CoreMatchArm`, `CoreValue`, `CoreBound`, `CoreExternalActionBudget`, `ResourceRef`, `InputConstraintSource`) | REFUSED wholesale by their containing rule; nothing inside is read |
+//!
+//! Field names in projections price nothing (tariff decision, "Invocation
+//! unpacking"). Code that reads these types destructures structs without `..`
+//! and matches enums without a wildcard arm; `clippy::wildcard_enum_match_arm`
+//! is denied below, so a new variant fails `cargo clippy` here, and a new
+//! struct field fails to compile at the destructuring.
+
+// Exhaustiveness guard: an enum match in this module may not use a wildcard
+// arm, so a new Target IR or Core variant fails to compile here.
+#![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::compiler::{CompilerError, CompilerErrorKind, CompilerStage};
+use std::collections::BTreeMap;
+
 use crate::core_ir::{
-    resolved_core_type, CompareOp, CoreExpr, CoreModule, CorePredicate, CoreType,
-    CORE_APPLICATION_INPUT_LOCAL_ID,
+    resolved_core_type, CompareOp, CoreExpr, CoreModule, CoreObstructionArm, CoreObstructionReason,
+    CorePredicate, CoreType, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
 };
 use crate::token::Span;
 
@@ -42,6 +111,9 @@ pub enum BoundDomainRule {
     NoInputConstraints,
     /// D3: exactly one `echo.dpo@1.node-atom-read` step bound to a `Bytes` type.
     OneRead,
+    /// D3: the read's failure table and obstruction arms are consistent, and
+    /// every arm is an argument-free call naming an obstruction coordinate.
+    ReadObstructions,
     /// D4: exactly one `==` requirement, terminal with an empty payload.
     OneEqualityRequirement,
     /// D5: operands and the read's input are the read binding or one input field.
@@ -162,102 +234,261 @@ fn price(event: ChargedEvent) -> Result<Price, SemanticBoundError> {
         .ok_or(SemanticBoundError::MissingPrice { event })
 }
 
-/// Check D1 to D7 and return the read's maximum `M`.
+/// Check D1 to D7 over every field of the intent and return the read's `M`.
+///
+/// Every struct is destructured without `..` and every enum is matched without
+/// a wildcard arm, so a field or variant added to the Target IR later stops
+/// this module from compiling until it is classified here (see the module's
+/// field table).
 fn typed_read_domain(
     core: &CoreModule,
     intent: &TargetIrIntent,
 ) -> Result<u64, SemanticBoundError> {
-    let refuse = |rule| Err(SemanticBoundError::UnsupportedConstruct { rule });
-    if !intent.pure_bindings.is_empty() || !intent.external_action_requests.is_empty() {
+    let TargetIrIntent {
+        operation_profile: _,
+        execution_order,
+        basis,
+        input_constraints,
+        core_evaluation_budget: _,
+        pure_bindings,
+        requirements,
+        steps,
+        external_action_requests,
+        result,
+    } = intent;
+    if !pure_bindings.is_empty() || !external_action_requests.is_empty() {
         return refuse(BoundDomainRule::IntentFields);
     }
-    if !intent.input_constraints.is_empty() {
+    if !input_constraints.is_empty() {
         return refuse(BoundDomainRule::NoInputConstraints);
     }
-    let [read] = intent.steps.as_slice() else {
+    let [read] = steps.as_slice() else {
         return refuse(BoundDomainRule::OneRead);
     };
-    let Some(max) = read_maximum(core, read) else {
+    let TargetIrStep {
+        id: read_id,
+        binding,
+        effect: _,
+        target_intrinsic,
+        input,
+        obstruction_failures,
+        obstruction_arms,
+    } = read;
+    let LocalRef {
+        id: read_binding,
+        alpha_name: _,
+        ty: read_type,
+    } = binding;
+    let Some(max) = read_maximum(core, target_intrinsic, read_type) else {
         return refuse(BoundDomainRule::OneRead);
     };
-    let [requirement] = intent.requirements.as_slice() else {
+    if !obstructions_carry_no_charge(obstruction_failures, obstruction_arms) {
+        return refuse(BoundDomainRule::ReadObstructions);
+    }
+    let [requirement] = requirements.as_slice() else {
         return refuse(BoundDomainRule::OneEqualityRequirement);
     };
-    let Some((left, right)) = equality_operands(requirement) else {
+    let TargetIrRequirement {
+        id: requirement_id,
+        predicate,
+        on_failure,
+    } = requirement;
+    let Some((left, right)) = equality_operands(predicate, on_failure) else {
         return refuse(BoundDomainRule::OneEqualityRequirement);
     };
-    let is_read = |expr: &CoreExpr| is_local(expr, &read.binding.id);
-    let operand = |expr: &CoreExpr| is_read(expr) || field_chain_depth(expr) == Some(1);
+    if read_binding == CORE_APPLICATION_INPUT_LOCAL_ID {
+        return refuse(BoundDomainRule::Operands);
+    }
+    let is_read = |expr: &CoreExpr| local_id(expr) == Some(read_binding.as_str());
+    let operand = |expr: &CoreExpr| is_read(expr) || input_field_depth(expr) == Some(1);
     if !(operand(left) && operand(right) && (is_read(left) || is_read(right)))
-        || field_chain_depth(&read.input) != Some(1)
+        || input_field_depth(input) != Some(1)
     {
         return refuse(BoundDomainRule::Operands);
     }
-    if !is_read_then_requirement(intent.execution_order.as_deref(), read, requirement) {
+    if read_id == requirement_id
+        || !is_read_then_requirement(execution_order.as_deref(), read_id, requirement_id)
+    {
         return refuse(BoundDomainRule::Order);
     }
-    let basis_is_input_fields = intent
-        .basis
+    let basis_is_input_fields = basis
         .as_ref()
-        .and_then(field_chain_depth)
+        .and_then(input_field_depth)
         .is_some_and(|depth| depth >= 1);
-    if !is_read(&intent.result) || !basis_is_input_fields {
+    if !is_read(result) || !basis_is_input_fields {
         return refuse(BoundDomainRule::ResultAndBasis);
     }
     Ok(max)
 }
 
-fn read_maximum(core: &CoreModule, read: &TargetIrStep) -> Option<u64> {
-    if read.target_intrinsic != NODE_ATOM_READ {
+fn refuse<T>(rule: BoundDomainRule) -> Result<T, SemanticBoundError> {
+    Err(SemanticBoundError::UnsupportedConstruct { rule })
+}
+
+fn read_maximum(core: &CoreModule, intrinsic: &str, read_type: &str) -> Option<u64> {
+    if intrinsic != NODE_ATOM_READ {
         return None;
     }
-    match resolved_core_type(core, &read.binding.ty)? {
+    match resolved_core_type(core, read_type)? {
         CoreType::Bytes {
             min: None | Some(0),
             max,
         } => Some(max),
-        _ => None,
+        CoreType::Bytes { .. }
+        | CoreType::Bool
+        | CoreType::Unit
+        | CoreType::Int { .. }
+        | CoreType::String { .. }
+        | CoreType::Nominal { .. }
+        | CoreType::Record { .. }
+        | CoreType::Variant { .. }
+        | CoreType::Option { .. }
+        | CoreType::List { .. }
+        | CoreType::Map { .. }
+        | CoreType::CapabilityRef { .. }
+        | CoreType::ExternalActionRequest { .. } => None,
     }
 }
 
-fn equality_operands(requirement: &TargetIrRequirement) -> Option<(&CoreExpr, &CoreExpr)> {
-    let TargetIrRequireFailure::Terminal { reason } = &requirement.on_failure else {
-        return None;
+/// A read's failure mappings carry no charged event only when the failure
+/// list is strictly sorted (so free of duplicates), names exactly the arms'
+/// keys, and every arm value is an argument-free, type-argument-free call: the
+/// obstruction coordinate the runtime reports, never evaluated as a call. The
+/// arm binder is an unused annotation, since the call takes no argument.
+fn obstructions_carry_no_charge(
+    failures: &[String],
+    arms: &BTreeMap<String, CoreObstructionArm>,
+) -> bool {
+    let sorted_unique = failures.windows(2).all(|pair| match pair {
+        [first, second] => first < second,
+        _ => false,
+    });
+    sorted_unique
+        && failures.len() == arms.len()
+        && failures.iter().zip(arms.keys()).all(|(f, k)| f == k)
+        && arms.values().all(|arm| {
+            let CoreObstructionArm { binder: _, value } = arm;
+            is_coordinate_call(value)
+        })
+}
+
+fn is_coordinate_call(value: &CoreExpr) -> bool {
+    match value {
+        CoreExpr::Call {
+            callee: _,
+            type_args,
+            args,
+        } => type_args.is_empty() && args.is_empty(),
+        CoreExpr::Local { .. }
+        | CoreExpr::Const(_)
+        | CoreExpr::Variant { .. }
+        | CoreExpr::Fold { .. }
+        | CoreExpr::Match { .. }
+        | CoreExpr::Record { .. }
+        | CoreExpr::OrderedRecord { .. }
+        | CoreExpr::List { .. }
+        | CoreExpr::Field { .. }
+        | CoreExpr::If { .. }
+        | CoreExpr::Fail { .. } => false,
+    }
+}
+
+fn equality_operands<'a>(
+    predicate: &'a CorePredicate,
+    on_failure: &TargetIrRequireFailure,
+) -> Option<(&'a CoreExpr, &'a CoreExpr)> {
+    let reason = match on_failure {
+        TargetIrRequireFailure::Terminal { reason } => reason,
+        TargetIrRequireFailure::ContinueObstructed { .. } => return None,
     };
-    match &requirement.predicate {
-        CorePredicate::Compare {
-            op: CompareOp::Eq,
-            left,
-            right,
-        } if reason.payload.is_empty() => Some((left, right)),
-        _ => None,
+    // The reason's kind is an obstruction coordinate reported as data.
+    let CoreObstructionReason { kind: _, payload } = reason;
+    if !payload.is_empty() {
+        return None;
+    }
+    match predicate {
+        CorePredicate::Compare { op, left, right } => match op {
+            CompareOp::Eq => Some((left, right)),
+            CompareOp::Ne | CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge => None,
+        },
+        CorePredicate::True
+        | CorePredicate::False
+        | CorePredicate::Not(_)
+        | CorePredicate::All(_)
+        | CorePredicate::Any(_) => None,
     }
 }
 
 fn is_read_then_requirement(
     order: Option<&[TargetIrOrderEntry]>,
-    read: &TargetIrStep,
-    requirement: &TargetIrRequirement,
+    read_id: &str,
+    requirement_id: &str,
 ) -> bool {
-    matches!(
-        order,
-        Some([TargetIrOrderEntry::Instruction(first), TargetIrOrderEntry::Instruction(second)])
-            if *first == read.id && *second == requirement.id
-    )
+    let Some([first, second]) = order else {
+        return false;
+    };
+    instruction_id(first) == Some(read_id) && instruction_id(second) == Some(requirement_id)
 }
 
-fn is_local(expr: &CoreExpr, id: &str) -> bool {
-    matches!(expr, CoreExpr::Local { reference } if reference.id == id)
+fn instruction_id(entry: &TargetIrOrderEntry) -> Option<&str> {
+    match entry {
+        TargetIrOrderEntry::Instruction(id) => Some(id),
+        TargetIrOrderEntry::For(_) | TargetIrOrderEntry::Branch(_) => None,
+    }
+}
+
+/// The id of a local reference; its alpha name and type annotation are
+/// validated by Core type integrity, not here, and price nothing.
+fn local_id(expr: &CoreExpr) -> Option<&str> {
+    match expr {
+        CoreExpr::Local {
+            reference:
+                LocalRef {
+                    id,
+                    alpha_name: _,
+                    ty: _,
+                },
+        } => Some(id),
+        CoreExpr::Const(_)
+        | CoreExpr::Variant { .. }
+        | CoreExpr::Fold { .. }
+        | CoreExpr::Match { .. }
+        | CoreExpr::Record { .. }
+        | CoreExpr::OrderedRecord { .. }
+        | CoreExpr::List { .. }
+        | CoreExpr::Field { .. }
+        | CoreExpr::Call { .. }
+        | CoreExpr::If { .. }
+        | CoreExpr::Fail { .. } => None,
+    }
 }
 
 /// The number of field projections over the intent input, or `None` when the
-/// expression is not such a chain. The bare input has depth 0.
-fn field_chain_depth(expr: &CoreExpr) -> Option<usize> {
+/// expression is not such a chain. The bare input has depth 0. A field name
+/// selects data and prices nothing ("Invocation unpacking").
+fn input_field_depth(expr: &CoreExpr) -> Option<usize> {
     let mut depth = 0usize;
     let mut current = expr;
-    while let CoreExpr::Field { base, .. } = current {
-        depth = depth.checked_add(1)?;
-        current = base;
+    loop {
+        match current {
+            CoreExpr::Field { base, field: _ } => {
+                depth = depth.checked_add(1)?;
+                current = base;
+            }
+            CoreExpr::Local { .. } => {
+                return (local_id(current) == Some(CORE_APPLICATION_INPUT_LOCAL_ID))
+                    .then_some(depth);
+            }
+            CoreExpr::Const(_)
+            | CoreExpr::Variant { .. }
+            | CoreExpr::Fold { .. }
+            | CoreExpr::Match { .. }
+            | CoreExpr::Record { .. }
+            | CoreExpr::OrderedRecord { .. }
+            | CoreExpr::List { .. }
+            | CoreExpr::Call { .. }
+            | CoreExpr::If { .. }
+            | CoreExpr::Fail { .. } => return None,
+        }
     }
-    is_local(current, CORE_APPLICATION_INPUT_LOCAL_ID).then_some(depth)
 }

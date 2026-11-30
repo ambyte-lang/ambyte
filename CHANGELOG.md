@@ -11,7 +11,8 @@ versions still track specification maturity rather than a released product.
 - Added: the compiler computes the semantic bound `U` of a bounded typed read
   under `ambyte-tariff/2` (`typed_read_semantic_bound`): `(5 + M) + 2 + 1`,
   added event by event with checked `u64` arithmetic, over the domain of Echo
-  ruling C008. Anything outside the domain refuses with `UnsupportedConstruct`,
+  ruling C008, including the read's failure table and obstruction arms,
+  which must be argument-free coordinate calls. Anything outside the domain refuses with `UnsupportedConstruct`,
   never priced as zero; overflow refuses with `Overflow` and the event. The
   retained `node-atom-read` shape gives 1,048,584, equal to the reference
   oracle's bound. `U` is not emitted; every artifact is byte-identical.

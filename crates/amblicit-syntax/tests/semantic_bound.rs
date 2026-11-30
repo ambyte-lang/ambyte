@@ -18,10 +18,11 @@ use std::collections::BTreeMap;
 
 use amblicit_syntax::{
     typed_read_semantic_bound, BoundDomainRule, ChargedEvent, CompareOp, CompilerErrorKind,
-    CoreBudget, CoreExpr, CoreModule, CoreObstructionReason, CorePredicate, CoreType, CoreValue,
-    InputConstraint, InputConstraintSource, LocalRef, SemanticBoundError, TargetIrBranchEntry,
-    TargetIrExternalActionRequest, TargetIrIntent, TargetIrOrderEntry, TargetIrPureBinding,
-    TargetIrRequireFailure, TargetIrRequirement, TargetIrStep, CORE_API_VERSION,
+    CoreBudget, CoreExpr, CoreModule, CoreObstructionArm, CoreObstructionReason, CorePredicate,
+    CoreType, CoreValue, InputConstraint, InputConstraintSource, LocalRef, SemanticBoundError,
+    TargetIrBranchEntry, TargetIrExternalActionRequest, TargetIrIntent, TargetIrOrderEntry,
+    TargetIrPureBinding, TargetIrRequireFailure, TargetIrRequirement, TargetIrStep,
+    CORE_API_VERSION,
 };
 
 /// `ambyte-tariff/2`, Table 2: the typed atom read's lookup fee `a`.
@@ -58,7 +59,7 @@ fn local(id: &str, alpha_name: &str, ty: &str) -> LocalRef {
 
 fn input() -> CoreExpr {
     CoreExpr::Local {
-        reference: local("arg.0", "request", "jedit.text@1.ReplaceRange"),
+        reference: local("arg.0", "$arg0", "jedit.text.replace_range@1.Input"),
     }
 }
 
@@ -71,7 +72,7 @@ fn input_field(field: &str) -> CoreExpr {
 
 fn read_binding() -> CoreExpr {
     CoreExpr::Local {
-        reference: local("local.0", "current", READ_TYPE),
+        reference: local("local.0", "$local0", READ_TYPE),
     }
 }
 
@@ -87,15 +88,68 @@ fn types(max: u64) -> CoreModule {
     }
 }
 
+/// The retained package's read failure mappings, read from Echo's fixture
+/// `single-executable-operation-package.hex`: each runtime failure maps to an
+/// argument-free call naming an obstruction coordinate.
+const RETAINED_ARMS: [(&str, &str, &str); 4] = [
+    (
+        "echo.atom-byte-bound-exceeded/v1",
+        "obstruction.2",
+        "text.FactMalformed",
+    ),
+    ("echo.atom-missing/v1", "obstruction.0", "text.FactMissing"),
+    (
+        "echo.atom-required/v1",
+        "obstruction.1",
+        "text.FactMalformed",
+    ),
+    (
+        "echo.atom-type-mismatch/v1",
+        "obstruction.3",
+        "text.FactMalformed",
+    ),
+];
+
+fn coordinate_call(callee: &str, args: Vec<CoreExpr>) -> CoreExpr {
+    CoreExpr::Call {
+        callee: callee.to_owned(),
+        type_args: Vec::new(),
+        args,
+    }
+}
+
+fn arm(binder: &str, value: CoreExpr) -> CoreObstructionArm {
+    CoreObstructionArm {
+        binder: local(
+            binder,
+            &format!("${}", binder.replace('.', "")),
+            "jedit.text@1.FactAddress",
+        ),
+        value,
+    }
+}
+
+/// The retained program's read step, with its real failure table and arms.
 fn read_step(id: &str) -> TargetIrStep {
     TargetIrStep {
         id: id.to_owned(),
-        binding: local("local.0", "current", READ_TYPE),
-        effect: "echo.node-atom-read".to_owned(),
+        binding: local("local.0", "$local0", READ_TYPE),
+        effect: "text.readFact".to_owned(),
         target_intrinsic: READ_INTRINSIC.to_owned(),
         input: input_field("address"),
-        obstruction_failures: Vec::new(),
-        obstruction_arms: BTreeMap::new(),
+        obstruction_failures: RETAINED_ARMS
+            .iter()
+            .map(|(failure, _, _)| (*failure).to_owned())
+            .collect(),
+        obstruction_arms: RETAINED_ARMS
+            .iter()
+            .map(|(failure, binder, callee)| {
+                (
+                    (*failure).to_owned(),
+                    arm(binder, coordinate_call(callee, Vec::new())),
+                )
+            })
+            .collect(),
     }
 }
 
@@ -113,7 +167,7 @@ fn requirement(predicate: CorePredicate) -> TargetIrRequirement {
         predicate,
         on_failure: TargetIrRequireFailure::Terminal {
             reason: CoreObstructionReason {
-                kind: "jedit.text@1.StaleText".to_owned(),
+                kind: "text.BasisNotCanonical".to_owned(),
                 payload: BTreeMap::new(),
             },
         },
@@ -132,7 +186,10 @@ fn retained() -> TargetIrIntent {
     TargetIrIntent {
         operation_profile: "continuum.profile.read-only/v1".to_owned(),
         execution_order: Some(order(&[STEP_ID, REQUIRE_ID])),
-        basis: Some(input_field("basis")),
+        basis: Some(CoreExpr::Field {
+            base: Box::new(input_field("address")),
+            field: "nodeId".to_owned(),
+        }),
         input_constraints: Vec::new(),
         core_evaluation_budget: CoreBudget {
             max_steps: 1_048_576,
@@ -490,5 +547,92 @@ fn external_action() -> TargetIrExternalActionRequest {
             max_attempts: input_field("attempts"),
         },
         reconciliation_law: resource,
+    }
+}
+
+fn with_read(change: impl FnOnce(&mut TargetIrStep)) -> TargetIrIntent {
+    let mut intent = retained();
+    change(&mut intent.steps[0]);
+    intent
+}
+
+fn replace_arm_value(value: CoreExpr) -> TargetIrIntent {
+    with_read(|read| {
+        let arm = read
+            .obstruction_arms
+            .get_mut("echo.atom-missing/v1")
+            .expect("retained arm");
+        arm.value = value;
+    })
+}
+
+#[test]
+fn the_retained_failure_mappings_carry_no_charge() {
+    // The main fixture carries the retained package's four mappings.
+    assert_eq!(read_step(STEP_ID).obstruction_arms.len(), 4);
+    assert_eq!(bound(&retained(), RETAINED_M), Ok(1_048_584));
+}
+
+#[test]
+fn an_arm_holding_a_fold_is_unsupported() {
+    let intent = replace_arm_value(CoreExpr::Fold {
+        initial: Box::new(input_field("expected")),
+        step: "text.step".to_owned(),
+        bound: 1_000,
+        state_type: READ_TYPE.to_owned(),
+    });
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::ReadObstructions)
+    );
+}
+
+#[test]
+fn an_arm_holding_an_if_is_unsupported() {
+    let intent = replace_arm_value(CoreExpr::If {
+        predicate: Box::new(CorePredicate::True),
+        then_value: Box::new(coordinate_call("text.FactMissing", Vec::new())),
+        else_value: Box::new(coordinate_call("text.FactMalformed", Vec::new())),
+    });
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::ReadObstructions)
+    );
+}
+
+#[test]
+fn an_arm_calling_with_computed_arguments_is_unsupported() {
+    let computed = coordinate_call("text.heavy", vec![input_field("expected")]);
+    let typed = CoreExpr::Call {
+        callee: "text.FactMissing".to_owned(),
+        type_args: vec![READ_TYPE.to_owned()],
+        args: Vec::new(),
+    };
+    for value in [computed, typed] {
+        assert_eq!(
+            bound(&replace_arm_value(value), RETAINED_M),
+            unsupported(BoundDomainRule::ReadObstructions)
+        );
+    }
+}
+
+#[test]
+fn an_inconsistent_failure_table_is_unsupported() {
+    let arm_without_failure = with_read(|read| {
+        read.obstruction_failures
+            .retain(|f| f != "echo.atom-missing/v1");
+    });
+    let failure_without_arm = with_read(|read| {
+        read.obstruction_arms.remove("echo.atom-missing/v1");
+    });
+    let duplicate = with_read(|read| {
+        read.obstruction_failures
+            .push("echo.atom-missing/v1".to_owned());
+    });
+    for intent in [arm_without_failure, failure_without_arm, duplicate] {
+        assert_eq!(
+            bound(&intent, RETAINED_M),
+            unsupported(BoundDomainRule::ReadObstructions)
+        );
     }
 }
