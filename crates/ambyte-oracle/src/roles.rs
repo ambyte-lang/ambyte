@@ -15,6 +15,8 @@ use crate::ir::{CmpOp, Op, Program, Region, Site, Step, Ty, Value};
 /// The static check of rule P1 that refused a plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoleCheck {
+    /// S5: the operand of a typed atom read has an evident kind other than typed address.
+    NonAddressReadOperand,
     /// S6: an ordering comparison with an operand of evident kind `Bytes`, or any comparison with an operand
     /// of evident kind typed address.
     UnsupportedComparison,
@@ -115,6 +117,10 @@ fn step(s: &Step, scope: &Scope) -> Result<(), RoleRefusal> {
             }
             Ok(())
         }
+        Op::ReadAtom { address, .. } => match kind_of(scope, address) {
+            None | Some(Kind::Address) => Ok(()),
+            Some(_) => refuse(RoleCheck::NonAddressReadOperand, s),
+        },
         Op::If(_, then, orelse) => {
             region(then, scope.clone())?;
             region(orelse, scope.clone()).map(|_| ())
@@ -139,7 +145,6 @@ fn step(s: &Step, scope: &Scope) -> Result<(), RoleRefusal> {
         | Op::Require(_)
         | Op::Read(..)
         | Op::Has(_)
-        | Op::ReadAtom { .. }
         | Op::Write { .. } => Ok(()),
     }
 }

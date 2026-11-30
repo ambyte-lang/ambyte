@@ -6,7 +6,8 @@
 
 use super::DOCUMENT;
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, published, typed_atom_versions, Want,
+    address, admit, atoms, bytes, check_fields, grant, observe, published, read_only,
+    typed_atom_versions, Want,
 };
 use crate::context::{AdmissionError, AdmittedContext};
 use crate::ir::{CmpOp, Op, Site, Value};
@@ -134,5 +135,102 @@ fn equality_of_a_typed_read_value_is_admitted() {
         ),
         Ok(())
     );
-    let _ = bytes(b"");
+}
+
+// P4: a read operand that is not a typed address.
+
+#[test]
+fn a_u64_argument_as_the_read_operand_is_a_violation_reported_alone() {
+    let plan = read_only(8);
+    let inv = invocation(&[("address", Value::U64(3))], 0);
+    let at = address(1, 2, DOCUMENT);
+    let got = observe(
+        &plan,
+        &admit(&plan, published()),
+        &atoms(&[(at, b"alpha")]),
+        &inv,
+    )
+    .expect("one observation");
+    // P4: a violation of Section 4.3, alone: no reads, no proposal, charge 0. Its name is not normative.
+    assert!(
+        matches!(got.outcome(), Outcome::Violation(_)),
+        "got {:?}",
+        got.outcome()
+    );
+    assert_eq!(
+        (got.reads(), got.proposal().len(), got.charge()),
+        (&[][..], 0, 0)
+    );
+}
+
+#[test]
+fn a_u64_constant_as_the_read_operand_is_refused_at_admission() {
+    let plan = program(
+        "read-a-number",
+        &[],
+        region(
+            vec![
+                step(1, "k", Op::Const(Value::U64(3))),
+                step(2, "actual", read_atom("k")),
+            ],
+            Some("actual"),
+        ),
+    );
+    // S5: the operand's evident kind is a first-profile value, not a typed address.
+    assert_eq!(
+        admission(&plan),
+        refused(RoleCheck::NonAddressReadOperand, 2)
+    );
+}
+
+#[test]
+fn a_typed_read_value_as_the_read_operand_is_refused_at_admission() {
+    let plan = program(
+        "read-a-read",
+        &["address"],
+        region(
+            vec![
+                step(1, "first", read_atom("address")),
+                step(2, "second", read_atom("first")),
+            ],
+            Some("second"),
+        ),
+    );
+    // S5: `first` has evident kind `Bytes`.
+    assert_eq!(
+        admission(&plan),
+        refused(RoleCheck::NonAddressReadOperand, 2)
+    );
+}
+
+#[test]
+fn an_address_constant_as_the_read_operand_is_admitted_and_read() {
+    let at = address(1, 2, DOCUMENT);
+    let plan = program(
+        "read-a-constant-address",
+        &[],
+        region(
+            vec![
+                step(1, "k", Op::Const(Value::Address(at))),
+                step(2, "actual", read_atom("k")),
+            ],
+            Some("actual"),
+        ),
+    );
+    let want = Want {
+        outcome: Outcome::Value(bytes(b"alpha")),
+        reads: vec![ReadDep::Atom(at)],
+        // charge: constant 1, read 5 + 5 bytes: 11
+        charge: 11,
+    };
+    assert_eq!(
+        check_fields(
+            &plan,
+            &admit(&plan, published()),
+            &atoms(&[(at, b"alpha")]),
+            &invocation(&[], 0),
+            &want
+        ),
+        Ok(())
+    );
 }
