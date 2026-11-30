@@ -12,17 +12,20 @@ versions still track specification maturity rather than a released product.
   Sections 2 to 7 to the typed-atom profile except where the new Section 1.5
   lists a stated difference (owner decision 2026-11-30, option (a) of #386).
   The laws and the L1 proof stay stated for the first profile; Section 1.5
-  lists each claim that rests on them as not established for the profile.
-  Table 1b classifies every section. New rules: TA-Values (`Bytes`, typed
-  addresses, equality, node attachments in the basis), E-ReadAtom (the typed
-  atom read's operation rule: missing, not an atom, other type, too large,
-  success, each with its read dependency and charge, every clause cited to
-  Table 6b, Appendix A.1 or the `ambyte-tariff/2` decision), TA-Obs
-  (`too_large`, atom dependencies and their order, encoding 1, F4) and TA-Viol
-  (an adapter that delivers more than `M`). Table 1i lists seven questions on
-  which the profile's rule is not yet stated. Table 10 records each new rule.
-  TA-Cap's sentence saying Section 1.2 stays as written is corrected. No
-  price, encoding, first-profile rule or L1 proof text changes. Refs #386.
+  lists each claim that rests on them, wherever the inherited text states it,
+  as not established for the profile. A typed-atom context pins
+  `ambyte-tariff/2`. Table 1b classifies every section. Adopted rules:
+  TA-Values (`Bytes`, typed addresses, `=` and `!=` on `Bytes`, the basis
+  domain of zero or one attachment per node), E-ReadAtom (the typed atom
+  read's operation rule, every clause cited to Table 6b, Appendix A.1 or the
+  `ambyte-tariff/2` decision), TA-Obs (`too_large`, atom dependencies, encoding
+  1, F4's counting rule) and TA-Viol (an adapter that delivers more than `M`).
+  Proposed, not ruled: P1 to P7, on the roles of the new values, comparison,
+  the basis domain, a non-address read operand, version sets, a bound that is
+  too low (citing Echo ruling C008 as a host-profile rule) and key coverage
+  of atom dependencies. Table 10 records each rule. TA-Cap's sentence saying
+  Section 1.2 stays as written is corrected. No price, encoding,
+  first-profile rule or L1 proof text changes. Refs #386.
 
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's

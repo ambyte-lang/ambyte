@@ -102,97 +102,105 @@ If the admitted context of a plan that contains a typed atom read does not grant
 
 ### 1.5 Sections 2 to 7 under the typed-atom profile
 
-**Status: adopted 2026-11-30 by the owner (flyingrobots/amblicit#386, option (a)).** This section states how the rules of Sections 2 to 7 reach the typed-atom profile. Each difference below is decided from this specification's own typed-atom text (Section 1.2, Table 6b and its caption, Appendix A.1, Section 1.4) and from the [W9 read pricing decision](./design/ambyte-w9-read-pricing-decision.md) and the [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md). No difference is taken from what an implementation does.
+**Status: TA-Scope, TA-Values, E-ReadAtom, TA-Obs and TA-Viol adopted 2026-11-30 by the owner (flyingrobots/amblicit#386, option (a)). Rules P1 to P7 proposed 2026-11-30 for flyingrobots/amblicit#386, not ruled.** Here "proposed" means written for a ruling and not adopted: until a rule P1 to P7 is ruled, it is not adopted meaning, and no conformance claim may rest on it. The adopted rules are decided from this specification's own typed-atom text (Section 1.2, Table 6b and its caption, Appendix A.1, Section 1.4) and from the [W9 read pricing decision](./design/ambyte-w9-read-pricing-decision.md) and the [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md). No rule here takes its authority from what an implementation does.
 
-**TA-Scope.** Under the typed-atom profile, every rule, definition and table of Sections 2 to 7 applies as written, except where Table 1b states a difference (rules TA-Values, E-ReadAtom, TA-Obs and TA-Viol below, and TA-Cap of Section 1.4), says that the rule does not apply, or names a question in Table 1i on which the rule is not yet stated for this profile. A context of this profile pins the versions of Section 1.2: plan format 2, primitive semantics 2 and observation encoding 1, with the tariff and the host profile of Table 2. The host profile is not one of the three parts the typed-atom profile changes, so "first profile" in Section 6.2 and Table 8 names the first host profile, and a typed-atom context pins it.
+**TA-Scope.** Under the typed-atom profile, the rules, definitions and tables of Sections 2 to 7 apply as written, within the limits Table 1b states: a stated difference, a part that does not apply, or a question that a proposed rule P1 to P7 addresses. A context of this profile pins plan format 2, primitive semantics 2, observation encoding 1, the tariff `ambyte-tariff/2` (Table 6b, "the published tariff `ambyte-tariff/2` of the typed-atom profile") and the first host profile. Table 2's tariff row names the first profile's tariff; this sentence names the typed-atom profile's. Whether any other combination of versions is supported is P5. The host profile is not one of the parts the typed-atom profile changes (Section 1.2), so "first profile" in Section 6.2 and Table 8 names the first host profile, and a typed-atom context pins it.
 
-**The laws.** The laws of Section 5 and the L1 proof stay stated for the first profile unless separately extended. This section extends none of them. So, for the typed-atom profile, no claim that rests on them is established:
+Where a question is open, only that question is unresolved. Every rejection, type, version and host requirement that the inherited text states still applies to the typed-atom profile.
 
-- that $\prec$ is a strict partial order (Section 2.4, by Lemma 1), and so that $F^*$ of Section 4.3 is well defined;
+**The laws.** The laws of Section 5 and the L1 proof stay stated for the first profile unless separately extended. This section extends none of them. So, for the typed-atom profile, no claim that rests on them is established, wherever the inherited text states it:
+
+- that $\prec$ is a strict partial order (Section 2.4, by Lemma 1). The transitive closure of $\mathrm{pred}$ still defines $\prec$; its strictness is a first-profile theorem;
+- that $F^*$ of Section 4.3 is well defined. $F^*$ still prescribes, by recursion on $\prec$, where that recursion is well founded;
 - that every name an instance consumes has a value when it fires (invariant H, Section 3.4);
 - that a complete run exists, and that a maximal run is complete (Section 3.5, Lemma 3);
-- that $\mathrm{res}(R_0)$ is $\mathsf{done}$ when $\Phi$ is empty (F1, Lemma 5);
-- that the outcome, proposal, reads, charge and digest, and whether F5, the meter or an encoding bound applies, are the same in every complete run (L1, Corollary 1);
+- that $\mathrm{res}(R_0)$ is $\mathsf{done}$ when $\Phi$ is empty (F1, Lemma 5). F1's value case applies when $\Phi$ is empty and $\mathrm{res}(R_0) = \mathsf{done}(v)$; this profile does not assert that an empty $\Phi$ ensures it;
+- that firing order cannot change the observation (Section 3.3, last paragraph). Sorting $\mathcal{W}$ by instance identity still applies;
+- that whether a value exceeds the bounds of the encoding does not depend on the schedule (Section 4.2, Corollary 1). The bounds still apply to each run;
+- that a firing violation depends only on $P$, $\Gamma$, $I$ and $S$, and not on the schedule (Section 4.3). Each violation's disposition still applies;
+- that the bound F4 computes holds for every run (Section 4.1). F4's counting rule applies, with TA-Obs; the claim that it bounds $\lvert\Phi\rvert$ rests on the argument of L2;
+- that the outcome, proposal, reads, charge and digest, and whether F5 or the meter applies, are the same in every complete run (L1, Corollary 1);
 - cost soundness of the abstract bound calculator (L2), conflict-key soundness (L3) and atomic host refinement (L4).
 
-The definitions that use these claims still apply. An observation of this profile is the observation of a complete run that an evaluator executed. That it does not depend on the run chosen is not claimed, so a comparison of two runtimes compares the observations of the runs they report.
+The transition rules, the per-run charge and observation, the sorting, the encoding limits and the dispositions of violations still apply. An evaluator of this profile reports the observation of the complete run it executed, or one violation (Section 6.1). That the result does not depend on the run chosen is not claimed, so a comparison of two runtimes compares the observations or violations of the runs they report.
 
-| Section | Applies unchanged | Stated difference | Does not apply | Not yet stated (Table 1i) |
+| Section | Applies unchanged | Stated difference | Does not apply | Proposed, not ruled |
 | --- | --- | --- | --- | --- |
-| 2.1 Values and types | First-profile types, checked arithmetic, comparison of first-profile scalars | TA-Values: $\mathsf{Bytes}$ and typed addresses; $=$ and $\ne$ on $\mathsf{Bytes}$ | none | Q1 roles of the new values; Q2 ordering comparison |
-| 2.2 Plans | Step forms, scope, rules 1 to 4, 6 and 7, admission of well-formed plans only. `read`, `has` and `write` exist in plan format 2 (Section 1.2: the profile adds constructs; Table 6b prices all three; TA-Cap grants slot and atom reads independently) | E-ReadAtom adds the step $\mathsf{readatom}_M\,a$ | none | Q1 for rule 5 on the new values |
+| 2.1 Values and types | The four slot types, `Unit`, `List`, checked arithmetic, comparison of the four slot types | TA-Values: $\mathsf{Bytes}$, typed addresses, $=$ and $\ne$ on $\mathsf{Bytes}$ | none | P1 roles of the new values; P2 comparison |
+| 2.2 Plans | Step forms, scope, rules 1 to 4, 6 and 7, admission of well-formed plans only. `read`, `has` and `write` exist in plan format 2 (Section 1.2: the profile adds constructs; Table 6b prices all three; TA-Cap grants slot and atom reads independently) | E-ReadAtom adds $\mathsf{readatom}_M\,a$ | none | P1 for rule 5 on the new values |
 | 2.3 Dependencies | All | none | none | none |
-| 2.4 Instances | Identity, kinds, bindings, predecessors | E-ReadAtom: the read is a primitive step and consumes its address name | none | none (the strict order rests on Lemma 1; see the laws above) |
-| 2.5 Contexts | Invocation, basis identity, $\Gamma = (\mathit{caps}, T, U, B)$, $U \le B$ checked at admission | TA-Values: the basis also holds node attachments; TA-Cap: $\mathit{caps}$ may hold the atom-read capability | none | Q1 for argument values; Q3 several attachments at one node |
-| 2.6 Failure occurrences | Identity and order | TA-Obs: the code $\mathsf{too\_large}$ | none | none |
+| 2.4 Instances | Identity, kinds, bindings, predecessors, $\prec$ as the transitive closure of $\mathrm{pred}$ | E-ReadAtom: the read consumes its operand | Strictness of $\prec$ (Lemma 1) | none |
+| 2.5 Contexts | Basis identity, $\Gamma = (\mathit{caps}, T, U, B)$, $U \le B$ checked at admission | TA-Values: node attachments in the basis; TA-Cap: the atom-read capability | none | P1 for argument values; P3 the basis domain; P6 admission of $U$ |
+| 2.6 Failure occurrences | Identity and order | TA-Obs: $\mathsf{too\_large}$ | none | none |
 | 2.7 Instance states | All | none | none | none |
-| 2.8 Keys and slots | All, for slots | none | none | Q1 for a $\mathsf{Bytes}$ or address fragment |
-| 3.1 Configurations | All | TA-Obs: $\mathcal{R}$ also holds atom dependencies | none | none |
+| 2.8 Keys and slots | All, for the four slot types | none | none | P1: the new values are not fragments |
+| 3.1 Configurations | All | TA-Obs: atom dependencies in $\mathcal{R}$ | none | none |
 | 3.2 Activity | A1 to A6, the round-entry rule, Table 4a | none | none | none |
-| 3.3 Step judgment | Settle, fire, violation, $\mathcal{W}$ | none | none | none |
-| 3.4 Operation rules | Determinism, E-Const to E-Write, types at run time, keys, the capability rule for `read`, `has` and `write` | E-ReadAtom; TA-Cap; E-Cmp on $\mathsf{Bytes}$ by TA-Values | none | Q1 for run-time types; Q4 a read whose operand is not an address |
-| 3.5 Schedules and runs | All | none | none | none (Lemma 3; see the laws above) |
+| 3.3 Step judgment | Settle, fire, violation, sorting of $\mathcal{W}$ | none | "Firing order does not change the observation" | none |
+| 3.4 Operation rules | Determinism, E-Const to E-Write for the values they already take, keys, the capability rule for `read`, `has` and `write` | E-ReadAtom; TA-Cap; E-Cmp $=$ and $\ne$ on $\mathsf{Bytes}$ | Invariant H | P1 run-time roles; P2; P4 a bad read operand |
+| 3.5 Schedules and runs | Schedules, runs, completeness, observation of a complete run, legality | none | Existence of a complete run; maximal means complete (Lemma 3) | none |
 | 3.6 Tariff and charge | C1 to C3, Table 5, Tables 6 and 6b. A typed atom read has no price under `ambyte-oracle-tariff/1`, so a plan with one is not admissible under that tariff | none: C1 and Table 6b already state the profile's prices | none | none |
-| 4.1 Observation | Outcome (F1, F2), F3, proposal, D8 | TA-Obs: read kinds and their order, digest by $\mathrm{enc}_1$, F4 counts a typed atom read | none | none |
-| 4.2 Canonical encoding | $H$, the `u64` bounds, what the digest binds | TA-Obs: $\mathrm{enc}$ is $\mathrm{enc}_1$ of Appendix A.1 | none | none |
-| 4.3 Violations | F5, meter, capability, basis mismatch, an instance that cannot fire, charge 0 except F5, $F^*$, the unnamed choice among several violations | TA-Viol: an adapter that delivers more than $M$; TA-Cap | none | Q4; Q5 unknown version sets; Q6 a $U$ below the reference bound |
+| 4.1 Observation | F1's value case, F2, F3, proposal, D8 | TA-Obs: reads, digest, F4 counting | F1's appeal to Lemma 5; the global F4 bound | none |
+| 4.2 Canonical encoding | $H$, the `u64` limits on each run, what the digest binds | TA-Obs: $\mathrm{enc}_1$ | Schedule independence of the limits | none |
+| 4.3 Violations | F5, meter, capability, basis mismatch, an instance that cannot fire, charge 0 except F5, $F^*$ as a prescription, the unnamed choice among several violations | TA-Viol; TA-Cap; TA-Obs: meter ceiling for encoding 1 | Well-definedness of $F^*$; schedule independence of firing violations | P4; P5; P6 |
 | 4.4 Three layers | Table 7 | none | none | none |
-| 5 Laws | none | none | L1 to L4 and their lemmas: not extended (owner decision) | none |
-| 6 Host boundary | 6.1 to 6.4 and Table 8, under the first host profile | none | none | Q7 key coverage of an atom dependency |
-| 7 Conformance | 7.1, 7.3, 7.4 | 7.2: rule records for the rules of this section | none | none |
+| 5 Laws | none | none | L1 to L4 and their lemmas (owner decision) | none |
+| 6 Host boundary | 6.1 (as qualified above), 6.2 and Table 8 under the first host profile, 6.3, 6.4 | none | none | P6 (Echo's bound check); P7 coverage of atom dependencies |
+| 7 Conformance | 7.1, 7.3, 7.4 | 7.2: records for the rules of this section | none | none |
 
-_Table 1b. How each section reaches the typed-atom profile. A rule that the table does not name applies unchanged._
+_Table 1b. How each section reaches the typed-atom profile. A part that the table does not name applies unchanged._
 
 **TA-Values.** The typed-atom profile adds two kinds of value to Section 2.1 (Section 1.2, Table 14):
 
 - a **byte string** of type $\mathsf{Bytes}$: a finite sequence of bytes whose length fits a `u64`. Two byte strings are equal when their bytes are equal;
-- a **typed address** $(w, n, t)$: the 32-byte identities of a warp, a node and an atom type. Two typed addresses are equal when all three identities are equal. Appendix A.1 gives a typed address a value encoding and no type encoding.
+- a **typed address** $(w, n, t)$: the 32-byte identities of a warp, a node and an atom type. Two typed addresses are equal when all three identities are equal. Appendix A.1 gives a typed address a value encoding and no type encoding, so it is not a type of $\tau$.
 
-The types are $\tau ::= \cdots \mid \mathsf{Bytes}$. A constant may be a $\mathsf{Bytes}$ value, and E-Cmp with $=$ or $\ne$ on two $\mathsf{Bytes}$ operands compares them by that equality ([`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md), "Known limit", which prices `Cmp` and `Const` on a `Bytes`). Section 2.1 says nothing more about the new values; Q1 and Q2 of Table 1i are not yet stated.
+The types are $\tau ::= \cdots \mid \mathsf{Bytes}$. E-Cmp with $=$ on two $\mathsf{Bytes}$ operands is $\mathsf{true}$ exactly when their bytes are equal (Table 14 caption). Section 2.1's operator vocabulary has $\ne$ as the negation of $=$, so $\ne$ on two $\mathsf{Bytes}$ operands is $\mathsf{true}$ exactly when their bytes differ. The prices that Table 6b gives `Cmp` and `Const` do not themselves permit an operation; which roles the new values may take is P1, and which comparisons apply to them is P2.
 
-A frozen basis $S$ of this profile also gives, for each warp and node identity $(w, n)$, either no attachment (no such node, or a node with no attachment) or one attachment, which is an atom with a type identity $t'$ and a payload $p \in \mathsf{Bytes}$, or an attachment that is not an atom (`ambyte-tariff/2` decision, Table 5). A basis with several attachments at one node is not yet specified (Q3).
+The basis $S$ of this profile also gives, for each warp and node identity $(w, n)$, its attachments. Within the basis domain where each $(w, n)$ has zero or one attachment, that attachment is an atom with a type identity $t'$ and a payload $p \in \mathsf{Bytes}$, or an attachment that is not an atom (`ambyte-tariff/2` decision, Table 5). E-ReadAtom is stated for that domain only. A basis outside it is P3.
 
 | Relationship | Targets |
 | --- | --- |
 | `refines` | [Section 2.1, values and types](#21-values-and-types), [Section 2.5, contexts](#25-contexts) |
 | `supersedes` | none |
 | `depends_on` | [Section 1.2, typed-atom profile](#12-versioned-parts), [Appendix A.1, Table 14](#a1-encoding-version-1-typed-atom-profile), [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md) |
-| `related` | [Section 1.5, Table 1i](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `related` | [Proposed rules P1 to P3](#15-sections-2-to-7-under-the-typed-atom-profile) |
 
 _Table 1c. Relationships of rule TA-Values._
 
-**E-ReadAtom.** The step $\mathsf{readatom}_M\,a$ is a primitive step at site $\ell$. $M$, the declared maximum payload length, is a static fact of the site, and $a$ is a name. With $\iota$ the identity of the instance that fires and $(w, n, t) = \llbracket a \rrbracket$, firing gives the first result in Table 1d that holds. Every result records exactly one read dependency, on the address $(w, n, t)$ that was asked for, type included. A failed read delivers no payload, so the instances that consume it are inactive by A3. The read is charged by the pinned tariff: under `ambyte-tariff/2`, $5 + |p|$ on success, 5 on each failure, and nothing when the instance is inactive. Its static bound is $5 + M$ (Table 6b).
+**E-ReadAtom.** The step $\mathsf{readatom}_M\,a$ is a primitive step at site $\ell$. $M$, the declared maximum payload length, is a static fact of the site, and $a$ is a name. The step consumes $a$, so when $a$ denotes an instance, that instance is a data predecessor of the read (Section 2.4). With $\iota$ the identity of the instance that fires and $(w, n, t) = \llbracket a \rrbracket$, firing gives the first result in Table 1d that holds.
+
+Each firing adds one read dependency to $\mathcal{R}$, on the address $(w, n, t)$ that was asked for, type included; Section 4.1 makes the reads a set, so two firings on one address give one dependency in the observation. A failed read delivers no payload: a step that consumes it is inactive by A3, and a region result or join that would carry it is inactive by Table 4a. The read is charged by `ambyte-tariff/2`: $5 + \lvert p \rvert$ on success, 5 on each failure, and nothing when the instance is inactive. Its static bound is $5 + M$ (Table 6b), and the bound arithmetic must reject overflow and missing prices (Section L2, "The arithmetic for $U$ must reject overflow and missing prices").
 
 | Clause | Statement | Record |
 | --- | --- | --- |
-| Form | A site with a declared maximum $M$ and an address name $a$ | Table 6b ("declared maximum $M$"); C1 ("declared static facts of its site"); Table 15 ("a typed atom read at site 1 with $M = 1{,}048{,}576$") |
-| Premise | $\llbracket a \rrbracket$ is a typed address. Otherwise not yet stated (Q4) | Section 1.2 and Table 14: an address is a value |
+| Form | A site with a declared maximum $M$ and an operand name $a$ | Table 6b ("declared maximum $M$"); C1 ("declared static facts of its site"); Table 15 ("a typed atom read at site 1 with $M = 1{,}048{,}576$") |
+| Premise | $\llbracket a \rrbracket$ is a typed address. A value of another kind is P4 | Section 1.2 and Table 14: an address is a value |
 | Capability | The plan needs the atom-read capability | TA-Cap (Section 1.4) |
-| 1. Missing | No attachment at $(w, n)$: $\mathsf{failed}(\iota, \mathsf{missing})$, recording $\mathsf{atom\_absent}((w, n, t))$ | Table 6b caption; `ambyte-tariff/2` decision, Table 5; vector T3 |
-| 2. Not an atom | An attachment that is not an atom: $\mathsf{failed}(\iota, \mathsf{wrong\_type})$, recording $\mathsf{atom}((w, n, t))$ | Table 6b caption; `ambyte-tariff/2` decision, Table 5 |
-| 3. Other type | An atom of type $t' \ne t$, whatever its length: $\mathsf{failed}(\iota, \mathsf{wrong\_type})$, recording $\mathsf{atom}((w, n, t))$ | Table 6b caption; `ambyte-tariff/2` decision, Table 5 and its caption; vector T4 |
-| 4. Too large | An atom of type $t$ whose payload $p$ has $\lvert p \rvert > M$: $\mathsf{failed}(\iota, \mathsf{too\_large})$, recording $\mathsf{atom}((w, n, t))$. No payload is delivered or materialised | Table 6b caption; `ambyte-tariff/2` decision, Table 5 and "An oversized stored value is a language failure"; vector T5 |
+| 1. Missing | No attachment at $(w, n)$: $\mathsf{failed}(\iota, \mathsf{missing})$, recording $\mathsf{atom\_absent}((w, n, t))$. No payload is delivered or materialised | Table 6b caption; `ambyte-tariff/2` decision, Table 5 and its caption; vector T3 |
+| 2. Not an atom | An attachment that is not an atom: $\mathsf{failed}(\iota, \mathsf{wrong\_type})$, recording $\mathsf{atom}((w, n, t))$. No payload is delivered or materialised | Table 6b caption; `ambyte-tariff/2` decision, Table 5 and its caption |
+| 3. Other type | An atom of type $t' \ne t$, whatever its length: $\mathsf{failed}(\iota, \mathsf{wrong\_type})$, recording $\mathsf{atom}((w, n, t))$. No payload is delivered or materialised | Table 6b caption; `ambyte-tariff/2` decision, Table 5 and its caption; vector T4 |
+| 4. Too large | An atom of type $t$ whose stored payload $p$ has $\lvert p \rvert > M$: $\mathsf{failed}(\iota, \mathsf{too\_large})$, recording $\mathsf{atom}((w, n, t))$. No payload is delivered or materialised | Table 6b caption; `ambyte-tariff/2` decision, Table 5, its caption and "An oversized stored value is a language failure"; vector T5 |
 | 5. Success | An atom of type $t$ with $\lvert p \rvert \le M$: $\mathsf{done}(p)$, a $\mathsf{Bytes}$ value, recording $\mathsf{atom}((w, n, t))$ | C1 and Table 6b ("delivers $n$ payload bytes"); W9 read pricing decision, Table 1; vectors T1 and T2 |
 | Charge | $5 + \lvert p \rvert$ for result 5; 5 for results 1 to 4; 0 when inactive | Section 3.6 and Table 6b; `ambyte-tariff/2` decision, Table 2 |
-| Adapter | A basis adapter that delivers more than $M$ bytes is a violation (TA-Viol), not result 4 | Table 6b caption; `ambyte-tariff/2` decision, "An adapter that returns more than M bytes is still a violation" |
 
-_Table 1d. The clauses of E-ReadAtom and the record each rests on. Two clauses have no record and are not yet stated: a read whose operand is not a typed address (Q4), and a basis with several attachments at one node (Q3). E-ReadAtom is a function of $x$, $\llbracket a \rrbracket$, $S$ and $\Gamma$, as the determinism clause of Section 3.4 requires._
+_Table 1d. The clauses of E-ReadAtom and the record each rest on. Results 1 to 5 are a logical lookup on the frozen basis, so E-ReadAtom is a function of $x$, $\llbracket a \rrbracket$, $S$ and $\Gamma$, as Section 3.4 requires. What a basis adapter delivers is outside this lookup: an adapter that delivers more than $M$ bytes is the implementation-boundary violation of TA-Viol, distinct from both the lookup and result 4._
 
 | Relationship | Targets |
 | --- | --- |
 | `refines` | [Section 3.4, operation rules](#34-operation-rules) |
 | `supersedes` | none |
 | `depends_on` | [Section 3.6, Table 6b](#36-tariff-and-charge), [Appendix A.1](#a1-encoding-version-1-typed-atom-profile), [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md), [W9 read pricing decision](./design/ambyte-w9-read-pricing-decision.md), [TA-Cap](#14-the-typed-atom-profiles-capability-rule) |
-| `related` | [E-Read in Table 4](#34-operation-rules) |
+| `related` | [E-Read in Table 4](#34-operation-rules), [L2, checked bound arithmetic](#l2-cost-soundness) |
 
 _Table 1e. Relationships of rule E-ReadAtom. It adds a row to Table 4 for this profile and changes no existing row._
 
 **TA-Obs.** Under the typed-atom profile:
 
 - the failure codes of Section 2.6 also include $\mathsf{too\_large}$ (Table 14; `ambyte-tariff/2` decision, "Encoding"), and occurrences keep the order of Section 2.6;
-- $\mathcal{R}$ (Section 3.1) and the reads of Section 4.1 also hold the dependencies $\mathsf{atom}(a)$ and $\mathsf{atom\_absent}(a)$. The reads are ordered by kind ($\mathsf{slot}$, $\mathsf{absent}$, $\mathsf{atom}$, $\mathsf{atom\_absent}$), then by slot string or by address in the order of Table 14 (Table 14 caption);
-- $V_{\text{obs}} = 1$: $\mathrm{enc}$ in Sections 4.1 and 4.2 is $\mathrm{enc}_1$ of Appendix A.1. Its charge is a `u64`, so the meter ceiling of Section 4.3 is at most $2^{64}-1$, as for version 0;
-- F4 prices a typed atom read at 1, because it can fail (Table 6b caption). Without that price the bound F4 states would be false for a plan whose only failure is a typed atom read.
+- $\mathcal{R}$ (Section 3.1) and the reads of Section 4.1 also hold the dependencies $\mathsf{atom}(a)$ and $\mathsf{atom\_absent}(a)$. The reads are ordered by kind ($\mathsf{slot}$, $\mathsf{absent}$, $\mathsf{atom}$, $\mathsf{atom\_absent}$), then by slot string or by address in the order of Table 14 (Table 14 caption). This order sorts dependencies in an observation; it is not a comparison a plan can make (P2);
+- $V_{\text{obs}} = 1$: $\mathrm{enc}$ in Sections 4.1 and 4.2 is $\mathrm{enc}_1$ of Appendix A.1. $\mathrm{enc}_1$ encodes the charge as a `u64`, so for version 1 too the meter ceiling of Section 4.3 is at most $2^{64}-1$, and the meter is checked on each run as Section 4.3 states;
+- F4's counting rule prices each typed atom read at 1: one firing can give at most one of its three failures (Table 6b caption). The claim that the resulting count bounds $\lvert\Phi\rvert$ is not made for this profile (see the laws above).
 
 | Relationship | Targets |
 | --- | --- |
@@ -203,12 +211,12 @@ _Table 1e. Relationships of rule E-ReadAtom. It adds a row to Table 4 for this p
 
 _Table 1f. Relationships of rule TA-Obs._
 
-**TA-Viol.** Section 4.3 applies to the typed-atom profile, including the basis check $b_I \ne \mathit{id}_S$ and the rule that every violation other than F5 reports a charge of 0. A host may also find a basis mismatch at admission, where it is the stale-basis refusal (`ambyte-tariff/2` decision, "Invocation unpacking and basis selection"); that refusal produces no observation. In addition:
+**TA-Viol.** The violations of Section 4.3 apply to the typed-atom profile, each with its disposition, including the basis check $b_I \ne \mathit{id}_S$ and the rule that every violation other than F5 reports a charge of 0. A host may also find a basis mismatch at admission, where it is the stale-basis refusal (`ambyte-tariff/2` decision, "Invocation unpacking and basis selection"); that refusal produces no observation. In addition:
 
-- a basis adapter that delivers, for a typed atom read, a payload longer than the site's $M$ has broken its port contract. That is a violation, reported alone with no proposal, no reads and a charge of 0 (Table 6b caption; `ambyte-tariff/2` decision). It depends on the adapter, not on $P$, $\Gamma$, $I$ and $S$, so, like the meter, it is not a case of $F^*$;
+- a basis adapter that delivers, for a typed atom read, a payload longer than the site's $M$ has broken its port contract. That is a violation at the implementation boundary, reported alone with no proposal, no reads and a charge of 0 (Table 6b caption; `ambyte-tariff/2` decision). It depends on the supplied adapter, not on $P$, $\Gamma$, $I$ and $S$, so, like the meter, it is not a case of $F^*$;
 - a missing atom-read capability is a violation by TA-Cap.
 
-F5 is the only violation for a bound $U$ that is too low: it applies when the charge $C$ of a complete run exceeds $U$. A $U$ below the bound that the tariff's static bounds give, on a run whose charge does not exceed it, is not a violation in this edition (Q6).
+F5 applies to an executed complete run whose charge $C$ exceeds $U$. A $U$ that is lower than a sound bound, on a run whose charge does not exceed it, is not an F5 violation; P6 states what a host does about it.
 
 | Relationship | Targets |
 | --- | --- |
@@ -228,21 +236,51 @@ _Table 1g. Relationships of rule TA-Viol._
 
 _Table 1h. Relationships of rule TA-Scope. It replaces the exclusion sentence of Section 1.2, which that section now carries in amended form; no rule of Sections 2 to 7 is superseded._
 
-**Not yet stated.** Table 1i names the questions on which a rule is not yet stated for this profile. Until each is decided, a runtime that meets one of these cases is not governed by this edition, and two runtimes may differ there and both conform.
+#### Proposed rules P1 to P7 (not ruled)
 
-| Question | Rule not yet stated |
+**Proposed 2026-11-30 for flyingrobots/amblicit#386, not ruled.** Until each rule below is ruled, it is not adopted meaning, and no conformance claim may rest on it. Until then the question it answers is unresolved, and only that question: the inherited requirements still apply.
+
+**P1. Roles of the new values.** Table 1i gives every role a $\mathsf{Bytes}$ value or a typed address may take in plan format 2.
+
+| Role | $\mathsf{Bytes}$ | Typed address |
+| --- | --- | --- |
+| Plan argument (Section 2.5) | Yes | Yes |
+| Call argument and function parameter | Yes | Yes |
+| Constant ($\mathsf{const}\,v$) | Yes | Yes |
+| Region result, join value, fold accumulator, element of a loop's list, outcome value | Yes | Yes |
+| Operand of $\mathsf{readatom}_M$ | No | Yes |
+| Operand of E-Cmp | $=$ and $\ne$ only (P2) | No (P2) |
+| Operand of E-Arith | No: $\mathsf{operand\_type}$, as E-Arith states | No: $\mathsf{operand\_type}$, as E-Arith states |
+| Condition of `require` or `if` | No: violation, as Section 3.4 states | No: violation, as Section 3.4 states |
+| Key fragment (Section 2.8) | No | No |
+| Slot value: the $\tau$ of $\mathsf{read}_\tau$ or $\mathsf{write}_\tau$, the value of a `write` | No | No |
+
+_Table 1i. Roles of the new values under P1. Slots keep the four slot types of Section 2.1, whichever way a value arrives, through a constant, an argument, a call or a read._
+
+A name has the **address category** when it is a plan or function parameter used as the operand of a $\mathsf{readatom}_M$, or is bound by a constant whose value is a typed address. This category is a static fact of the plan, used only by the checks below; it adds no type to $\tau$ and no type tag to any encoding. Admission refuses a plan, as not well formed, when it can see from the plan alone that a value takes a role Table 1i forbids: a $\mathsf{read}_\tau$ or $\mathsf{write}_\tau$ whose $\tau$ is $\mathsf{Bytes}$; a constant of either new kind used as a key fragment, a condition or a written value; a name bound by a $\mathsf{readatom}_M$ used as a key fragment, a condition, a written value or a $\mathsf{readatom}_M$ operand; and a name of the address category used in any role other than a $\mathsf{readatom}_M$ operand, an argument, a call argument or a result. When a forbidden role depends on an argument, the instance fires and the result is the one Section 3.4 states for that role, extended: a key fragment, condition or written value of either new kind is a violation, as for $\mathsf{Unit}$ and $\mathsf{List}$; an arithmetic operand is $\mathsf{operand\_type}$; a comparison is P2; a $\mathsf{readatom}_M$ operand is P4.
+
+**P2. Comparison.** E-Cmp applies $=$ and $\ne$ to two $\mathsf{Bytes}$ operands, by TA-Values. It applies neither $<$ nor $\le$ to $\mathsf{Bytes}$, and no operator to a typed address. Address equality (TA-Values) and the order in which Table 14 sorts dependencies are facts of the observation, not plan operators. Admission refuses a plan, as not well formed, whose $<$ or $\le$ has an operand known from the plan to be $\mathsf{Bytes}$, or whose comparison has an operand of the address category. A comparison that meets such operands only at firing, because they come from arguments, gives $\mathsf{failed}(\iota, \mathsf{operand\_type})$, as E-Cmp states for operands it does not compare. Comparisons of the four slot types are unchanged.
+
+**P3. The basis domain.** A basis of the typed-atom profile has zero or one attachment at each $(w, n)$. A basis with more is outside the profile and is not admitted: the host refuses the invocation before evaluation, as Section 2.8 does for a basis it cannot keep canonical. An adapter over a store that can hold several attachments at one node must first define a projection to this domain; until one is specified, such a store is not a basis of this profile. Within the domain, the dispositions of E-ReadAtom are unchanged.
+
+**P4. A read whose operand is not a typed address.** Admission refuses, as not well formed, a plan whose $\mathsf{readatom}_M$ operand is known from the plan not to be a typed address: a constant of another kind, a name bound by any other primitive step, or a call or region result that the plan shows is not an address. If the operand's value is known only at firing and is not a typed address, firing the read is a violation of Section 4.3 ("an instance that cannot fire"): reported alone, with charge 0, no reads and no proposal.
+
+**P5. Version sets.** This edition supports two version sets: the first profile's, as Table 2 gives it, and the typed-atom profile's, as TA-Scope gives it. A context that pins any other set, including a mixed set whose plan has no typed atom read, is unspecified (Section 1.1) and must be refused before any step fires; that refusal produces no Ambyte observation. This edition does not require an evaluator to report a violation for such a context. A structured response at an evaluator entry point that accepts unchecked contexts would be a separately specified interface.
+
+**P6. A bound $U$ that is too low.** F5 applies to an executed complete run with $C > U$, unchanged. For the Echo host profile, within the bounded-read domain of Echo ruling C008, installation recomputes the bound and refuses the package unless both carried bound fields equal its result, so a carried $U$ lower or higher than the recomputation is refused before any invocation is admitted (Echo `docs/architecture/one-admission-path.md`, "The bound `U`: computation and carriage", ruling C008 of 2026-11-30). That is a host-profile rule cited to that ruling, not an Ambyte admission rule. Whether Ambyte admission in general must check an externally supplied $U$ against a computed bound stays open. A package whose read has $M = 16$, with static bound $24$, that carries $U = 13$ and reads five bytes, with $C = 13$, is refused at installation under C008 and gives no F5 violation if evaluated.
+
+**P7. Key coverage of atom dependencies (interim).** Rule Coverage of Section 6.2 also covers the dependencies $\mathsf{atom}(a)$ and $\mathsf{atom\_absent}(a)$. A key covers slots only (Section L3), so no key, including the root key with no components, covers an atom dependency. A host validates coverage on every complete observation, value or failures (Echo design decision O2). A proposal from a successful observation that has an atom dependency is refused terminally, `RefusedOutsideKeys`. For a failed observation the disposition is the language failure, and the host records the uncovered atom dependencies beside it as host evidence, outside the observation and its digest (Echo ruling C007, "Coverage on failed observations"). If a peer's violation aborts the settlement unit, Section 6.2's Violation row applies unchanged. This stays the rule until keys over typed addresses are specified.
+
+| Relationship | Targets |
 | --- | --- |
-| Q1. Which roles $\mathsf{Bytes}$ values and typed addresses may take: plan argument, call argument, constant (for an address), key fragment, slot value of `read` and `write`, region result | Section 2.1 (scalar roles), rule 5 of Section 2.2, the invocation of Section 2.5, the fragments of Section 2.8, the types-at-run-time list of Section 3.4 |
-| Q2. Whether $<$ and $\le$ apply to $\mathsf{Bytes}$, and whether any comparison applies to typed addresses | Section 2.1 comparison, E-Cmp |
-| Q3. What a typed atom read gives when a node holds several attachments | TA-Values basis, E-ReadAtom |
-| Q4. Whether a typed atom read whose operand is not a typed address is a violation or a failure | E-ReadAtom premise, Section 4.3 |
-| Q5. Whether a context whose version set this edition does not define (Section 1.1 requires its rejection) is only refused at admission or is also an evaluator violation, and of which kind | Section 4.3 |
-| Q6. Whether admission refuses a $U$ below the bound the tariff's static bounds give | Section 2.5 admission, Section 4.3 |
-| Q7. Whether an atom dependency needs a conflict key, and which key covers it | Rule Coverage of Section 6.2, L3 |
+| `refines` | [TA-Values, E-ReadAtom](#15-sections-2-to-7-under-the-typed-atom-profile), [Section 4.3](#43-violations), [Section 6.2](#62-the-hosts-contract-first-profile) |
+| `supersedes` | none |
+| `depends_on` | [Section 1.1](#11-what-this-edition-covers), [Section 3.4](#34-operation-rules), [Echo one admission path, decisions](./design/echo-one-admission-path-decisions.md) |
+| `related` | [flyingrobots/amblicit#386](https://github.com/flyingrobots/amblicit/issues/386) |
 
-_Table 1i. Questions on which the typed-atom profile's rule is not yet stated (flyingrobots/amblicit#386)._
+_Table 1j. Relationships of proposed rules P1 to P7, shared until they are ruled._
 
-**Witness W9.** For a typed atom read, the terms of W9 (Section 7.3) have these meanings. The observation is $\mathrm{Obs}$ of Section 4.1 with TA-Obs. $C_{\text{oracle}}$ and $C_{\text{Echo}}$ are each the semantic charge $C$ (C3, Section 3.6) of the complete run that runtime reports, priced by Table 6b and E-ReadAtom; their equality compares those two values and does not claim that either is the same under every schedule. $U_{\text{compiler}}$ is the bound $U$ of the admitted context (Section 2.5), and $B$ its delegated budget, the scalar semantic budget of Echo decision O7. $U \le B$ is checked at admission (Section 2.5), and $C \le U$ is required by F5 (Section 4.3). The operation W9 names, a compiler-produced plan run through a named Echo entry point, also needs a compiler artifact format, which Table 2 records as owed by W9, and an address operand that reaches the read, which needs Q1.
+**Witness W9.** For a typed atom read, the terms of W9 (Section 7.3) have these meanings. The observation is $\mathrm{Obs}$ of Section 4.1 with TA-Obs. $C_{\text{oracle}}$ and $C_{\text{Echo}}$ are each the semantic charge $C$ (C3, Section 3.6) of the complete run that runtime reports, priced by Table 6b and E-ReadAtom; their equality compares those two values and does not claim that either is the same under every schedule. $U_{\text{compiler}}$ is the bound $U$ of the admitted context (Section 2.5), and $B$ its delegated budget, the scalar semantic budget of Echo decision O7. $U \le B$ is checked at admission (Section 2.5), and an executed complete run with $C > U$ is the violation F5 (Section 4.3). The retained program passes its typed address as a plan argument, which rests on P1.
 
 ## 2. Objects
 
@@ -815,11 +853,18 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`, `f5_bound_violation_clears_reads_and_effects` (a read and a staged write are cleared) |
 | Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation` |
 | TA-Cap, typed-atom capability (1.4) | Adopted 2026-11-30 (flyingrobots/amblicit#382), tested | `typed_read_without_read_capability_is_a_violation` (flyingrobots/amblicit#375): a plan with a typed atom read, granted only the slot read capability, gives the violation naming the atom-read capability, with charge 0, no reads and no proposal. The same test shows the oracle's admission helper refusing that grant, which TA-Cap permits and does not require. Limit: this one case only, with the read in the top region. No test for an empty grant, for both capabilities granted, for a plan with no typed atom read, or for a typed atom read in an unselected arm (oracle test plan, ORACLE-TP-020 to ORACLE-TP-023) |
-| TA-Scope, Sections 2 to 7 under the typed-atom profile (1.2, 1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386, owner, option (a)) | none: it classifies rules and has no behaviour of its own; each difference has its own row. Limit: seven questions are not yet stated (Table 1i), and no law of Section 5 is extended to the profile |
-| TA-Values, values and basis (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `bytes_are_equal_when_their_content_is_equal` (a `Bytes` read compared with $=$ against an equal argument), `another_type_at_the_same_node_is_a_wrong_type_failure`, `the_same_node_in_another_warp_is_missing`. Limit: no test of $\ne$ on `Bytes` or of unequal `Bytes` under $=$; a node with one attachment only. Owed: a witness for each |
-| E-ReadAtom, typed atom read (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386; its clauses decided 2026-11-29 in the `ambyte-tariff/2` decision), tested | `atom_read_delivers_the_stored_bytes_and_a_typed_dependency`, `successful_read_costs_the_lookup_plus_each_delivered_byte`, `missing_read_costs_the_lookup_only`, `wrong_type_read_costs_the_lookup_only`, `another_type_at_the_same_node_is_a_wrong_type_failure`, `stored_value_longer_than_the_bound_is_a_too_large_failure`, `inactive_read_costs_nothing_and_records_no_dependency`, `atom_suite_passes_with_no_fault` (the crate README's Table 12: not an atom, another type longer than $M$, $n = M$, a failed guard after a read), `typed_atom_observation_vectors_match_the_specification`. Limit: the oracle only; no compiler or runtime is compared (W9). The premise for a non-address operand (Q4) and several attachments (Q3) are not stated |
-| TA-Obs, failure code, reads and encoding (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `observation_digests_match_the_version_1_vectors`, `typed_atom_observation_vectors_match_the_specification`, `read_dependencies_order_by_kind_then_warp_node_and_type`, `the_two_profiles_never_share_a_digest`. Limit: no test that F4 holds for a plan whose failure is a typed atom read. Owed: that witness |
+| TA-Scope, Sections 2 to 7 under the typed-atom profile (1.2, 1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386, owner, option (a)) | none: it classifies rules and has no behaviour of its own; each difference has its own row. Limit: no law of Section 5 is extended to the profile, and the claims that rest on the laws are not established for it (Section 1.5). Seven questions are addressed only by proposed rules P1 to P7 |
+| TA-Values, values and basis (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `bytes_are_equal_when_their_content_is_equal` (a `Bytes` read compared with $=$ against an equal argument), `another_type_at_the_same_node_is_a_wrong_type_failure`, `the_same_node_in_another_warp_is_missing`. Limit: no test of $\ne$ on `Bytes` or of unequal `Bytes` under $=$; the basis domain of zero or one attachment per node only. Owed: a witness for each |
+| E-ReadAtom, typed atom read (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386; its clauses decided 2026-11-29 in the `ambyte-tariff/2` decision), tested | `atom_read_delivers_the_stored_bytes_and_a_typed_dependency`, `successful_read_costs_the_lookup_plus_each_delivered_byte`, `missing_read_costs_the_lookup_only`, `wrong_type_read_costs_the_lookup_only`, `another_type_at_the_same_node_is_a_wrong_type_failure`, `stored_value_longer_than_the_bound_is_a_too_large_failure`, `inactive_read_costs_nothing_and_records_no_dependency`, `atom_suite_passes_with_no_fault` (the crate README's Table 12: not an atom, another type longer than $M$, $n = M$, a failed guard after a read), `typed_atom_observation_vectors_match_the_specification`. Limit: the oracle only; no compiler or runtime is compared (W9). A non-address operand (P4) and a basis outside the domain (P3) are proposed, not ruled. Owed: two firings on one address giving one dependency, and a read inside a callee whose join is then inactive |
+| TA-Obs, failure code, reads and encoding (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `observation_digests_match_the_version_1_vectors`, `typed_atom_observation_vectors_match_the_specification`, `read_dependencies_order_by_kind_then_warp_node_and_type`, `the_two_profiles_never_share_a_digest`. Limit: F4's counting rule for a typed atom read has no test, and its global bound is not claimed for the profile. Owed: a witness that counts a failing typed atom read |
 | TA-Viol, violations (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `adapter_that_delivers_over_the_maximum_is_a_violation_reported_alone`; capability by the TA-Cap row. Limit: no typed-atom test of a basis mismatch or of F5. Owed: a witness for each |
+| P1, roles of the new values (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed: the retained invocation (address and expected value as arguments); an address passed through a call; static refusal of a `Bytes` slot type; a `Bytes` argument reaching a key fragment, giving a violation |
+| P2, comparison (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed: static refusal of $<$ on a read's value; $<$ on two `Bytes` arguments giving `operand_type`; static refusal of a comparison of an address. The oracle reports a violation for an ordering comparison of `Bytes` (`ordering_comparison_of_bytes_is_rejected`), which P2 would change |
+| P3, basis domain (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed: a basis with two attachments at one node, one of them an atom of the requested type, refused before evaluation |
+| P4, non-address read operand (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled; tested for the run-time case | `atom_read_of_a_value_that_is_not_an_address_is_a_violation`. Owed: a known bad constant refused at admission; an invocation-dependent bad value giving the violation with charge 0, no reads and no proposal |
+| P5, version sets (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled; tested for the oracle | `mixed_profile_versions_are_rejected`: admission refuses a mixed set, and a context supplied directly gives `UnknownVersions`. Owed: a mixed set whose plan has no typed atom read, refused before execution |
+| P6, a bound that is too low (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed (Echo, ruling C008): a package with $M = 16$, static bound 24, carried $U = 13$, refused at installation; F5 is not reached for $C = 13$ |
+| P7, coverage of atom dependencies (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled; tested for a successful read | `host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys`, `host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot`. Owed: a successful and an absent read under the root slot key, the absent one keeping `Failed` with the coverage fact recorded |
 | Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
 | A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
 | Key adapter (2.8) | Adopted 2026-11-29 (ADR-0003), tested | `non_canonical_literal_key_is_not_well_formed`, `non_canonical_rendered_key_is_a_violation`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation`, `gap_a_key_value_can_add_path_components`. Not tested: canonical slots in the basis itself |
@@ -858,7 +903,7 @@ Table 11 lists what this edition does not settle. For each, two careful implemen
 
 The owner's rulings of 2026-11-29 closed three earlier rows. A violation is refused as its own host outcome (decision 5, Section 6.2). The host checks that a proposal's reads and writes lie inside its keys (decision 4, Section 6.2). A slot is a path of components and a key expression is a sequence of fragments (ADR-0003, Section 2.8); that row stays below for its remaining work.
 
-The questions on which the typed-atom profile's rule is not yet stated are listed in Table 1i (Section 1.5), not here; no `gap_` test pins them.
+The questions on which the typed-atom profile's rule is not yet adopted are answered by proposed rules P1 to P7 (Section 1.5), not here; no `gap_` test pins them.
 
 | Question | Oracle today | Pinned by |
 | --- | ---- | ---- |
