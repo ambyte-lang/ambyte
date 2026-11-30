@@ -79,6 +79,27 @@ The oracle also carries a second profile, the **typed-atom profile**, added for 
 
 This document keeps three facts apart: a rule is **adopted** (this is the meaning); an implementation **supports** it; there is **evidence** that it conforms. Section 7 records each one separately.
 
+### 1.4 The typed-atom profile's capability rule
+
+**Status: adopted 2026-11-30 (flyingrobots/amblicit#382).** This section states a rule for the typed-atom profile itself. It does not extend Sections 2 to 7 to that profile, and Section 1.2 stays as written. It does not decide whether a basis other than the one the invocation names is a violation of this profile, or any order among violations; that question is open (flyingrobots/amblicit#386).
+
+| Relationship | Targets |
+| --- | --- |
+| `refines` | none |
+| `supersedes` | none |
+| `depends_on` | [Section 1.2, typed-atom profile](#12-versioned-parts), [Appendix A.1, encoding version 1](#a1-encoding-version-1-typed-atom-profile) |
+| `related` | [Section 3.4, first-profile capabilities](#34-operation-rules), [Section 4.3, violations](#43-violations), [flyingrobots/amblicit#386](https://github.com/flyingrobots/amblicit/issues/386) |
+
+_Table 1a. Relationships of rule TA-Cap. It does not refine or supersede Section 3.4, which stays the first profile's rule and is not extended._
+
+**TA-Cap.** A typed-atom plan that contains a typed atom read needs the **atom-read capability**, wherever in the plan the read is. The check does not depend on which arms would be selected. The atom-read capability is distinct from the read capability of Section 3.4, and neither grants the other, so authority to read attachments and authority to read slots can be granted independently. This rule states no other capability a typed-atom plan needs.
+
+If the admitted context of a plan that contains a typed atom read does not grant the atom-read capability, the evaluation is a violation, not an outcome. The violation is decided for the whole plan before any step fires. It produces no Ambyte evaluation outcome: the report carries charge 0, no reads and no proposal. It is not a language failure and has no failure occurrence. TA-Cap does not apply to a plan that contains no typed atom read, whether or not the atom-read capability is granted, or to a plan that contains a typed atom read and is granted the atom-read capability.
+
+**Admission.** A host may refuse such a plan before evaluation. A refusal at admission produces no Ambyte evaluation observation, and this rule does not govern it; the host may still record its own refusal or diagnostic. This permission does not override a host profile whose admission policy is stricter or different. A runtime that evaluates the plan must report the violation above.
+
+**Comparison.** Appendix A.1 defines no encoding for a violation, so the digest of this violation is not comparable between runtimes. When the missing atom-read capability is the only violation that applies, two runtimes agree on this case when each reports a violation of kind "capability not granted" that names the atom-read capability, with charge 0, no reads and no proposal. If another violation that is specified for the typed-atom profile also applies before any step fires, this rule does not prescribe which applicable violation is named. Missing atom-read authority still prevents every step from firing, and the report carries charge 0, no reads and no proposal. This clause introduces no additional violation conditions. A runtime's name for the capability, such as the oracle's `Capability::ReadAtoms`, is a representation and is not part of this rule.
+
 ## 2. Objects
 
 ### 2.1 Values and types
@@ -649,6 +670,7 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | F4 | Adopted, tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f4_bound_counts_a_comparison_that_can_fail` |
 | F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`, `f5_bound_violation_clears_reads_and_effects` (a read and a staged write are cleared) |
 | Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation` |
+| TA-Cap, typed-atom capability (1.4) | Adopted 2026-11-30 (flyingrobots/amblicit#382), tested | `typed_read_without_read_capability_is_a_violation` (flyingrobots/amblicit#375): a plan with a typed atom read, granted only the slot read capability, gives the violation naming the atom-read capability, with charge 0, no reads and no proposal. The same test shows the oracle's admission helper refusing that grant, which TA-Cap permits and does not require. Limit: this one case only, with the read in the top region. No test for an empty grant, for both capabilities granted, for a plan with no typed atom read, or for a typed atom read in an unselected arm (oracle test plan, ORACLE-TP-020 to ORACLE-TP-023) |
 | Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
 | A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
 | Key adapter (2.8) | Adopted 2026-11-29 (ADR-0003), tested | `non_canonical_literal_key_is_not_well_formed`, `non_canonical_rendered_key_is_a_violation`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation`, `gap_a_key_value_can_add_path_components`. Not tested: canonical slots in the basis itself |
