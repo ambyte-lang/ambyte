@@ -225,7 +225,7 @@ fn atom_read_of_a_value_that_is_not_an_address_is_a_violation() {
 }
 
 #[test]
-fn stored_value_longer_than_the_bound_is_a_violation_reported_alone() {
+fn stored_value_longer_than_the_bound_is_a_too_large_failure() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(4);
     let inv = invocation(&[("address", Value::Address(at))], 0);
@@ -236,13 +236,14 @@ fn stored_value_longer_than_the_bound_is_a_violation_reported_alone() {
         &inv,
     )
     .expect("one observation");
-    let violation = Violation::AtomExceedsBound {
-        site: crate::ir::Site(1),
-        max_bytes: 4,
-    };
+    // charge: read attempt 5 under the flat reading; the 5 stored bytes are not delivered
     assert_eq!(
         (got.outcome(), got.reads(), got.charge()),
-        (&Outcome::Violation(violation), [].as_slice(), 0)
+        (
+            &Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::TooLarge)]),
+            [ReadDep::Atom(at)].as_slice(),
+            5
+        )
     );
 }
 
@@ -362,7 +363,15 @@ fn observation_digests_match_the_version_1_vectors() {
         &basis,
         &invocation(&[("x", Value::Address(present))], 0),
     );
-    let digests: Vec<String> = [delivered, missing, returned]
+    let short = read_only(4);
+    // charge: read attempt 5; the five stored bytes exceed the maximum of 4, so nothing is delivered
+    let too_large = observe(
+        &short,
+        &admit(&short, flat()),
+        &basis,
+        &invocation(&[("address", Value::Address(present))], 0),
+    );
+    let digests: Vec<String> = [delivered, missing, returned, too_large]
         .into_iter()
         .map(|obs| hex(obs.expect("one observation").observation_digest()))
         .collect();
@@ -372,6 +381,7 @@ fn observation_digests_match_the_version_1_vectors() {
             "146e52af38646c9c9e51061388285203c5a3da9c0097fe8ac90570b723e44e72",
             "6332d4636c7ae7954d0598bbb285f3641cbda33b161432a12df08a05ec2c71ba",
             "01c9567be95294d9cf98dd491baf145e89b40e0cd50762118d02a027f036f59e",
+            "0179bf4a86cbf8c15323d641aa07dd43d39a2071f85d0149cff38c78eeb9f5ca",
         ]
     );
 }

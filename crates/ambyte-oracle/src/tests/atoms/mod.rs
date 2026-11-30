@@ -3,8 +3,9 @@
 //!
 //! Oracle: `docs/design/ambyte-w9-read-pricing-decision.md` (Tables 1 and 4) for the form of the read price,
 //! `docs/design/ambyte-tariff-2-decision.md` (Tables 1, 3 and 4) for the published prices and the reads that
-//! deliver nothing, and the oracle's own profile definition for representation. Every expected charge is summed by hand in a comment
-//! from the full event inventory; no test calls the tariff or the bound to compute an expectation.
+//! deliver nothing, and the oracle's own profile definition for representation. Every expected charge is
+//! summed by hand in a comment from the full event inventory; no test calls the tariff or the bound to
+//! compute an expectation.
 //!
 //! The witness check compares each observation field separately and names every field that differs, so a
 //! mutant test can require that one named assertion, and no other, catches it.

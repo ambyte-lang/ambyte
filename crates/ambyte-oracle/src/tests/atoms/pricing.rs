@@ -6,15 +6,13 @@
 //! draft under the test coefficients a = 7, b = 3 say so in their name: they are not the published tariff.
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, observe, published, read_guard, read_only,
+    address, admit, atoms, bytes, check_fields, grant, published, read_guard, read_only,
     test_tariff, typed_atom_versions, Want, DOCUMENT,
 };
 use crate::atom::TypedAddress;
 use crate::context::{AdmissionError, AdmittedContext};
-use crate::ir::IntTy;
-use crate::ir::{Op, Site, Value};
-use crate::observation::{FailureCode, Outcome, ReadDep, Violation};
-use crate::ports::{AtomRead, Basis, BasisId, SlotRead};
+use crate::ir::{IntTy, Op, Value};
+use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::static_bound::{program_bound, Bound, BoundError};
 use crate::tariff::{AtomReadPrice, Primitive, ReadCoefficients, Tariff, ZeroCoefficient};
 use crate::tests::{invocation, n, occ, program, region, step};
@@ -184,39 +182,6 @@ fn draft_tariff_names_itself_a_draft_with_its_coefficients() {
     );
     let other = ReadCoefficients::new(11, 2).expect("positive");
     assert_ne!(Tariff::draft_v2(other), test_tariff());
-}
-
-/// An adapter that breaks the port's rule: it delivers every stored byte, whatever the bound.
-#[derive(Debug)]
-struct Unbounded(Vec<u8>);
-
-impl Basis for Unbounded {
-    fn id(&self) -> BasisId {
-        BasisId(0)
-    }
-    fn read_slot(&self, _key: &str) -> SlotRead {
-        SlotRead::Absent
-    }
-    fn read_atom(&self, _address: &TypedAddress, _max_bytes: u64) -> AtomRead {
-        AtomRead::Payload(self.0.clone())
-    }
-}
-
-#[test]
-fn payload_longer_than_the_maximum_is_never_a_successful_read() {
-    let plan = read_only(8);
-    let basis = Unbounded(b"nine byte".to_vec());
-    let got = observe(&plan, &admit(&plan, published()), &basis, &read_at(at()))
-        .expect("one observation");
-    let violation = Violation::AtomExceedsBound {
-        site: Site(1),
-        max_bytes: 8,
-    };
-    // A violation that stops a run reports no charge and no reads.
-    assert_eq!(
-        (got.outcome(), got.reads(), got.charge()),
-        (&Outcome::Violation(violation), [].as_slice(), 0)
-    );
 }
 
 /// Every primitive of the vocabulary. The match has no wildcard, so a new primitive does not compile until

@@ -8,14 +8,14 @@
 //! length followed by its items. Sequences are written in their canonical order, never in run order.
 //!
 //! That is encoding version 0, the first profile's. The typed-atom profile uses encoding version 1: the byte
-//! `FF`, the version as 8 bytes, then the same layout with four more tags. A `Bytes` value is tag `06` and
+//! `FF`, the version as 8 bytes, then the same layout with five more tags. A `Bytes` value is tag `06` and
 //! its length-prefixed bytes; a typed address is tag `07` and its 96 bytes (warp, node, type); the `Bytes`
 //! type is tag `04`; an atom dependency is tag `02` and an atom absence dependency tag `03`, each followed by
-//! the 96 address bytes. No version-0 encoding starts with `FF`, so the two versions never share a digest
-//! input. `Bytes` values are equal when their bytes are equal and order as unsigned byte strings, a prefix
-//! first. Typed addresses are equal when all three identities are equal and order by warp, node, then type
-//! (`crate::atom`). Read dependencies order by kind (slot, absent, atom, atom absent) and then by key or
-//! address.
+//! the 96 address bytes; the failure code `too_large` is tag `06`. No version-0 encoding contains `too_large`
+//! or starts with `FF`, so the two versions never share a digest input. `Bytes` values are equal when their
+//! bytes are equal and order as unsigned byte strings, a prefix first. Typed addresses are equal when all
+//! three identities are equal and order by warp, node, then type (`crate::atom`). Read dependencies order by
+//! kind (slot, absent, atom, atom absent) and then by key or address.
 
 use std::cmp::Ordering;
 
@@ -77,6 +77,9 @@ pub enum FailureCode {
     WrongType,
     /// An intrinsic given operands of the wrong type.
     OperandType,
+    /// A typed atom read of a stored atom of the right type that is longer than the declared maximum.
+    /// Nothing is delivered. Only the typed-atom profile (encoding version 1) can contain it.
+    TooLarge,
 }
 
 impl From<IntrinsicFailure> for FailureCode {
@@ -117,8 +120,9 @@ pub enum ReadDep {
     Slot(String),
     /// The slot was absent: an absence dependency.
     Absent(String),
-    /// The node at this typed address held an atom when it was read as the address's type. This is recorded
-    /// when the read succeeds and when the stored atom has another type.
+    /// The node at this typed address held an attachment when it was read as the address's type. This is
+    /// recorded when the read succeeds and when it fails with `wrong_type` (an attachment that is not an
+    /// atom, or an atom of another type) or `too_large`.
     Atom(TypedAddress),
     /// The node at this typed address held no atom: an absence dependency.
     AtomAbsent(TypedAddress),
@@ -159,9 +163,9 @@ pub enum Violation {
     UnknownVersions(UnknownVersions),
     /// The plan or an argument uses a construct the pinned profile does not have.
     NotInProfile(Construct),
-    /// A typed atom read met a stored value longer than its declared maximum. An oversized value is never a
-    /// successful read. Whether this is a violation or a language failure is an open decision (W9 Stage B).
-    AtomExceedsBound {
+    /// A basis adapter delivered a payload longer than the read's declared maximum: it broke its port
+    /// contract. A stored value that is too long is the language failure `too_large`, not this.
+    AdapterExceededBound {
         /// The site of the read.
         site: Site,
         /// The declared maximum, in bytes.
@@ -350,6 +354,7 @@ impl Encoder {
             FailureCode::Missing => self.tag(3),
             FailureCode::WrongType => self.tag(4),
             FailureCode::OperandType => self.tag(5),
+            FailureCode::TooLarge => self.tag(6),
         }
     }
     fn effect(&mut self, e: &Effect) {

@@ -14,8 +14,10 @@ use crate::tariff::{AtomPriceError, Primitive};
 impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
     /// One typed atom read: the value or the language failure, after charging and recording the dependency.
     ///
-    /// A missing atom and an atom of another type are language failures that delivered no payload. A stored
-    /// value longer than the declared maximum is a violation, whether the adapter reports it or delivers it.
+    /// A read that delivers nothing is a language failure charged the lookup fee, checked in order: missing,
+    /// not an atom (`wrong_type`), wrong type, too large (a stored value of the right type longer than the
+    /// declared maximum). An adapter that delivers a payload longer than the maximum has broken its port
+    /// contract: that is the violation `AdapterExceededBound`, reported alone.
     pub(super) fn atom_read(
         &mut self,
         step: &Step,
@@ -31,7 +33,7 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
             )));
         };
         let address = &read_address(*address);
-        let exceeds = Violation::AtomExceedsBound {
+        let exceeds = Violation::AdapterExceededBound {
             site,
             max_bytes: *max_bytes,
         };
@@ -46,8 +48,10 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                 ReadDep::AtomAbsent(*address),
                 Err(FailureCode::Missing),
             ),
-            AtomRead::OtherType => (None, ReadDep::Atom(*address), Err(FailureCode::WrongType)),
-            AtomRead::Exceeds => return Err(exceeds),
+            AtomRead::NotAtom | AtomRead::OtherType => {
+                (None, ReadDep::Atom(*address), Err(FailureCode::WrongType))
+            }
+            AtomRead::Exceeds => (None, ReadDep::Atom(*address), Err(FailureCode::TooLarge)),
             AtomRead::Payload(payload) => {
                 // The adapter is not trusted to have applied the bound: a longer payload is never a value.
                 let length = match u64::try_from(payload.len()) {

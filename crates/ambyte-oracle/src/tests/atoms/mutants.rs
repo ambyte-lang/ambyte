@@ -5,6 +5,9 @@
 //! mutant has one witness that must fail in exactly one named observation field. A mutant changes what the
 //! evaluator does, so the observation digest is recomputed from the changed fields: no digest comparison
 //! helps a witness here.
+//!
+//! The adapter-breach witness is not in the suite: its adapter ignores the address and the charge, so no
+//! mutant of the core's read can reach it.
 
 use super::witnesses as w;
 use crate::fault::{with_fault, Fault};
@@ -40,8 +43,16 @@ const SUITE: &[(&str, Witness)] = &[
         w::value_of_exactly_the_maximum_reaches_the_bound,
     ),
     (
-        "value_over_the_maximum_is_a_violation",
-        w::value_over_the_maximum_is_a_violation,
+        "stored_value_over_the_maximum_is_too_large",
+        w::stored_value_over_the_maximum_is_too_large,
+    ),
+    (
+        "wrong_type_and_over_the_maximum_is_wrong_type",
+        w::wrong_type_and_over_the_maximum_is_wrong_type,
+    ),
+    (
+        "attachment_that_is_not_an_atom_is_wrong_type",
+        w::attachment_that_is_not_an_atom_is_wrong_type,
     ),
     (
         "two_reads_of_one_atom_are_charged_twice_with_one_dependency",

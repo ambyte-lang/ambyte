@@ -10,16 +10,24 @@
 //! Known limit: under these prices the empty-value charge (8) equals the charge of the flat reading of
 //! tariff 1 (read 5, cmp 2, require 1). The one-byte and five-byte witnesses tell the two apart.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::{
-    address, admit, atoms, bytes, compare, observe, published, read_guard, read_guard_args, Want,
-    DOCUMENT,
+    address, admit, atoms, bytes, compare, observe, published, read_guard, read_guard_args,
+    read_only, Want, DOCUMENT,
 };
 use crate::atom::{NodeId, TypedAddress};
 use crate::context::Invocation;
-use crate::harness::MemoryBasis;
-use crate::ir::{CmpOp, Op, Program, Site};
+use crate::evaluate;
+use crate::harness::{
+    run_tick, CompletionOrder, Decision, Intent, MemoryBasis, MemoryIntrinsics, MemoryStore,
+    Operation, Status,
+};
+use crate::ir::{CmpOp, Op, Program, Site, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep, Violation};
-use crate::tests::{n, occ, program, region, step, witness_tests};
+use crate::ports::{AtomRead, Basis, BasisId, SlotRead};
+use crate::schedule::Standard;
+use crate::tests::{invocation, n, occ, program, region, step, witness_tests};
 
 fn at() -> TypedAddress {
     address(1, 2, DOCUMENT)
@@ -141,19 +149,52 @@ pub(crate) fn value_of_exactly_the_maximum_reaches_the_bound() -> Result<(), Str
     guarded(8, b"12345678", b"12345678", 16, &delivered(b"12345678", 16))
 }
 
-pub(crate) fn value_over_the_maximum_is_a_violation() -> Result<(), String> {
-    // 9 stored bytes under maximum 8: never a successful read. A violation that stops a run reports no
-    // reads and a charge of 0. bound 16
-    let violation = Violation::AtomExceedsBound {
-        site: Site(1),
-        max_bytes: 8,
-    };
+pub(crate) fn stored_value_over_the_maximum_is_too_large() -> Result<(), String> {
+    // 9 stored bytes of the right type under maximum 8: the language failure too_large at the read, which
+    // delivers nothing. charge: read attempt 5; comparison and guard inactive: 5. bound 16
     let want = Want {
-        outcome: Outcome::Violation(violation),
-        reads: vec![],
-        charge: 0,
+        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::TooLarge)]),
+        reads: vec![ReadDep::Atom(at())],
+        charge: 5,
     };
     guarded(8, b"123456789", b"123456789", 16, &want)
+}
+
+pub(crate) fn wrong_type_and_over_the_maximum_is_wrong_type() -> Result<(), String> {
+    // 9 stored bytes of another type under maximum 8: the type is checked before the size, so wrong_type.
+    // charge: read attempt 5; comparison and guard inactive: 5. bound 16
+    let asked = address(1, 2, 0xEE);
+    let want = Want {
+        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::WrongType)]),
+        reads: vec![ReadDep::Atom(asked)],
+        charge: 5,
+    };
+    let basis = atoms(&[(at(), b"123456789")]);
+    witness(
+        &read_guard(8),
+        &basis,
+        &read_guard_args(asked, b"123456789"),
+        16,
+        &want,
+    )
+}
+
+pub(crate) fn attachment_that_is_not_an_atom_is_wrong_type() -> Result<(), String> {
+    // The node holds an attachment that is not an atom. charge: read attempt 5; comparison and guard
+    // inactive: 5. bound 16
+    let want = Want {
+        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::WrongType)]),
+        reads: vec![ReadDep::Atom(at())],
+        charge: 5,
+    };
+    let basis = atoms(&[]).with_non_atom_attachments([(at().warp, at().node)]);
+    witness(
+        &read_guard(8),
+        &basis,
+        &read_guard_args(at(), b"alpha"),
+        16,
+        &want,
+    )
 }
 
 pub(crate) fn two_reads_of_one_atom_are_charged_twice_with_one_dependency() -> Result<(), String> {
@@ -214,9 +255,112 @@ mod run {
         missing_atom_costs_the_lookup_and_stops_its_dependents,
         wrong_type_costs_the_lookup_and_stops_its_dependents,
         value_of_exactly_the_maximum_reaches_the_bound,
-        value_over_the_maximum_is_a_violation,
+        stored_value_over_the_maximum_is_too_large,
+        wrong_type_and_over_the_maximum_is_wrong_type,
+        attachment_that_is_not_an_atom_is_wrong_type,
         two_reads_of_one_atom_are_charged_twice_with_one_dependency,
         failed_guard_after_a_read_refunds_nothing,
         dependency_names_the_address_read_among_identical_payloads,
+    );
+}
+
+/// An adapter that breaks the port's rule: it delivers every stored byte, whatever the bound.
+#[derive(Debug)]
+struct Unbounded(Vec<u8>);
+
+impl Basis for Unbounded {
+    fn id(&self) -> BasisId {
+        BasisId(0)
+    }
+    fn read_slot(&self, _key: &str) -> SlotRead {
+        SlotRead::Absent
+    }
+    fn read_atom(&self, _address: &TypedAddress, _max_bytes: u64) -> AtomRead {
+        AtomRead::Payload(self.0.clone())
+    }
+}
+
+/// The adapter breach stays a violation, apart from the stored-data case `too_large`: an adapter that
+/// delivers 9 bytes under maximum 8 has broken its port contract. A violation is reported alone, with no
+/// reads and a charge of 0. bound 16.
+#[test]
+fn adapter_that_delivers_over_the_maximum_is_a_violation_reported_alone() {
+    let plan = read_guard(8);
+    let ctx = admit(&plan, published());
+    let want = Want {
+        outcome: Outcome::Violation(Violation::AdapterExceededBound {
+            site: Site(1),
+            max_bytes: 8,
+        }),
+        reads: vec![],
+        charge: 0,
+    };
+    let basis = Unbounded(b"123456789".to_vec());
+    let got = observe(&plan, &ctx, &basis, &read_guard_args(at(), b"123456789"))
+        .and_then(|obs| compare(&plan.name, &obs, &want));
+    assert_eq!((ctx.static_bound(), got), (16, Ok(())));
+}
+
+/// Two candidates in one tick: one reads a stored value over its maximum, the other is a constant plan with
+/// no keys. The oversize read settles as a language failure (terminal `Failed`); it is not a violation, so
+/// O10 does not abort the tick and the other candidate commits, advancing the parent from 0 to 1.
+#[test]
+fn oversize_failure_settles_as_a_failure_and_does_not_abort_another_candidate() {
+    let read = read_only(8);
+    let oversize = Operation {
+        context: admit(&read, published()),
+        plan: read,
+        keys: |_| BTreeSet::new(),
+    };
+    let constant = program(
+        "constant",
+        &[],
+        region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
+    );
+    let other = Operation {
+        context: admit(&constant, published()),
+        plan: constant,
+        keys: |_| BTreeSet::new(),
+    };
+    let ingress = [
+        Intent {
+            seq: 0,
+            op: &oversize,
+            invocation: invocation(&[("address", Value::Address(at()))], 0),
+        },
+        Intent {
+            seq: 1,
+            op: &other,
+            invocation: invocation(&[], 0),
+        },
+    ];
+    // The store has no atoms, so each evaluation is given a snapshot of the same parent that has one.
+    let basis = atoms(&[(at(), b"123456789")]);
+    let mut with_atoms = |intent: &Intent<'_>, _: &MemoryBasis| {
+        Ok(evaluate(
+            &intent.op.plan,
+            &intent.invocation,
+            &intent.op.context,
+            &basis,
+            &MemoryIntrinsics,
+            &mut Standard::Source,
+        ))
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let report = run_tick(
+        &mut store,
+        &ingress,
+        &mut status,
+        8,
+        CompletionOrder::Ingress,
+        &mut with_atoms,
+    );
+    let decisions: BTreeMap<u64, Decision> =
+        [(0, Decision::Failed), (1, Decision::Committed)].into();
+    let statuses: BTreeMap<u64, Status> = [(0, Status::Failed), (1, Status::Committed)].into();
+    assert_eq!(
+        (report.decisions, status, store.parent()),
+        (decisions, statuses, BasisId(1))
     );
 }
