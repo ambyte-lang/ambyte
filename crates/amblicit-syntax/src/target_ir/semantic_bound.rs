@@ -275,10 +275,12 @@ fn price(event: ChargedEvent) -> Result<Price, SemanticBoundError> {
 
 /// Check D1 to D7 over every field of the intent and return the read's `M`.
 ///
-/// Every struct is destructured without `..` and every enum is matched without
-/// a wildcard arm, so a field or variant added to the Target IR later stops
-/// this module from compiling until it is classified here (see the module's
-/// field table).
+/// The exhaustiveness guarantee is the one stated in the module documentation
+/// and no stronger: every accepted construct is destructured without a rest
+/// pattern and no enum match has a wildcard arm, so a field or variant added
+/// to an accepted construct stops this module from compiling until it is
+/// classified. A field added inside a construct that is refused wholesale
+/// does not, and need not: its containing construct stays refused.
 fn typed_read_domain(
     core: &CoreModule,
     intent: &TargetIrIntent,

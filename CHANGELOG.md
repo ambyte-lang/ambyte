@@ -15,7 +15,10 @@ versions still track specification maturity rather than a released product.
   which must be argument-free coordinate calls. Anything outside the domain refuses with `UnsupportedConstruct`,
   never priced as zero; overflow refuses with `Overflow` and the event. The
   retained `node-atom-read` shape gives 1,048,584, equal to the reference
-  oracle's bound. `U` is not emitted; every artifact is byte-identical.
+  oracle's bound. `U` is not emitted: the emitted language artifacts checked by
+  the target IR goldens and the five retained provider components are
+  byte-identical. The provider component inventory's source digest changes,
+  because the lock file is one of its sources.
   Refs #378.
 
 - Added: Appendix A.1 of the Ambyte core semantics specification lists five
