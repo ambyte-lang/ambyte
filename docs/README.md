@@ -25,6 +25,10 @@ The current specification set is:
 - [Ambyte Executable Cost Model](./design/ambyte-cost-model/README.md): a
   Python model of the proposed cost rules and a 16-way rope, with its tests
   and results; a model of a proposal, not a compiler.
+- [The Prices and Boundary Rules of `ambyte-tariff/2`](./design/ambyte-tariff-2-decision.md):
+  accepted decision, not yet implemented. A typed atom read costs `5 + n`
+  tariff units; an oversized stored value is a language failure. It completes
+  Stage B of the [W9 Read Pricing Decision](./design/ambyte-w9-read-pricing-decision.md).
 - [Ambyte Evaluation-Contract Oracle](../crates/ambyte-oracle/README.md): a Rust
   reference evaluator for the draft evaluation contract, its witnesses, results
   and ambiguity log; not the Ambyte implementation.
