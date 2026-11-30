@@ -5,7 +5,7 @@ status: "draft"
 owners:
   - "@flyingrobots"
 created: "2026-11-28"
-updated: "2026-11-29"
+updated: "2026-11-30"
 header-includes:
   - "\\usepackage{stmaryrd}"
   - "\\DeclareRobustCommand{\\_}{\\ifmmode\\mbox{\\textunderscore}\\else\\textunderscore\\allowbreak\\fi}"
@@ -746,3 +746,27 @@ For $V_{\text{obs}} = 1$, $\mathrm{enc}_1 =$ `FF` $\Vert$ $\mathrm{u64}(1)$ $\Ve
 | Occurrence code | `06` $\mathsf{too\_large}$ |
 
 _Table 14. Additions of encoding version 1. Two $\mathsf{Bytes}$ values are equal when their bytes are equal. Two typed addresses are equal when all three identities are equal, and they order by warp, then node, then type, as unsigned bytes. The reads are ordered by kind ($\mathsf{slot}$, $\mathsf{absent}$, $\mathsf{atom}$, $\mathsf{atom\_absent}$), then by slot string or address. A decoder of version 1 rejects an unknown failure tag. Version 0 has no $\mathsf{too\_large}$, so no version-0 encoding contains code `06`. The script `golden_digests_v1.py` computes four test vectors from this table alone, one of them a $\mathsf{too\_large}$ failure, and the test `observation_digests_match_the_version_1_vectors` compares them with the oracle._
+
+Table 15 gives typed-atom test vectors of $\mathrm{enc}_1$. They are derived by hand from the rules of Table 12 and Table 14 and recomputed by `scripts/check-typed-atom-vectors.py`, which uses only the Python standard library and checks that this section lists the same bytes, lengths and digests. The script was written from this appendix and shares no code with the oracle. The vectors were then compared with the oracle: running the retained program's shape (a typed atom read at site 1 with $M = 1{,}048{,}576$, a comparison at site 2, a guard at site 3, the read value returned) under `ambyte-tariff/2` gives the same five digests. Each vector has an empty proposal and one read. The addresses are $a = (\texttt{01}^{32}, \texttt{02}^{32}, \texttt{03}^{32})$ and $a' = (\texttt{01}^{32}, \texttt{09}^{32}, \texttt{03}^{32})$, where $\texttt{xx}^{32}$ is 32 bytes of `xx`. The charges are those of Table 6b for the retained program: $(5 + 5) + 2 + 1$, $5 + 2 + 1$, and 5 for a read that delivers nothing.
+
+| Vector | Observation | Length | SHA-256 of $\mathrm{enc}_1$ |
+| -- | ------ | -- | ------ |
+| T1 | Value $\mathsf{Bytes}$ `alpha`; read $\mathsf{atom}(a)$; $C = 13$ | 145 | `af572794ee2d1c1449a4e7f16b250908` `e31a34ec8e88c6eebbacf80c8220bbde` |
+| T2 | Value $\mathsf{Bytes}$, empty; read $\mathsf{atom}(a)$; $C = 8$ | 140 | `75ce83c8d7d8892c0cdbb0062a1a7a99` `c535ca4960592153d3bf8b1b4fd5c5f6` |
+| T3 | Failure $(\langle\rangle, 1, \langle\rangle)$ $\mathsf{missing}$; read $\mathsf{atom\_absent}(a')$; $C = 5$ | 164 | `6332d4636c7ae7954d0598bbb285f364` `1cbda33b161432a12df08a05ec2c71ba` |
+| T4 | Failure $(\langle\rangle, 1, \langle\rangle)$ $\mathsf{wrong\_type}$; read $\mathsf{atom}(a)$; $C = 5$ | 164 | `ac77d5da3aab10d74f877d7386342378` `3283eb2a40be6198a556435329b84519` |
+| T5 | Failure $(\langle\rangle, 1, \langle\rangle)$ $\mathsf{too\_large}$; read $\mathsf{atom}(a)$; $C = 5$ | 164 | `0179bf4a86cbf8c15323d641aa07dd43` `d39a2071f85d0149cff38c78eeb9f5ca` |
+
+_Table 15. Typed-atom test vectors of encoding version 1. Each digest is 64 hexadecimal digits, shown in two halves. Vector T4 covers both causes of $\mathsf{wrong\_type}$, which encode identically._
+
+The bytes of each vector, in hexadecimal:
+
+```text
+T1 ff000000000000000100060000000000000005616c7068610000000000000000000000000000000102010101010101010101010101010101010101010101010101010101010101010102020202020202020202020202020202020202020202020202020202020202020303030303030303030303030303030303030303030303030303030303030303000000000000000d
+T2 ff00000000000000010006000000000000000000000000000000000000000000000001020101010101010101010101010101010101010101010101010101010101010101020202020202020202020202020202020202020202020202020202020202020203030303030303030303030303030303030303030303030303030303030303030000000000000008
+T3 ff00000000000000010100000000000000010000000000000000000000000000000100000000000000000300000000000000000000000000000001030101010101010101010101010101010101010101010101010101010101010101090909090909090909090909090909090909090909090909090909090909090903030303030303030303030303030303030303030303030303030303030303030000000000000005
+T4 ff00000000000000010100000000000000010000000000000000000000000000000100000000000000000400000000000000000000000000000001020101010101010101010101010101010101010101010101010101010101010101020202020202020202020202020202020202020202020202020202020202020203030303030303030303030303030303030303030303030303030303030303030000000000000005
+T5 ff00000000000000010100000000000000010000000000000000000000000000000100000000000000000600000000000000000000000000000001020101010101010101010101010101010101010101010101010101010101010101020202020202020202020202020202020202020202020202020202020202020203030303030303030303030303030303030303030303030303030303030303030000000000000005
+```
+
+For example, T5 reads, in order: `ff` and $\mathrm{u64}(1)$ (A.1); outcome `01` and $\mathrm{seq}$ of one occurrence, `0000000000000001` (Table 12); the identity $(\langle\rangle, 1, \langle\rangle)$ as an empty $\mathrm{seq}$, $\mathrm{u64}(1)$ and an empty $\mathrm{seq}$; code `06` (Table 14); the proposal as an empty $\mathrm{seq}$; the reads as $\mathrm{seq}$ of one item, `02` and the 96 bytes of $a$ (Table 14); and $\mathrm{u64}(5)$. That is $9 + 1 + 8 + 24 + 1 + 8 + 8 + 97 + 8 = 164$ bytes. T1 has `00`, then `06`, $\mathrm{u64}(5)$ and `616c706861` in place of the failure sequence, for $9 + 15 + 8 + 105 + 8 = 145$ bytes.

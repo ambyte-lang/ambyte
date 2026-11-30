@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: Appendix A.1 of the Ambyte core semantics specification lists five
+  typed-atom test vectors of observation encoding 1 (Table 15): a five-byte
+  value, an empty value, and the failures `missing`, `wrong_type` and
+  `too_large`, each with its bytes, length and SHA-256 digest. The vectors are
+  derived from the written rules and checked by
+  `scripts/check-typed-atom-vectors.py`, which shares no code with the oracle;
+  the oracle reproduces all five digests. Refs #380.
 - Added: the Ambyte reference oracle (`crates/ambyte-oracle`) prices plans
   under the published `ambyte-tariff/2`: the twelve prices of
   `ambyte-oracle-tariff/1` unchanged and a typed atom read at `5 + n` tariff
