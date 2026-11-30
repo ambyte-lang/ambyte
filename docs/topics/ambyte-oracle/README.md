@@ -81,6 +81,7 @@ This table lists every static rule of the specification that requires a typed-at
 | --- | --- | --- | --- |
 | 2.2 rule 1: every name in scope where used | At evaluation start, or when a nested region is entered | `evaluator/structure.rs:203` (`lookup`) | `return y` with `y` never bound |
 | 2.2 rule 1: a call passes as many arguments as its function has parameters | Nowhere; an unused missing parameter is never looked up | `evaluator/structure.rs:157` (`zip`) | `f()` calling `f(x)` whose body returns `const U64(1)`: admitted, value `U64(1)`, charge 5 |
+| 2.2 step form: a `require` binds no name | At admission, for a typed-atom plan; admission and evaluation share one binding rule (`Op::binds_name`) | `roles.rs` (`RoleCheck::NamedRequire`) | none |
 | 2.2 rule 2: static loop counts; acyclic call graph | Unrepresentable | `ir.rs` (`rounds: u32`; functions held by `Rc`, no cycle without interior mutability) | none |
 | 2.2 rule 3: unique sites within a body | Nowhere | none | two steps at site 1 |
 | 2.2 rule 4: every name in `after` is bound by a write | Nowhere; any bound name is accepted as an input | `ir.rs:211` (`inputs`) | a write whose `after` names a constant |

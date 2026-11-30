@@ -264,7 +264,9 @@ fn using(name_from_read: bool, use_step: Op) -> Program {
     } else {
         &["v"]
     };
-    steps.push(step(2, "use", use_step));
+    // Section 2.2: a `require` binds no name.
+    let name = if use_step.binds_name() { "use" } else { "" };
+    steps.push(step(2, name, use_step));
     program("role-use", params, region(steps, None))
 }
 
@@ -678,4 +680,45 @@ fn a_typed_atom_context_with_the_published_tariff_is_admitted() {
     );
     // Positive control. Bound: one constant, 1.
     assert_eq!(admission(&plan).map(|c| c.static_bound()), Ok(1));
+}
+
+// The role walk binds names as the evaluator does.
+
+#[test]
+fn a_named_require_is_refused_at_admission() {
+    let plan = program(
+        "named-require",
+        &[],
+        region(
+            vec![
+                step(1, "x", Op::Const(bytes(b"a"))),
+                step(2, "ok", Op::Const(Value::Bool(true))),
+                // Section 2.2: a `require` binds no name. The evaluator does not bind this one.
+                step(3, "x", Op::Require(n("ok"))),
+                step(4, "lt", Op::Cmp(CmpOp::Lt, n("x"), n("x"))),
+            ],
+            Some("lt"),
+        ),
+    );
+    assert_eq!(admission(&plan), refused(RoleCheck::NamedRequire, 3));
+}
+
+#[test]
+fn an_empty_named_bytes_constant_keeps_its_evident_kind() {
+    let plan = program(
+        "empty-name",
+        &[],
+        region(
+            vec![
+                // The evaluator binds every step but a `require`, under its name, even an empty one.
+                step(1, "", Op::Const(bytes(b"a"))),
+                step(2, "lt", Op::Cmp(CmpOp::Lt, n(""), n(""))),
+            ],
+            Some("lt"),
+        ),
+    );
+    assert_eq!(
+        admission(&plan),
+        refused(RoleCheck::UnsupportedComparison, 2)
+    );
 }

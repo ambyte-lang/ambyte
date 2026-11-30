@@ -51,10 +51,10 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 round: false,
             });
             let me = self.insts.len().saturating_sub(1);
-            if matches!(step.op, Op::Require(_)) {
-                guards.push(me);
-            } else {
+            if step.op.binds_name() {
                 env.insert(step.name.clone(), Binding::Inst(me));
+            } else {
+                guards.push(me);
             }
         }
         let result = match &region.result {

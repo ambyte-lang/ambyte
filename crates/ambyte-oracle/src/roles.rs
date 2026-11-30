@@ -15,6 +15,8 @@ use crate::ir::{CmpOp, KeyPart, Op, Program, Region, Site, Step, Ty, Value};
 /// The static check of rule P1 that refused a plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoleCheck {
+    /// Section 2.2's step form: a `require` binds no name, but this one carries one.
+    NamedRequire,
     /// S1: a slot read or write declares the type `Bytes`.
     BytesSlotType,
     /// S2: a key expression names a value of evident kind `Bytes` or typed address.
@@ -68,8 +70,12 @@ pub(crate) fn check(plan: &Program) -> Result<(), RoleRefusal> {
 /// Check a region's steps in order, binding each step's name; return the scope at the region's end.
 fn region(r: &Region, mut scope: Scope) -> Result<Scope, RoleRefusal> {
     for s in &r.steps {
+        if !s.op.binds_name() && !s.name.is_empty() {
+            return refuse(RoleCheck::NamedRequire, s).map(|()| scope);
+        }
         step(s, &scope)?;
-        if !s.name.is_empty() {
+        // The evaluator's binding rule (`Op::binds_name`): every step but a `require`, under its name.
+        if s.op.binds_name() {
             scope.insert(s.name.clone(), evident(&s.op));
         }
     }
