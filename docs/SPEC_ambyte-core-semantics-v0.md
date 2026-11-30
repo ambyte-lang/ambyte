@@ -647,7 +647,7 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | Read dependencies | Adopted, tested | `w3_passing_guard_reads_the_element`, `missing_read_records_an_absence_dependency` |
 | C3 | Adopted 2026-11-27, tested | mutant `charging_what_physically_ran_is_detected`. Limit: the mutant also changes the failures, so it does not isolate a charge-only error |
 | F4 | Adopted, tested | `every_schedule_agrees_with_python_and_stays_within_the_bound`, `f4_bound_counts_a_comparison_that_can_fail` |
-| F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`. Limit: its plan makes no reads or effects, so clearing them is untested |
+| F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`, `f5_bound_violation_clears_reads_and_effects` (a read and a staged write are cleared) |
 | Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`. Limit: no witness for a non-scalar key part or call argument, which the oracle does not yet report (Section 7.4) |
 | Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
 | A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
