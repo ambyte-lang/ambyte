@@ -175,6 +175,109 @@ pub(crate) fn gap_a_key_value_can_add_path_components() -> Result<(), String> {
     check_plan(&plan, &basis, &inv, &expected)
 }
 
+/// Open question: which violation is reported when several instances violate. Section 4.3 leaves it
+/// unspecified, and the oracle names the first one its schedule fires: Source names site 1, Reverse site 2.
+pub(crate) fn gap_violation_named_depends_on_the_schedule() -> Result<(), String> {
+    use crate::harness::MemoryIntrinsics;
+    use crate::observation::Violation;
+    use crate::schedule::Standard;
+    let plan = program(
+        "two-bad-keys",
+        &["s"],
+        region(
+            vec![
+                step(1, "a", Op::Has(vec![text("buf/"), var("s")])),
+                step(2, "b", Op::Has(vec![text("buf/"), var("s")])),
+            ],
+            Some("a"),
+        ),
+    );
+    let inv = invocation(&[("s", Value::Str(String::new()))], 0);
+    let ctx = crate::tests::context(&plan);
+    let named = |mut s: Standard| match crate::evaluate(
+        &plan,
+        &inv,
+        &ctx,
+        &memory(0, &[]),
+        &MemoryIntrinsics,
+        &mut s,
+    )
+    .outcome()
+    {
+        Outcome::Violation(Violation::MalformedPlan(m)) => m.clone(),
+        other => format!("{other:?}"),
+    };
+    let got = (named(Standard::Source), named(Standard::Reverse));
+    ensure(
+        got == (
+            n("key at site 1 is not a canonical slot"),
+            n("key at site 2 is not a canonical slot"),
+        ),
+        &format!("{got:?}"),
+    )
+}
+
+/// Open question: a basis adapter that tags a slot `U64` but holds a string. Whether that is `wrong_type` or a
+/// violation is undecided; the oracle trusts the tag and delivers the string.
+pub(crate) fn gap_a_mistagged_slot_delivers_its_value() -> Result<(), String> {
+    let plan = program(
+        "mistagged-read",
+        &[],
+        region(
+            vec![step(1, "v", Op::Read(vec![text("x")], U64))],
+            Some("v"),
+        ),
+    );
+    let basis = memory(0, &[("x", U64, Value::Str(n("not a number")))]);
+    let want = Expected {
+        outcome: Outcome::Value(Value::Str(n("not a number"))),
+        proposal: vec![],
+        reads: vec![ReadDep::Slot(n("x"))],
+        charge: 5,
+    };
+    check_plan(&plan, &basis, &invocation(&[], 0), &want)
+}
+
+/// Open question: two intents in one batch with one sequence number. Both are selected and the later
+/// observation overwrites the earlier, so the decision depends on completion order.
+pub(crate) fn gap_repeated_sequence_number_depends_on_completion_order() -> Result<(), String> {
+    use crate::harness::{default_evaluate, run_tick, CompletionOrder};
+    let ok = operation(
+        program("ok", &[], region(vec![step(1, "v", c(1))], Some("v"))),
+        |_| key("A"),
+    );
+    let failing = operation(
+        program(
+            "failing",
+            &[],
+            region(vec![step(1, "f", Op::Fail(n("Q")))], Some("f")),
+        ),
+        |_| key("B"),
+    );
+    let ingress = [intent(0, &ok, &[]), intent(0, &failing, &[])];
+    let decided = |order| {
+        let mut store = MemoryStore::new(BTreeMap::new());
+        run_tick(
+            &mut store,
+            &ingress,
+            &mut BTreeMap::new(),
+            8,
+            order,
+            &mut default_evaluate,
+        )
+        .decisions
+    };
+    let got = (
+        decided(CompletionOrder::Ingress),
+        decided(CompletionOrder::Reversed),
+    );
+    let one = |d| [(0, d)].into_iter().collect::<BTreeMap<u64, Decision>>();
+    ensure(
+        got == (one(Decision::Failed), one(Decision::Committed)),
+        &format!("{got:?}"),
+    )
+}
+
 mod run {
     crate::tests::witness_tests!(
         gap_capacity_skips_a_candidate_that_does_not_fit,
@@ -182,5 +285,8 @@ mod run {
         a_violation_aborts_the_whole_settlement,
         host_refuses_a_proposal_outside_its_keys,
         gap_a_key_value_can_add_path_components,
+        gap_violation_named_depends_on_the_schedule,
+        gap_a_mistagged_slot_delivers_its_value,
+        gap_repeated_sequence_number_depends_on_completion_order,
     );
 }
