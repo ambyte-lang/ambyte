@@ -1,4 +1,5 @@
-//! Witnesses of the typed-atom profile's value roles: rules P1, P2 and P4 of the specification's Section 1.5.
+//! Witnesses of the typed-atom profile's value roles and version sets: rules P1, P2, P4 and P5 of the
+//! specification's Section 1.5.
 //!
 //! Oracle: the specification's rules P1 (Tables 1i and 1j, checks S1 to S8, the loop-join rule), P2 and P4,
 //! written independently of the oracle. Every expected charge is summed by hand in a comment from Table 6
@@ -581,5 +582,31 @@ fn a_bytes_argument_passed_to_a_call_is_returned() {
     assert_eq!(
         check_fields(&plan, &admit(&plan, published()), &atoms(&[]), &inv, &want),
         Ok(())
+    );
+}
+
+// P5: version sets.
+
+#[test]
+fn a_fully_pinned_mixed_version_set_without_a_typed_read_is_refused() {
+    use crate::profile::{OBSERVATION_KEY, PLAN_KEY, PRIMITIVES_KEY};
+    let plan = program(
+        "constant",
+        &[],
+        region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
+    );
+    // Plan format 2 and primitives 2 are the typed-atom profile's; observation encoding 0 is the first's.
+    let mixed = [
+        (PLAN_KEY, "2"),
+        (PRIMITIVES_KEY, "2"),
+        (OBSERVATION_KEY, "0"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let got = AdmittedContext::admit(&plan, grant(), mixed, published());
+    assert!(
+        matches!(got, Err(AdmissionError::Versions(_))),
+        "got {got:?}"
     );
 }
