@@ -147,7 +147,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 144 tests pass (2026-11-29, after `ambyte-tariff/2`; the suite was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
+All 149 tests pass (2026-11-29, after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -160,7 +160,7 @@ All 144 tests pass (2026-11-29, after `ambyte-tariff/2`; the suite was run 10 ti
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
-The corpus is the Python prototype's own: `src/tests/fixtures/export_corpus.py` ran its generator once (seed 20261127) into `python-corpus-20261127.json`, with the Python strict observation beside each plan. Rust runs exactly those 300 plans under 14 schedules: every plan gave one observation, 171 a value and 129 failures, no charge exceeded its bound, the failure count never exceeded the F4 bound, and the outcome, failure occurrences and charge equalled the Python oracle's for all 300. The worst charge-to-bound ratio was 1.000. Reads and proposals were not compared with Python, whose proposal is a set.
+The corpus is the Python prototype's own: `src/tests/fixtures/export_corpus.py` ran its generator once (seed 20261127) into `python-corpus-20261127.json`, with the Python strict observation beside each plan. Rust runs exactly those 300 plans under 14 schedules: every plan gave one observation, 171 a value and 129 failures, no charge exceeded its bound, the failure count never exceeded the F4 bound, and the outcome kind, failure occurrences and charge equalled the Python oracle's for all 300. The worst charge-to-bound ratio was 1.000. Successful values, reads and proposals were not compared with Python: the exported fixture carries no values, and Python's proposal is a set. Comparing values needs the fixture regenerated from the Python prototype, which is not in this repository.
 
 RED evidence, corrected from the first commit's message (which said every witness failed): against the stub evaluator, 31 failed, 2 passed, 33 total; the two passing tests, `w6_covering_keys_are_accepted` and `infrastructure_fault_voids_the_attempt`, did not exercise the evaluator core. For the rulings, the behavioural RED was 8 failed, 32 passed, 40 total: `n2_stale_candidate_is_refused_before_key_contention`, `ancestor_and_descendant_keys_conflict_either_way`, and the six fault-suite tests that include them. `n1_two_fitting_proposals_settle_in_one_transition`, `n3_separate_writes_to_one_target_are_a_key_conflict` and `keys_cover_by_path_components` passed on arrival: they pin behaviour the first commit already had.
 
