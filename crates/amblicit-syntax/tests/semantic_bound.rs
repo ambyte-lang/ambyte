@@ -181,7 +181,8 @@ fn order(ids: &[&str]) -> Vec<TargetIrOrderEntry> {
 }
 
 /// The retained `node-atom-read` program's shape (ruling C008, Table 54): read
-/// `local.0`, require `local.0 == arg.0.expected`, return `local.0`.
+/// `local.0`, require `local.0 == arg.0.expected`, return `local.0`. Every value,
+/// ceilings included, is the decoded Target IR of the retained package.
 fn retained() -> TargetIrIntent {
     TargetIrIntent {
         operation_profile: "continuum.profile.read-only/v1".to_owned(),
@@ -193,8 +194,8 @@ fn retained() -> TargetIrIntent {
         input_constraints: Vec::new(),
         core_evaluation_budget: CoreBudget {
             max_steps: 1_048_576,
-            max_allocated_bytes: 2_097_152,
-            max_output_bytes: 1_048_576,
+            max_allocated_bytes: 16_777_216,
+            max_output_bytes: 8_388_608,
         },
         pure_bindings: Vec::new(),
         requirements: vec![requirement(equality(
@@ -635,4 +636,33 @@ fn an_inconsistent_failure_table_is_unsupported() {
             unsupported(BoundDomainRule::ReadObstructions)
         );
     }
+}
+
+#[test]
+fn a_read_and_requirement_sharing_an_id_are_unsupported() {
+    let mut intent = retained();
+    STEP_ID.clone_into(&mut intent.requirements[0].id);
+    intent.execution_order = Some(order(&[STEP_ID, STEP_ID]));
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::Order)
+    );
+}
+
+#[test]
+fn a_read_binding_named_as_the_input_is_unsupported() {
+    let input_named = CoreExpr::Local {
+        reference: local("arg.0", "$local0", READ_TYPE),
+    };
+    let mut intent = retained();
+    "arg.0".clone_into(&mut intent.steps[0].binding.id);
+    intent.requirements = vec![requirement(equality(
+        input_named.clone(),
+        input_field("expected"),
+    ))];
+    intent.result = input_named;
+    assert_eq!(
+        bound(&intent, RETAINED_M),
+        unsupported(BoundDomainRule::Operands)
+    );
 }

@@ -66,10 +66,49 @@
 //! | `TargetIrPureBinding`, `TargetIrExternalActionRequest`, `InputConstraint`, `TargetIrForEntry`, `TargetIrBranchEntry` and everything only they reach (`CoreMatchArm`, `CoreValue`, `CoreBound`, `CoreExternalActionBudget`, `ResourceRef`, `InputConstraintSource`) | REFUSED wholesale by their containing rule; nothing inside is read |
 //!
 //! Field names in projections price nothing (tariff decision, "Invocation
-//! unpacking"). Code that reads these types destructures structs without `..`
-//! and matches enums without a wildcard arm; `clippy::wildcard_enum_match_arm`
-//! is denied below, so a new variant fails `cargo clippy` here, and a new
-//! struct field fails to compile at the destructuring.
+//! unpacking").
+//!
+//! # Exhaustiveness guarantee, stated exactly
+//!
+//! - Every ACCEPTED construct (each struct whose fields the calculation reads:
+//!   `TargetIrIntent`, `CoreBudget`, `TargetIrStep`, `LocalRef`,
+//!   `CoreObstructionArm`, `TargetIrRequirement`, `CoreObstructionReason`, and
+//!   the accepted `CoreExpr::Local`, `CoreExpr::Field` and `CoreExpr::Call`
+//!   variants) is destructured without a rest pattern, so a field added to any
+//!   of them fails to compile here until it is classified.
+//! - No enum match in this module has a wildcard or identifier catch-all arm;
+//!   `clippy::wildcard_enum_match_arm` is denied, so a new variant fails
+//!   `cargo clippy` here.
+//! - REFUSED variants are matched with `{ .. }` or `(_)`: their fields need no
+//!   classification, because the whole construct is refused whatever it holds.
+//!   The same holds for the structs reachable only through refused
+//!   constructs, listed in the table below.
+//!
+//! | Refused wholesale | Fields or variants covered | Refusing rule |
+//! | --- | --- | --- |
+//! | `TargetIrForEntry` | `id`, `binder`, `iterable`, `bound`, `body` | D6 (`Order`) |
+//! | `TargetIrBranchEntry` | `id`, `predicate`, `then_entries`, `else_entries` | D6 (`Order`) |
+//! | `TargetIrPureBinding` | `id`, `binding`, `value`, `failure_arms` | D1 (`IntentFields`) |
+//! | `TargetIrExternalActionRequest` | `id`, `binding`, `operation`, `input_type`, `settlement_type`, `input_schema`, `settlement_schema`, `input`, `authority_scope`, `basis`, `budget`, `reconciliation_law` | D1 (`IntentFields`) |
+//! | `CoreExternalActionBudget` (inside an external action) | `max_settlement_bytes`, `max_attempts` | D1 (`IntentFields`) |
+//! | `ResourceRef` (inside an external action) | `coordinate`, `digest` | D1 (`IntentFields`) |
+//! | `InputConstraint` | `coordinate`, `source`, `predicate` | D2 (`NoInputConstraints`) |
+//! | `InputConstraintSource` | `Where`, `Compiler` | D2 (`NoInputConstraints`) |
+//! | `CoreMatchArm` (inside `CoreExpr::Match`) | `case`, `binder`, `body` | refused with `Match` wherever it appears |
+//! | `CoreValue` (inside `CoreExpr::Const`) | `Null`, `Bool`, `Int`, `String`, `Bytes` | refused with `Const` wherever it appears |
+//! | `CoreBound` (inside `TargetIrForEntry`) | `Literal`, `Coordinate` | D6 (`Order`) |
+//!
+//! That is 35 further fields and 9 further variants, none read.
+//!
+//! # Failure keys: an admission difference
+//!
+//! The calculator requires the failure list to match the arms, but not that
+//! the keys are the four Echo read failures. Echo's decoder and the oracle's
+//! translator require exactly those four. Ruling C008's domain (D1 to D8) does
+//! not name the failure keys, and a mapping only names the coordinate a failed
+//! read reports, so a missing or different key changes no charged event: every
+//! read outcome is charged within `5 + M`. Requiring the four keys is left to
+//! admission.
 
 // Exhaustiveness guard: an enum match in this module may not use a wildcard
 // arm, so a new Target IR or Core variant fails to compile here.
@@ -79,8 +118,8 @@ use crate::compiler::{CompilerError, CompilerErrorKind, CompilerStage};
 use std::collections::BTreeMap;
 
 use crate::core_ir::{
-    resolved_core_type, CompareOp, CoreExpr, CoreModule, CoreObstructionArm, CoreObstructionReason,
-    CorePredicate, CoreType, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
+    resolved_core_type, CompareOp, CoreBudget, CoreExpr, CoreModule, CoreObstructionArm,
+    CoreObstructionReason, CorePredicate, CoreType, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
 };
 use crate::token::Span;
 
@@ -249,13 +288,20 @@ fn typed_read_domain(
         execution_order,
         basis,
         input_constraints,
-        core_evaluation_budget: _,
+        core_evaluation_budget,
         pure_bindings,
         requirements,
         steps,
         external_action_requests,
         result,
     } = intent;
+    // Operational ceilings: never part of `U` (named so a new field must be
+    // classified here).
+    let CoreBudget {
+        max_steps: _,
+        max_allocated_bytes: _,
+        max_output_bytes: _,
+    } = core_evaluation_budget;
     if !pure_bindings.is_empty() || !external_action_requests.is_empty() {
         return refuse(BoundDomainRule::IntentFields);
     }
@@ -359,10 +405,10 @@ fn obstructions_carry_no_charge(
     failures: &[String],
     arms: &BTreeMap<String, CoreObstructionArm>,
 ) -> bool {
-    let sorted_unique = failures.windows(2).all(|pair| match pair {
-        [first, second] => first < second,
-        _ => false,
-    });
+    let sorted_unique = failures
+        .iter()
+        .zip(failures.iter().skip(1))
+        .all(|(first, second)| first < second);
     sorted_unique
         && failures.len() == arms.len()
         && failures.iter().zip(arms.keys()).all(|(f, k)| f == k)
@@ -475,10 +521,14 @@ fn input_field_depth(expr: &CoreExpr) -> Option<usize> {
                 depth = depth.checked_add(1)?;
                 current = base;
             }
-            CoreExpr::Local { .. } => {
-                return (local_id(current) == Some(CORE_APPLICATION_INPUT_LOCAL_ID))
-                    .then_some(depth);
-            }
+            CoreExpr::Local {
+                reference:
+                    LocalRef {
+                        id,
+                        alpha_name: _,
+                        ty: _,
+                    },
+            } => return (id == CORE_APPLICATION_INPUT_LOCAL_ID).then_some(depth),
             CoreExpr::Const(_)
             | CoreExpr::Variant { .. }
             | CoreExpr::Fold { .. }
