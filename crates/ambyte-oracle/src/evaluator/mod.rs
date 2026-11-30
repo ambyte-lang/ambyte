@@ -332,8 +332,10 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 .intrinsics
                 .apply(Intrinsic::Arith(*op, *ty), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),
+            Op::Cmp(op, _, _) if atoms::unsupported_comparison(*op, args) => {
+                Err(FailureCode::OperandType)
+            }
             Op::Cmp(op, _, _) => self
-                .ordered(*op, step, args)?
                 .intrinsics
                 .apply(Intrinsic::Cmp(*op), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),

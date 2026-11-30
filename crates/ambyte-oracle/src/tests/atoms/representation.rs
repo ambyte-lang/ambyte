@@ -166,7 +166,7 @@ fn bytes_are_equal_when_their_content_is_equal() {
 }
 
 #[test]
-fn ordering_comparison_of_bytes_is_rejected() {
+fn ordering_comparison_of_two_bytes_arguments_fails_with_operand_type() {
     let plan = program(
         "bytes-less-than",
         &["a", "b"],
@@ -176,13 +176,16 @@ fn ordering_comparison_of_bytes_is_rejected() {
         ),
     );
     let inv = invocation(&[("a", bytes(b"a")), ("b", bytes(b"b"))], 0);
-    let got = observe(&plan, &admit(&plan, flat()), &atoms(&[]), &inv).expect("one observation");
+    // Rule P2 (specification Section 1.5): no ordering of `Bytes`; reaching firing, it is `operand_type`.
+    // charge: one comparison, 2 (Table 6)
+    let want = Want {
+        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::OperandType)]),
+        reads: vec![],
+        charge: 2,
+    };
     assert_eq!(
-        got.outcome(),
-        &Outcome::Violation(Violation::MalformedPlan(
-            "comparison at site 1 orders Bytes or addresses, which this profile does not define"
-                .to_owned()
-        ))
+        check_fields(&plan, &admit(&plan, flat()), &atoms(&[]), &inv, &want),
+        Ok(())
     );
 }
 

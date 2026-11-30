@@ -1,7 +1,7 @@
 //! This module owns the typed-atom steps of the core. For a typed atom read the core takes the address from
 //! the plan's own binding, asks the `Basis` port for that one atom under the declared maximum, charges the
-//! read from the pinned tariff by what was delivered, and records the dependency itself. It also refuses to
-//! order `Bytes` or addresses, which the typed-atom profile does not define for comparisons.
+//! read from the pinned tariff by what was delivered, and records the dependency itself. It also decides
+//! which comparisons the typed-atom profile defines (rule P2).
 
 use super::Core;
 use crate::atom::{NodeId, TypedAddress};
@@ -81,23 +81,6 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
         self.reads.push(dependency);
         Ok(result)
     }
-
-    /// Refuse an ordering comparison of `Bytes` or typed addresses; every other comparison passes through.
-    pub(super) fn ordered(
-        &self,
-        op: CmpOp,
-        step: &Step,
-        args: &[Value],
-    ) -> Result<&Self, Violation> {
-        let unordered = |v: &Value| matches!(v, Value::Bytes(_) | Value::Address(_));
-        if matches!(op, CmpOp::Lt | CmpOp::Le) && args.iter().any(unordered) {
-            return Err(Violation::MalformedPlan(format!(
-                "comparison at site {} orders Bytes or addresses, which this profile does not define",
-                step.site.0
-            )));
-        }
-        Ok(self)
-    }
 }
 
 /// The address a read uses: the operand, or under fault `AtomWrongAddress` its neighbouring node.
@@ -113,4 +96,16 @@ fn read_address(address: TypedAddress) -> TypedAddress {
         node: NodeId(node),
         ..address
     }
+}
+
+/// Whether a comparison is outside rule P2: an ordering comparison with a `Bytes` operand, or any comparison
+/// with a typed-address operand. Such a comparison that reaches firing is the language failure
+/// `operand_type`, as E-Cmp gives for operands it does not compare.
+pub(super) fn unsupported_comparison(op: CmpOp, args: &[Value]) -> bool {
+    let ordering = matches!(op, CmpOp::Lt | CmpOp::Le);
+    args.iter().any(|v| match v {
+        Value::Address(_) => true,
+        Value::Bytes(_) => ordering,
+        _ => false,
+    })
 }

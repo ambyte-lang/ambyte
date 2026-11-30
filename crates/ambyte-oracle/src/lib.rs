@@ -25,6 +25,7 @@ pub mod observation;
 pub mod package;
 pub mod ports;
 pub mod profile;
+pub mod roles;
 pub mod schedule;
 pub mod static_bound;
 pub mod tariff;

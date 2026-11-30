@@ -13,6 +13,7 @@
 mod mutants;
 mod pricing;
 mod representation;
+mod roles;
 mod translation;
 mod witnesses;
 

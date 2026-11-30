@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ir::{Program, Value};
 use crate::ports::BasisId;
 use crate::profile::{self, Construct, Profile, UnknownVersions};
+use crate::roles::{self, RoleRefusal};
 use crate::static_bound::{self, BoundError};
 use crate::tariff::Tariff;
 
@@ -39,6 +40,8 @@ pub enum AdmissionError {
     Versions(UnknownVersions),
     /// The plan uses a construct the pinned profile does not have.
     NotInProfile(Construct),
+    /// A typed-atom plan breaks one of the static role checks S1 to S8 (specification Section 1.5, rule P1).
+    Role(RoleRefusal),
 }
 
 impl AdmittedContext {
@@ -48,17 +51,20 @@ impl AdmittedContext {
     /// # Errors
     ///
     /// [`AdmissionError`] if the versions name no profile, the plan uses a construct outside the pinned
-    /// profile, a needed capability is not granted or the bound cannot be computed.
+    /// profile or breaks a static role check of the typed-atom profile, a needed capability is not granted or the bound cannot be computed.
     pub fn admit(
         plan: &Program,
         grant: BTreeSet<Capability>,
         semantic_versions: BTreeMap<String, String>,
         tariff: Tariff,
     ) -> Result<Self, AdmissionError> {
-        if Profile::of(&semantic_versions).map_err(AdmissionError::Versions)? == Profile::First {
-            if let Some(construct) = profile::construct_in_plan(plan) {
-                return Err(AdmissionError::NotInProfile(construct));
+        match Profile::of(&semantic_versions).map_err(AdmissionError::Versions)? {
+            Profile::First => {
+                if let Some(construct) = profile::construct_in_plan(plan) {
+                    return Err(AdmissionError::NotInProfile(construct));
+                }
             }
+            Profile::TypedAtoms => roles::check(plan).map_err(AdmissionError::Role)?,
         }
         let bound = static_bound::program_bound(plan, &tariff).map_err(AdmissionError::Bound)?;
         if let Some(missing) = static_bound::needed_capabilities(plan)
