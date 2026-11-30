@@ -193,6 +193,10 @@ pub struct Observation {
     reads: Vec<ReadDep>,
     charge: u64,
     digest: [u8; 32],
+    /// The canonical bytes the digest is taken over, kept in test builds only so that tests can compare
+    /// bytes with the specification's vectors, not only digests.
+    #[cfg(test)]
+    encoding: Vec<u8>,
 }
 
 impl Observation {
@@ -224,7 +228,15 @@ impl Observation {
             reads,
             charge,
             digest,
+            #[cfg(test)]
+            encoding: enc.0,
         }
+    }
+
+    /// The canonical encoding the digest is taken over (test builds only).
+    #[cfg(test)]
+    pub(crate) fn encoding(&self) -> &[u8] {
+        &self.encoding
     }
 
     /// The outcome.

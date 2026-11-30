@@ -147,7 +147,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 150 tests pass (2026-11-30, after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
+All 151 tests pass (2026-11-30, after the typed-atom vectors of the specification's Table 15; 150 earlier on 2026-11-30 after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ All 150 tests pass (2026-11-30, after the read-capability witness; 149 on 2026-1
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
 | Everything under `src/tests/review/`, which includes the 24 review witnesses of 2026-11-29 described in [Review witnesses](#review-witnesses) | 38 | Pass |
-| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 68 | Pass |
+| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 69 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle` (2026-11-30). Each test is assigned by its module path, so every test is in exactly one row: `tests::witnesses`, `tests::composition`, `tests::corpus`, `tests::faults`, `tests::review`, and `tests::atoms` plus `package::cbor`. Count with `cargo test -p ambyte-oracle -- --list`, keeping the lines that end in `: test`._
 
