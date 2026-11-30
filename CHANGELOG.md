@@ -23,9 +23,12 @@ versions still track specification maturity rather than a released product.
   Proposed, not ruled: P1 to P7, on the roles of the new values, comparison,
   the basis domain, a non-address read operand, version sets, a bound that is
   too low (citing Echo ruling C008 as a host-profile rule) and key coverage
-  of atom dependencies. Table 10 records each rule. TA-Cap's sentence saying
+  of atom dependencies. P1's admission checks are a closed list, S1 to S7,
+  each read from the plan alone. Table 10 records each rule. TA-Cap's sentence saying
   Section 1.2 stays as written is corrected. No price, encoding,
-  first-profile rule or L1 proof text changes. Refs #386.
+  first-profile rule or L1 proof text changes. Section 7.4's reference to
+  owner decision 5 now says O10 superseded it, and Section 7.2's oracle test
+  count is marked as a historical note. Refs #386.
 
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's
