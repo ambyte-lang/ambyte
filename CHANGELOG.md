@@ -19,10 +19,19 @@ versions still track specification maturity rather than a released product.
   that violation now asserts `operand_type`. New witnesses cover rule P4's
   operands, rule P5's fully pinned mixed version set, rule P7 under the single
   root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
-  Not implemented, each recorded in the oracle test plan: P5's tariff pin at
-  admission (ORACLE-TP-038), P3's two-attachment basis (ORACLE-TP-011) and
-  P7's coverage evidence for a failed observation (ORACLE-TP-040). P6 is
-  Echo's rule and has no oracle witness. Refs #386.
+  The typed-atom run-time rules apply only under that profile; under the first
+  profile the evaluator keeps its earlier results, also for a value a
+  mistagged slot delivers. `AdmittedContext::admit` enforces rule P5's tariff
+  pin (`AdmissionError::TariffNotInProfile`). Tests that cost a plan under a
+  synthetic tariff use a test-only fixture route. `AdmittedContext::with_bound`
+  is renamed `with_bound_unchecked` and documented as an unchecked interface,
+  and Section 1.5 states that an evaluation entered through it is outside the
+  admitted path. Existing expectations changed, each required by a rule: `<` on
+  two `Bytes` arguments is `operand_type` (P2); a typed-atom plan under tariff 1
+  is refused as `TariffNotInProfile` (P5). Not implemented, each recorded in the
+  oracle test plan: P3's two-attachment basis (ORACLE-TP-011), P7's coverage
+  evidence for a failed observation (ORACLE-TP-040) and P5's host-profile pin.
+  P6 is Echo's rule and has no oracle witness. Refs #386.
 
 - Changed: Section 1.2 of the Ambyte core semantics specification now applies
   Sections 2 to 7 to the typed-atom profile except where the new Section 1.5
