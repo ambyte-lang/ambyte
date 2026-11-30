@@ -315,8 +315,12 @@ pub(crate) fn digest_distinguishes_observations() -> Result<(), String> {
 }
 
 mod run {
+    #[test]
+    fn f5_bound_violation_clears_reads_and_effects() {
+        assert_eq!(super::f5_bound_violation_clears_reads_and_effects(), Ok(()));
+    }
+
     super::super::witness_tests!(
-        f5_bound_violation_clears_reads_and_effects,
         w1_both_failures_in_source_order,
         w2_strict_unused_failure_fails,
         w3_failed_guard_stops_the_read,
