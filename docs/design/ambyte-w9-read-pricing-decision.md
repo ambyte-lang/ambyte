@@ -126,3 +126,5 @@ The decision ledger (`council/decisions-ledger.md` in the archived record) recor
 The source copies in the archived record's `evidence/` folder identify the historical contract used for reasoning. Newer compiler/Echo behavior and the Unit fix came from the user's report. No current source identity, emitted package, numerical Echo price, runtime execution or performance claim has been invented. The local ADR number must be reconciled upstream before integration, and the old returned Git bundle has not been modified.
 
 Stage A can start with the pricing basis settled. Stage B must pin the numerical schedule and finish the specified boundary rules before any complete `ambyte-tariff/2` conformance claim.
+
+**Stage B is decided.** [The prices and boundary rules of `ambyte-tariff/2`](./ambyte-tariff-2-decision.md) (2026-11-29) refines this decision: it fixes `a = 5`, `b = 1`, the rest of the schedule, and the rule for a stored value longer than `M`. This record stays authoritative for the form of the read price.
