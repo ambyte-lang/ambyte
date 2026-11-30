@@ -33,7 +33,9 @@ class PhasedFold(unittest.TestCase):
         try:
             m.phased({"phase": 0}, {0: (budget, step)}, 1, total, "Exhausted")
         except Obstruction as o:
-            return {"runs": runs["n"], "failed": o.code == "Exhausted"}
+            if o.code != "Exhausted":
+                raise
+            return {"runs": runs["n"], "failed": True}
         return {"runs": runs["n"], "failed": False}
 
     def test_a_spent_phase_budget_fails_and_does_not_run_the_step(self) -> None:

@@ -322,7 +322,7 @@ Python 3.9+, standard library only. From this directory:
 ```sh
 python3 report.py                 # bound, breakdown, closure terms, sensitivity, runtime (~3 s)
 python3 -m unittest               # 67 tests, ~15 s
-AMBYTE_LONG=1 python3 -m unittest # 10x the random edits (~1 min)
+AMBYTE_LONG=1 python3 -m unittest # 4x the fan-out 16 edits, 10x the fan-out 8 edits (~1 min)
 AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 ```
 
@@ -374,6 +374,8 @@ Each mutant was applied to a scratch copy and the whole suite run.
 ## Not verified
 
 - No comparison with Echo's meter or with a compiled Ambyte minimum (none exists).
+- The reference oracle shares `rope.Config` and the tree decoding of `rope.make_env`
+  with the program it checks, so an error in either reaches both sides.
 - Hashes model the shape of `content_address_v1`, not its bytes.
 - Echo's closure semantics (identifier-only rows, row order, deduplication) are
   assumed from the note (A6, A7, E2, E3).

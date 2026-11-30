@@ -5,7 +5,8 @@ tree height, or the specific obstruction. The rope's outcome must equal it; a co
 must produce the reference text, and every tree invariant (every leaf valid UTF-8 on its
 own included) is re-checked after every edit.
 
-Deterministic: fixed seeds. AMBYTE_LONG=1 runs ten times as many edits.
+Deterministic: fixed seeds. AMBYTE_LONG=1 runs four times as many fan-out 16 edits
+and ten times as many fan-out 8 edits.
 Replay one seed: AMBYTE_SEED=<n> python3 -m unittest test_rope
 """
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Dict, List, Tuple
 
 import effects as E
 import ropeutil as U
-from cost import DIMS, Cost
+from cost import CEILINGS, DIMS, Cost
 from reference import predict
 from rope import Config
 
@@ -179,6 +180,14 @@ class Extremes(unittest.TestCase):
         o = self.worst()
         self.assertEqual(o.code, "Committed")
         self.assertTrue(all(o.runtime.get(d) <= static.get(d) for d in DIMS), f"{o.runtime} vs {static}")
+
+    def test_static_bound_fits_the_ceilings(self) -> None:
+        # The README's answer: the default bound, and every cell of its sensitivity grid, fits all three ceilings.
+        configs = [self.cfg] + [Config(fanout=f, max_height=h) for f in (8, 16, 32) for h in (3, 4, 5)]
+        for cfg in configs:
+            static, _ = U.static_bound(cfg)
+            for d in DIMS:
+                self.assertLessEqual(static.get(d), CEILINGS[d], f"{cfg}: {d}")
 
     def test_full_paths_reach_every_closure_limit(self) -> None:
         env, _, marks = U.shaped(self.cfg, random.Random(3), "both")
