@@ -141,3 +141,21 @@ class Tails(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AtomTypeIdentity(unittest.TestCase):
+    """Two layouts that accept different bytes never share an atom type identifier."""
+
+    def test_nested_field_order_changes_the_identifier(self) -> None:
+        import store as S
+        a = L.Struct("Entry", (("x", L.U64), ("y", L.U32)))
+        b = L.Struct("Entry", (("x", L.U32), ("y", L.U64)))
+        outer = lambda e: L.Struct("Table", (("items", L.Vector(e, 16)),))
+        self.assertNotEqual(S.atom_type_id("c", outer(a)), S.atom_type_id("c", outer(b)))
+
+    def test_nested_validity_rules_change_the_identifier(self) -> None:
+        import store as S
+        count = L.Struct("Inner", (("v", L.Count(2)),))
+        bits = L.Struct("Inner", (("v", L.Scalar("Bits<2>", 2)),))
+        outer = lambda i: L.Struct("Outer", (("inner", i),))
+        self.assertNotEqual(S.atom_type_id("c", outer(count)), S.atom_type_id("c", outer(bits)))
