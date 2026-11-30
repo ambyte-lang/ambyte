@@ -44,11 +44,11 @@
 //! | `TargetIrIntent.result` | REFUSED (D7) unless the read binding, an already priced value |
 //! | `TargetIrIntent.semantic_bound` | IRRELEVANT: this calculation's own output, written after it runs; never an input |
 //! | `TargetIrStep.id` | REFUSED (D6) unless named by the order and distinct from the requirement's id |
-//! | `TargetIrStep.binding` | its `id` names the read; its `ty` gives `M` (D3) |
+//! | `TargetIrStep.binding` | its `id` names the read; its `ty` gives `M` (D3), resolved only by ruling V2 (below) |
 //! | `TargetIrStep.effect` | IRRELEVANT: the semantic effect coordinate; Echo executes `target_intrinsic`, and lowering checks the pairing against the adapter's effect lowerings |
 //! | `TargetIrStep.target_intrinsic` | REFUSED (D3) unless `echo.dpo@1.node-atom-read` |
 //! | `TargetIrStep.input` | REFUSED (D5) unless one input field projection |
-//! | `TargetIrStep.obstruction_failures` | REFUSED (`ReadObstructions`) unless strictly sorted and equal to the arms' keys |
+//! | `TargetIrStep.obstruction_failures` | IRRELEVANT: not read (ruling V1); a reordered, duplicated or unmatched list changes no charged event, and its structure is the decoders' to validate |
 //! | `TargetIrStep.obstruction_arms` | REFUSED (`ReadObstructions`) unless each value is an argument-free, type-argument-free call |
 //! | `CoreObstructionArm.binder` | IRRELEVANT: an annotation; the arm's call takes no argument, so the binder is never read |
 //! | `CoreObstructionArm.value` | see `obstruction_arms`: the call names the obstruction coordinate the runtime reports; it is not evaluated, so it carries no event |
@@ -68,7 +68,7 @@
 //! | `CoreExpr::Local`, `CoreExpr::Field` | accepted only as the read binding or an input projection (D5, D7) |
 //! | `CoreExpr::Call` | accepted only as an argument-free arm value (`ReadObstructions`); REFUSED elsewhere |
 //! | `CoreExpr::{Const, Variant, Fold, Match, Record, OrderedRecord, List, If, Fail}` | REFUSED wherever they appear |
-//! | `CoreType::Bytes` with `min` absent or 0 | gives `M`; every other `CoreType` variant REFUSED (D3) |
+//! | `CoreType::Bytes` with `min` absent | gives `M`; an explicit `min` (even 0) and every other `CoreType` variant REFUSED (D3, ruling V2) |
 //! | `TargetIrPureBinding`, `TargetIrExternalActionRequest`, `InputConstraint`, `TargetIrForEntry`, `TargetIrBranchEntry` and everything only they reach (`CoreMatchArm`, `CoreValue`, `CoreBound`, `CoreExternalActionBudget`, `ResourceRef`, `InputConstraintSource`) | REFUSED wholesale by their containing rule; nothing inside is read |
 //!
 //! Field names in projections price nothing (tariff decision, "Invocation
@@ -106,10 +106,40 @@
 //!
 //! That is 35 further fields and 9 further variants, none read.
 //!
+//! # Which read types are priced (ruling V2)
+//!
+//! A bound is carried for a read only when every party resolves its type text
+//! to the same `Bytes` definition (flyingrobots/amblicit#394). With `C` the
+//! consuming Core's coordinate and `X` the read binding's type text, exactly
+//! two cases are priced: (1) `X` is an unqualified name `T`, the table defines
+//! `T` and not `C.T`; (2) `X` is an exact table key qualified by a coordinate
+//! other than `C`. In both, the definition is `Bytes` with `max` and no `min`.
+//! "Qualified by a coordinate" is decided from the Core's imports, exactly as
+//! the compiler qualifies imported and local types (`bound_read_definition`),
+//! the same procedure as Echo's calculation. Everything else is
+//! `UnsupportedConstruct` (`OneRead`): `X` qualified by `C`, `C.X` defined, a
+//! dotted `X` no import (or more than one) qualifies, an inline structural spelling such as
+//! `Bytes<max=7>`, an explicit `min`, another definition, a reserved name.
+//! This resolver is the bound's own; the compiler's general type lookup is
+//! unchanged. The emission that calls this calculation also requires D3's
+//! range `1 <= M <= 67,108,864`.
+//!
+//! # What agreement with another calculation means (ruling V3)
+//!
+//! This calculation and Echo's agree when they return the same complete
+//! tagged success `(tariff, units)`, or both `UnsupportedTariff`, or both
+//! `InvalidBound` with the same subreason (`Overflow`, `MissingPrice`,
+//! `UnsupportedConstruct`). The named domain rule, the event locator and any
+//! diagnostic text are not part of that comparison. C008 fixes tariff
+//! rejection before the domain, the whole domain before arithmetic, and the
+//! read, comparison, guard order of summation; it fixes no order among the
+//! domain conditions D1 to D8, so two implementations may name different
+//! rules for one intent.
+//!
 //! # Failure keys: an admission difference
 //!
-//! The calculator requires the failure list to match the arms, but not that
-//! the keys are the four Echo read failures. Echo's decoder and the oracle's
+//! The calculator does not read the failure list (ruling V1), nor require
+//! that the keys are the four Echo read failures. Echo's decoder and the oracle's
 //! translator require exactly those four. Ruling C008's domain (D1 to D8) does
 //! not name the failure keys, and a mapping only names the coordinate a failed
 //! read reports, so a missing or different key changes no charged event: every
@@ -124,8 +154,9 @@ use crate::compiler::{CompilerError, CompilerErrorKind, CompilerStage};
 use std::collections::BTreeMap;
 
 use crate::core_ir::{
-    resolved_core_type, CompareOp, CoreBudget, CoreExpr, CoreModule, CoreObstructionArm,
-    CoreObstructionReason, CorePredicate, CoreType, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
+    classify_core_type_reference, CompareOp, CoreBudget, CoreExpr, CoreModule, CoreObstructionArm,
+    CoreObstructionReason, CorePredicate, CoreType, CoreTypeReference, LocalRef,
+    CORE_APPLICATION_INPUT_LOCAL_ID,
 };
 use crate::token::Span;
 
@@ -156,8 +187,8 @@ pub enum BoundDomainRule {
     NoInputConstraints,
     /// D3: exactly one `echo.dpo@1.node-atom-read` step bound to a `Bytes` type.
     OneRead,
-    /// D3: the read's failure table and obstruction arms are consistent, and
-    /// every arm is an argument-free call naming an obstruction coordinate.
+    /// D3: every obstruction arm is an argument-free call naming an
+    /// obstruction coordinate (the failure list is not validated, ruling V1).
     ReadObstructions,
     /// D4: exactly one `==` requirement, terminal with an empty payload.
     OneEqualityRequirement,
@@ -327,7 +358,9 @@ fn typed_read_domain(
         effect: _,
         target_intrinsic,
         input,
-        obstruction_failures,
+        // Ruling V1: the failure list changes no charged event and is not
+        // validated here; only the arms' shape is.
+        obstruction_failures: _,
         obstruction_arms,
     } = read;
     let LocalRef {
@@ -338,7 +371,7 @@ fn typed_read_domain(
     let Some(max) = read_maximum(core, target_intrinsic, read_type) else {
         return refuse(BoundDomainRule::OneRead);
     };
-    if !obstructions_carry_no_charge(obstruction_failures, obstruction_arms) {
+    if !obstruction_arms_are_coordinates(obstruction_arms) {
         return refuse(BoundDomainRule::ReadObstructions);
     }
     let [requirement] = requirements.as_slice() else {
@@ -385,11 +418,8 @@ fn read_maximum(core: &CoreModule, intrinsic: &str, read_type: &str) -> Option<u
     if intrinsic != NODE_ATOM_READ {
         return None;
     }
-    match resolved_core_type(core, read_type)? {
-        CoreType::Bytes {
-            min: None | Some(0),
-            max,
-        } => Some(max),
+    match bound_read_definition(core, read_type)? {
+        CoreType::Bytes { min: None, max } => Some(*max),
         CoreType::Bytes { .. }
         | CoreType::Bool
         | CoreType::Unit
@@ -406,26 +436,72 @@ fn read_maximum(core: &CoreModule, intrinsic: &str, read_type: &str) -> Option<u
     }
 }
 
-/// A read's failure mappings carry no charged event only when the failure
-/// list is strictly sorted (so free of duplicates), names exactly the arms'
-/// keys, and every arm value is an argument-free, type-argument-free call: the
-/// obstruction coordinate the runtime reports, never evaluated as a call. The
-/// arm binder is an unused annotation, since the call takes no argument.
-fn obstructions_carry_no_charge(
-    failures: &[String],
-    arms: &BTreeMap<String, CoreObstructionArm>,
-) -> bool {
-    let sorted_unique = failures
+/// A read's failure mappings carry no charged event when every arm value is
+/// an argument-free, type-argument-free call: the obstruction coordinate the
+/// runtime reports, never evaluated as a call. The arm binder is an unused
+/// annotation, since the call takes no argument. The `obstructionFailures`
+/// list is not read (ruling V1): structural validation of the list belongs
+/// to the validators that decode the intent.
+fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>) -> bool {
+    arms.values().all(|arm| {
+        let CoreObstructionArm { binder: _, value } = arm;
+        is_coordinate_call(value)
+    })
+}
+
+/// The `Bytes` definition a read's type text `X` designates for the bound, by
+/// ruling V2 (flyingrobots/amblicit#394), or `None` when the bound domain
+/// refuses it. With `C` the consuming Core's coordinate, exactly two cases
+/// are resolved:
+///
+/// 1. `X` contains no `.`; the table defines `X` and not `C.X`.
+/// 2. `X` is `D.N`, with `N` nonempty, for exactly one imported coordinate `D`
+///    other than `C`; `X` is a table key and `C.X` is not.
+///
+/// The type-reference grammar gives no rule for splitting a dotted name into
+/// coordinate and name, so "qualified by `D`" is decided from the Core alone:
+/// `X` begins with `D.` for a `D` among the Core's imports. That is exactly how
+/// the compiler qualifies an imported type (`<import coordinate>.<suffix>`) and
+/// a local one (`C.<name>`). `X` beginning with `C.` is refused; so are the
+/// undecidable cases, a dotted `X` with no imported qualifier and an `X` that
+/// more than one import could qualify. Echo's calculation applies the same
+/// procedure. Inline structural spellings, reserved names and anything else
+/// are refused. This is the bound's own resolver: the compiler's general type
+/// lookup (`resolved_core_type`) is unchanged.
+pub(super) fn bound_read_definition<'a>(
+    core: &'a CoreModule,
+    read_type: &str,
+) -> Option<&'a CoreType> {
+    let CoreTypeReference::Named = classify_core_type_reference(read_type)? else {
+        return None;
+    };
+    let qualified_by = |coordinate: &str| {
+        read_type
+            .strip_prefix(coordinate)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .is_some_and(|name| !name.is_empty())
+    };
+    if qualified_by(&core.coordinate) {
+        return None;
+    }
+    let qualifiers = core
+        .imports
         .iter()
-        .zip(failures.iter().skip(1))
-        .all(|(first, second)| first < second);
-    sorted_unique
-        && failures.len() == arms.len()
-        && failures.iter().zip(arms.keys()).all(|(f, k)| f == k)
-        && arms.values().all(|arm| {
-            let CoreObstructionArm { binder: _, value } = arm;
-            is_coordinate_call(value)
+        .filter(|import| {
+            import.resource.coordinate != core.coordinate
+                && qualified_by(&import.resource.coordinate)
         })
+        .count();
+    if qualifiers > 1 || (qualifiers == 0 && read_type.contains('.')) {
+        return None;
+    }
+    if core
+        .types
+        .contains_key(&format!("{}.{read_type}", core.coordinate))
+    {
+        return None;
+    }
+    core.types.get(read_type)
 }
 
 fn is_coordinate_call(value: &CoreExpr) -> bool {

@@ -20,8 +20,8 @@ at this boundary. Provider and runtime support remain separate. [TIR-REQ-056]
 The compiler computes the semantic bound `U` of a bounded typed read with
 `typed_read_semantic_bound`, under `ambyte-tariff/2` and over Echo ruling
 C008's domain checks D1 to D7: one `echo.dpo@1.node-atom-read` step bound to
-a `Bytes` type of maximum `M`, whose failure table matches its obstruction
-arms and whose arms are argument-free calls; one terminal `==` requirement
+a `Bytes` type of maximum `M`, whose obstruction arms are argument-free
+calls; one terminal `==` requirement
 whose operands are the read binding or one input field; the read ordered
 before the requirement; no input constraints, pure bindings or external action
 requests. `U` is `(5 + M) + 2 + 1`, added event by event with checked `u64`
@@ -31,6 +31,25 @@ variant an intent can carry. The helper cannot see D8 (`graphReads`) or the
 lowering ceilings `maxReads` and `maxReadBytes`, which are configuration
 outside the intent; the lowerer and Echo's admission must enforce them.
 [TIR-REQ-082]
+
+The council's ruling on flyingrobots/amblicit#394 and flyingrobots/echo#1100
+narrows and settles the calculation. (V1) It does not validate the read's
+`obstructionFailures` list: a reordered, duplicated or unmatched list gives
+the same bound, and the list's structure is the decoders' to validate. (V2)
+It prices a read only when its type text `X` resolves, under the consuming
+Core's coordinate `C`, by one of two cases: `X` has no `.` and the table
+defines `X` but not `C.X`; or `X` is `D.N` for exactly one imported
+coordinate `D` other than `C`, is a table key, and `C.X` is not. In both, the
+definition is `Bytes` with `max` and no `min`. "Qualified by `D`" is decided
+from the Core's imports, exactly as the compiler qualifies imported
+(`<import>.<suffix>`) and local (`C.<name>`) types, and as Echo's calculation
+does. So in v0 no inline structural read type (`Bytes<max=…>` and its other
+spellings) and no explicit minimum (even 0) carries a bound; every refusal
+is `UnsupportedConstruct (OneRead)`. The compiler's general type lookup is
+unchanged. (V3) Two calculations agree when they return the same complete
+tagged value, `UnsupportedTariff`, or `InvalidBound` with the same subreason;
+the named domain rule is diagnostic, and C008 fixes no order among D1 to D8.
+[TIR-REQ-084]
 
 Lowering writes that bound into the intent as `semanticBound`, a map of
 exactly `tariff` (the text `ambyte-tariff/2`) and `units` (`U` as an unsigned

@@ -18,11 +18,11 @@ use std::collections::BTreeMap;
 
 use amblicit_syntax::{
     typed_read_semantic_bound, BoundDomainRule, ChargedEvent, CompareOp, CompilerErrorKind,
-    CoreBudget, CoreExpr, CoreModule, CoreObstructionArm, CoreObstructionReason, CorePredicate,
-    CoreType, CoreValue, InputConstraint, InputConstraintSource, LocalRef, SemanticBoundError,
-    TargetIrBranchEntry, TargetIrExternalActionRequest, TargetIrIntent, TargetIrOrderEntry,
-    TargetIrPureBinding, TargetIrRequireFailure, TargetIrRequirement, TargetIrStep,
-    CORE_API_VERSION,
+    CoreBudget, CoreExpr, CoreImport, CoreImportKind, CoreModule, CoreObstructionArm,
+    CoreObstructionReason, CorePredicate, CoreType, CoreValue, InputConstraint,
+    InputConstraintSource, LocalRef, ResourceRef, SemanticBoundError, TargetIrBranchEntry,
+    TargetIrExternalActionRequest, TargetIrIntent, TargetIrOrderEntry, TargetIrPureBinding,
+    TargetIrRequireFailure, TargetIrRequirement, TargetIrStep, CORE_API_VERSION,
 };
 
 /// `ambyte-tariff/2`, Table 2: the typed atom read's lookup fee `a`.
@@ -80,7 +80,16 @@ fn types(max: u64) -> CoreModule {
     CoreModule {
         api_version: CORE_API_VERSION.to_owned(),
         coordinate: "jedit.text.replace_range@1".to_owned(),
-        imports: Vec::new(),
+        // The retained Core imports the lawpack that owns its read type
+        // (ruling V2 qualifies `jedit.text@1.FactBytes` by this import).
+        imports: vec![CoreImport {
+            kind: CoreImportKind::Lawpack,
+            resource: ResourceRef {
+                coordinate: "jedit.text@1".to_owned(),
+                digest: Some(format!("sha256:{}", "1".repeat(64))),
+            },
+            alias: None,
+        }],
         types: BTreeMap::from([(READ_TYPE.to_owned(), CoreType::Bytes { min: None, max })]),
         functions: BTreeMap::new(),
         intents: BTreeMap::new(),
@@ -618,25 +627,350 @@ fn an_arm_calling_with_computed_arguments_is_unsupported() {
     }
 }
 
+/// Ruling V1 (flyingrobots/amblicit#394, flyingrobots/echo#1100): the
+/// calculation does not validate the read's `obstructionFailures` list. With
+/// the read type and the coordinate-only arms fixed, a reversed, duplicated or
+/// unmatched list changes no charged event, so the bound is the retained one.
+/// (This test replaced `an_inconsistent_failure_table_is_unsupported`, which
+/// expected `ReadObstructions` for these mutations.)
 #[test]
-fn an_inconsistent_failure_table_is_unsupported() {
-    let arm_without_failure = with_read(|read| {
-        read.obstruction_failures
-            .retain(|f| f != "echo.atom-missing/v1");
-    });
-    let failure_without_arm = with_read(|read| {
-        read.obstruction_arms.remove("echo.atom-missing/v1");
-    });
-    let duplicate = with_read(|read| {
+fn the_obstruction_failure_list_is_not_validated() {
+    let reversed = with_read(|read| read.obstruction_failures.reverse());
+    let duplicated = with_read(|read| {
         read.obstruction_failures
             .push("echo.atom-missing/v1".to_owned());
     });
-    for intent in [arm_without_failure, failure_without_arm, duplicate] {
+    let unmatched_entry = with_read(|read| {
+        read.obstruction_failures
+            .push("echo.unmatched/v1".to_owned());
+    });
+    let arm_without_entry = with_read(|read| {
+        read.obstruction_failures
+            .retain(|f| f != "echo.atom-missing/v1");
+    });
+    let entry_without_arm = with_read(|read| {
+        read.obstruction_arms.remove("echo.atom-missing/v1");
+    });
+    for (name, intent) in [
+        ("reversed", reversed),
+        ("duplicated", duplicated),
+        ("unmatched entry", unmatched_entry),
+        ("arm without entry", arm_without_entry),
+        ("entry without arm", entry_without_arm),
+    ] {
         assert_eq!(
             bound(&intent, RETAINED_M),
-            unsupported(BoundDomainRule::ReadObstructions)
+            bound(&retained(), RETAINED_M),
+            "{name}"
         );
     }
+}
+
+/// The consuming Core's coordinate, `C` in ruling V2.
+const CONSUMER: &str = "jedit.text.replace_range@1";
+
+/// One row of the V2 lookup matrix: name, read type text, imports, type
+/// table entries and the expected result.
+type MatrixRow<'a> = (
+    &'a str,
+    String,
+    Vec<&'a str>,
+    Vec<(&'a str, CoreType)>,
+    Result<u64, SemanticBoundError>,
+);
+
+/// A Core module importing `imports` whose type table is exactly `entries`.
+fn table(imports: &[&str], entries: &[(&str, CoreType)]) -> CoreModule {
+    let mut core = types(RETAINED_M);
+    core.imports = imports
+        .iter()
+        .map(|coordinate| CoreImport {
+            kind: CoreImportKind::Lawpack,
+            resource: ResourceRef {
+                coordinate: (*coordinate).to_owned(),
+                digest: Some(format!("sha256:{}", "1".repeat(64))),
+            },
+            alias: None,
+        })
+        .collect();
+    core.types = entries
+        .iter()
+        .map(|(key, ty)| ((*key).to_owned(), ty.clone()))
+        .collect();
+    core
+}
+
+fn bytes(max: u64) -> CoreType {
+    CoreType::Bytes { min: None, max }
+}
+
+/// `ambyte-tariff/2`: `(5 + M) + 2 + 1`.
+const fn priced(max: u64) -> u64 {
+    READ_LOOKUP + READ_PER_BYTE * max + CMP + REQUIRE
+}
+
+/// Ruling V2 (flyingrobots/amblicit#394): the lookup matrix, with the rows of
+/// Echo's calculation's matrix (`echo-edict-semantic-bound`, `92bc7220`). A
+/// bound is carried only for (1) a name with no `.` that the table defines,
+/// while it does not define `C.X`, or (2) `D.N` for exactly one imported `D`
+/// other than `C`, an exact key, with `C.X` undefined; in both, `Bytes` with
+/// `max` and no `min`. The Core imports `jedit.text@1`, as the retained one
+/// does. A Core `Bytes` record with an extra field cannot be represented in
+/// the compiler's typed Core (`CoreType::Bytes` has exactly `min` and `max`);
+/// a `String` record stands for "another definition".
+#[allow(
+    clippy::too_many_lines,
+    reason = "one table keeps the whole matrix reviewable"
+)]
+#[test]
+fn the_read_type_lookup_matrix_of_ruling_v2() {
+    let lawpack = ["jedit.text@1"];
+    let c_local = format!("{CONSUMER}.Local");
+    let c_retained = format!("{CONSUMER}.{READ_TYPE}");
+    let refused = unsupported(BoundDomainRule::OneRead);
+    let rows: Vec<MatrixRow<'_>> = vec![
+        (
+            "unqualified, one key",
+            "Local".into(),
+            lawpack.to_vec(),
+            vec![("Local", bytes(9))],
+            Ok(priced(9)),
+        ),
+        (
+            "unqualified, both keys",
+            "Local".into(),
+            lawpack.to_vec(),
+            vec![("Local", bytes(9)), (c_local.as_str(), bytes(9))],
+            refused,
+        ),
+        (
+            "qualified with C, relative key only",
+            c_local.clone(),
+            lawpack.to_vec(),
+            vec![("Local", bytes(9))],
+            refused,
+        ),
+        (
+            "qualified with C, full key only",
+            c_local.clone(),
+            lawpack.to_vec(),
+            vec![(c_local.as_str(), bytes(9))],
+            refused,
+        ),
+        (
+            "qualified with C, both keys",
+            c_local.clone(),
+            lawpack.to_vec(),
+            vec![("Local", bytes(7)), (c_local.as_str(), bytes(1))],
+            refused,
+        ),
+        (
+            "full key only, unqualified text",
+            "Local".into(),
+            lawpack.to_vec(),
+            vec![(c_local.as_str(), bytes(9))],
+            refused,
+        ),
+        (
+            "inline Bytes<max=7>",
+            "Bytes<max=7>".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "inline Bytes<exact=0>",
+            "Bytes<exact=0>".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "inline Bytes<exact=7>",
+            "Bytes<exact=7>".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "inline Bytes<min=0,max=7>",
+            "Bytes<min=0,max=7>".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "inline Bytes<min=1,max=7>",
+            "Bytes<min=1,max=7>".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "explicit min 0",
+            "Local".into(),
+            lawpack.to_vec(),
+            vec![(
+                "Local",
+                CoreType::Bytes {
+                    min: Some(0),
+                    max: 9,
+                },
+            )],
+            refused,
+        ),
+        (
+            "another definition (a String record)",
+            "Local".into(),
+            lawpack.to_vec(),
+            vec![(
+                "Local",
+                CoreType::String {
+                    max: 9,
+                    canonical: "raw-utf8".to_owned(),
+                },
+            )],
+            refused,
+        ),
+        (
+            "the retained external key",
+            READ_TYPE.into(),
+            lawpack.to_vec(),
+            vec![(READ_TYPE, bytes(RETAINED_M))],
+            Ok(1_048_584),
+        ),
+        (
+            "a qualified key whose coordinate the Core does not import",
+            "other.lib@1.Bytes8".into(),
+            lawpack.to_vec(),
+            vec![("other.lib@1.Bytes8", bytes(8))],
+            refused,
+        ),
+        (
+            "the retained external key also defined under C",
+            READ_TYPE.into(),
+            lawpack.to_vec(),
+            vec![
+                (READ_TYPE, bytes(RETAINED_M)),
+                (c_retained.as_str(), bytes(1)),
+            ],
+            refused,
+        ),
+        (
+            "the retained key without the import",
+            READ_TYPE.into(),
+            vec![],
+            vec![(READ_TYPE, bytes(RETAINED_M))],
+            refused,
+        ),
+        (
+            "external, not a table key",
+            READ_TYPE.into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "two imports could qualify",
+            "a@1.b.T".into(),
+            vec!["a@1", "a@1.b"],
+            vec![("a@1.b.T", bytes(7))],
+            refused,
+        ),
+        // Ruling V2's text refuses "both `T` and `C.T` defined, whatever `X`".
+        // The shared procedure checks only `C.X`, so for an external `X` whose
+        // name `N` also has `N` and `C.N` defined it prices; reported to the
+        // council as a finding.
+        (
+            "external key; its name also defined unqualified and under C",
+            READ_TYPE.into(),
+            lawpack.to_vec(),
+            vec![
+                (READ_TYPE, bytes(RETAINED_M)),
+                ("FactBytes", bytes(7)),
+                ("jedit.text.replace_range@1.FactBytes", bytes(9)),
+            ],
+            Ok(1_048_584),
+        ),
+        (
+            "reserved Bool",
+            "Bool".into(),
+            lawpack.to_vec(),
+            vec![("Bool", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved U8",
+            "U8".into(),
+            lawpack.to_vec(),
+            vec![("U8", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved U16",
+            "U16".into(),
+            lawpack.to_vec(),
+            vec![("U16", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved U32",
+            "U32".into(),
+            lawpack.to_vec(),
+            vec![("U32", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved U64",
+            "U64".into(),
+            lawpack.to_vec(),
+            vec![("U64", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Bytes",
+            "Bytes".into(),
+            lawpack.to_vec(),
+            vec![("Bytes", bytes(7))],
+            refused,
+        ),
+        (
+            "decoders differ: Bytes< without >",
+            "Bytes<max=7".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "decoders differ: Option<...>",
+            "Option<U8>".into(),
+            lawpack.to_vec(),
+            vec![],
+            refused,
+        ),
+        (
+            "decoders differ: a named Int record",
+            "Local".into(),
+            lawpack.to_vec(),
+            vec![(
+                "Local",
+                CoreType::Int {
+                    width: "U8".to_owned(),
+                },
+            )],
+            refused,
+        ),
+    ];
+    let mismatches = rows
+        .into_iter()
+        .filter_map(|(name, read_type, imports, entries, expected)| {
+            let mut intent = retained();
+            read_type.clone_into(&mut intent.steps[0].binding.ty);
+            let actual = typed_read_semantic_bound(&table(&imports, &entries), &intent);
+            (actual != expected).then(|| format!("{name}: {actual:?}, expected {expected:?}"))
+        })
+        .collect::<Vec<_>>();
+    assert!(mismatches.is_empty(), "{mismatches:#?}");
 }
 
 #[test]

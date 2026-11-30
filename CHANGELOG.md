@@ -44,6 +44,14 @@ versions still track specification maturity rather than a released product.
   built through Echo's published provider fails its schema check (Echo ruling
   C010). That pack now reassembles from
   `fixtures/target-ir/pre-semantic-bound-target-ir.cddl`. Refs #359.
+  The bound calculation follows the council's ruling on #394 and
+  flyingrobots/echo#1100: it no longer validates the read's
+  `obstructionFailures` list (V1), and it prices a read only for an
+  unqualified name defined once, or a name qualified by exactly one imported
+  coordinate other than the consuming Core's, whose definition is `Bytes`
+  with `max` and no `min` (V2). So in v0 no inline structural read type and no
+  explicit minimum carries a bound. The emission also requires C008 D3's range
+  `1..=67,108,864` for the read's maximum. Closes #394.
 
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's

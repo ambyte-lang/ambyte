@@ -34,10 +34,12 @@
 use std::fmt;
 
 use crate::canonical::{decode_canonical_cbor, CanonicalValue};
-use crate::core_ir::{resolved_core_type, CoreModule, CoreType};
+use crate::core_ir::{CoreModule, CoreType};
 use crate::ECHO_DPO_TARGET_PROFILE;
 
-use super::semantic_bound::{typed_read_semantic_bound, BoundDomainRule, SemanticBoundError};
+use super::semantic_bound::{
+    bound_read_definition, typed_read_semantic_bound, BoundDomainRule, SemanticBoundError,
+};
 use super::TargetIrIntent;
 
 /// The `apiVersion` of Echo's lowering configurations.
@@ -259,8 +261,8 @@ const READ_MAXIMUM_LIMIT: u64 = 67_108_864;
 fn read_maximum_in_domain(core: &CoreModule, intent: &TargetIrIntent) -> bool {
     intent.steps.first().is_some_and(|read| {
         matches!(
-            resolved_core_type(core, &read.binding.ty),
-            Some(CoreType::Bytes { max, .. }) if (1..=READ_MAXIMUM_LIMIT).contains(&max)
+            bound_read_definition(core, &read.binding.ty),
+            Some(CoreType::Bytes { max, .. }) if (1..=READ_MAXIMUM_LIMIT).contains(max)
         )
     })
 }
