@@ -268,9 +268,10 @@ Several operations evaluated in one tick need rules of their own: the law above 
 Disjoint keys must imply independence, and that is a theorem to prove, not a consequence of assigning keys. Listing 3 states the condition.
 
 ```text
-K_A ∩ K_B = ∅   ⟹   W_A ∩ (R_B ∪ W_B) = ∅   ∧   W_B ∩ R_A = ∅
+no a ∈ K_A, b ∈ K_B overlap   ⟹   W_A ∩ (R_B ∪ W_B) = ∅   ∧   W_B ∩ R_A = ∅
 
-K  the conflict keys computed from the invocation's arguments
+K  the conflict keys computed from the invocation's arguments; two keys overlap when
+   either covers the other by path components (Table 11a), so {buf} and {buf/head} overlap
 R  the semantic reads of mutable state, including absence checks and adjacency
 W  the writes
 ```
