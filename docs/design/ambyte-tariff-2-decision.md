@@ -13,11 +13,11 @@ related: [../SPEC_ambyte-core-semantics-v0.md, ./ambyte-w9-read-pricing-decision
 
 This record fixes every price and boundary rule of `ambyte-tariff/2` (issue flyingrobots/amblicit#357). It is Stage B of the [W9 read pricing decision](./ambyte-w9-read-pricing-decision.md), which chose the form of the read price and left the numbers open.
 
-**Nothing here is implemented.** The oracle still carries a draft with parameters. flyingrobots/amblicit#358 implements the tariff in the oracle, and no runtime has been compared with it.
+**Implemented in the oracle only.** The oracle prices plans under this tariff (`Tariff::ambyte_v2`). No compiler bound and no runtime has been compared with it.
 
 ## Posture and relationships
 
-Accepted and not implemented. This page owns the decision until flyingrobots/amblicit#358 moves the rules into the [specification](../SPEC_ambyte-core-semantics-v0.md), which then owns them.
+Accepted, and implemented in the oracle. The [specification](../SPEC_ambyte-core-semantics-v0.md) owns the rules: Section 3.6 (C1 and the tariff table), Section L2 (the bound) and Appendix A.1 (the encoding). This page keeps the reasons and the rejected alternatives.
 
 | Relationship | Targets |
 | --- | --- |
@@ -152,9 +152,9 @@ The L1 proof text is not edited. This decision does not claim that the L1 proof 
 
 | Work | Issue |
 | --- | --- |
-| The oracle prices plans under `ambyte-tariff/2`, with the split oversize paths, tag `06`, the C1 text and a test that every primitive has a price | flyingrobots/amblicit#358 |
+| The oracle prices plans under `ambyte-tariff/2`, with the split oversize paths, tag `06`, the C1 text and a test that every primitive has a price | flyingrobots/amblicit#358, done in the oracle |
 | Echo reports this charge for a bounded read | flyingrobots/echo#1053 |
 | Echo encodes the observation, including `too_large` | flyingrobots/echo#1054 |
 | The contract for the bound `U` | flyingrobots/echo#1051 |
 
-_Table 6. Work that implements this decision. None is done._
+_Table 6. Work that implements this decision. Only the oracle's part is done._
