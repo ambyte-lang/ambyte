@@ -31,8 +31,11 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   first profile's encoding 0 cannot contain it, and its vectors are unchanged
   ([ORACLE-REQ-005]).
 - **Settlement.** In the in-memory host, a candidate whose read is `too_large`
-  settles as a terminal failure. It is not a violation, so it does not abort
-  the tick, and another candidate in the same tick commits ([ORACLE-REQ-006]).
+  settles as a failure. It is not a violation, so it does not itself abort the
+  tick. The failure is terminal when the tick is not aborted; if another
+  selected candidate reports a violation, decision O10 aborts the tick and the
+  `too_large` candidate stays pending as `Aborted`. The witness for
+  [ORACLE-REQ-006] has a peer that commits in the same tick.
 
 ## What is not established
 
