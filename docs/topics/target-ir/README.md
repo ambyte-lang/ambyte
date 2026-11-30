@@ -39,8 +39,11 @@ the same bound, and the list's structure is the decoders' to validate. (V2)
 It prices a read only when its type text `X` resolves, under the consuming
 Core's coordinate `C`, by one of two cases: `X` has no `.` and the table
 defines `X` but not `C.X`; or `X` is `D.N` for exactly one imported
-coordinate `D` other than `C`, is a table key, and `C.X` is not. In both, the
-definition is `Bytes` with `max` and no `min`. "Qualified by `D`" is decided
+coordinate `D` other than `C` and is a table key (whatever other keys exist).
+In both, the
+definition is `Bytes` with `max` and no `min`. Intrinsic and reserved bare
+constructor names are never a read type, even with a table entry under that
+name. "Qualified by `D`" is decided
 from the Core's imports, exactly as the compiler qualifies imported
 (`<import>.<suffix>`) and local (`C.<name>`) types, and as Echo's calculation
 does. So in v0 no inline structural read type (`Bytes<max=…>` and its other

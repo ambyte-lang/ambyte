@@ -117,8 +117,8 @@
 //! "Qualified by a coordinate" is decided from the Core's imports, exactly as
 //! the compiler qualifies imported and local types (`bound_read_definition`),
 //! the same procedure as Echo's calculation. Everything else is
-//! `UnsupportedConstruct` (`OneRead`): `X` qualified by `C`, `C.X` defined, a
-//! dotted `X` no import (or more than one) qualifies, an inline structural spelling such as
+//! `UnsupportedConstruct` (`OneRead`): `X` qualified by `C`, an unqualified `X`
+//! with `C.X` also defined, a dotted `X` no import (or more than one) qualifies, an inline structural spelling such as
 //! `Bytes<max=7>`, an explicit `min`, another definition, a reserved name.
 //! This resolver is the bound's own; the compiler's general type lookup is
 //! unchanged. The emission that calls this calculation also requires D3's
@@ -456,7 +456,8 @@ fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>)
 ///
 /// 1. `X` contains no `.`; the table defines `X` and not `C.X`.
 /// 2. `X` is `D.N`, with `N` nonempty, for exactly one imported coordinate `D`
-///    other than `C`; `X` is a table key and `C.X` is not.
+///    other than `C`, and `X` is a table key (other keys, `C.X` included, do
+///    not matter).
 ///
 /// The type-reference grammar gives no rule for splitting a dotted name into
 /// coordinate and name, so "qualified by `D`" is decided from the Core alone:
@@ -465,8 +466,9 @@ fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>)
 /// a local one (`C.<name>`). `X` beginning with `C.` is refused; so are the
 /// undecidable cases, a dotted `X` with no imported qualifier and an `X` that
 /// more than one import could qualify. Echo's calculation applies the same
-/// procedure. Inline structural spellings, reserved names and anything else
-/// are refused. This is the bound's own resolver: the compiler's general type
+/// procedure. Inline structural spellings, intrinsic and reserved bare
+/// constructor names (refused before any table lookup, even when the table
+/// has an entry under that name) and anything else are refused. This is the bound's own resolver: the compiler's general type
 /// lookup (`resolved_core_type`) is unchanged.
 pub(super) fn bound_read_definition<'a>(
     core: &'a CoreModule,
@@ -495,9 +497,12 @@ pub(super) fn bound_read_definition<'a>(
     if qualifiers > 1 || (qualifiers == 0 && read_type.contains('.')) {
         return None;
     }
-    if core
-        .types
-        .contains_key(&format!("{}.{read_type}", core.coordinate))
+    // The both-key restriction is the local pair `X` and `C.X` (case 1); an
+    // external qualified key is selected whatever else the table holds.
+    if qualifiers == 0
+        && core
+            .types
+            .contains_key(&format!("{}.{read_type}", core.coordinate))
     {
         return None;
     }

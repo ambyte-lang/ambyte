@@ -713,7 +713,7 @@ const fn priced(max: u64) -> u64 {
 /// Echo's calculation's matrix (`echo-edict-semantic-bound`, `92bc7220`). A
 /// bound is carried only for (1) a name with no `.` that the table defines,
 /// while it does not define `C.X`, or (2) `D.N` for exactly one imported `D`
-/// other than `C`, an exact key, with `C.X` undefined; in both, `Bytes` with
+/// other than `C`, an exact key; in both, `Bytes` with
 /// `max` and no `min`. The Core imports `jedit.text@1`, as the retained one
 /// does. A Core `Bytes` record with an extra field cannot be represented in
 /// the compiler's typed Core (`CoreType::Bytes` has exactly `min` and `max`);
@@ -854,7 +854,7 @@ fn the_read_type_lookup_matrix_of_ruling_v2() {
                 (READ_TYPE, bytes(RETAINED_M)),
                 (c_retained.as_str(), bytes(1)),
             ],
-            refused,
+            Ok(1_048_584),
         ),
         (
             "the retained key without the import",
@@ -877,10 +877,8 @@ fn the_read_type_lookup_matrix_of_ruling_v2() {
             vec![("a@1.b.T", bytes(7))],
             refused,
         ),
-        // Ruling V2's text refuses "both `T` and `C.T` defined, whatever `X`".
-        // The shared procedure checks only `C.X`, so for an external `X` whose
-        // name `N` also has `N` and `C.N` defined it prices; reported to the
-        // council as a finding.
+        // Ruling V2's both-key restriction concerns only the local pair
+        // `T` and `C.T` (case 1); an external key stays priced.
         (
             "external key; its name also defined unqualified and under C",
             READ_TYPE.into(),
@@ -892,11 +890,49 @@ fn the_read_type_lookup_matrix_of_ruling_v2() {
             ],
             Ok(1_048_584),
         ),
+        // Intrinsic and reserved bare constructor names are never a named
+        // read type, even with a table entry under that name (the language
+        // specification's `named-ref`; `is_named_core_type_reference`).
         (
             "reserved Bool",
             "Bool".into(),
             lawpack.to_vec(),
             vec![("Bool", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Unit",
+            "Unit".into(),
+            lawpack.to_vec(),
+            vec![("Unit", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved I8",
+            "I8".into(),
+            lawpack.to_vec(),
+            vec![("I8", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved I16",
+            "I16".into(),
+            lawpack.to_vec(),
+            vec![("I16", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved I32",
+            "I32".into(),
+            lawpack.to_vec(),
+            vec![("I32", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved I64",
+            "I64".into(),
+            lawpack.to_vec(),
+            vec![("I64", bytes(7))],
             refused,
         ),
         (
@@ -928,10 +964,80 @@ fn the_read_type_lookup_matrix_of_ruling_v2() {
             refused,
         ),
         (
+            "reserved String",
+            "String".into(),
+            lawpack.to_vec(),
+            vec![("String", bytes(7))],
+            refused,
+        ),
+        (
             "reserved Bytes",
             "Bytes".into(),
             lawpack.to_vec(),
             vec![("Bytes", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Record",
+            "Record".into(),
+            lawpack.to_vec(),
+            vec![("Record", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Option",
+            "Option".into(),
+            lawpack.to_vec(),
+            vec![("Option", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved List",
+            "List".into(),
+            lawpack.to_vec(),
+            vec![("List", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Map",
+            "Map".into(),
+            lawpack.to_vec(),
+            vec![("Map", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved CapabilityRef",
+            "CapabilityRef".into(),
+            lawpack.to_vec(),
+            vec![("CapabilityRef", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved ExternalActionRequest",
+            "ExternalActionRequest".into(),
+            lawpack.to_vec(),
+            vec![("ExternalActionRequest", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Nominal",
+            "Nominal".into(),
+            lawpack.to_vec(),
+            vec![("Nominal", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved Variant",
+            "Variant".into(),
+            lawpack.to_vec(),
+            vec![("Variant", bytes(7))],
+            refused,
+        ),
+        (
+            "reserved anonymous.record",
+            "anonymous.record".into(),
+            lawpack.to_vec(),
+            vec![("anonymous.record", bytes(7))],
             refused,
         ),
         (
