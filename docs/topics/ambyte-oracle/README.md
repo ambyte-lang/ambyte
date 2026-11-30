@@ -87,7 +87,7 @@ Such a gap is covered by the owner's specification-first exception of 2026-11-30
 
 | Rule (specification) | Oracle enforces it | Where | Example plan showing the gap |
 | --- | --- | --- | --- |
-| 2.2 rule 1: every name in scope where used | At evaluation start, or when a nested region is entered | `evaluator/structure.rs:203` (`lookup`) | `return y` with `y` never bound |
+| 2.2 rule 1: every name in scope where used | As each region is instantiated: the top region at evaluation start, a nested region when its `if`, loop or call fires; an unbound name in a region never entered is never checked | `evaluator/structure.rs:203` (`lookup`) | `return y` with `y` never bound |
 | 2.2 rule 1: a call passes as many arguments as its function has parameters | Nowhere; an unused missing parameter is never looked up | `evaluator/structure.rs:157` (`zip`) | `f()` calling `f(x)` whose body returns `const U64(1)`: admitted, value `U64(1)`, charge 5 |
 | 2.2 step form: a `require` binds no name | At admission, for a typed-atom plan; admission and evaluation share one binding rule (`Op::binds_name`) | `roles.rs:75` (`RoleCheck::NamedRequire`) | none |
 | 2.2 rule 2: static loop counts; acyclic call graph | Unrepresentable | `ir.rs` (`rounds: u32`; functions held by `Rc`, no cycle without interior mutability) | none |

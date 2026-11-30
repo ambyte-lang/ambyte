@@ -78,9 +78,11 @@ impl AdmittedContext {
     ///
     /// It does not check the first profile's tariff, a host-profile pin (the API has none), the delegated
     /// budget, or Section 2.2's well-formedness rules beyond the named-`require` check and those S1 to S8
-    /// cover. Of those inherited rules, some are checked when evaluation starts (rules 6 and 7, and names in
-    /// scope), some at firing (the operand, condition and value types of rule 5), and some nowhere (call
-    /// arity, unique sites, rule 4's `after` names). The oracle topic shelf's table "Admission rules and
+    /// cover. Of those inherited rules, rules 6 and 7 are checked when evaluation starts; names in scope are
+    /// checked as each region is instantiated (the top region when evaluation starts, a nested region when its
+    /// `if`, loop or call fires, so an unbound name in a region never entered is never checked); rule 5's
+    /// operand, condition and value types are checked at firing; and call arity, unique sites and rule 4's
+    /// `after` names are checked nowhere. The oracle topic shelf's table "Admission rules and
     /// where the oracle enforces them" gives each rule and where it is enforced.
     ///
     /// # Errors
