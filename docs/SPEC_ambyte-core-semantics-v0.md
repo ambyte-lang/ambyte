@@ -629,7 +629,7 @@ _Table 9. Claim status. "Tests pass" never becomes "proved" by repetition._
 
 ### 7.2 Rule records
 
-Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`. The records describe the oracle in the commit that contains this file, where `cargo test -p ambyte-oracle` reports 149 passed. A test is a witness for the concrete case it names, not universal conformance; where a row's evidence is narrower than its rule, the row says so after "Limit".
+Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`. The records describe the oracle in the commit that contains this file, where `cargo test -p ambyte-oracle` reports 150 passed. A test is a witness for the concrete case it names, not universal conformance; where a row's evidence is narrower than its rule, the row says so after "Limit".
 
 | Rule | Status | Evidence |
 | -- | -- | ------ |
