@@ -51,7 +51,7 @@ versions still track specification maturity rather than a released product.
   is refused as `TariffNotInProfile` (P5). Not implemented: every
   known gap is listed in flyingrobots/amblicit#390, and the oracle topic
   shelf's table "Admission rules and where the oracle enforces them" gives each
-  admission rule with the place the oracle enforces it (34 expanded rows, one a host evidence row; 17 known
+  admission rule with the place the oracle enforces it (35 expanded rows, one a host evidence row; 18 known
   gaps; not claimed complete). P6
   is Echo's rule and has no oracle witness. Refs #386.
 

@@ -87,7 +87,8 @@ fn region(r: &Region, mut scope: Scope) -> Result<Scope, RoleRefusal> {
 fn evident(op: &Op) -> Option<Kind> {
     match op {
         Op::Const(v) => Some(value_kind(v)),
-        Op::ReadAtom { .. } | Op::Read(_, Ty::Bytes) => Some(Kind::Bytes),
+        Op::ReadAtom { .. } => Some(Kind::Bytes),
+        // A slot read of type `Bytes` never reaches here: S1 refuses the step before its name is bound.
         Op::Arith(..) | Op::Cmp(..) | Op::Has(_) | Op::Read(..) => Some(Kind::FirstProfile),
         Op::Fail(_)
         | Op::Require(_)
