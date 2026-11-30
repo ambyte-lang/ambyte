@@ -300,8 +300,10 @@ pub fn run_tick(
     let mut selected = Vec::new();
     let mut seen = BTreeSet::new();
     for intent in ingress {
-        let repeated = !seen.insert(intent.seq);
-        if repeated || *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
+        if !seen.insert(intent.seq) {
+            continue;
+        }
+        if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
             continue;
         }
         // N2: exact-basis validity is checked before the candidate reserves keys or competes for capacity.
