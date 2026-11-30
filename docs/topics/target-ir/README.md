@@ -38,15 +38,18 @@ narrows and settles the calculation. (V1) It does not validate the read's
 the same bound, and the list's structure is the decoders' to validate. (V2)
 It prices a read only when its type text `X` resolves, under the consuming
 Core's coordinate `C`, by one of two cases: `X` has no `.` and the table
-defines `X` but not `C.X`; or `X` is `D.N` for exactly one imported
-coordinate `D` other than `C` and is a table key (whatever other keys exist).
+defines `X` but not `C.X`; or `X` is `D.N`, with `N` nonempty, for exactly
+one imported coordinate `D` other than `C` and is a table key (whatever other
+keys exist). Every text that begins with `C` and a dot, an empty suffix
+included, is refused first, before any imported qualifier is considered.
 In both, the
 definition is `Bytes` with `max` and no `min`. Intrinsic and reserved bare
 constructor names (including the wire spelling
 `edict.external-action.request/v1`) are never a read type, even with a table
 entry under that name. Several imports of one coordinate (aliases of one
-lawpack) count as one qualifier when they share one digest; two digests, or
-two distinct qualifying coordinates, refuse. "Qualified by `D`" is decided
+lawpack) count as one qualifier when they share one digest, compared as a
+canonical digest (hexadecimal case does not matter); two digests, or two
+distinct qualifying coordinates, refuse. "Qualified by `D`" is decided
 from the Core's imports, exactly as the compiler qualifies imported
 (`<import>.<suffix>`) and local (`C.<name>`) types, and as Echo's calculation
 does. So in v0 no inline structural read type (`Bytes<max=…>` and its other
@@ -79,10 +82,13 @@ kind. An external-action build never reaches a lowerer: it is not
 classified and carries no field. A bounded read submitted as one has no
 typed request and is refused as `ExternalActionRequestUnavailable`; a program
 with a typed request and a callable step, such as a read, is refused as
-`MixedApplicationExecution`. Under `echo.dpo@1`, a
-configuration that is not a canonical CBOR map
-with a text `apiVersion`, or an Echo lowering configuration without a text
-`programKind`, fails the build with `TargetConfigurationInvalid`. A
+`MixedApplicationExecution`. The binding check runs first: configuration
+bytes that are not canonical CBOR fail there with
+`NonCanonicalApplicationArtifact`, and bytes that do not match the adapter's
+digest with `TargetConfigurationMismatch`. Under `echo.dpo@1`, a bound
+configuration that is not a map, has no text `apiVersion`, or is an Echo
+lowering configuration without a text `programKind`, then fails
+classification with `TargetConfigurationInvalid`. A
 bounded-read configuration that declares `graphReads` (key presence) carries
 no bound and the calculation is not run, as the owner decided proposal N2 on
 flyingrobots/echo#1097; the decision is one function in `emitted_bound`. When
@@ -90,12 +96,14 @@ an intent that requires the field is outside the bound's domain, lowering
 refuses with
 `TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
 `InvalidBound` message naming the subreason, and emits no artifact; an intent
-is never emitted without its bound or with zero units. Emission also
-requires the read's `Bytes` maximum `M` to lie in `1..=67,108,864`, the
-limit of Echo's read decoder that C008's D3 inherits, and refuses any other
-`M` with `UnsupportedConstruct (OneRead)`; the calculation itself still
-accepts any `M`, for C008's calculator-level vectors. So `Overflow` cannot be
-reached from emission. The tariff is the constant
+is never emitted without its bound or with zero units. Emission checks the
+whole domain before any arithmetic, as C008 requires: it runs the
+calculation's domain checks, which give `M`, then requires `M` to lie in
+`1..=67,108,864`, the limit of Echo's read decoder that C008's D3 inherits,
+refusing any other `M` with `UnsupportedConstruct (OneRead)`, and only then
+sums the bound. So `Overflow` cannot be reached from emission. The
+calculation itself (`typed_read_semantic_bound`) still accepts any `M`, for
+C008's calculator-level vectors. The tariff is the constant
 `SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and
 `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
 the oracle's `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. Until Echo

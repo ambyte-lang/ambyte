@@ -306,6 +306,13 @@ pub fn typed_read_semantic_bound(
     intent: &TargetIrIntent,
 ) -> Result<u64, SemanticBoundError> {
     let max = typed_read_domain(core, intent)?;
+    price_typed_read(max)
+}
+
+/// Sum the domain's charged events for a read of maximum `max`, in
+/// `executionOrder`, with checked `u64` arithmetic. Called only after the
+/// whole domain has been checked (C008: the domain before arithmetic).
+pub(super) fn price_typed_read(max: u64) -> Result<u64, SemanticBoundError> {
     [
         ChargedEvent::TypedAtomRead,
         ChargedEvent::Comparison,
@@ -341,7 +348,7 @@ fn price(event: ChargedEvent) -> Result<Price, SemanticBoundError> {
 /// to an accepted construct stops this module from compiling until it is
 /// classified. A field added inside a construct that is refused wholesale
 /// does not, and need not: its containing construct stays refused.
-fn typed_read_domain(
+pub(super) fn typed_read_domain(
     core: &CoreModule,
     intent: &TargetIrIntent,
 ) -> Result<u64, SemanticBoundError> {
@@ -496,10 +503,7 @@ fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>)
 /// constructor names (refused before any table lookup, even when the table
 /// has an entry under that name) and anything else are refused. This is the bound's own resolver: the compiler's general type
 /// lookup (`resolved_core_type`) is unchanged.
-pub(super) fn bound_read_definition<'a>(
-    core: &'a CoreModule,
-    read_type: &str,
-) -> Option<&'a CoreType> {
+fn bound_read_definition<'a>(core: &'a CoreModule, read_type: &str) -> Option<&'a CoreType> {
     if RESERVED_BARE_NAMES.contains(&read_type) {
         return None;
     }

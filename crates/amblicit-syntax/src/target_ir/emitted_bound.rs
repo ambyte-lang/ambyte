@@ -34,11 +34,11 @@
 use std::fmt;
 
 use crate::canonical::{decode_canonical_cbor, CanonicalValue};
-use crate::core_ir::{CoreModule, CoreType};
+use crate::core_ir::CoreModule;
 use crate::ECHO_DPO_TARGET_PROFILE;
 
 use super::semantic_bound::{
-    bound_read_definition, typed_read_semantic_bound, BoundDomainRule, SemanticBoundError,
+    price_typed_read, typed_read_domain, BoundDomainRule, SemanticBoundError,
 };
 use super::TargetIrIntent;
 
@@ -236,33 +236,101 @@ pub(super) fn intent_semantic_bound(
     if !requires_semantic_bound(kind) {
         return Ok(None);
     }
-    let units = typed_read_semantic_bound(core, intent)?;
-    if !read_maximum_in_domain(core, intent) {
+    // The whole domain before arithmetic (C008): the calculation's domain
+    // checks give `M`, D3's range is checked on it, and only then is the
+    // bound priced, so an out-of-range `M` is never reported as `Overflow`.
+    let max = typed_read_domain(core, intent)?;
+    if !(1..=READ_MAXIMUM_LIMIT).contains(&max) {
         return Err(SemanticBoundError::UnsupportedConstruct {
             rule: BoundDomainRule::OneRead,
         });
     }
+    let units = price_typed_read(max)?;
     Ok(Some(SemanticBound {
         tariff: SemanticBoundTariff::AmbyteTariff2,
         units,
     }))
 }
 
-/// The largest read maximum `M` of ruling C008's domain.
+/// The largest read maximum `M` of ruling C008's domain. D3 inherits Echo's
+/// read decoder limit `1 <= M <= 67,108,864`. This is a limit of the domain,
+/// checked at emission, so the calculation itself keeps the calculator-level
+/// vectors of C008's Table 53 outside it. It is not an operational ceiling:
+/// `maxReadBytes` stays the lowerer's.
 const READ_MAXIMUM_LIMIT: u64 = 67_108_864;
 
-/// Ruling C008, D3: the read's `Bytes` maximum `M` lies in
-/// `1 ..= 67,108,864`, the limit of Echo's read decoder that D3 inherits.
-/// This is a limit of the domain, checked at emission, so the calculation
-/// itself keeps the calculator-level vectors of C008's Table 53 outside it.
-/// It is not an operational ceiling: `maxReadBytes` stays the lowerer's.
-/// Called only after the calculation accepted the intent, which established
-/// that it has exactly one read, bound to a `Bytes` type.
-fn read_maximum_in_domain(core: &CoreModule, intent: &TargetIrIntent) -> bool {
-    intent.steps.first().is_some_and(|read| {
-        matches!(
-            bound_read_definition(core, &read.binding.ty),
-            Some(CoreType::Bytes { max, .. }) if (1..=READ_MAXIMUM_LIMIT).contains(max)
+#[cfg(test)]
+mod tests {
+    use super::{intent_semantic_bound, ProgramKindFact};
+    use crate::core_ir::CoreType;
+    use crate::{
+        author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
+        lower_to_target_ir_for_program_kind, parse_module, prepare_lawpack_compilation,
+        BoundDomainRule, LawpackArtifactKind, LawpackAuthoringDefinition, SemanticBoundError,
+    };
+
+    const BOUNDED: ProgramKindFact = ProgramKindFact::BoundedRead {
+        declares_graph_reads: false,
+    };
+
+    /// The emission boundary, reached with a maximum that no public entry
+    /// admits: the retained program is compiled and lowered, then its Core's
+    /// read type gets `max`, and `intent_semantic_bound` runs on that pair.
+    /// (Source compilation and Target IR validation refuse such a maximum
+    /// earlier, so only this boundary shows the order of the checks.)
+    fn emit_with_read_maximum(
+        max: u64,
+    ) -> Result<Option<super::SemanticBound>, SemanticBoundError> {
+        let build: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/lang/bounded-read/edict.lawpack.json"
+        ))
+        .unwrap();
+        let definition: LawpackAuthoringDefinition =
+            serde_json::from_value(build["lawpack"].clone()).unwrap();
+        let authored = author_lawpack(&definition, &[]).unwrap();
+        let artifact = |kind| authored.artifact(kind).unwrap();
+        let bundle = decode_lawpack_bundle(
+            artifact(LawpackArtifactKind::Manifest).bytes(),
+            artifact(LawpackArtifactKind::Exports).bytes(),
         )
-    })
+        .unwrap();
+        let adapter = decode_lawpack_adapter(
+            &bundle,
+            "echo.dpo@1",
+            artifact(LawpackArtifactKind::Adapter).bytes(),
+        )
+        .unwrap();
+        let module = parse_module(include_str!(
+            "../../../../fixtures/lang/bounded-read/ReplaceRange.amblicit"
+        ))
+        .unwrap();
+        let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter).unwrap();
+        let mut core = compile_to_core(&module, preparation.compiler_context()).unwrap();
+        let report =
+            lower_to_target_ir_for_program_kind(&core, preparation.target_ir_facts(), BOUNDED);
+        let intent = report.artifact.unwrap().intents["replaceRange"].clone();
+        core.types.insert(
+            "jedit.text@1.FactBytes".to_owned(),
+            CoreType::Bytes { min: None, max },
+        );
+        intent_semantic_bound(&core, &intent, BOUNDED)
+    }
+
+    /// C008 fixes the whole domain before arithmetic, and D3's range is part
+    /// of the domain: a maximum outside `1..=67,108,864` is refused as
+    /// `UnsupportedConstruct`, never reported as `Overflow`, even when the
+    /// arithmetic on it would overflow.
+    #[test]
+    fn a_read_maximum_outside_the_domain_is_refused_before_arithmetic() {
+        let refused = Err(SemanticBoundError::UnsupportedConstruct {
+            rule: BoundDomainRule::OneRead,
+        });
+        assert_eq!(emit_with_read_maximum(u64::MAX), refused, "M = u64::MAX");
+        assert_eq!(
+            emit_with_read_maximum(67_108_865),
+            refused,
+            "M = 67,108,865"
+        );
+        assert_eq!(emit_with_read_maximum(0), refused, "M = 0");
+    }
 }

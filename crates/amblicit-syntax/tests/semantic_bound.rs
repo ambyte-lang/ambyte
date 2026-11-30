@@ -1050,27 +1050,32 @@ fn the_read_type_lookup_matrix_of_ruling_v2() {
             refused,
         ),
         (
-            "decoders differ: Bytes< without >",
+            "decoders differ: Bytes< without >, a Bytes record under that key",
             "Bytes<max=7".into(),
             lawpack.to_vec(),
-            vec![],
+            vec![("Bytes<max=7", bytes(7))],
             refused,
         ),
         (
-            "decoders differ: Option<...>",
-            "Option<U8>".into(),
+            "decoders differ: Option<Bytes<max=7>>, a Bytes record under that key",
+            "Option<Bytes<max=7>>".into(),
             lawpack.to_vec(),
-            vec![],
+            vec![("Option<Bytes<max=7>>", bytes(7))],
             refused,
         ),
         (
-            "decoders differ: a named Int record",
+            // Echo's raw record is `{kind: "Int", width: "Bytes<max=7>"}`. The
+            // compiler's typed `Int` holds only a width and serializes it as
+            // the kind, so that raw record is not representable here; the
+            // closest typed analogue is an `Int` whose width text is the
+            // structural spelling. See TIR-TP-193 for the raw cases.
+            "decoders differ: a named Int record (typed analogue)",
             "Local".into(),
             lawpack.to_vec(),
             vec![(
                 "Local",
                 CoreType::Int {
-                    width: "U8".to_owned(),
+                    width: "Bytes<max=7>".to_owned(),
                 },
             )],
             refused,
@@ -1173,7 +1178,14 @@ type PrefixRow = (
 /// only then is an imported qualifier, with a nonempty name, considered.
 #[test]
 fn the_consuming_prefix_is_refused_before_imported_qualifiers() {
-    let rows: [PrefixRow; 6] = [
+    let rows: [PrefixRow; 7] = [
+        (
+            "C = a@1.b, D = a@1, X = D.T (not under C)",
+            "a@1.b",
+            "a@1",
+            "a@1.T",
+            Ok(priced(7)),
+        ),
         (
             "C = a@1.2, D = a@1, X = C. (empty suffix)",
             "a@1.2",
