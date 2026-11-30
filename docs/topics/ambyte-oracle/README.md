@@ -75,7 +75,15 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
 
 ## Admission rules and where the oracle enforces them
 
-This table lists every static rule of the specification that requires a typed-atom plan, or its context, to be refused before evaluation, and where the oracle enforces it. It was built by reading Sections 2 to 4 and Section 1.5 of the specification for each rule that says "admission accepts only", "refused", "not admissible", "not admitted" or "rejected", including each numbered rule of Section 2.2. Each row was then traced in `AdmittedContext::admit` and what it calls (`roles.rs`, `static_bound.rs`), in the evaluator's entry (`evaluate`, `evaluator/wellformed.rs`) and in the firing rules. Paths are under `crates/ambyte-oracle/src/`. "At admission" means `admit` refuses the plan. "At evaluation start" and "at firing" mean the plan is admitted and the evaluator reports a violation or failure. "Nowhere" means no check exists. Every row other than "at admission" or "unrepresentable" is a gap, listed in flyingrobots/amblicit#390 as G7.
+This table lists the static rules of the specification that require a typed-atom plan, its context or its basis to be refused before evaluation, and where the oracle enforces each. It records the gaps known at this commit. They were found by two passes over the specification and by seven rounds of independent review. The first pass read Sections 2 to 4 and Section 1.5 for every rule that says "admission accepts only", "refused", "not admissible", "not admitted" or "rejected", including each numbered rule of Section 2.2. The second walked Sections 2 to 4 sentence by sentence for every obligation phrased with "must", "is not admitted", "is rejected", "requires" or "obligation" that binds admission or a host. Each row was then traced in `AdmittedContext::admit` and what it calls (`roles.rs`, `static_bound.rs`), in the evaluator's entry (`evaluate`, `evaluator/wellformed.rs`) and in the firing rules. Paths are under `crates/ambyte-oracle/src/`. "At admission" means `admit` refuses the plan. "At evaluation start" and "at firing" mean the plan is admitted and the evaluator reports a violation or failure. "Nowhere" means no check exists.
+
+**This table is not claimed complete.** To add a gap found later:
+
+1. Add a row here with the rule, the oracle's behaviour with file and line, and an example plan.
+2. Add an entry for it to flyingrobots/amblicit#390, with its owed witness.
+3. Cite it in the pull request or commit that finds it.
+
+Such a gap is covered by the owner's specification-first exception of 2026-11-30 in the same way as those listed here.
 
 | Rule (specification) | Oracle enforces it | Where | Example plan showing the gap |
 | --- | --- | --- | --- |
@@ -96,15 +104,18 @@ This table lists every static rule of the specification that requires a typed-at
 | L2: bound arithmetic rejects overflow | At admission | `static_bound.rs:50` | none |
 | 2.5: $U \le B$ checked at admission | Nowhere; the oracle takes no $B$ | none | any plan with a budget below its bound |
 | 3.4 and TA-Cap: needed capabilities granted | At admission (and as a violation at evaluation start) | `context.rs:131`; `evaluator/mod.rs:103` | none |
-| P5: semantic pins name a supported profile | At admission | `context.rs:110` (`Profile::of`) | none |
+| P5: semantic pins name a supported profile | At admission, except omitted first-profile entries (next row) | `context.rs:110` (`Profile::of`) | none |
+| 1.2 and P5: every versioned part is pinned | Nowhere for the first profile: `Profile::of` treats an absent entry as the first profile's version, for contexts older than the typed-atom profile (`profile.rs:70` to `:73`); base behaviour, preserved | `profile.rs:78` | an empty semantic-version map, tariff 1 and a constant plan: admitted |
 | P5: a typed-atom context pins `ambyte-tariff/2` | At admission | `context.rs:119` | none |
 | P5: the first profile's set includes `ambyte-oracle-tariff/1` | Nowhere | `context.rs:111` | first-profile pins with `ambyte-tariff/2` and a constant plan: admitted |
 | P5: the host-profile pin | Nowhere; no host profile in the API | none | none expressible |
 | P3: zero or one attachment per node | Nowhere; the basis type cannot hold more | `harness/atoms.rs:25` | none expressible |
+| 2.8: a string read from the basis and used as a key fragment needs a proof over the admitted basis or a checked admission restriction; otherwise the invocation is not admitted | Nowhere; `admit` sees no basis or selector evidence, and the evaluator rejects the rendered key at firing (`evaluator/slots.rs:75`) | `context.rs` (`admit`) | a basis with slot `sel` holding `Str("a//b")`; `s = read<Str>("sel")`; `has(s)`: admitted, a violation when the key renders |
 | 2.8: every slot of an admitted basis is canonical | Nowhere | `harness.rs` (`MemoryBasis`) | a basis slot `a//b` |
+| 4.2 and 6.4: contextual evidence binds the digest to the plan, invocation, basis and versions | Not the oracle's obligation: the specification gives it to the host, owned by Echo; the oracle builds no receipt (`observation.rs:5`) | none | none (not a gap of the oracle) |
 | S1 to S8 (rule P1, with P2 and P4) | At admission | `roles.rs:63`, via `context.rs:123` | none |
 
-The table has 30 rows when S1 to S8 are counted separately. Fifteen have a gap: rule 1 (scope and arity), rule 3, rule 4, rule 5 (four rows), rule 6, rule 7, $U \le B$, the first-profile tariff, the host-profile pin, P3 and canonical basis slots.
+The table has 34 rows when S1 to S8 are counted separately. Seventeen are known gaps: rule 1 (scope and arity), rule 3, rule 4, rule 5 (four rows), rule 6, rule 7, $U \le B$, omitted first-profile pins, the first-profile tariff, the host-profile pin, P3, selectors read from the basis and canonical basis slots. The contextual-evidence row belongs to the host and is not counted.
 
 ## What is not established
 

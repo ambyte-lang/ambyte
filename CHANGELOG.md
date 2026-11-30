@@ -32,6 +32,8 @@ versions still track specification maturity rather than a released product.
   that violation now asserts `operand_type`. New witnesses cover rule P4's
   operands, rule P5's fully pinned mixed version set, rule P7 under the single
   root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
+  Typed-atom admission and the evaluator share one rule for which steps bind
+  a name, and admission refuses a `require` that carries a name.
   The typed-atom run-time rules apply only under that profile; under the first
   profile the evaluator keeps its earlier results, also for a value a
   mistagged slot delivers. `AdmittedContext::admit` enforces rule P5's tariff
@@ -44,7 +46,8 @@ versions still track specification maturity rather than a released product.
   is refused as `TariffNotInProfile` (P5). Not implemented: every
   known gap is listed in flyingrobots/amblicit#390, and the oracle topic
   shelf's table "Admission rules and where the oracle enforces them" gives each
-  admission rule with the place the oracle enforces it (30 rows, 15 gaps). P6
+  admission rule with the place the oracle enforces it (34 rows, 17 known
+  gaps; not claimed complete). P6
   is Echo's rule and has no oracle witness. Refs #386.
 
 - Changed: Section 1.2 of the Ambyte core semantics specification now applies
