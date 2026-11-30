@@ -181,7 +181,7 @@ pub(crate) fn listing2_right_grouped_sum_is_127() -> Result<(), String> {
 pub(crate) fn f5_charge_above_bound_is_reported_alone() -> Result<(), String> {
     // W1 charges 2 (fail 1 + fail 1); an admitted bound of 1 is broken, so the violation replaces the outcome
     let plan = programs::w1();
-    let ctx = AdmittedContext::with_bound(
+    let ctx = AdmittedContext::with_bound_unchecked(
         super::all_capabilities(),
         super::versions(),
         Tariff::oracle_v1(),
@@ -233,7 +233,7 @@ pub(crate) fn f5_bound_violation_clears_reads_and_effects() -> Result<(), String
             Some("w"),
         ),
     );
-    let ctx = AdmittedContext::with_bound(
+    let ctx = AdmittedContext::with_bound_unchecked(
         super::all_capabilities(),
         super::versions(),
         Tariff::oracle_v1(),
@@ -259,7 +259,7 @@ pub(crate) fn f5_bound_violation_clears_reads_and_effects() -> Result<(), String
 pub(crate) fn ungranted_capability_is_a_violation() -> Result<(), String> {
     // the core rechecks the grant before any step runs: nothing is charged
     let plan = programs::edit();
-    let ctx = AdmittedContext::with_bound(
+    let ctx = AdmittedContext::with_bound_unchecked(
         [Capability::ReadSlots].into_iter().collect(),
         BTreeMap::new(),
         Tariff::oracle_v1(),

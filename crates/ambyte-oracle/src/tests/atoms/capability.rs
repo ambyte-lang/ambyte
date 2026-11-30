@@ -16,7 +16,7 @@ use crate::Observation;
 
 fn evaluate_with(plan: &Program, grant: &[Capability]) -> Observation {
     let grant: BTreeSet<Capability> = grant.iter().copied().collect();
-    let ctx = AdmittedContext::with_bound(grant, typed_atom_versions(), published(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant, typed_atom_versions(), published(), 100);
     let at = address(1, 2, DOCUMENT);
     let inv = invocation(&[("address", Value::Address(at))], 0);
     observe(plan, &ctx, &atoms(&[(at, b"alpha")]), &inv).expect("one observation")

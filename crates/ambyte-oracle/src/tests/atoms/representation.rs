@@ -199,7 +199,7 @@ fn bytes_slot_is_rejected() {
             Some("v"),
         ),
     );
-    let ctx = AdmittedContext::with_bound(
+    let ctx = AdmittedContext::with_bound_unchecked(
         [crate::Capability::ReadSlots].into_iter().collect(),
         typed_atom_versions(),
         flat(),
@@ -258,7 +258,7 @@ fn first_profile_rejects_a_typed_atom_plan_at_admission_and_evaluation() {
         admitted,
         Err(AdmissionError::NotInProfile(Construct::AtomRead))
     );
-    let ctx = AdmittedContext::with_bound(grant(), versions(), flat(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant(), versions(), flat(), 100);
     let at = address(1, 2, DOCUMENT);
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = observe(&plan, &ctx, &atoms(&[(at, b"alpha")]), &inv).expect("one observation");
@@ -271,7 +271,7 @@ fn first_profile_rejects_a_typed_atom_plan_at_admission_and_evaluation() {
 #[test]
 fn first_profile_rejects_a_bytes_argument() {
     let plan = program("echo", &["x"], region(vec![], Some("x")));
-    let ctx = AdmittedContext::with_bound(grant(), versions(), flat(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant(), versions(), flat(), 100);
     let inv = invocation(&[("x", bytes(b"alpha"))], 0);
     let got = observe(&plan, &ctx, &atoms(&[]), &inv).expect("one observation");
     assert_eq!(
@@ -295,7 +295,7 @@ fn mixed_profile_versions_are_rejected() {
         AdmittedContext::admit(&plan, grant(), only_plan_2.clone(), flat()),
         Err(AdmissionError::Versions(unknown.clone()))
     );
-    let ctx = AdmittedContext::with_bound(grant(), only_plan_2, flat(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant(), only_plan_2, flat(), 100);
     let got = observe(
         &plan,
         &ctx,
@@ -318,7 +318,7 @@ fn the_two_profiles_never_share_a_digest() {
         region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
     );
     let run = |versions| {
-        let ctx = AdmittedContext::with_bound(grant(), versions, flat(), 100);
+        let ctx = AdmittedContext::with_bound_unchecked(grant(), versions, flat(), 100);
         evaluate(
             &plan,
             &invocation(&[], 0),
@@ -422,7 +422,12 @@ fn tariff_1_is_unchanged_and_does_not_price_an_atom_read() {
             Primitive::ReadAtom
         )))
     );
-    let ctx = AdmittedContext::with_bound(grant(), typed_atom_versions(), Tariff::oracle_v1(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(
+        grant(),
+        typed_atom_versions(),
+        Tariff::oracle_v1(),
+        100,
+    );
     let at = address(1, 2, DOCUMENT);
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = observe(&plan, &ctx, &atoms(&[(at, b"alpha")]), &inv).expect("one observation");

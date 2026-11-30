@@ -73,7 +73,7 @@ impl AdmittedContext {
         {
             return Err(AdmissionError::CapabilityNotGranted(*missing));
         }
-        Ok(Self::with_bound(
+        Ok(Self::with_bound_unchecked(
             grant,
             semantic_versions,
             tariff,
@@ -81,9 +81,20 @@ impl AdmittedContext {
         ))
     }
 
-    /// Build a context with an explicit bound, for hosts that received the bound from elsewhere.
+    /// Build a context with an explicit bound, for hosts that received the bound from elsewhere. This is an
+    /// UNCHECKED interface: it performs none of [`AdmittedContext::admit`]'s checks.
+    ///
+    /// Precondition: the plan that will be evaluated under this context has passed the pinned profile's
+    /// admission checks, including, for the typed-atom profile, the static role checks S1 to S8 and the full
+    /// version set of rule P5 (specification Section 1.5). The context is not bound to a plan, so the
+    /// evaluator cannot check that it is.
+    ///
+    /// An evaluation entered here with a plan those checks would refuse is outside the admitted path
+    /// (specification Section 1.5, "Unchecked entry"): the static rules do not govern its result, though
+    /// every firing rule still applies to what fires. The evaluator still reports a violation for a
+    /// capability the grant lacks, a basis mismatch and a malformed plan.
     #[must_use]
-    pub fn with_bound(
+    pub fn with_bound_unchecked(
         grant: BTreeSet<Capability>,
         semantic_versions: BTreeMap<String, String>,
         tariff: Tariff,

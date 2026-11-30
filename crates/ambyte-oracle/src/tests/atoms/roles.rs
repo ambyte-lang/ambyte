@@ -610,3 +610,43 @@ fn a_fully_pinned_mixed_version_set_without_a_typed_read_is_refused() {
         "got {got:?}"
     );
 }
+
+// The boundary between checked admission and the unchecked interface.
+
+#[test]
+fn the_unchecked_interface_evaluates_a_plan_that_admission_refuses() {
+    let forbidden = region(
+        vec![
+            step(4, "a", Op::Const(bytes(b"a"))),
+            step(5, "b", Op::Const(bytes(b"b"))),
+            step(6, "lt", Op::Cmp(CmpOp::Lt, n("a"), n("b"))),
+        ],
+        Some("lt"),
+    );
+    let selected = region(vec![step(3, "one", Op::Const(Value::U64(1)))], Some("one"));
+    let plan = program(
+        "unselected-forbidden-arm",
+        &[],
+        region(
+            vec![
+                step(1, "yes", Op::Const(Value::Bool(true))),
+                step(2, "picked", Op::If(n("yes"), selected, forbidden)),
+            ],
+            Some("picked"),
+        ),
+    );
+    // Checked admission: S6 refuses the plan for the comparison in the arm that would not be selected.
+    assert_eq!(
+        admission(&plan),
+        refused(RoleCheck::UnsupportedComparison, 6)
+    );
+    // Unchecked interface (specification Section 1.5, "Unchecked entry"): outside the admitted path; the
+    // selected arm fires. charge: constant 1, branch 2, constant 1: 4
+    let ctx =
+        AdmittedContext::with_bound_unchecked(grant(), typed_atom_versions(), published(), 100);
+    let got = observe(&plan, &ctx, &atoms(&[]), &invocation(&[], 0)).expect("one observation");
+    assert_eq!(
+        (got.outcome(), got.charge()),
+        (&Outcome::Value(Value::U64(1)), 4)
+    );
+}

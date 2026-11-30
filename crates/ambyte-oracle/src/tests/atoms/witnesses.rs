@@ -249,7 +249,7 @@ pub(crate) fn dependency_names_the_address_read_among_identical_payloads() -> Re
 /// A typed read without the read capability is a violation, not an outcome. The plan has a constant at
 /// site 1 and the read at site 2, and the grant holds only `ReadSlots`. The core checks the grant for the
 /// whole plan before any step runs, so nothing is charged and no read is recorded even though a step
-/// precedes the read. The context is built with `with_bound`, as the missing-write witness builds its own
+/// precedes the read. The context is built with `with_bound_unchecked`, as the missing-write witness builds its own
 /// (`ungranted_capability_is_a_violation`), bypassing admission. Oracle: the specification's rule that an
 /// ungranted capability is a violation, with charge 0, no reads and no proposal.
 fn read_capability_witness() -> Result<(), String> {
@@ -272,7 +272,12 @@ fn read_capability_witness() -> Result<(), String> {
         ),
     );
     let grant: BTreeSet<Capability> = [Capability::ReadSlots].into_iter().collect();
-    let ctx = AdmittedContext::with_bound(grant.clone(), typed_atom_versions(), published(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(
+        grant.clone(),
+        typed_atom_versions(),
+        published(),
+        100,
+    );
     let basis = atoms(&[(at(), b"alpha")]);
     let inv = invocation(&[("address", Value::Address(at()))], 0);
     let obs = observe(&plan, &ctx, &basis, &inv)?;
