@@ -8,6 +8,19 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: witness W9 (Section 7.3 of the Ambyte core semantics
+  specification), by the owner's decision of 2026-11-30. Its charge assertion
+  is `C_oracle = C_Echo = C_specified <= U_compiler <= B`, where `C_specified`
+  is derived from the tariff independently of both runtimes: 13 for the
+  retained program's five-byte success, 8 for an empty success, 5 for each
+  read failure, and the bound 1,048,584. Its successful read must also settle
+  and commit in Echo's full tick. While rule P7 stands, a successful typed
+  read cannot settle, so W9 cannot yet be met; the resolution is an open
+  decision (flyingrobots/echo#PENDING). W9's status is unchanged. The typed-atom
+  amendment lands specification-first under the owner's exception to the
+  executable-evidence rule; flyingrobots/amblicit#390 lists every known gap
+  between the oracle and the rules. Refs #386.
+
 - Changed: the reference oracle follows the typed-atom rules adopted in #386,
   each change written test-first. Admission of a typed-atom plan applies
   checks S1 to S8 of rule P1 (module `roles`, refusal
