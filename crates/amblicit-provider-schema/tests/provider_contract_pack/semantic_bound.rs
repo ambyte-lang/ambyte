@@ -79,3 +79,64 @@ fn current_schema_refuses_an_empty_tariff() {
         Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
     );
 }
+
+/// A compiled Core with a named `Bytes` record `Fact` (`{kind: "Bytes", max: 7}`)
+/// added to its type table.
+fn core_with_a_bytes_record() -> CanonicalValue {
+    let source = r"package bytes.example@1;
+type Input = { fact: Bytes<max=7> };
+intent evaluate(input: Input) returns Bytes<max=7> profile p.read basis none budget <= p.small {
+  return input.fact;
+}
+";
+    let context = CompilerContext::new()
+        .with_operation_profile("p.read", "continuum.profile.read-only/v1")
+        .with_budget(
+            "p.small",
+            CoreBudget {
+                max_steps: 1024,
+                max_allocated_bytes: 4096,
+                max_output_bytes: 1024,
+            },
+        );
+    let core = compile_to_core(&parse_module(source).expect("source"), &context)
+        .expect("compiles to Core");
+    let mut value = decode_canonical_cbor(&encode_core_module(&core).expect("Core encodes"))
+        .expect("canonical");
+    let CanonicalValue::Map(types) = map_value_mut(&mut value, "types") else {
+        panic!("types is a map")
+    };
+    types.insert(
+        0,
+        (
+            text("Fact"),
+            map(vec![
+                ("kind", text("Bytes")),
+                ("max", CanonicalValue::Integer(7)),
+            ]),
+        ),
+    );
+    value
+}
+
+/// Echo's lookup matrix has a `Bytes` record with an extra field, which a
+/// bound must not price. The compiler's typed Core cannot represent one
+/// (`CoreType::Bytes` has exactly `min` and `max`), so the compiler can
+/// neither produce nor price it; the boundary that sees such bytes is the
+/// Core schema, which refuses them.
+#[test]
+fn current_schema_refuses_a_bytes_record_with_an_extra_field() {
+    let pack = assemble(canonical_target_profile_contract_resources());
+    let mut core = core_with_a_bytes_record();
+    pack.validate_domain(CORE_MODULE_DIGEST_DOMAIN, &core)
+        .expect("the control Core is schema-valid");
+    let fact = map_value_mut(map_value_mut(&mut core, "types"), "Fact");
+    let CanonicalValue::Map(entries) = fact else {
+        panic!("a Bytes record is a map")
+    };
+    entries.push((text("extra"), CanonicalValue::Null));
+    assert_eq!(
+        pack.validate_domain(CORE_MODULE_DIGEST_DOMAIN, &core),
+        Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
+    );
+}

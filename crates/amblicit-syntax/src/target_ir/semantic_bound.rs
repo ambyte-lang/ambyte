@@ -151,7 +151,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::compiler::{CompilerError, CompilerErrorKind, CompilerStage};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::core_ir::{
     classify_core_type_reference, CompareOp, CoreBudget, CoreExpr, CoreModule, CoreObstructionArm,
@@ -163,6 +163,27 @@ use crate::token::Span;
 use super::{
     TargetIrIntent, TargetIrOrderEntry, TargetIrRequireFailure, TargetIrRequirement, TargetIrStep,
 };
+
+/// The reserved bare constructor names, which a `named-ref` excludes (the
+/// language specification, "Core Type Reference Identity": the bare
+/// constructors of `structural-ref`, among them the wire spelling
+/// `edict.external-action.request/v1`, and those the Core classifier
+/// reserves). Never a read type, even with a table entry under the name; the
+/// intrinsic scalar names are refused by `classify_core_type_reference`.
+const RESERVED_BARE_NAMES: [&str; 12] = [
+    "String",
+    "Bytes",
+    "Record",
+    "Option",
+    "List",
+    "Map",
+    "CapabilityRef",
+    "edict.external-action.request/v1",
+    "ExternalActionRequest",
+    "Nominal",
+    "Variant",
+    "anonymous.record",
+];
 
 /// The one read intrinsic of the domain (ruling C008, D3).
 const NODE_ATOM_READ: &str = "echo.dpo@1.node-atom-read";
@@ -455,9 +476,10 @@ fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>)
 /// are resolved:
 ///
 /// 1. `X` contains no `.`; the table defines `X` and not `C.X`.
-/// 2. `X` is `D.N`, with `N` nonempty, for exactly one imported coordinate `D`
-///    other than `C`, and `X` is a table key (other keys, `C.X` included, do
-///    not matter).
+/// 2. `X` is `D.N`, with `N` nonempty, for exactly one distinct imported
+///    coordinate `D` other than `C`, and `X` is a table key (other keys,
+///    `C.X` included, do not matter). Several imports of `D` (aliases of one
+///    lawpack) count once when they share one digest; two digests refuse.
 ///
 /// The type-reference grammar gives no rule for splitting a dotted name into
 /// coordinate and name, so "qualified by `D`" is decided from the Core alone:
@@ -474,6 +496,9 @@ pub(super) fn bound_read_definition<'a>(
     core: &'a CoreModule,
     read_type: &str,
 ) -> Option<&'a CoreType> {
+    if RESERVED_BARE_NAMES.contains(&read_type) {
+        return None;
+    }
     let CoreTypeReference::Named = classify_core_type_reference(read_type)? else {
         return None;
     };
@@ -486,17 +511,26 @@ pub(super) fn bound_read_definition<'a>(
     if qualified_by(&core.coordinate) {
         return None;
     }
-    let qualifiers = core
-        .imports
-        .iter()
-        .filter(|import| {
-            import.resource.coordinate != core.coordinate
-                && qualified_by(&import.resource.coordinate)
-        })
-        .count();
-    if qualifiers > 1 || (qualifiers == 0 && read_type.contains('.')) {
+    // Distinct qualifying coordinates. Imports with one coordinate are one
+    // qualifier (aliases of one lawpack) only when they carry one digest;
+    // otherwise which definition the text names is undecided.
+    let mut qualifiers: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
+    for import in &core.imports {
+        let coordinate = import.resource.coordinate.as_str();
+        if coordinate != core.coordinate && qualified_by(coordinate) {
+            qualifiers
+                .entry(coordinate)
+                .or_default()
+                .insert(import.resource.digest.as_deref());
+        }
+    }
+    if qualifiers.len() > 1
+        || qualifiers.values().any(|digests| digests.len() > 1)
+        || (qualifiers.is_empty() && read_type.contains('.'))
+    {
         return None;
     }
+    let qualifiers = qualifiers.len();
     // The both-key restriction is the local pair `X` and `C.X` (case 1); an
     // external qualified key is selected whatever else the table holds.
     if qualifiers == 0

@@ -42,8 +42,11 @@ defines `X` but not `C.X`; or `X` is `D.N` for exactly one imported
 coordinate `D` other than `C` and is a table key (whatever other keys exist).
 In both, the
 definition is `Bytes` with `max` and no `min`. Intrinsic and reserved bare
-constructor names are never a read type, even with a table entry under that
-name. "Qualified by `D`" is decided
+constructor names (including the wire spelling
+`edict.external-action.request/v1`) are never a read type, even with a table
+entry under that name. Several imports of one coordinate (aliases of one
+lawpack) count as one qualifier when they share one digest; two digests, or
+two distinct qualifying coordinates, refuse. "Qualified by `D`" is decided
 from the Core's imports, exactly as the compiler qualifies imported
 (`<import>.<suffix>`) and local (`C.<name>`) types, and as Echo's calculation
 does. So in v0 no inline structural read type (`Bytes<max=…>` and its other

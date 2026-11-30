@@ -890,6 +890,15 @@ fn the_read_type_lookup_matrix_of_ruling_v2() {
             ],
             Ok(1_048_584),
         ),
+        // The reserved wire spelling of the external-request constructor,
+        // with an import that would otherwise qualify it.
+        (
+            "reserved edict.external-action.request/v1, with a qualifying import",
+            "edict.external-action.request/v1".into(),
+            vec!["jedit.text@1", "edict.external-action"],
+            vec![("edict.external-action.request/v1", bytes(7))],
+            refused,
+        ),
         // Intrinsic and reserved bare constructor names are never a named
         // read type, even with a table entry under that name (the language
         // specification's `named-ref`; `is_named_core_type_reference`).
@@ -1105,5 +1114,36 @@ fn a_read_binding_named_as_the_input_is_unsupported() {
     assert_eq!(
         bound(&intent, RETAINED_M),
         unsupported(BoundDomainRule::Operands)
+    );
+}
+
+/// The retained Core with a second import of `jedit.text@1` under another
+/// alias, with `digest` (the first has `sha256:11…`).
+fn retained_with_second_import(digest: &str) -> CoreModule {
+    let mut core = table(&["jedit.text@1"], &[(READ_TYPE, bytes(RETAINED_M))]);
+    let mut second = core.imports[0].clone();
+    second.alias = Some("again".to_owned());
+    second.resource.digest = Some(digest.to_owned());
+    core.imports.push(second);
+    core
+}
+
+/// Ruling V2 refuses a type that more than one coordinate could qualify. Two
+/// imports of one lawpack coordinate (one digest, two aliases) are one
+/// qualifier, so the retained key is priced.
+#[test]
+fn two_aliases_of_one_import_are_one_qualifier() {
+    let core = retained_with_second_import(&format!("sha256:{}", "1".repeat(64)));
+    assert_eq!(typed_read_semantic_bound(&core, &retained()), Ok(1_048_584));
+}
+
+/// Two imports with one coordinate but different digests are not "the same
+/// import"; which definition the type names is undecided, so it is refused.
+#[test]
+fn one_import_coordinate_with_two_digests_is_refused() {
+    let core = retained_with_second_import(&format!("sha256:{}", "2".repeat(64)));
+    assert_eq!(
+        typed_read_semantic_bound(&core, &retained()),
+        unsupported(BoundDomainRule::OneRead)
     );
 }

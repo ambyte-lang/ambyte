@@ -5171,10 +5171,6 @@ mod tests {
         );
     }
 
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the public-build fixture keeps its complete file closure visible"
-    )]
     /// A provider package with the `echo.dpo@1` target profile and a manifest,
     /// enough for an application build to read its provider before lowering.
     fn write_test_echo_provider(provider_directory: &std::path::Path) {
@@ -5240,6 +5236,10 @@ mod tests {
         );
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the public-build fixture keeps its complete file closure visible"
+    )]
     fn write_external_action_application(root: &std::path::Path) -> PathBuf {
         let source_directory = root.join("src");
         let lawpack_directory = root.join("vendor/workspace-snapshot");
