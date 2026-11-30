@@ -15,6 +15,19 @@ This record fixes every price and boundary rule of `ambyte-tariff/2` (issue flyi
 
 **Nothing here is implemented.** The oracle still carries a draft with parameters. flyingrobots/amblicit#358 implements the tariff in the oracle, and no runtime has been compared with it.
 
+## Posture and relationships
+
+Accepted and not implemented. This page owns the decision until flyingrobots/amblicit#358 moves the rules into the [specification](../SPEC_ambyte-core-semantics-v0.md), which then owns them.
+
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [W9 read pricing decision](./ambyte-w9-read-pricing-decision.md) |
+| `supersedes` | none |
+| `depends_on` | [Echo one admission path, owner decisions](./echo-one-admission-path-decisions.md) |
+| `related` | [Ambyte core semantics v0](../SPEC_ambyte-core-semantics-v0.md), [Ambyte evaluation contract](./ambyte-evaluation-contract.md) |
+
+_Table 1. Decision relationships. The pricing decision stays authoritative for the form of the read price; this record adds the numbers and the boundary rules it left open. It depends on O7 (the scalar budget is `B`) and O10 (a violation aborts a tick's settlement). No earlier ruling is replaced: the oracle's treatment of an oversized stored value as a violation was a recorded default that waited for this decision._
+
 ## Authority
 
 Claude ruled on 2026-11-29 under the owner's delegation of the same day. The delegation requires that two independent reviewers, agy and codex, both agree. They answered a first round without seeing each other's answer, and both approved the text below in a second round with no dissent. The owner may overrule any ruling here.
@@ -43,7 +56,7 @@ The unit is the **tariff unit**. It is not a byte count and not a step of any ru
 | Typed atom read that delivers nothing (missing, not an atom, wrong type, too large) | 5 | `5 + M` |
 | Typed atom read that is inactive | 0 | `5 + M` |
 
-_Table 1. `ambyte-tariff/2`. The lookup fee is `a = 5` and the price of a delivered payload byte is `b = 1`. `ambyte-oracle-tariff/1` keeps its own definition and is not changed._
+_Table 2. `ambyte-tariff/2`. The lookup fee is `a = 5` and the price of a delivered payload byte is `b = 1`. `ambyte-oracle-tariff/1` keeps its own definition and is not changed._
 
 ### Why these numbers
 
@@ -63,7 +76,7 @@ No price comes from a runtime's internal counter, and no price was chosen to mak
 | A `Cmp` price that grows with operand size | The plan format carries no static size for a comparison's operands, so the bound cannot be computed |
 | Repricing every event from a cost model | No model exists |
 
-_Table 2. Alternatives and the reason each was rejected._
+_Table 3. Alternatives and the reason each was rejected._
 
 ### Known limit
 
@@ -79,7 +92,7 @@ Revisit these prices in a tariff 3 when one of these happens:
 
 ## The retained program
 
-The retained `node-atom-read` program has three charged sites: one typed atom read with `M` = 1,048,576, one comparison and one guard. Table 3 gives its charges.
+The retained `node-atom-read` program has three charged sites: one typed atom read with `M` = 1,048,576, one comparison and one guard. Table 4 gives its charges.
 
 | Case | Charge |
 | --- | --- |
@@ -89,13 +102,13 @@ The retained `node-atom-read` program has three charged sites: one typed atom re
 | Empty value equal to the expected value | `5 + 2 + 1 = 8` |
 | Read that delivers nothing | 5 |
 
-_Table 3. Charges of the retained program under `ambyte-tariff/2`. The comparison and the guard are inactive when the read delivers nothing._
+_Table 4. Charges of the retained program under `ambyte-tariff/2`. The comparison and the guard are inactive when the read delivers nothing._
 
 The package declares `max_steps` = 1,048,576. That is the author's ceiling on Echo's internal step meter. It is **not** the delegated budget `B`. `B` is the scalar semantic budget of owner decision O7, and an invocation of this program needs `B ≥ 1,048,584`. No coefficient is changed to make a fixture fit.
 
 ## Reads that deliver nothing
 
-One read checks in this order: missing, not an atom, wrong type, too large. Table 4 gives each outcome.
+One read checks in this order: missing, not an atom, wrong type, too large. Table 5 gives each outcome.
 
 | Stored state at the address | Outcome | Dependency | Charge |
 | --- | --- | --- | --- |
@@ -104,7 +117,7 @@ One read checks in this order: missing, not an atom, wrong type, too large. Tabl
 | An atom of another type | Language failure `wrong_type` | `atom(address)` | 5 |
 | An atom of the right type, longer than `M` | Language failure `too_large` | `atom(address)` | 5 |
 
-_Table 4. Reads that deliver nothing. No payload is delivered or materialised, and later sites that depend on the read are inactive. An atom that has the wrong type and is also longer than `M` is `wrong_type`._
+_Table 5. Reads that deliver nothing. No payload is delivered or materialised, and later sites that depend on the read are inactive. An atom that has the wrong type and is also longer than `M` is `wrong_type`._
 
 **An oversized stored value is a language failure, not a violation.** The length of stored data is a fact about the basis, as absence and type are. The retained package authors a failure coordinate for it. Under owner decision O10 a violation aborts a whole tick's settlement, so the earlier rule let one oversized atom abort every other candidate.
 
@@ -144,4 +157,4 @@ The L1 proof text is not edited. This decision does not claim that the L1 proof 
 | Echo encodes the observation, including `too_large` | flyingrobots/echo#1054 |
 | The contract for the bound `U` | flyingrobots/echo#1051 |
 
-_Table 5. Work that implements this decision. None is done._
+_Table 6. Work that implements this decision. None is done._
