@@ -13,33 +13,36 @@ versions still track specification maturity rather than a released product.
   lists a stated difference (owner decision 2026-11-30, option (a) of #386).
   The laws and the L1 proof stay stated for the first profile; Section 1.5
   lists each claim that rests on them, wherever the inherited text states it,
-  as not established for the profile. A typed-atom context pins
-  `ambyte-tariff/2`. Table 1b classifies every section. Adopted rules:
-  TA-Values (`Bytes`, typed addresses, `=` and `!=` on `Bytes`, the basis
-  domain of zero or one attachment per node), E-ReadAtom (the typed atom
-  read's operation rule, every clause cited to Table 6b, Appendix A.1 or the
-  `ambyte-tariff/2` decision), TA-Obs (`too_large`, atom dependencies, encoding
-  1, F4's counting rule) and TA-Viol (an adapter that delivers more than `M`).
-  Adopted 2026-11-30 by Claude under the owner's delegation, after
-  independent counsel (codex) approved them in a third round with no MUST
-  outstanding; the owner may overrule them: P1 to P7, on the roles of the new values, comparison,
-  the basis domain, a non-address read operand, version sets, a bound that is
-  too low (citing Echo ruling C008 as a host-profile rule) and key coverage
-  of atom dependencies. P1's admission checks are a closed list, S1 to S7,
-  each read from the plan alone. Table 10 records each rule. TA-Cap's sentence saying
-  Section 1.2 stays as written is corrected. No price, encoding,
-  first-profile rule or L1 proof text changes. Section 7.4's reference to
-  owner decision 5 now says O10 superseded it, and Section 7.2's oracle test
-  count is marked as a historical note. Two corrections to P1 were made on
-  2026-11-30 after the council's rounds, on independent review, under the
-  same delegation. Table 1j overrides, for the two new kinds only, each
-  inherited sentence that restricts arguments to scalars. Check S8 and the
-  loop-join rule rule out lists of typed addresses; lists of `Bytes` stay in
-  the value domain. Table 1b no longer carries D8's cross-candidate
-  guarantee or D6's composition into the profile, because both rest on L3 and
-  L4. P2 states the oracle corrections it owes. Every new rule record follows
-  one convention: "tested" only for what a named test asserts as ruled, with
-  a "Limit:" clause for the rest. Refs #386.
+  as not established for the profile, including D8's cross-candidate
+  guarantee and D6's composition. A typed-atom context pins `ambyte-tariff/2`.
+  Table 1b classifies every section, and Table 1r lists every new violation,
+  failure and refusal and where it is raised.
+  - Adopted by the owner's decision: TA-Scope, TA-Values (`Bytes`, typed
+    addresses, `=` and `!=` on `Bytes`, zero or one attachment per node),
+    E-ReadAtom (the typed atom read, each clause cited to Table 6b, Appendix
+    A.1 or the `ambyte-tariff/2` decision), TA-Obs (`too_large`, atom
+    dependencies, encoding 1, F4's counting rule) and TA-Viol (an adapter
+    that delivers more than `M`).
+  - Adopted 2026-11-30 by Claude under the owner's delegation, after
+    independent counsel (codex) approved them in a third round with no MUST
+    outstanding; the owner may overrule them: P1 to P7, on the roles of the
+    new values, comparison, the basis domain, a non-address read operand,
+    version sets, a bound that is too low (citing Echo ruling C008 as a
+    host-profile rule) and key coverage of atom dependencies. P1's admission
+    checks are S1 to S8, each read from the plan alone.
+  - Changed after the council's rounds, on independent review of #392, under
+    the same delegation: Table 1j overrides, for the two new kinds only, each
+    inherited sentence that restricts arguments to scalars; and P1 was
+    narrowed so that neither new kind may be an element of a list (check S8,
+    and a violation when a loop's join would collect one), because a loop can
+    return values of different kinds in different rounds.
+  - Inherited text: TA-Cap's sentence saying Section 1.2 stays as written is
+    corrected; Section 7.4's reference to owner decision 5 now says O10
+    superseded it; Section 7.2's oracle test count is a historical note.
+  - Records: every new rule record says "tested" only for what a named test
+    asserts as ruled, with a "Limit:" clause for the rest. The oracle test
+    plan's ORACLE-TP-011 now points to rule P3.
+  No price, encoding, first-profile rule or L1 proof text changes. Refs #386.
 
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's
