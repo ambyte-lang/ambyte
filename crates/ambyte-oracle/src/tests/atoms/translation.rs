@@ -400,7 +400,12 @@ fn no_prefix_of_the_package_translates() {
     let prefixes: Vec<usize> = (0..bytes.len()).step_by(7).collect();
     let refused = prefixes
         .iter()
-        .filter(|end| translate(&bytes[..**end], package_digest(&bytes[..**end])).is_err())
+        .filter(|end| {
+            matches!(
+                translate(&bytes[..**end], package_digest(&bytes[..**end])),
+                Err(TranslateError::Cbor(CborError::Truncated))
+            )
+        })
         .count();
     assert_eq!((prefixes.len(), refused), (1_497, 1_497));
 }
