@@ -388,13 +388,21 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
     let configuration =
         single_configuration_for_core(adapter.operation_profiles(), adapter.effects(), &core)?;
     validate_target_configuration_binding(configuration, &loaded.configuration_bytes)?;
-    // Echo ruling C012: the kind is a fact of this build's selected,
+    // Echo ruling C012, rule 1: the kind is a fact of this build's selected,
     // digest-checked configuration, carried to emission and nowhere else.
-    let program_kind = amblicit_syntax::classify_lowering_configuration(
-        &target_facts.target_profile.coordinate,
-        &loaded.configuration_bytes,
-    )
-    .map_err(|error| failure("TargetConfigurationInvalid", error.to_string()))?;
+    // Only a build that proceeds to provider lowering is classified. An
+    // external-action build never reaches a lowerer, is not classified and
+    // carries no field; one with any callable target step, such as a read,
+    // is refused as `MixedApplicationExecution`.
+    let program_kind = if config.build_kind == ApplicationBuildKind::ExternalAction {
+        amblicit_syntax::ProgramKindFact::NoConfiguration
+    } else {
+        amblicit_syntax::classify_lowering_configuration(
+            &target_facts.target_profile.coordinate,
+            &loaded.configuration_bytes,
+        )
+        .map_err(|error| failure("TargetConfigurationInvalid", error.to_string()))?
+    };
     let target_ir_report =
         amblicit_syntax::lower_to_target_ir_for_program_kind(&core, &target_facts, program_kind);
     if target_ir_report.status != TargetLoweringStatus::Lowered {
@@ -4062,6 +4070,220 @@ mod tests {
         assert_eq!(failure.kind, "InvalidLawpackAdapter");
     }
 
+    /// Echo ruling C012, witness W10: an external-action build never reaches
+    /// a provider lowerer, so its configuration is not classified. A
+    /// canonical, correctly bound configuration without `apiVersion` builds
+    /// as it did before the bound was emitted, with no `semanticBound`.
+    #[test]
+    fn external_action_build_with_a_configuration_without_api_version_is_not_classified() {
+        let root = temp_tree("external-action-no-api-version");
+        let config_path = write_external_action_application(&root);
+        install_two_profile_workspace_lawpack_with(
+            &root,
+            &serde_json::json!({
+                "operation": "workspace.snapshot.observe@1",
+                "basisClass": "workspace-root",
+                "authorityClass": "scoped"
+            }),
+        );
+
+        test_ok(
+            build_application(&config_path),
+            "external-action build without a configuration apiVersion",
+        );
+
+        let target_ir = test_ok(
+            fs::read(root.join(".build/application/target-ir.cbor")),
+            "read the published Target IR",
+        );
+        assert!(
+            !target_ir
+                .windows(b"semanticBound".len())
+                .any(|window| window == b"semanticBound"),
+            "an external-action intent carries no semanticBound"
+        );
+        test_ok(
+            fs::remove_dir_all(root),
+            "remove external-action build tree",
+        );
+    }
+
+    /// The retained bounded-read program (`fixtures/lang/bounded-read/`) as an
+    /// executable-operation application whose lowering configuration value is
+    /// `configuration`, authored and digest-bound by its lawpack. No provider
+    /// package is installed: a build that passes classification stops at the
+    /// first provider stage.
+    fn write_bounded_read_application(
+        root: &std::path::Path,
+        configuration: serde_json::Value,
+    ) -> PathBuf {
+        let build: serde_json::Value = test_ok(
+            serde_json::from_str(include_str!(
+                "../../../fixtures/lang/bounded-read/edict.lawpack.json"
+            )),
+            "decode the bounded-read lawpack build",
+        );
+        let mut definition = test_ok(
+            serde_json::from_value::<LawpackAuthoringDefinition>(build["lawpack"].clone()),
+            "decode the bounded-read lawpack definition",
+        );
+        let Some(resource) = definition
+            .local_resources
+            .iter_mut()
+            .find(|resource| resource.name == "echo-config")
+        else {
+            panic!("the lawpack has an echo-config resource");
+        };
+        resource.value = configuration;
+        let artifacts = test_ok(author_lawpack(&definition, &[]), "author the lawpack");
+        let lawpack_directory = root.join("vendor/atom-read");
+        test_ok(
+            fs::create_dir_all(&lawpack_directory),
+            "create lawpack directory",
+        );
+        for artifact in artifacts.artifacts() {
+            test_ok(
+                fs::write(lawpack_directory.join(artifact.path()), artifact.bytes()),
+                "write authored lawpack artifact",
+            );
+        }
+        let manifest = test_ok(
+            artifacts
+                .artifact(LawpackArtifactKind::Manifest)
+                .ok_or("authored lawpack has no manifest"),
+            "locate authored lawpack manifest",
+        );
+        let source = include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit")
+            .replace(
+                "sha256:2ea164293719d2b03231c4904eb75ddcdf55fd29cc31f4fc5a5319d9ae5e60e7",
+                manifest.digest(),
+            );
+        test_ok(
+            fs::create_dir_all(root.join("src")),
+            "create source directory",
+        );
+        test_ok(
+            fs::write(root.join("src/ReplaceRange.amblicit"), source),
+            "write the source",
+        );
+        write_test_echo_provider(&root.join("provider"));
+        let config_path = root.join("edict.application.json");
+        test_ok(
+            fs::write(
+                &config_path,
+                test_ok(
+                    serde_json::to_vec_pretty(&serde_json::json!({
+                        "schema": "edict.application/v1",
+                        "coordinate": "jedit.text.replace_range@1",
+                        "sources": ["src/ReplaceRange.amblicit"],
+                        "lawpacks": [{
+                            "manifest": "vendor/atom-read/manifest.cbor",
+                            "exports": "vendor/atom-read/exports.cbor",
+                            "adapter": "vendor/atom-read/adapter.cbor",
+                            "targetConfiguration": "vendor/atom-read/echo-operation-configuration.cbor"
+                        }],
+                        "target": {"profile": "echo.dpo@1", "providerPackage": "provider"},
+                        "outputDirectory": ".build/application"
+                    })),
+                    "encode the application manifest",
+                ),
+            ),
+            "write the application manifest",
+        );
+        config_path
+    }
+
+    fn bounded_read_build_failure(
+        name: &str,
+        configuration: serde_json::Value,
+    ) -> super::ApplicationBuildFailure {
+        let root = temp_tree(name);
+        let config_path = write_bounded_read_application(&root, configuration);
+        let failure = test_err(build_application(&config_path), "the build must fail");
+        assert!(
+            !root.join(".build/application").exists(),
+            "no artifact is published"
+        );
+        test_ok(fs::remove_dir_all(root), "remove bounded-read build tree");
+        failure
+    }
+
+    /// Control: the retained bounded read under its own configuration passes
+    /// classification and lowering, and stops at the absent provider package.
+    #[test]
+    fn bounded_read_build_passes_classification_and_stops_at_the_provider() {
+        let kind = bounded_read_build_failure(
+            "bounded-read-control",
+            serde_json::json!({
+                "apiVersion": "echo.operation-lowering-configuration/v1",
+                "programKind": "compiler-produced-bounded-read/v1",
+                "maxReadBytes": 1_048_576,
+                "maxReads": 64
+            }),
+        );
+        // The schema artifact is read only after Target IR lowering.
+        assert_eq!(kind.kind, "ProviderPackageReadFailed", "{kind:?}");
+        assert!(
+            kind.message.contains("schema.echo-provider-artifacts"),
+            "{kind:?}"
+        );
+    }
+
+    /// Echo ruling C012, witness W4b: canonical, correctly bound
+    /// configurations without a classification fail at classification.
+    #[test]
+    fn bounded_read_build_refuses_unclassifiable_configurations_at_classification() {
+        let echo = "echo.operation-lowering-configuration/v1";
+        for (name, configuration) in [
+            ("w4b-not-a-map", serde_json::json!([1])),
+            (
+                "w4b-no-api-version",
+                serde_json::json!({"programKind": "compiler-produced-bounded-read/v1"}),
+            ),
+            (
+                "w4b-no-program-kind",
+                serde_json::json!({"apiVersion": echo}),
+            ),
+            (
+                "w4b-program-kind-not-text",
+                serde_json::json!({"apiVersion": echo, "programKind": 1}),
+            ),
+        ] {
+            assert_eq!(
+                bounded_read_build_failure(name, configuration).kind,
+                "TargetConfigurationInvalid",
+                "{name}"
+            );
+        }
+    }
+
+    /// Echo ruling C012, witness W4a: non-canonical configuration bytes fail
+    /// at the binding check, which decodes canonical CBOR before it compares
+    /// digests, so classification is never reached.
+    #[test]
+    fn bounded_read_build_refuses_noncanonical_configuration_at_binding() {
+        let root = temp_tree("w4a-noncanonical");
+        let config_path = write_bounded_read_application(
+            &root,
+            serde_json::json!({
+                "apiVersion": "echo.operation-lowering-configuration/v1",
+                "programKind": "compiler-produced-bounded-read/v1"
+            }),
+        );
+        // A one-entry map whose integer value 1 has a non-minimal header.
+        test_ok(
+            fs::write(
+                root.join("vendor/atom-read/echo-operation-configuration.cbor"),
+                [0xa1, 0x61, 0x61, 0x18, 0x01],
+            ),
+            "write non-canonical configuration bytes",
+        );
+        let failure = test_err(build_application(&config_path), "the build must fail");
+        assert_eq!(failure.kind, "NonCanonicalApplicationArtifact");
+        assert!(!root.join(".build/application").exists());
+        test_ok(fs::remove_dir_all(root), "remove bounded-read build tree");
+    }
+
     #[test]
     fn public_application_selects_and_binds_configuration_from_compiled_core_profiles() {
         let root = temp_tree("public-selected-core-profile");
@@ -4398,11 +4620,26 @@ mod tests {
         .collect()
     }
 
+    fn install_two_profile_workspace_lawpack(root: &std::path::Path) {
+        install_two_profile_workspace_lawpack_with(
+            root,
+            &serde_json::json!({
+                "operation": "workspace.snapshot.observe@1",
+                "apiVersion": "workspace.snapshot.request-profile/v1",
+                "basisClass": "workspace-root",
+                "authorityClass": "scoped"
+            }),
+        );
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "the test lawpack keeps both profile configurations reviewable"
     )]
-    fn install_two_profile_workspace_lawpack(root: &std::path::Path) {
+    fn install_two_profile_workspace_lawpack_with(
+        root: &std::path::Path,
+        selected_configuration: &serde_json::Value,
+    ) {
         let definition = test_ok(
             serde_json::from_value::<LawpackAuthoringDefinition>(serde_json::json!({
                 "schema": "edict.lawpack-authoring/v1",
@@ -4502,12 +4739,7 @@ mod tests {
                     "name": "selected-configuration",
                     "coordinate": "workspace.snapshot.request-profile/v1",
                     "output": "request-profile-configuration.cbor",
-                    "value": {
-                        "operation": "workspace.snapshot.observe@1",
-                        "apiVersion": "workspace.snapshot.request-profile/v1",
-                        "basisClass": "workspace-root",
-                        "authorityClass": "scoped"
-                    }
+                    "value": selected_configuration.clone()
                 }, {
                     "name": "unused-configuration",
                     "coordinate": "workspace.snapshot.unused-profile/v1",
@@ -4571,6 +4803,71 @@ mod tests {
         clippy::too_many_lines,
         reason = "the public-build fixture keeps its complete file closure visible"
     )]
+    /// A provider package with the `echo.dpo@1` target profile and a manifest,
+    /// enough for an application build to read its provider before lowering.
+    fn write_test_echo_provider(provider_directory: &std::path::Path) {
+        let provider_generated = provider_directory.join("generated/primary");
+        test_ok(
+            fs::create_dir_all(&provider_generated),
+            "create provider directory",
+        );
+        test_ok(
+            fs::write(
+                provider_generated.join("target-profile.echo-dpo.cbor"),
+                include_bytes!(
+                    "../../../fixtures/providers/echo-target-profile/generated/primary/target-profile.echo-dpo.cbor"
+                ),
+            ),
+            "write provider target profile",
+        );
+        let provider_manifest = serde_json::json!({
+            "apiVersion": TARGET_PROVIDER_MANIFEST_API_VERSION,
+            "providerAbi": TARGET_PROVIDER_ABI,
+            "provider": resource_json("echo.edict-provider@1", '1'),
+            "artifacts": [
+                {
+                    "role": "target-profile.echo-dpo",
+                    "artifactKind": "targetProfile",
+                    "resource": {
+                        "coordinate": "echo.dpo@1",
+                        "digest": "sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04"
+                    },
+                    "source": {
+                        "kind": "generated",
+                        "semanticSource": resource_json("echo.semantic-schema@1", '2'),
+                        "generator": resource_json("echo-wesley-gen.provider-artifact-generator@1", '3')
+                    }
+                },
+                {
+                    "role": "schema.echo-provider-artifacts",
+                    "artifactKind": "artifactSchema",
+                    "resource": resource_json("echo.provider-artifacts.cddl@1", '4'),
+                    "source": {
+                        "kind": "generated",
+                        "semanticSource": resource_json("echo.semantic-schema@1", '2'),
+                        "generator": resource_json("echo-wesley-gen.provider-artifact-generator@1", '3')
+                    }
+                }
+            ],
+            "schemaBindings": [{
+                "domain": "echo.generated-artifact/v1",
+                "schemaRole": "schema.echo-provider-artifacts",
+                "format": "selfContainedCddlV1",
+                "rootRule": "generated-artifact"
+            }]
+        });
+        test_ok(
+            fs::write(
+                provider_directory.join("provider-manifest.echo.json"),
+                test_ok(
+                    serde_json::to_vec_pretty(&provider_manifest),
+                    "encode provider manifest",
+                ),
+            ),
+            "write provider manifest",
+        );
+    }
+
     fn write_external_action_application(root: &std::path::Path) -> PathBuf {
         let source_directory = root.join("src");
         let lawpack_directory = root.join("vendor/workspace-snapshot");
@@ -4632,63 +4929,10 @@ mod tests {
                 )
                 .as_slice(),
             ),
-            (
-                provider_generated.join("target-profile.echo-dpo.cbor"),
-                include_bytes!(
-                    "../../../fixtures/providers/echo-target-profile/generated/primary/target-profile.echo-dpo.cbor"
-                )
-                .as_slice(),
-            ),
         ] {
             test_ok(fs::write(path, bytes), "write application fixture");
         }
-
-        let provider_manifest = serde_json::json!({
-            "apiVersion": TARGET_PROVIDER_MANIFEST_API_VERSION,
-            "providerAbi": TARGET_PROVIDER_ABI,
-            "provider": resource_json("echo.edict-provider@1", '1'),
-            "artifacts": [
-                {
-                    "role": "target-profile.echo-dpo",
-                    "artifactKind": "targetProfile",
-                    "resource": {
-                        "coordinate": "echo.dpo@1",
-                        "digest": "sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04"
-                    },
-                    "source": {
-                        "kind": "generated",
-                        "semanticSource": resource_json("echo.semantic-schema@1", '2'),
-                        "generator": resource_json("echo-wesley-gen.provider-artifact-generator@1", '3')
-                    }
-                },
-                {
-                    "role": "schema.echo-provider-artifacts",
-                    "artifactKind": "artifactSchema",
-                    "resource": resource_json("echo.provider-artifacts.cddl@1", '4'),
-                    "source": {
-                        "kind": "generated",
-                        "semanticSource": resource_json("echo.semantic-schema@1", '2'),
-                        "generator": resource_json("echo-wesley-gen.provider-artifact-generator@1", '3')
-                    }
-                }
-            ],
-            "schemaBindings": [{
-                "domain": "echo.generated-artifact/v1",
-                "schemaRole": "schema.echo-provider-artifacts",
-                "format": "selfContainedCddlV1",
-                "rootRule": "generated-artifact"
-            }]
-        });
-        test_ok(
-            fs::write(
-                provider_directory.join("provider-manifest.echo.json"),
-                test_ok(
-                    serde_json::to_vec_pretty(&provider_manifest),
-                    "encode provider manifest",
-                ),
-            ),
-            "write provider manifest",
-        );
+        write_test_echo_provider(&provider_directory);
 
         let application = serde_json::json!({
             "schema": "edict.application/v1",

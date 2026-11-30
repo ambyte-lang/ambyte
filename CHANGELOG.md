@@ -22,7 +22,8 @@ versions still track specification maturity rather than a released product.
   (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
   (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) carries the field,
   effect programs and configuration-free paths carry none and do not run the
-  calculation, a malformed Echo configuration fails the build with
+  calculation, external-action builds are not classified, a malformed
+  Echo configuration fails a build that proceeds to provider lowering with
   `TargetConfigurationInvalid`, and, while the owner's proposal N2 is pending,
   a bounded-read configuration declaring `graphReads` fails with
   `InvalidBound`. The `project` command's Target IR review shows

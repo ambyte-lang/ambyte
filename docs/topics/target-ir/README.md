@@ -38,7 +38,8 @@ integer), in the one current Target IR schema (`? semanticBound` in
 `target-ir-intent-common`; Echo ruling C008, Table 55). Which intents carry
 it is decided by Echo ruling C012 from the lowering configuration, not from
 the program: after its digest check, the application build classifies the
-configuration it selected (`classify_lowering_configuration`, with Echo's
+configuration it selected, for a build that proceeds to provider lowering
+(`classify_lowering_configuration`, with Echo's
 lowerer predicate: target profile `echo.dpo@1`, `apiVersion`
 `echo.operation-lowering-configuration/v1`, `programKind`
 `compiler-produced-bounded-read/v1`; `graphReads` by key presence) and lowers
@@ -47,7 +48,10 @@ bounded-read configuration requires the field; an effect configuration or any
 other kind gets none, and the calculation is not run. Paths without a
 configuration (`lower_to_target_ir`, the `project` command, the
 configuration-free goldens) emit no field; that is not evidence of another
-kind. Under `echo.dpo@1`, a configuration that is not a canonical CBOR map
+kind. An external-action build never reaches a lowerer: it is not
+classified and carries no field, and one with a callable target step, such
+as a read, is refused as `MixedApplicationExecution`. Under `echo.dpo@1`, a
+configuration that is not a canonical CBOR map
 with a text `apiVersion`, or an Echo lowering configuration without a text
 `programKind`, fails the build with `TargetConfigurationInvalid`. While the
 owner's proposal N2 (flyingrobots/echo#1097) is pending, a bounded-read

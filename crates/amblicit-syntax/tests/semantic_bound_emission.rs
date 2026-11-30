@@ -423,7 +423,9 @@ fn text(value: &str) -> CanonicalValue {
 
 #[test]
 fn a_configuration_that_is_not_canonical_cbor_is_not_classified() {
-    // C012 W4: a non-minimal integer header (`18 01` for 1).
+    // C012 W4c: the classifier's own refusal, given non-canonical bytes
+    // directly (a non-minimal integer header, `18 01` for 1). In a build such
+    // bytes are refused earlier, at the binding check (W4a).
     assert_eq!(
         classify_lowering_configuration("echo.dpo@1", &[0xa1, 0x61, 0x61, 0x18, 0x01]),
         Err(LoweringConfigurationError::NotCanonicalCbor)
