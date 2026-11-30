@@ -151,14 +151,14 @@ All 150 tests pass (2026-11-30, after the read-capability witness; 149 on 2026-1
 
 | Group | Tests | Result |
 | --- | --- | --- |
-| Witnesses W1 to W5 and single-evaluation extras | 13 | Pass |
-| W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 19 | Pass |
+| Witnesses W1 to W5 and single-evaluation extras | 14 | Pass |
+| W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 22 | Pass |
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
-| Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 24 | Pass |
+| Everything under `src/tests/review/`, which includes the 24 review witnesses of 2026-11-29 described in [Review witnesses](#review-witnesses) | 38 | Pass |
 | Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 68 | Pass |
 
-_Table 4. Test results from `cargo test -p ambyte-oracle`._
+_Table 4. Test results from `cargo test -p ambyte-oracle` (2026-11-30). Each test is assigned by its module path, so every test is in exactly one row: `tests::witnesses`, `tests::composition`, `tests::corpus`, `tests::faults`, `tests::review`, and `tests::atoms` plus `package::cbor`. Count with `cargo test -p ambyte-oracle -- --list`, keeping the lines that end in `: test`._
 
 The corpus is the Python prototype's own: `src/tests/fixtures/export_corpus.py` ran its generator once (seed 20261127) into `python-corpus-20261127.json`, with the Python strict observation beside each plan. Rust runs exactly those 300 plans under 14 schedules: every plan gave one observation, 171 a value and 129 failures, no charge exceeded its bound, the failure count never exceeded the F4 bound, and the outcome kind, failure occurrences and charge equalled the Python oracle's for all 300. The worst charge-to-bound ratio was 1.000. Successful values, reads and proposals were not compared with Python: the exported fixture carries no values, and Python's proposal is a set. Comparing values needs the fixture regenerated from the Python prototype, which is not in this repository.
 
