@@ -330,5 +330,21 @@ class ConcreteViews(unittest.TestCase):
         self.assertEqual(L.encode(outer, _plain({"p": x.sub("p")})), x.base)  # type: ignore[arg-type]
 
 
+
+class ArenaAliasShapes(unittest.TestCase):
+    TY = L.Struct("Item", (("v", L.U64),))
+
+    def test_arms_that_alias_differently_are_refused(self) -> None:
+        from machine import Arena, merge
+        a, b, c = (Arena(self.TY, 2) for _ in range(3))
+        with self.assertRaises(TypeError):
+            merge({"left": a, "right": a}, {"left": b, "right": c}, lambda x: Arena(x.ty, x.cap))
+
+    def test_independent_handles_still_join(self) -> None:
+        from machine import Arena, merge
+        a, b, c, d = (Arena(self.TY, 2) for _ in range(4))
+        out = merge({"left": a, "right": b}, {"left": c, "right": d}, lambda x: Arena(x.ty, x.cap))
+        self.assertIsNot(out["left"], out["right"])  # type: ignore[index]
+
 if __name__ == "__main__":
     unittest.main()

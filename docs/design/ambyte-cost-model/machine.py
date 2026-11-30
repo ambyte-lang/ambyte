@@ -101,12 +101,13 @@ class Arena:
 
 def merge(
     a: object, b: object, fresh: Optional[Callable[[Arena], Arena]] = None,
-    _joined: Optional[Dict[Tuple[int, int], Arena]] = None,
+    _joined: Optional[Dict[object, object]] = None,
 ) -> object:
     """The static join of two arm results. Two different arena handles of one type and
     capacity join into a fresh handle (`fresh`): the branch's result is the one live handle
     after it. The same pair of handles joins into the same fresh handle wherever it occurs, so
-    two fields that alias one arena in both arms still alias after the join."""
+    two fields that alias one arena in both arms still alias after the join; arms that alias
+    differently are refused."""
     if _joined is None:
         _joined = {}
     if isinstance(a, Never):
@@ -119,6 +120,13 @@ def merge(
         return {k: merge(a[k], b[k], fresh, _joined) for k in a}
     if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b):
         return tuple(merge(x, y, fresh, _joined) for x, y in zip(a, b))
+    if isinstance(a, Arena) and isinstance(b, Arena) and fresh is not None:
+        # Each handle of one arm must pair with one handle of the other, or a field that aliases in
+        # one arm would get an independent handle after the join.
+        pair = _joined.setdefault("pairs", {})  # type: ignore[arg-type]
+        for x, y in ((("l", id(a)), id(b)), (("r", id(b)), id(a))):
+            if pair.setdefault(x, y) != y:  # type: ignore[union-attr]
+                raise TypeError("arms alias arena handles differently")
     if (
         isinstance(a, Arena) and isinstance(b, Arena) and a is not b and fresh is not None
         and a.ty == b.ty and a.cap == b.cap
