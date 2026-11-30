@@ -100,20 +100,20 @@ Such a gap is covered by the owner's specification-first exception of 2026-11-30
 | 2.2 rule 6: distinct parameter names; fold index differs from accumulator | At evaluation start (violation) | `evaluator/wellformed.rs:21`, `:45`, called at `evaluator/mod.rs:109` | parameters `x, x` |
 | 2.2 rule 7: a literal-only key spells a canonical slot | At evaluation start (violation) | `evaluator/wellformed.rs:72` | `has("a//b")` |
 | 2.1 and Table 1j: arithmetic selector is `I8` or `U64` | Unrepresentable | `ir.rs` (`IntTy`) | none |
-| 3.6 (Table 6 caption): every charged event has a price | At admission | `static_bound.rs:50`, via `context.rs:139` | none |
+| 3.6 (Table 6 caption): every charged event has a price | At admission | `static_bound.rs:50`, via `context.rs:140` | none |
 | L2: bound arithmetic rejects overflow | At admission | `static_bound.rs:50` | none |
 | 2.5: $U \le B$ checked at admission | Nowhere; the oracle takes no $B$ | none | any plan with a budget below its bound |
-| 3.4 and TA-Cap: needed capabilities granted | At admission (and as a violation at evaluation start) | `context.rs:144`; `evaluator/mod.rs:103` | none |
-| P5: semantic pins name a supported profile | At admission, except omitted first-profile entries (next row) | `context.rs:123` (`Profile::of`) | none |
+| 3.4 and TA-Cap: needed capabilities granted | At admission (and as a violation at evaluation start) | `context.rs:145`; `evaluator/mod.rs:103` | none |
+| P5: semantic pins name a supported profile | At admission, except omitted first-profile entries (next row) | `context.rs:124` (`Profile::of`) | none |
 | 1.2 and P5: every versioned part is pinned | Nowhere for the first profile: `Profile::of` treats an absent entry as the first profile's version, for contexts older than the typed-atom profile (documented above `Profile::of`, `profile.rs:78`); base behaviour, preserved | `profile.rs:78` | an empty semantic-version map, tariff 1 and a constant plan: admitted |
-| P5: a typed-atom context pins `ambyte-tariff/2` | At admission | `context.rs:131` | none |
-| P5: the first profile's set includes `ambyte-oracle-tariff/1` | Nowhere | `context.rs:124` | first-profile pins with `ambyte-tariff/2` and a constant plan: admitted |
+| P5: a typed-atom context pins `ambyte-tariff/2` | At admission | `context.rs:132` | none |
+| P5: the first profile's set includes `ambyte-oracle-tariff/1` | Nowhere | `context.rs:125` | first-profile pins with `ambyte-tariff/2` and a constant plan: admitted |
 | P5: the host-profile pin | Nowhere; no host profile in the API | none | none expressible |
 | P3: zero or one attachment per node | Nowhere; the basis type cannot hold more | `harness/atoms.rs:25` | none expressible |
 | 2.8: a string read from the basis and used as a key fragment needs a proof over the admitted basis or a checked admission restriction; otherwise the invocation is not admitted | Nowhere; `admit` sees no basis or selector evidence, and the evaluator rejects the rendered key at firing (`evaluator/slots.rs:75`) | `context.rs` (`admit`) | a basis with slot `sel` holding `Str("a//b")`; `s = read<Str>("sel")`; `has(s)`: admitted, a violation when the key renders |
 | 2.8: every slot of an admitted basis is canonical | Nowhere | `harness.rs` (`MemoryBasis`) | a basis slot `a//b` |
 | 4.2 and 6.4: contextual evidence binds the digest to the plan, invocation, basis and versions | Not the oracle's obligation: the specification gives it to the host, owned by Echo; the oracle builds no receipt (`observation.rs:5`) | none | none (not a gap of the oracle) |
-| S1 to S8 (rule P1, with P2 and P4) | At admission | `roles.rs:66`, via `context.rs:136` | none |
+| S1 to S8 (rule P1, with P2 and P4) | At admission | `roles.rs:66`, via `context.rs:137` | none |
 
 The table has 27 physical rows; counting S1 to S8 separately gives 34 expanded rows, including one host evidence row. Seventeen are known gaps: rule 1 (scope and arity), rule 3, rule 4, rule 5 (four rows), rule 6, rule 7, $U \le B$, omitted first-profile pins, the first-profile tariff, the host-profile pin, P3, selectors read from the basis and canonical basis slots. The contextual-evidence row belongs to the host and is not counted.
 
