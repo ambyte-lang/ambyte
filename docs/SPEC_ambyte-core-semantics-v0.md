@@ -102,11 +102,11 @@ If the admitted context of a plan that contains a typed atom read does not grant
 
 ### 1.5 Sections 2 to 7 under the typed-atom profile
 
-**Status: TA-Scope, TA-Values, E-ReadAtom, TA-Obs and TA-Viol adopted 2026-11-30 by the owner (flyingrobots/amblicit#386, option (a)). Rules P1 to P7 proposed 2026-11-30 for flyingrobots/amblicit#386, not ruled.** Here "proposed" means written for a ruling and not adopted: until a rule P1 to P7 is ruled, it is not adopted meaning, and no conformance claim may rest on it. The adopted rules are decided from this specification's own typed-atom text (Section 1.2, Table 6b and its caption, Appendix A.1, Section 1.4) and from the [W9 read pricing decision](./design/ambyte-w9-read-pricing-decision.md) and the [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md). No rule here takes its authority from what an implementation does.
+**Status: TA-Scope, TA-Values, E-ReadAtom, TA-Obs and TA-Viol adopted 2026-11-30 by the owner (flyingrobots/amblicit#386, option (a)). Rules P1 to P7 adopted 2026-11-30 (flyingrobots/amblicit#386), ruled under the owner's delegation after three rounds of independent counsel; the owner may overrule them.** The adopted rules are decided from this specification's own typed-atom text (Section 1.2, Table 6b and its caption, Appendix A.1, Section 1.4) and from the [W9 read pricing decision](./design/ambyte-w9-read-pricing-decision.md) and the [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md). No rule here takes its authority from what an implementation does.
 
-**TA-Scope.** Under the typed-atom profile, the rules, definitions and tables of Sections 2 to 7 apply as written, within the limits Table 1b states: a stated difference, a part that does not apply, or a question that a proposed rule P1 to P7 addresses. A context of this profile pins plan format 2, primitive semantics 2, observation encoding 1, the tariff `ambyte-tariff/2` (Table 6b, "the published tariff `ambyte-tariff/2` of the typed-atom profile") and the first host profile. Table 2's tariff row names the first profile's tariff; this sentence names the typed-atom profile's. Whether any other combination of versions is supported is P5. The host profile is not one of the parts the typed-atom profile changes (Section 1.2), so "first profile" in Section 6.2 and Table 8 names the first host profile, and a typed-atom context pins it.
+**TA-Scope.** Under the typed-atom profile, the rules, definitions and tables of Sections 2 to 7 apply as written, within the limits Table 1b states: a stated difference, a part that does not apply, or a question that rule P1 to P7 settles. A context of this profile pins plan format 2, primitive semantics 2, observation encoding 1, the tariff `ambyte-tariff/2` (Table 6b, "the published tariff `ambyte-tariff/2` of the typed-atom profile") and the first host profile. Table 2's tariff row names the first profile's tariff; this sentence names the typed-atom profile's. Whether any other combination of versions is supported is P5. The host profile is not one of the parts the typed-atom profile changes (Section 1.2), so "first profile" in Section 6.2 and Table 8 names the first host profile, and a typed-atom context pins it.
 
-Where a question is open, only that question is unresolved. Every rejection, type, version and host requirement that the inherited text states still applies to the typed-atom profile.
+Rules P1 to P7 add to the inherited text and replace none of it: every rejection, type, version and host requirement that the inherited text states still applies to the typed-atom profile.
 
 **The laws.** The laws of Section 5 and the L1 proof stay stated for the first profile unless separately extended. This section extends none of them. So, for the typed-atom profile, no claim that rests on them is established, wherever the inherited text states it:
 
@@ -124,7 +124,7 @@ Where a question is open, only that question is unresolved. Every rejection, typ
 
 The transition rules, the per-run charge and observation, the sorting, the encoding limits and the dispositions of violations still apply. An evaluator of this profile reports the observation of the complete run it executed, or one violation (Section 6.1). That the result does not depend on the run chosen is not claimed, so a comparison of two runtimes compares the observations or violations of the runs they report.
 
-| Section | Applies unchanged | Stated difference | Does not apply | Proposed, not ruled |
+| Section | Applies unchanged | Stated difference | Does not apply | Rules P1 to P7 |
 | --- | --- | --- | --- | --- |
 | 2.1 Values and types | The four slot types, `Unit`, `List`, checked arithmetic, comparison of the four slot types | TA-Values: $\mathsf{Bytes}$, typed addresses, $=$ and $\ne$ on $\mathsf{Bytes}$ | none | P1 roles of the new values; P2 comparison |
 | 2.2 Plans | Step forms, scope, rules 1 to 4, 6 and 7, admission of well-formed plans only. `read`, `has` and `write` exist in plan format 2 (Section 1.2: the profile adds constructs; Table 6b prices all three; TA-Cap grants slot and atom reads independently) | E-ReadAtom adds $\mathsf{readatom}_M\,a$ | none | P1 for rule 5 on the new values |
@@ -164,7 +164,7 @@ The basis $S$ of this profile also gives, for each warp and node identity $(w, n
 | `refines` | [Section 2.1, values and types](#21-values-and-types), [Section 2.5, contexts](#25-contexts) |
 | `supersedes` | none |
 | `depends_on` | [Section 1.2, typed-atom profile](#12-versioned-parts), [Appendix A.1, Table 14](#a1-encoding-version-1-typed-atom-profile), [`ambyte-tariff/2` decision](./design/ambyte-tariff-2-decision.md) |
-| `related` | [Proposed rules P1 to P3](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `related` | [Rules P1 to P3](#15-sections-2-to-7-under-the-typed-atom-profile) |
 
 _Table 1c. Relationships of rule TA-Values._
 
@@ -236,9 +236,9 @@ _Table 1g. Relationships of rule TA-Viol._
 
 _Table 1h. Relationships of rule TA-Scope. It replaces the exclusion sentence of Section 1.2, which that section now carries in amended form; no rule of Sections 2 to 7 is superseded._
 
-#### Proposed rules P1 to P7 (not ruled)
+#### Rules P1 to P7
 
-**Proposed 2026-11-30 for flyingrobots/amblicit#386, not ruled.** Until each rule below is ruled, it is not adopted meaning, and no conformance claim may rest on it. Until then the question it answers is unresolved, and only that question: the inherited requirements still apply.
+**Adopted 2026-11-30 (flyingrobots/amblicit#386).** None of these rules has a test yet; Table 10 names the witness each owes. Each adds to the inherited requirements and replaces none of them.
 
 **P1. Roles of the new values.** Table 1i gives every role a $\mathsf{Bytes}$ value or a typed address may take in plan format 2.
 
@@ -275,28 +275,82 @@ Each check reads only the plan. These seven are the whole of what P1, P2 and P4 
 
 Whenever a value of either new kind reaches a role that Table 1i forbids, through any permitted path (an argument, a call argument or call result, a join, a fold initializer or accumulator, a loop's list, a region result), the instance fires and the result is the one Section 3.4 states for that role, extended to the new kinds. A key fragment, condition or written value of either new kind is a violation, as for $\mathsf{Unit}$ and $\mathsf{List}$. An arithmetic operand gives $\mathsf{operand\_type}$, as E-Arith states. A comparison follows P2, and a $\mathsf{readatom}_M$ operand follows P4.
 
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [Section 2.2, rule 5](#22-plans), [Section 2.5, contexts](#25-contexts), [Section 3.4, types at run time](#34-operation-rules) |
+| `supersedes` | none |
+| `depends_on` | [TA-Values](#15-sections-2-to-7-under-the-typed-atom-profile), [Section 2.4, instances](#24-instances), [Appendix A.1](#a1-encoding-version-1-typed-atom-profile) |
+| `related` | [P2 and P4](#15-sections-2-to-7-under-the-typed-atom-profile), [Section 2.8](#28-key-expressions-and-slots-proposed-adapter) |
+
+_Table 1j. Relationships of rule P1._
+
 **P2. Comparison.** E-Cmp applies $=$ and $\ne$ to two $\mathsf{Bytes}$ operands, by TA-Values. It applies neither $<$ nor $\le$ to $\mathsf{Bytes}$, and no operator to a typed address. Address equality (TA-Values) and the order in which Table 14 sorts dependencies are facts of the observation, not plan operators. Admission refuses such a comparison when check S6 of P1 fails. A comparison whose unsupported operands reach firing through any permitted path of P1, such as arguments, call results, joins or accumulators, gives $\mathsf{failed}(\iota, \mathsf{operand\_type})$, as E-Cmp states for operands it does not compare. This is the specification's rule, and the reference oracle follows it: the oracle today reports the violation `MalformedPlan` for an ordering comparison of two `Bytes` arguments (`ordering_comparison_of_bytes_is_rejected`), so if P2 is adopted the oracle owes that correction. Comparisons of the four slot types are unchanged.
+
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [E-Cmp, Section 3.4](#34-operation-rules), [TA-Values](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `supersedes` | none |
+| `depends_on` | [P1, check S6](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `related` | [Appendix A.1, Table 14](#a1-encoding-version-1-typed-atom-profile) |
+
+_Table 1k. Relationships of rule P2._
 
 **P3. The basis domain.** A basis of the typed-atom profile has zero or one attachment at each $(w, n)$. A basis with more is outside the profile and is not admitted: the host refuses the invocation before evaluation, as Section 2.8 does for a basis it cannot keep canonical. An adapter over a store that can hold several attachments at one node must first define a projection to this domain; until one is specified, such a store is not a basis of this profile. Within the domain, the dispositions of E-ReadAtom are unchanged.
 
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [TA-Values](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `supersedes` | none |
+| `depends_on` | [`ambyte-tariff/2` decision, Table 5](./design/ambyte-tariff-2-decision.md) |
+| `related` | [Section 2.8](#28-key-expressions-and-slots-proposed-adapter), [E-ReadAtom](#15-sections-2-to-7-under-the-typed-atom-profile) |
+
+_Table 1l. Relationships of rule P3._
+
 **P4. A read whose operand is not a typed address.** Admission refuses a plan, as not well formed, when check S5 of P1 fails: the operand of a $\mathsf{readatom}_M$ is a constant whose value is not a typed address, or a name bound by a $\mathsf{readatom}_M$, an `arith`, a `cmp`, a `has` or a $\mathsf{read}_\tau$, or a loop index. A constant whose value is a typed address is a valid operand. A parameter, an accumulator and the join of an `if`, a loop or a call have no evident kind and are not refused at admission. If the operand's value at firing is not a typed address, through any permitted path of P1, firing the read is a violation of Section 4.3 ("an instance that cannot fire"): reported alone, with charge 0, no reads and no proposal.
+
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [E-ReadAtom](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `supersedes` | none |
+| `depends_on` | [P1, check S5](#15-sections-2-to-7-under-the-typed-atom-profile), [Section 4.3](#43-violations) |
+| `related` | [TA-Viol](#15-sections-2-to-7-under-the-typed-atom-profile) |
+
+_Table 1m. Relationships of rule P4._
 
 **P5. Version sets.** This edition supports two version sets: the first profile's, as Table 2 gives it, and the typed-atom profile's, as TA-Scope gives it. A context that pins any other set, including a mixed set whose plan has no typed atom read, is unspecified (Section 1.1) and must be refused before any step fires; that refusal produces no Ambyte observation. This edition does not require an evaluator to report a violation for such a context. A structured response at an evaluator entry point that accepts unchecked contexts would be a separately specified interface.
 
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [Section 1.1](#11-what-this-edition-covers), [TA-Scope](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `supersedes` | none |
+| `depends_on` | [Section 1.2, Table 2](#12-versioned-parts) |
+| `related` | [Section 4.3](#43-violations) |
+
+_Table 1n. Relationships of rule P5._
+
 **P6. A bound $U$ that is too low.** F5 applies to an executed complete run with $C > U$, unchanged. For the Echo host profile, within the bounded-read domain of Echo ruling C008, installation recomputes the bound and refuses the package unless both carried bound fields equal its result, so a carried $U$ lower or higher than the recomputation is refused before any invocation is admitted (Echo `docs/architecture/one-admission-path.md`, "The bound `U`: computation and carriage", ruling C008 of 2026-11-30). That is a host-profile rule cited to that ruling, not an Ambyte admission rule. Whether Ambyte admission in general must check an externally supplied $U$ against a computed bound stays open. A package whose read has $M = 16$, with static bound $24$, that carries $U = 13$ and reads five bytes, with $C = 13$, is refused at installation under C008 and gives no F5 violation if evaluated.
+
+| Relationship | Targets |
+| --- | --- |
+| `refines` | [TA-Viol](#15-sections-2-to-7-under-the-typed-atom-profile) |
+| `supersedes` | none |
+| `depends_on` | [Echo one admission path](https://github.com/flyingrobots/echo/blob/main/docs/architecture/one-admission-path.md) (ruling C008) |
+| `related` | [Section 2.5, contexts](#25-contexts), [L2](#l2-cost-soundness) |
+
+_Table 1o. Relationships of rule P6._
 
 **P7. Key coverage of atom dependencies (interim).** Rule Coverage of Section 6.2 also covers the dependencies $\mathsf{atom}(a)$ and $\mathsf{atom\_absent}(a)$. A key covers slots only (Section L3), so no key, including the root key with no components, covers an atom dependency. A host validates coverage on every complete observation, value or failures (Echo design decision O2). A successful observation that has an atom dependency is refused terminally, `RefusedOutsideKeys`, even when its proposal has no effect. For a failed observation the disposition is the language failure; this rule requires a host of the typed-atom profile to validate the coverage of its atom dependencies and to record the uncovered ones beside the disposition, as host evidence outside the observation and its digest. For Echo that is the obligation its ruling C007 already states for every failed observation ("Coverage on failed observations"). If a peer's violation aborts the settlement unit, the candidate stays pending as `Aborted`, with its observation and its coverage evidence kept (Section 6.2, Violation row; Echo ruling C007). This stays the rule until keys over typed addresses are specified.
 
 | Relationship | Targets |
 | --- | --- |
-| `refines` | [TA-Values, E-ReadAtom](#15-sections-2-to-7-under-the-typed-atom-profile), [Section 4.3](#43-violations), [Section 6.2](#62-the-hosts-contract-first-profile) |
+| `refines` | [Section 6.2, rule Coverage](#62-the-hosts-contract-first-profile) |
 | `supersedes` | none |
-| `depends_on` | [Section 1.1](#11-what-this-edition-covers), [Section 3.4](#34-operation-rules), [Echo one admission path, decisions](./design/echo-one-admission-path-decisions.md) |
-| `related` | [flyingrobots/amblicit#386](https://github.com/flyingrobots/amblicit/issues/386) |
+| `depends_on` | [Echo one admission path, decisions](./design/echo-one-admission-path-decisions.md) (O2), [Echo one admission path](https://github.com/flyingrobots/echo/blob/main/docs/architecture/one-admission-path.md) (ruling C007), [L3](#l3-conflict-key-soundness) |
+| `related` | [TA-Obs](#15-sections-2-to-7-under-the-typed-atom-profile) |
 
-_Table 1j. Relationships of proposed rules P1 to P7, shared until they are ruled._
+_Table 1p. Relationships of rule P7._
 
-**Witness W9.** For a typed atom read, the terms of W9 (Section 7.3) have these meanings. The observation is $\mathrm{Obs}$ of Section 4.1 with TA-Obs. $C_{\text{oracle}}$ and $C_{\text{Echo}}$ are each the semantic charge $C$ (C3, Section 3.6) of the complete run that runtime reports, priced by Table 6b and E-ReadAtom; their equality compares those two values and does not claim that either is the same under every schedule. $U_{\text{compiler}}$ is the bound $U$ of the admitted context (Section 2.5), and $B$ its delegated budget, the scalar semantic budget of Echo decision O7. $U \le B$ is checked at admission (Section 2.5), and an executed complete run with $C > U$ is the violation F5 (Section 4.3). The retained program passes its typed address as a plan argument, which rests on P1.
+**Witness W9.** For a typed atom read, the terms of W9 (Section 7.3) have these meanings. The observation is $\mathrm{Obs}$ of Section 4.1 with TA-Obs. $C_{\text{oracle}}$ and $C_{\text{Echo}}$ are each the semantic charge $C$ (C3, Section 3.6) of the complete run that runtime reports, priced by Table 6b and E-ReadAtom; their equality compares those two values and does not claim that either is the same under every schedule. $U_{\text{compiler}}$ is the bound $U$ of the admitted context (Section 2.5), and $B$ its delegated budget, the scalar semantic budget of Echo decision O7. $U \le B$ is checked at admission (Section 2.5), and an executed complete run with $C > U$ is the violation F5 (Section 4.3). The retained program passes its typed address as a plan argument, which P1 permits.
 
 ## 2. Objects
 
@@ -869,18 +923,18 @@ Every name in the Evidence column is a test in `crates/ambyte-oracle/src/tests/`
 | F5 | Adopted, tested | `f5_charge_above_bound_is_reported_alone`, `f5_bound_violation_clears_reads_and_effects` (a read and a staged write are cleared) |
 | Violations (4.3) | Adopted, tested | `ungranted_capability_is_a_violation`, `capability_is_checked_for_the_whole_plan_before_any_step`, `basis_other_than_named_is_a_violation`, `violation_observation_does_not_depend_on_the_schedule`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation` |
 | TA-Cap, typed-atom capability (1.4) | Adopted 2026-11-30 (flyingrobots/amblicit#382), tested | `typed_read_without_read_capability_is_a_violation` (flyingrobots/amblicit#375): a plan with a typed atom read, granted only the slot read capability, gives the violation naming the atom-read capability, with charge 0, no reads and no proposal. The same test shows the oracle's admission helper refusing that grant, which TA-Cap permits and does not require. Limit: this one case only, with the read in the top region. No test for an empty grant, for both capabilities granted, for a plan with no typed atom read, or for a typed atom read in an unselected arm (oracle test plan, ORACLE-TP-020 to ORACLE-TP-023) |
-| TA-Scope, Sections 2 to 7 under the typed-atom profile (1.2, 1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386, owner, option (a)) | none: it classifies rules and has no behaviour of its own; each difference has its own row. Limit: no law of Section 5 is extended to the profile, and the claims that rest on the laws are not established for it (Section 1.5). Seven questions are addressed only by proposed rules P1 to P7 |
+| TA-Scope, Sections 2 to 7 under the typed-atom profile (1.2, 1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386, owner, option (a)) | none: it classifies rules and has no behaviour of its own; each difference has its own row. Limit: no law of Section 5 is extended to the profile, and the claims that rest on the laws are not established for it (Section 1.5). Seven questions are settled by rules P1 to P7, whose witnesses are owed |
 | TA-Values, values and basis (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `bytes_are_equal_when_their_content_is_equal` (a `Bytes` read compared with $=$ against an equal argument), `another_type_at_the_same_node_is_a_wrong_type_failure`, `the_same_node_in_another_warp_is_missing`. Limit: no test of $\ne$ on `Bytes` or of unequal `Bytes` under $=$; the basis domain of zero or one attachment per node only. Owed: a witness for each |
-| E-ReadAtom, typed atom read (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386; its clauses decided 2026-11-29 in the `ambyte-tariff/2` decision), tested | `atom_read_delivers_the_stored_bytes_and_a_typed_dependency`, `successful_read_costs_the_lookup_plus_each_delivered_byte`, `missing_read_costs_the_lookup_only`, `wrong_type_read_costs_the_lookup_only`, `another_type_at_the_same_node_is_a_wrong_type_failure`, `stored_value_longer_than_the_bound_is_a_too_large_failure`, `inactive_read_costs_nothing_and_records_no_dependency`, `atom_suite_passes_with_no_fault` (the crate README's Table 12: not an atom, another type longer than $M$, $n = M$, a failed guard after a read), `typed_atom_observation_vectors_match_the_specification`. Limit: the oracle only; no compiler or runtime is compared (W9). A non-address operand (P4) and a basis outside the domain (P3) are proposed, not ruled. Owed: two firings on one address giving one dependency, and a read inside a callee whose join is then inactive |
+| E-ReadAtom, typed atom read (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386; its clauses decided 2026-11-29 in the `ambyte-tariff/2` decision), tested | `atom_read_delivers_the_stored_bytes_and_a_typed_dependency`, `successful_read_costs_the_lookup_plus_each_delivered_byte`, `missing_read_costs_the_lookup_only`, `wrong_type_read_costs_the_lookup_only`, `another_type_at_the_same_node_is_a_wrong_type_failure`, `stored_value_longer_than_the_bound_is_a_too_large_failure`, `inactive_read_costs_nothing_and_records_no_dependency`, `atom_suite_passes_with_no_fault` (the crate README's Table 12: not an atom, another type longer than $M$, $n = M$, a failed guard after a read), `typed_atom_observation_vectors_match_the_specification`. Limit: the oracle only; no compiler or runtime is compared (W9). A non-address operand is ruled by P4 and a basis outside the domain by P3. Owed: two firings on one address giving one dependency, and a read inside a callee whose join is then inactive |
 | TA-Obs, failure code, reads and encoding (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `observation_digests_match_the_version_1_vectors`, `typed_atom_observation_vectors_match_the_specification`, `read_dependencies_order_by_kind_then_warp_node_and_type`, `the_two_profiles_never_share_a_digest`. Limit: F4's counting rule for a typed atom read has no test, and its global bound is not claimed for the profile. Owed: a witness that counts a failing typed atom read |
 | TA-Viol, violations (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386), tested | `adapter_that_delivers_over_the_maximum_is_a_violation_reported_alone`; capability by the TA-Cap row. Limit: no typed-atom test of a basis mismatch or of F5. Owed: a witness for each |
-| P1, roles of the new values (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed: the retained invocation (address and expected value as arguments); an address through a call; an address constant as a fold initializer, read in each round and after the join; `Bytes` from a call result used as a key fragment (violation) and, inside the callee, refused by S2; each of checks S1 to S7 refusing a plan and the same plan passing with the offending name made a parameter |
-| P2, comparison (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed: S6 refusing $<$ on a read's value; $<$ on two `Bytes` arguments, and on a `Bytes` call result, giving `operand_type`; S6 refusing a comparison of an address constant. Owed oracle correction: `ordering_comparison_of_bytes_is_rejected` expects `MalformedPlan` today, and must expect `operand_type` if P2 is adopted |
-| P3, basis domain (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed: a basis with two attachments at one node, one of them an atom of the requested type, refused before evaluation |
-| P4, non-address read operand (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled; tested for the run-time case | `atom_read_of_a_value_that_is_not_an_address_is_a_violation`. Limit: the oracle reports this case as the violation `MalformedPlan`, during evaluation. Owed: a `U64` constant as the operand, refused by S5; a `U64` argument as the operand, giving the violation with charge 0, no reads and no proposal; an address constant as the operand, admitted and read |
-| P5, version sets (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled; tested for the oracle | `mixed_profile_versions_are_rejected`: admission refuses a set with only the plan-format pin changed, and a context supplied directly gives `UnknownVersions`. Owed: a fully populated mixed set (every part pinned, at least one from each profile) whose plan has no typed atom read, refused before execution |
-| P6, a bound that is too low (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled | none. Owed (Echo, ruling C008): a package with $M = 16$, static bound 24, carried $U = 13$, refused at installation; F5 is not reached for $C = 13$ |
-| P7, coverage of atom dependencies (1.5) | Proposed 2026-11-30 (flyingrobots/amblicit#386), not ruled; tested for a successful read | `host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys`, `host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot`. Owed: a successful read with no effect under the root slot key, `RefusedOutsideKeys`; an absent read under the root slot key, `Failed` with the uncovered dependency recorded; the same failed candidate beside a violating peer, `Aborted` and pending with its observation and coverage evidence kept (Echo ruling C007) |
+| P1, roles of the new values (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested. Owed: the retained invocation (address and expected value as arguments); an address through a call; an address constant as a fold initializer, read in each round and after the join; `Bytes` from a call result used as a key fragment (violation) and, inside the callee, refused by S2. For each of checks S2 to S7, a plan it refuses, and the same plan admitted with the offending name made a parameter. For S1, a $\mathsf{read}_\tau$ with $\tau = \mathsf{Bytes}$ refused, and the same plan admitted with $\tau = \mathsf{U64}$ |
+| P2, comparison (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested. Owed: S6 refusing $<$ on a read's value; $<$ on two `Bytes` arguments, and on a `Bytes` call result, giving `operand_type`; S6 refusing a comparison of an address constant. Owed oracle correction: `ordering_comparison_of_bytes_is_rejected` expects `MalformedPlan` for two `Bytes` arguments, and must expect `operand_type` |
+| P3, basis domain (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested. Owed: a basis with two attachments at one node, one of them an atom of the requested type, refused before evaluation |
+| P4, non-address read operand (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested as ruled. `atom_read_of_a_value_that_is_not_an_address_is_a_violation` covers only the run-time case with a `Bytes` argument, as a violation during evaluation. Owed: a `U64` constant as the operand, refused by S5; a `U64` argument as the operand, giving the violation with charge 0, no reads and no proposal; an address constant as the operand, admitted and read |
+| P5, version sets (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested as ruled. `mixed_profile_versions_are_rejected` covers only a set with the plan-format pin changed: admission refuses it, and an unchecked context gives `UnknownVersions`. Owed: a fully populated mixed set (every part pinned, parts from both profiles) whose plan has no typed atom read, refused before execution |
+| P6, a bound that is too low (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested. Owed (Echo, ruling C008): a package with $M = 16$, static bound 24, carried $U = 13$, refused at installation; F5 is not reached for $C = 13$ |
+| P7, coverage of atom dependencies (1.5) | Adopted 2026-11-30 (flyingrobots/amblicit#386) | Not tested as ruled. `host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys` and `host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot` cover only a successful read under several root-key spellings. Owed: a successful read under the single canonical root key, asserting `RefusedOutsideKeys` and an empty proposal; an absent read under that key, `Failed` with the uncovered dependency recorded; the same failed candidate beside a violating peer, `Aborted` and pending with its observation and coverage evidence kept (Echo ruling C007) |
 | Well-formedness rules 6 and 7 (2.2) | Adopted 2026-11-29, tested | `duplicate_parameter_names_are_not_well_formed`, `fold_index_equal_to_its_accumulator_is_not_well_formed`, `non_canonical_literal_key_is_not_well_formed`. The oracle checks them before any step runs and reports a violation; its admission helper does not check them |
 | A loop of zero rounds needs no round price (3.6) | Adopted, tested | `loop_of_zero_rounds_needs_no_round_price` |
 | Key adapter (2.8) | Adopted 2026-11-29 (ADR-0003), tested | `non_canonical_literal_key_is_not_well_formed`, `non_canonical_rendered_key_is_a_violation`, `non_scalar_key_part_is_a_violation`, `non_scalar_call_argument_is_a_violation`, `gap_a_key_value_can_add_path_components`. Not tested: canonical slots in the basis itself |
@@ -919,7 +973,7 @@ Table 11 lists what this edition does not settle. For each, two careful implemen
 
 The owner's rulings of 2026-11-29 closed three earlier rows. A violation is refused as its own host outcome (decision 5, since superseded by Echo design decision O10; Section 6.2). The host checks that a proposal's reads and writes lie inside its keys (decision 4, Section 6.2). A slot is a path of components and a key expression is a sequence of fragments (ADR-0003, Section 2.8); that row stays below for its remaining work.
 
-The questions on which the typed-atom profile's rule is not yet adopted are answered by proposed rules P1 to P7 (Section 1.5), not here; no `gap_` test pins them.
+The typed-atom profile's questions are settled by rules P1 to P7 (Section 1.5), not here.
 
 | Question | Oracle today | Pinned by |
 | --- | ---- | ---- |

@@ -20,7 +20,9 @@ versions still track specification maturity rather than a released product.
   read's operation rule, every clause cited to Table 6b, Appendix A.1 or the
   `ambyte-tariff/2` decision), TA-Obs (`too_large`, atom dependencies, encoding
   1, F4's counting rule) and TA-Viol (an adapter that delivers more than `M`).
-  Proposed, not ruled: P1 to P7, on the roles of the new values, comparison,
+  Adopted 2026-11-30 by Claude under the owner's delegation, after
+  independent counsel (codex) approved them in a third round with no MUST
+  outstanding; the owner may overrule them: P1 to P7, on the roles of the new values, comparison,
   the basis domain, a non-address read operand, version sets, a bound that is
   too low (citing Echo ruling C008 as a host-profile rule) and key coverage
   of atom dependencies. P1's admission checks are a closed list, S1 to S7,
