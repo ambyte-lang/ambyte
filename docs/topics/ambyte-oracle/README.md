@@ -36,6 +36,14 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   selected candidate reports a violation, decision O10 aborts the tick and the
   `too_large` candidate stays pending as `Aborted`. The witness for
   [ORACLE-REQ-006] has a peer that commits in the same tick.
+- **Atom dependencies in the host.** The host refuses a proposal with an atom
+  dependency as outside its keys by the dependency's variant, so even a key
+  with no components does not cover it ([ORACLE-REQ-007]).
+- **Package prefixes.** Every proper prefix of the retained package fails
+  translation as truncated CBOR ([ORACLE-REQ-008]).
+- **F5.** A charge above the admitted bound is reported with the full charge
+  and no reads or proposal, even when the run read and staged a write
+  ([ORACLE-REQ-009]).
 
 ## What is not established
 
@@ -45,3 +53,8 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   not claimed for the typed-atom profile or for `ambyte-tariff/2`.
 - The in-memory host does not settle a successful typed-atom read: a proposal
   with an atom dependency is refused as outside its keys.
+- Three behaviours are undecided and pinned by gap tests so a ruling must
+  change them: which of several violations is named, how a slot adapter whose
+  value contradicts its tag is classified, and how the host treats a repeated
+  sequence number. The specification's Table 11 lists them (test plan
+  ORACLE-TP-015 to ORACLE-TP-017).
