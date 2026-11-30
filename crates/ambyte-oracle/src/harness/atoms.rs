@@ -64,8 +64,8 @@ impl MemoryBasis {
     }
 }
 
-/// The text the host's key check uses for a read dependency: the slot, or for an atom dependency its debug
-/// form, which has no `/` and equals no slot key.
+/// The text the host reports for a read dependency: the slot, or for an atom dependency its debug form. The
+/// key checks refuse an atom dependency by its variant, never by comparing this text with a key.
 pub(super) fn key_text(dep: &ReadDep) -> String {
     dep.slot().map_or_else(|| format!("{dep:?}"), str::to_owned)
 }

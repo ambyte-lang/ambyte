@@ -20,11 +20,15 @@ pub(super) fn settle(
         Outcome::Failures(_) => return (Decision::Failed, Some(Status::Failed)),
         Outcome::Value(_) => {}
     }
-    let reads = obs.reads().iter().map(atoms::key_text);
-    let touched = reads.chain(obs.proposal().iter().map(|e| e.target.clone()));
-    if let Some(outside) = touched
+    // An atom dependency is never inside a slot key, whatever the key's text; it is refused by variant.
+    let reads = obs
+        .reads()
+        .iter()
+        .map(|d| (atoms::key_text(d), d.slot().is_some()));
+    let touched = reads.chain(obs.proposal().iter().map(|e| (e.target.clone(), true)));
+    if let Some((outside, _)) = touched
         .into_iter()
-        .find(|s| !keys.iter().any(|k| covers(k, s)))
+        .find(|(s, slot)| !slot || !keys.iter().any(|k| covers(k, s)))
     {
         return (
             Decision::RefusedOutsideKeys(outside),
