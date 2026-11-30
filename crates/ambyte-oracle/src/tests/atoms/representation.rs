@@ -1,9 +1,11 @@
 //! The typed-atom profile: `Bytes`, typed addresses, the typed atom read and encoding version 1.
 //!
-//! Oracle: the profile as `profile.rs`, `atom.rs` and `observation.rs` define it. Charges here use the flat
-//! comparison reading of tariff 1 (read 5, cmp 2, require 1), so that representation is tested apart from
-//! the pricing rule; only the specification's Table 15 vectors run under `ambyte-tariff/2`. The version-1
-//! digest literals come from `fixtures/golden_digests_v1.py`, which shares no code with `observation.rs`.
+//! Oracle: the profile as `profile.rs`, `atom.rs` and `observation.rs` define it. Most charges here use the
+//! flat comparison reading of tariff 1 (read 5, cmp 2, require 1), admitted through the test-only fixture
+//! route, so that representation is tested apart from the pricing rule. Two tests run under
+//! `ambyte-tariff/2` through public admission: the specification's Table 15 vectors and the single-root-key
+//! witness of rule P7. The version-1 digest literals come from `fixtures/golden_digests_v1.py`, which shares
+//! no code with `observation.rs`.
 
 use std::collections::BTreeMap;
 

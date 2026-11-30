@@ -78,9 +78,10 @@ impl AdmittedContext {
     ///
     /// It does not check the first profile's tariff, a host-profile pin (the API has none), the delegated
     /// budget, or Section 2.2's well-formedness rules beyond the named-`require` check and those S1 to S8
-    /// cover. Rules 6 and 7 are checked
-    /// when evaluation starts and others at firing; the oracle topic shelf lists each rule and where it is
-    /// enforced.
+    /// cover. Of those inherited rules, some are checked when evaluation starts (rules 6 and 7, and names in
+    /// scope), some at firing (the operand, condition and value types of rule 5), and some nowhere (call
+    /// arity, unique sites, rule 4's `after` names). The oracle topic shelf's table "Admission rules and
+    /// where the oracle enforces them" gives each rule and where it is enforced.
     ///
     /// # Errors
     ///
@@ -161,9 +162,9 @@ impl AdmittedContext {
     ///
     /// An evaluation entered here with a plan those checks would refuse is outside the admitted path
     /// (specification Section 1.5, "Unchecked entry"): the static rules do not govern its result, though
-    /// every firing rule still applies to what fires. The evaluator still reports a violation for a
-    /// capability the grant lacks, a basis mismatch, an unsupported version set, and well-formedness rules 6
-    /// and 7.
+    /// every firing rule still applies to what fires. Before any step, the evaluator still reports a violation
+    /// for an unsupported version set, a typed-atom construct or argument under the first profile, a
+    /// capability the grant lacks, a basis mismatch, well-formedness rules 6 and 7, and a missing argument.
     #[must_use]
     pub fn with_bound_unchecked(
         grant: BTreeSet<Capability>,

@@ -36,6 +36,9 @@ versions still track specification maturity rather than a released product.
   root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
   Typed-atom admission and the evaluator share one rule for which steps bind
   a name, and admission refuses a `require` that carries a name.
+  Branch witnesses cover S1 for a slot write, S3 for an `if` condition and S8
+  for an address in a list literal; the role-walk branches still without a
+  witness are named in P1's rule record and in #390.
   The typed-atom run-time rules apply only under that profile; under the first
   profile the evaluator keeps its earlier results, also for a value a
   mistagged slot delivers. `AdmittedContext::admit` enforces rule P5's tariff

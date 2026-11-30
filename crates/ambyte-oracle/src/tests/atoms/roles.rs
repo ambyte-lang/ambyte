@@ -1,5 +1,6 @@
 //! Witnesses of the typed-atom profile's value roles and version sets: rules P1, P2, P4 and P5 of the
-//! specification's Section 1.5.
+//! specification's Section 1.5, the inherited named-`require` check and the shared binding rule, and the
+//! boundary between checked admission and the unchecked interface.
 //!
 //! Oracle: the specification's rules P1 (Tables 1i and 1j, checks S1 to S8, the loop-join rule), P2 and P4,
 //! written independently of the oracle. Every expected charge is summed by hand in a comment from Table 6
@@ -721,4 +722,66 @@ fn an_empty_named_bytes_constant_keeps_its_evident_kind() {
         admission(&plan),
         refused(RoleCheck::UnsupportedComparison, 2)
     );
+}
+
+// Branch witnesses for S1 (write), S8 (an address in a list literal) and S3 (an `if` condition).
+
+#[test]
+fn a_bytes_slot_write_is_refused_at_admission() {
+    let plan = program(
+        "bytes-slot-write",
+        &["v"],
+        region(
+            vec![step(
+                1,
+                "w",
+                Op::Write {
+                    key: vec![text("x")],
+                    value: n("v"),
+                    ty: Ty::Bytes,
+                    after: vec![],
+                },
+            )],
+            None,
+        ),
+    );
+    assert_eq!(
+        admission_with_slots(&plan),
+        refused(RoleCheck::BytesSlotType, 1)
+    );
+}
+
+#[test]
+fn a_list_constant_holding_an_address_is_refused_at_admission() {
+    let at = address(1, 2, DOCUMENT);
+    let plan = program(
+        "address-list",
+        &[],
+        region(
+            vec![step(
+                1,
+                "k",
+                Op::Const(Value::List(vec![Value::Address(at)])),
+            )],
+            Some("k"),
+        ),
+    );
+    assert_eq!(admission(&plan), refused(RoleCheck::NewKindListElement, 1));
+}
+
+#[test]
+fn a_typed_read_value_as_an_if_condition_is_refused_at_admission() {
+    let arm = || region(vec![], None);
+    let plan = program(
+        "read-as-if-condition",
+        &["address"],
+        region(
+            vec![
+                step(1, "v", read_atom("address")),
+                step(2, "picked", Op::If(n("v"), arm(), arm())),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(admission(&plan), refused(RoleCheck::NewKindCondition, 2));
 }
