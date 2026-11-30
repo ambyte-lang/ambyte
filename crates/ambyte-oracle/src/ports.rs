@@ -25,9 +25,12 @@ pub enum SlotRead {
 pub enum AtomRead {
     /// The warp has no atom at that node. The core records this as an absence dependency.
     Absent,
+    /// The node holds an attachment that is not an atom.
+    NotAtom,
     /// The node holds an atom of another type than the address asks for.
     OtherType,
-    /// The node holds an atom of the asked type that is longer than the bound. Its bytes are not delivered.
+    /// The node holds an atom of the asked type that is longer than the bound: the language failure
+    /// `too_large`. Its bytes are not delivered.
     Exceeds,
     /// The atom's payload, no longer than the bound.
     Payload(Vec<u8>),
@@ -41,8 +44,9 @@ pub trait Basis {
     fn read_slot(&self, key: &str) -> SlotRead;
     /// Read the atom at one typed address, delivering at most `max_bytes` bytes of payload.
     ///
-    /// An adapter must answer [`AtomRead::Exceeds`] without materialising a longer payload. The core checks
-    /// the delivered length again, so an adapter that breaks this cannot produce a successful read.
+    /// An adapter checks in order: absent, not an atom, other type, longer than `max_bytes`. It must answer
+    /// [`AtomRead::Exceeds`] without materialising a longer payload. The core checks the delivered length
+    /// again: an adapter that delivers more is the violation `AdapterExceededBound`, never a read.
     fn read_atom(&self, address: &TypedAddress, max_bytes: u64) -> AtomRead;
 }
 

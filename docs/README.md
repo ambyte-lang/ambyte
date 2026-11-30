@@ -83,6 +83,8 @@ The current specification set is:
   error design, I/O boundary, dependency, generated-artifact, and review policy.
 - [Admission Topic](./topics/admission/): typed Gate C admission-boundary checks
   for Edict-owned artifact and invocation evidence semantics.
+- [Ambyte Reference Oracle Topic](./topics/ambyte-oracle/): the oracle's
+  typed-atom profile under the published `ambyte-tariff/2`.
 - [Assurance Topic](./topics/assurance/): optional, hash-bound HOLMES, Watson,
   and Moriarty evidence references at the contract-bundle boundary.
 - [Authority Facts Topic](./topics/authority-facts/): JSON and canonical-CBOR

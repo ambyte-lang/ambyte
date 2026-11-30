@@ -7,10 +7,11 @@
 //!
 //! Oracle: the expected plan and metadata were read by hand from an independent dump of the package (a
 //! separate CBOR reader), not from the translator's output. The package pin is Echo's own recorded pin.
-//! Charges use the test coefficients a = 7, b = 3 with cmp 2 and require 1.
+//! Charges use the published `ambyte-tariff/2` (a = 5, b = 1, cmp 2, require 1); Table 3 of
+//! `docs/design/ambyte-tariff-2-decision.md` gives the same sums.
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, test_tariff, typed_atom_versions, Want,
+    address, admit, atoms, bytes, check_fields, grant, published, typed_atom_versions, Want,
     DOCUMENT,
 };
 use crate::context::{AdmissionError, AdmittedContext};
@@ -199,41 +200,70 @@ fn keeps_declared_bounds_failure_coordinates_and_versions() {
     );
 }
 
-#[test]
-fn translated_plan_reads_five_bytes_under_the_draft_tariff() {
-    let plan = retained().plan;
-    let at = address(1, 2, DOCUMENT);
-    let ctx = admit(&plan, test_tariff());
-    // bound: read 7 + 1,048,576 * 3 = 3,145,735, cmp 2, require 1: 3,145,738
-    assert_eq!(ctx.static_bound(), 3_145_738);
-    // charge: read 7 + 5*3 = 22, cmp 2, require 1: 25
-    let want = Want {
-        outcome: Outcome::Value(bytes(b"alpha")),
-        reads: vec![ReadDep::Atom(at)],
-        charge: 25,
-    };
-    let inv = invocation(
+/// The retained plan's invocation against basis 0.
+fn retained_args(at: crate::atom::TypedAddress, expected: &[u8]) -> crate::Invocation {
+    invocation(
         &[
             ("arg.0.address", Value::Address(at)),
-            ("arg.0.expected", bytes(b"alpha")),
+            ("arg.0.expected", bytes(expected)),
         ],
         0,
-    );
-    assert_eq!(
-        check_fields(&plan, &ctx, &atoms(&[(at, b"alpha")]), &inv, &want),
-        Ok(())
-    );
+    )
+}
+
+#[test]
+fn translated_plan_is_bounded_at_1_048_584_under_the_published_tariff() {
+    let plan = retained().plan;
+    // bound: read 5 + 1,048,576 * 1 = 1,048,581, cmp 2, require 1: 1,048,584
+    assert_eq!(admit(&plan, published()).static_bound(), 1_048_584);
+}
+
+/// The retained plan delivering `stored`, equal to the expected value, under the published tariff.
+fn retained_delivers(stored: &[u8], charge: u64) -> Result<(), String> {
+    let plan = retained().plan;
+    let at = address(1, 2, DOCUMENT);
+    let want = Want {
+        outcome: Outcome::Value(bytes(stored)),
+        reads: vec![ReadDep::Atom(at)],
+        charge,
+    };
+    let ctx = admit(&plan, published());
+    check_fields(
+        &plan,
+        &ctx,
+        &atoms(&[(at, stored)]),
+        &retained_args(at, stored),
+        &want,
+    )
+}
+
+#[test]
+fn translated_plan_reads_five_bytes_for_13() {
+    // charge: read 5 + 5*1 = 10, cmp 2, require 1: 13
+    assert_eq!(retained_delivers(b"alpha", 13), Ok(()));
+}
+
+#[test]
+fn translated_plan_reads_one_byte_for_9() {
+    // charge: read 5 + 1*1 = 6, cmp 2, require 1: 9
+    assert_eq!(retained_delivers(b"a", 9), Ok(()));
+}
+
+#[test]
+fn translated_plan_reads_an_empty_value_for_8() {
+    // charge: read 5 + 0*1 = 5, cmp 2, require 1: 8
+    assert_eq!(retained_delivers(b"", 8), Ok(()));
 }
 
 #[test]
 fn translated_plan_fails_at_the_read_site_for_an_absent_atom() {
     let plan = retained().plan;
     let at = address(1, 2, DOCUMENT);
-    // charge: read attempt 7; the comparison and the guard are inactive
+    // charge: read attempt 5; the comparison and the guard are inactive: 5
     let want = Want {
         outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::Missing)]),
         reads: vec![ReadDep::AtomAbsent(at)],
-        charge: 7,
+        charge: 5,
     };
     let inv = invocation(
         &[
@@ -242,7 +272,7 @@ fn translated_plan_fails_at_the_read_site_for_an_absent_atom() {
         ],
         0,
     );
-    let ctx = admit(&plan, test_tariff());
+    let ctx = admit(&plan, published());
     assert_eq!(check_fields(&plan, &ctx, &atoms(&[]), &inv, &want), Ok(()));
 }
 

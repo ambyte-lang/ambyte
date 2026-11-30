@@ -1,9 +1,11 @@
 //! Typed-atom tests (W9 Stage A): the typed-atom profile, read pricing, the witnesses of the pricing
 //! decision's Table 4 and their mutants.
 //!
-//! Oracle: `docs/design/ambyte-w9-read-pricing-decision.md` (Tables 1 and 4) for the pricing rule, and the
-//! oracle's own profile definition for representation. Every expected charge is summed by hand in a comment
-//! from the full event inventory; no test calls the tariff or the bound to compute an expectation.
+//! Oracle: `docs/design/ambyte-w9-read-pricing-decision.md` (Tables 1 and 4) for the form of the read price,
+//! `docs/design/ambyte-tariff-2-decision.md` (Tables 1, 3 and 4) for the published prices and the reads that
+//! deliver nothing, and the oracle's own profile definition for representation. Every expected charge is
+//! summed by hand in a comment from the full event inventory; no test calls the tariff or the bound to
+//! compute an expectation.
 //!
 //! The witness check compares each observation field separately and names every field that differs, so a
 //! mutant test can require that one named assertion, and no other, catches it.
@@ -65,13 +67,18 @@ pub(crate) fn admit(plan: &Program, tariff: Tariff) -> AdmittedContext {
         .expect("typed-atom plans admit")
 }
 
-/// TEST COEFFICIENTS, not a decision: lookup fee `a = 7`, byte price `b = 3`. The real coefficients are
-/// Stage B work. These are chosen so that no expected charge can coincide with tariff 1's flat read price
-/// of 5 or with a payload length: a successful read costs at least 7, and 7 + 3n is never n or 5.
+/// The published tariff `ambyte-tariff/2`: read `5 + n`, bound `5 + M`, cmp 2, require 1, const 1.
+pub(crate) fn published() -> Tariff {
+    Tariff::ambyte_v2()
+}
+
+/// TEST COEFFICIENTS, NOT THE PUBLISHED TARIFF: lookup fee `a = 7`, byte price `b = 3`. Chosen so that no
+/// charge can coincide with the flat read price of 5 or with a payload length: 7 + 3n is never n or 5.
 pub(crate) const TEST_A: u64 = 7;
 pub(crate) const TEST_B: u64 = 3;
 
-/// The draft tariff 2 structure under the test coefficients; cmp is 2 and require 1, carried from tariff 1.
+/// NOT THE PUBLISHED TARIFF: the draft structure of tariff 2 under the test coefficients, for discriminating
+/// tests only.
 pub(crate) fn test_tariff() -> Tariff {
     Tariff::draft_v2(ReadCoefficients::new(TEST_A, TEST_B).expect("positive test coefficients"))
 }

@@ -1,20 +1,20 @@
-//! The structure of the adopted read price: `a + b*n` delivered, `a` for an attempt without payload, nothing
-//! for an inactive read, and a bound of `a + b*M`.
+//! The read price of the published `ambyte-tariff/2`: `5 + n` delivered, 5 for an attempt without payload,
+//! nothing for an inactive read, and a bound of `5 + M`; and the published table itself.
 //!
-//! Oracle: Table 1 of the W9 read pricing decision. Charges use the test coefficients a = 7, b = 3 and the
-//! prices carried from tariff 1 (const 1, cmp 2, require 1), summed by hand in each comment.
+//! Oracle: Table 1 of `docs/design/ambyte-tariff-2-decision.md`. Charges use a = 5, b = 1 and the prices
+//! carried from tariff 1 (const 1, cmp 2, require 1), summed by hand in each comment. Tests that use the
+//! draft under the test coefficients a = 7, b = 3 say so in their name: they are not the published tariff.
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, observe, read_guard, read_only, test_tariff,
-    typed_atom_versions, Want, DOCUMENT,
+    address, admit, atoms, bytes, check_fields, grant, published, read_guard, read_only,
+    test_tariff, typed_atom_versions, Want, DOCUMENT,
 };
 use crate::atom::TypedAddress;
 use crate::context::{AdmissionError, AdmittedContext};
-use crate::ir::{Op, Site, Value};
-use crate::observation::{FailureCode, Outcome, ReadDep, Violation};
-use crate::ports::{AtomRead, Basis, BasisId, SlotRead};
+use crate::ir::{IntTy, Op, Value};
+use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::static_bound::{program_bound, Bound, BoundError};
-use crate::tariff::{ReadCoefficients, Tariff, ZeroCoefficient};
+use crate::tariff::{AtomReadPrice, Primitive, ReadCoefficients, Tariff, ZeroCoefficient};
 use crate::tests::{invocation, n, occ, program, region, step};
 
 fn at() -> TypedAddress {
@@ -28,16 +28,16 @@ fn read_at(target: TypedAddress) -> crate::Invocation {
 #[test]
 fn successful_read_costs_the_lookup_plus_each_delivered_byte() {
     let plan = read_only(8);
-    // charge: one read of 5 bytes, a + 5b = 7 + 15 = 22
+    // charge: one read of 5 bytes, a + 5b = 5 + 5 = 10
     let want = Want {
         outcome: Outcome::Value(bytes(b"alpha")),
         reads: vec![ReadDep::Atom(at())],
-        charge: 22,
+        charge: 10,
     };
     let basis = atoms(&[(at(), b"alpha")]);
     let got = check_fields(
         &plan,
-        &admit(&plan, test_tariff()),
+        &admit(&plan, published()),
         &basis,
         &read_at(at()),
         &want,
@@ -48,15 +48,15 @@ fn successful_read_costs_the_lookup_plus_each_delivered_byte() {
 #[test]
 fn missing_read_costs_the_lookup_only() {
     let plan = read_only(8);
-    // charge: one attempt that delivered nothing, a = 7
+    // charge: one attempt that delivered nothing, a = 5
     let want = Want {
         outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::Missing)]),
         reads: vec![ReadDep::AtomAbsent(at())],
-        charge: 7,
+        charge: 5,
     };
     let got = check_fields(
         &plan,
-        &admit(&plan, test_tariff()),
+        &admit(&plan, published()),
         &atoms(&[]),
         &read_at(at()),
         &want,
@@ -68,16 +68,16 @@ fn missing_read_costs_the_lookup_only() {
 fn wrong_type_read_costs_the_lookup_only() {
     let asked = address(1, 2, 0xEE);
     let plan = read_only(8);
-    // charge: one attempt that delivered nothing, a = 7; the 5 stored bytes are not charged
+    // charge: one attempt that delivered nothing, a = 5; the 5 stored bytes are not charged
     let want = Want {
         outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::WrongType)]),
         reads: vec![ReadDep::Atom(asked)],
-        charge: 7,
+        charge: 5,
     };
     let basis = atoms(&[(at(), b"alpha")]);
     let got = check_fields(
         &plan,
-        &admit(&plan, test_tariff()),
+        &admit(&plan, published()),
         &basis,
         &read_at(asked),
         &want,
@@ -112,7 +112,7 @@ fn inactive_read_costs_nothing_and_records_no_dependency() {
     let basis = atoms(&[(at(), b"alpha")]);
     let got = check_fields(
         &plan,
-        &admit(&plan, test_tariff()),
+        &admit(&plan, published()),
         &basis,
         &read_at(at()),
         &want,
@@ -122,23 +122,23 @@ fn inactive_read_costs_nothing_and_records_no_dependency() {
 
 #[test]
 fn bound_prices_a_read_at_its_declared_maximum() {
-    // bound, M = 8: read a + 8b = 7 + 24 = 31, cmp 2, require 1: 34. Three steps can fail.
-    // bound, M = 16: read 7 + 48 = 55, cmp 2, require 1: 58.
-    let bound = |max| program_bound(&read_guard(max), &test_tariff());
+    // bound, M = 8: read a + 8b = 5 + 8 = 13, cmp 2, require 1: 16. Three steps can fail.
+    // bound, M = 16: read 5 + 16 = 21, cmp 2, require 1: 24.
+    let bound = |max| program_bound(&read_guard(max), &published());
     let expect = |charge| {
         Ok(Bound {
             charge,
             failures: 3,
         })
     };
-    assert_eq!((bound(8), bound(16)), (expect(34), expect(58)));
+    assert_eq!((bound(8), bound(16)), (expect(16), expect(24)));
 }
 
 #[test]
 fn bound_that_overflows_is_refused_at_admission() {
     let plan = read_only(u64::MAX);
     assert_eq!(
-        AdmittedContext::admit(&plan, grant(), typed_atom_versions(), test_tariff()),
+        AdmittedContext::admit(&plan, grant(), typed_atom_versions(), published()),
         Err(AdmissionError::Bound(BoundError::Overflow))
     );
 }
@@ -152,6 +152,28 @@ fn coefficients_must_both_be_positive() {
     );
 }
 
+/// NOT THE PUBLISHED TARIFF. Under a = 7, b = 3 a five-byte read costs 22, which neither a swapped pair
+/// (3 + 7*5 = 38) nor a flat price gives: the lookup fee and the byte price are applied apart.
+#[test]
+fn draft_under_test_coefficients_prices_the_lookup_and_the_bytes_apart() {
+    let plan = read_only(8);
+    // charge: one read of 5 bytes, a + 5b = 7 + 15 = 22
+    let want = Want {
+        outcome: Outcome::Value(bytes(b"alpha")),
+        reads: vec![ReadDep::Atom(at())],
+        charge: 22,
+    };
+    let basis = atoms(&[(at(), b"alpha")]);
+    let got = check_fields(
+        &plan,
+        &admit(&plan, test_tariff()),
+        &basis,
+        &read_at(at()),
+        &want,
+    );
+    assert_eq!(got, Ok(()));
+}
+
 #[test]
 fn draft_tariff_names_itself_a_draft_with_its_coefficients() {
     assert_eq!(
@@ -162,35 +184,86 @@ fn draft_tariff_names_itself_a_draft_with_its_coefficients() {
     assert_ne!(Tariff::draft_v2(other), test_tariff());
 }
 
-/// An adapter that breaks the port's rule: it delivers every stored byte, whatever the bound.
-#[derive(Debug)]
-struct Unbounded(Vec<u8>);
-
-impl Basis for Unbounded {
-    fn id(&self) -> BasisId {
-        BasisId(0)
-    }
-    fn read_slot(&self, _key: &str) -> SlotRead {
-        SlotRead::Absent
-    }
-    fn read_atom(&self, _address: &TypedAddress, _max_bytes: u64) -> AtomRead {
-        AtomRead::Payload(self.0.clone())
-    }
+/// Every primitive of the vocabulary. The match has no wildcard, so a new primitive does not compile until
+/// it is listed here and the coverage test below sees it.
+fn every_primitive() -> Vec<Primitive> {
+    let listed = |p: Primitive| match p {
+        Primitive::Const
+        | Primitive::Arith(IntTy::I8 | IntTy::U64)
+        | Primitive::Cmp
+        | Primitive::Fail
+        | Primitive::Require
+        | Primitive::Branch
+        | Primitive::LoopRound
+        | Primitive::Call
+        | Primitive::ReadSlot
+        | Primitive::Has
+        | Primitive::Write
+        | Primitive::ReadAtom => p,
+    };
+    [
+        Primitive::Const,
+        Primitive::Arith(IntTy::I8),
+        Primitive::Arith(IntTy::U64),
+        Primitive::Cmp,
+        Primitive::Fail,
+        Primitive::Require,
+        Primitive::Branch,
+        Primitive::LoopRound,
+        Primitive::Call,
+        Primitive::ReadSlot,
+        Primitive::Has,
+        Primitive::Write,
+        Primitive::ReadAtom,
+    ]
+    .into_iter()
+    .map(listed)
+    .collect()
 }
 
 #[test]
-fn payload_longer_than_the_maximum_is_never_a_successful_read() {
-    let plan = read_only(8);
-    let basis = Unbounded(b"nine byte".to_vec());
-    let got = observe(&plan, &admit(&plan, test_tariff()), &basis, &read_at(at()))
-        .expect("one observation");
-    let violation = Violation::AtomExceedsBound {
-        site: Site(1),
-        max_bytes: 8,
-    };
-    // A violation that stops a run reports no charge and no reads.
+fn published_tariff_2_is_named_ambyte_tariff_2() {
+    assert_eq!(Tariff::ambyte_v2().version(), "ambyte-tariff/2");
+}
+
+#[test]
+fn published_tariff_2_leaves_no_primitive_unpriced() {
+    let tariff = Tariff::ambyte_v2();
+    let unpriced: Vec<Primitive> = every_primitive()
+        .into_iter()
+        .filter(|p| match p {
+            Primitive::ReadAtom => tariff.atom_read().is_none(),
+            _ => tariff.price(*p).is_none(),
+        })
+        .collect();
+    assert_eq!(unpriced, []);
+}
+
+/// Oracle: Table 1 of `docs/design/ambyte-tariff-2-decision.md`, copied by hand.
+#[test]
+fn published_tariff_2_carries_the_twelve_prices_of_tariff_1_and_reads_at_5_plus_1_per_byte() {
+    let tariff = Tariff::ambyte_v2();
+    let table = [
+        (Primitive::Const, 1),
+        (Primitive::Arith(IntTy::I8), 2),
+        (Primitive::Arith(IntTy::U64), 3),
+        (Primitive::Cmp, 2),
+        (Primitive::Fail, 1),
+        (Primitive::Require, 1),
+        (Primitive::Branch, 2),
+        (Primitive::LoopRound, 1),
+        (Primitive::Call, 4),
+        (Primitive::ReadSlot, 5),
+        (Primitive::Has, 4),
+        (Primitive::Write, 6),
+    ];
     assert_eq!(
-        (got.outcome(), got.reads(), got.charge()),
-        (&Outcome::Violation(violation), [].as_slice(), 0)
+        table.map(|(p, _)| tariff.price(p)),
+        table.map(|(_, price)| Some(price))
+    );
+    let read = ReadCoefficients::new(5, 1).expect("positive");
+    assert_eq!(
+        tariff.atom_read(),
+        Some(AtomReadPrice::LookupAndPayload(read))
     );
 }

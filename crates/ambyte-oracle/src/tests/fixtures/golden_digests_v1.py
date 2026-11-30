@@ -49,6 +49,10 @@ VECTORS = [
         "value address(1,2,3); no reads; C = 0",
         enc(b"\x00" + value_address(address(1, 2, 3)), [], [], 0),
     ),
+    (
+        "failure ((), 1, ()) too_large; read atom(1,2,3); C = 5",
+        enc(b"\x01" + seq([identity([], 1, []) + b"\x06"]), [], [b"\x02" + address(1, 2, 3)], 5),
+    ),
 ]
 
 if __name__ == "__main__":

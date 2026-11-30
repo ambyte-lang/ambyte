@@ -98,6 +98,8 @@ The tariff prices named charged events, adopted by the owner on 2026-11-27 (ruli
 
 _Table 1. The tariff. Inactive arms and blocked dependents incur nothing; the static bound counts the same events at their admitted maximum multiplicities (larger arm, all rounds)._
 
+The published `ambyte-tariff/2` of the typed-atom profile carries these twelve prices unchanged and adds the typed atom read, priced by the payload bytes it delivers ([Typed atoms and read pricing](#typed-atoms-and-read-pricing-w9-stage-a)).
+
 The prices are arbitrary but fixed and live in the versioned table, so a test can state a charge without calling the tariff.
 
 ## Witnesses
@@ -145,7 +147,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 130 tests pass (2026-11-29, after the review rulings and W9 Stage A; the suite was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
+All 144 tests pass (2026-11-29, after `ambyte-tariff/2`; the suite was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -154,7 +156,7 @@ All 130 tests pass (2026-11-29, after the review rulings and W9 Stage A; the sui
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
 | Review witnesses (2026-11-29), described in [Review witnesses](#review-witnesses) | 24 | Pass |
-| Typed atoms, read pricing and the package translator (W9 Stage A) | 56 | Pass |
+| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 66 | Pass |
 
 _Table 4. Test results from `cargo test -p ambyte-oracle`._
 
@@ -231,8 +233,8 @@ Some parts of the contract are outside this oracle, and its results say nothing 
 | --- | --- |
 | Node creation and D5 (identical content-addressed creations conflict) | Not modelled |
 | Closure or graph traversal reads | Not modelled; the plan representation has none |
-| W9, one field read costed by model, compiler and Echo | Outstanding. The oracle side exists (typed-atom profile, draft tariff 2 structure, witnesses, translator); no compiler bound and no Echo run has been compared with it |
-| A node attachment that is not an atom (Echo's `echo.atom-required/v1`) | Not modelled; the translator keeps the authored coordinate |
+| W9, one field read costed by model, compiler and Echo | Outstanding. The oracle side exists (typed-atom profile, the published `ambyte-tariff/2`, witnesses, translator); no compiler bound and no Echo run has been compared with it |
+| A node attachment that is not an atom (Echo's `echo.atom-required/v1`) | Modelled only as a case of the memory basis: the read fails with `wrong_type`. Its content is not modelled; the translator keeps the authored coordinate |
 | Host settlement of a typed-atom plan | Not modelled; a proposal with an atom dependency is refused as outside its keys |
 
 _Table 8. Unmodelled parts. Each needs its own witnesses before the oracle can speak to it._
@@ -272,42 +274,49 @@ _Table 10. Pinned gaps. Four earlier gaps were settled by owner rulings on 2026-
 
 ## Typed atoms and read pricing (W9 Stage A)
 
-These witnesses are the acceptance target a runtime must pass: a runtime conforms on this slice when, for the same plan, input and stored atoms, it reports the outcome, failure occurrences, read dependencies and charge that the witnesses in `src/tests/atoms/witnesses.rs` state. Nothing here says any runtime does. No Echo run and no compiler bound has been compared with these values, the numerical coefficients are not chosen, and W9 is not passed. This section was written by an agent on 2026-11-29 and has not been reviewed by a human.
+These witnesses are the acceptance target a runtime must pass: a runtime conforms on this slice when, for the same plan, input and stored atoms, it reports the outcome, failure occurrences, read dependencies and charge that the witnesses in `src/tests/atoms/witnesses.rs` state. Nothing here says any runtime does. No Echo run and no compiler bound has been compared with these values, and W9 is not passed. The prices are those of the published `ambyte-tariff/2` ([decision record](../../docs/design/ambyte-tariff-2-decision.md)). This section was written by an agent on 2026-11-29 and has not been reviewed by a human.
 
 Stage A follows the owner's [W9 read pricing decision](../../docs/design/ambyte-w9-read-pricing-decision.md). It adds four things to the oracle.
 
 **A second profile.** `Bytes` values, typed addresses and the typed atom read are a new version of the plan format (2), the primitive semantics (2) and the observation encoding (1), pinned together by three entries of the context's semantic versions (`src/profile.rs`). The first profile rejects every one of these constructs, and a typed-atom observation has its own digest domain, so the 74 earlier tests and the Appendix A vectors are unchanged. A typed address is three 32-byte identities (warp, node, atom type), ordered in that sequence, and a read dependency carries the whole address. The specification records the profile after its Table 2 and in Appendix A.1.
 
-**The structure of tariff 2, with no number decided.** `Tariff::draft_v2` takes the two coefficients as parameters. Table 11 gives the rule. `ambyte-oracle-tariff/1` is unchanged and prices no atom read, so a typed-atom plan is not admissible under it.
+**The published tariff `ambyte-tariff/2`.** `Tariff::ambyte_v2` is the one constructor; its identifier is exactly `ambyte-tariff/2`. It carries the twelve prices of `ambyte-oracle-tariff/1` (Table 1) unchanged and prices a typed atom read at lookup fee `a = 5` and `b = 1` per delivered payload byte, in tariff units. Table 11 gives the read rule. `ambyte-oracle-tariff/1` is unchanged and prices no atom read, so a typed-atom plan is not admissible under it. The parameterised `Tariff::draft_v2` exists only under `cfg(test)`, for discriminating tests that say they are not the published tariff. A test fails if the published tariff leaves any primitive unpriced.
 
 | Read event | Charge | Bound |
 | --- | --- | --- |
-| Successful read of `n` payload bytes, declared maximum `M` | `a + b*n` | `a + b*M` |
-| Missing atom, or an atom of another type | `a` | `a + b*M` |
-| Read made inactive by a failed guard or input | 0 | `a + b*M` |
-| Stored value longer than `M` | Violation, reported alone | Not applicable |
+| Successful read of `n` payload bytes, declared maximum `M` | `5 + n` | `5 + M` |
+| Missing: no node or no attachment. Failure `missing`, dependency `atom_absent(address)` | 5 | `5 + M` |
+| An attachment that is not an atom, or an atom of another type. Failure `wrong_type`, dependency `atom(address)` | 5 | `5 + M` |
+| An atom of the right type longer than `M`. Failure `too_large`, dependency `atom(address)` | 5 | `5 + M` |
+| Read made inactive by a failed guard or input | 0 | `5 + M` |
+| An adapter delivers more than `M` bytes | Violation `AdapterExceededBound`, reported alone with no reads and a charge of 0 | Not applicable |
 
-_Table 11. The draft read price. `a` is the lookup fee and `b` the price per delivered byte; both must be positive. Every other price is carried from tariff 1 as a placeholder._
+_Table 11. The read price of `ambyte-tariff/2`. A read checks in order: missing, not an atom, wrong type, too large. A read that delivers nothing makes the sites that depend on it inactive. `too_large` is failure tag `06` of observation encoding 1 only._
 
-**Eleven witnesses and three mutants.** The witnesses are the vectors of the decision's Table 4, under test coefficients `a = 7` and `b = 3`. These are labelled test values, chosen so that no charge can equal tariff 1's flat read price of 5 or a payload length. Each expected charge and bound is summed by hand from the event inventory in a comment. Table 12 lists them for the guarded read (a read, `actual == expected`, a guard), whose bound is `(7 + 3M) + 2 + 1`.
+**Fourteen witnesses and three mutants.** The witnesses are the vectors of the W9 decision's Table 4 and the cases of the tariff 2 record's Table 4, under the published prices. Each expected charge and bound is summed by hand from the event inventory in a comment. Table 12 lists them for the guarded read (a read, `actual == expected`, a guard), whose bound is `(5 + M) + 2 + 1`. Under these prices the empty-value charge, 8, equals the charge of the flat reading of tariff 1; the one-byte and five-byte witnesses tell the two apart.
 
 | Witness | Outcome and dependency | Charge | Bound |
 | --- | --- | --- | --- |
-| `M` = 8, `n` = 1 | Value; atom | 13 | 34 |
-| `M` = 8, `n` = 5 | Value; atom | 25 | 34 |
-| `M` = 16, `n` = 5 | Value; atom | 25 | 58 |
-| Empty value | Value; atom | 10 | 34 |
-| Missing atom | Failure `missing` at the read; atom absent | 7 | 34 |
-| Atom of another type | Failure `wrong_type` at the read; atom | 7 | 34 |
-| `n` = `M` = 8 | Value; atom | 34 | 34 |
-| `n` = 9, `M` = 8 | Violation; no reads | 0 | 34 |
-| Two reads of one atom | Value; one atom dependency | 47 | 65 |
-| Read, then a failed guard | Failure `require` at the guard; atom | 25 | 34 |
-| Identical payloads at two addresses | Value; the atom at the address read | 25 | 34 |
+| `M` = 8, `n` = 1 | Value; atom | 9 | 16 |
+| `M` = 8, `n` = 5 | Value; atom | 13 | 16 |
+| `M` = 16, `n` = 5 | Value; atom | 13 | 24 |
+| Empty value | Value; atom | 8 | 16 |
+| Missing atom | Failure `missing` at the read; atom absent | 5 | 16 |
+| Atom of another type | Failure `wrong_type` at the read; atom | 5 | 16 |
+| `n` = `M` = 8 | Value; atom | 16 | 16 |
+| Right type, 9 bytes, `M` = 8 | Failure `too_large` at the read; atom | 5 | 16 |
+| Another type, 9 bytes, `M` = 8 | Failure `wrong_type` at the read; atom | 5 | 16 |
+| An attachment that is not an atom | Failure `wrong_type` at the read; atom | 5 | 16 |
+| Two reads of one atom | Value; one atom dependency | 23 | 29 |
+| Read, then a failed guard | Failure `require` at the guard; atom | 13 | 16 |
+| Identical payloads at two addresses | Value; the atom at the address read | 13 | 16 |
+| An adapter that delivers 9 bytes, `M` = 8 | Violation `AdapterExceededBound`; no reads | 0 | 16 |
 
-_Table 12. The read-pricing witnesses under the test coefficients. Each runs under the eight schedules and compares outcome, proposal, reads, charge and bound separately._
+_Table 12. The read-pricing witnesses under `ambyte-tariff/2`. Each runs under the eight schedules and compares outcome, proposal, reads, charge and bound separately._
 
-Three test-only faults calibrate them, and each is caught by a named assertion. Charging the declared maximum instead of the delivered bytes fails the seven witnesses that have slack, each in the charge field alone: the outcome, reads and bound still match, the mutant's charge never passes the bound, and the digest is recomputed from the mutated charge. Reading a neighbouring address fails the identical-payload witness in the reads field alone. Reporting a missing atom with the wrong code fails only the absent-address witness, in the outcome field alone.
+A tick witness settles two candidates: one whose read meets a stored value over its maximum, and a constant plan. The oversize read settles as a terminal language failure, so O10 does not abort the tick and the other candidate commits.
+
+Three test-only faults calibrate them, and each is caught by a named assertion. The adapter-breach witness is outside the mutant suite, because its adapter ignores the address the core asks for. Charging the declared maximum instead of the delivered bytes fails the seven witnesses that have slack, each in the charge field alone: the outcome, reads and bound still match, the mutant's charge never passes the bound, and the digest is recomputed from the mutated charge. Reading a neighbouring address fails the identical-payload witness in the reads field alone. Reporting a missing atom with the wrong code fails only the absent-address witness, in the outcome field alone.
 
 **A translator from the retained package.** `package::translate` reads Echo's retained `node-atom-read` package with its own decoder for the canonical CBOR subset the package uses. The oracle still depends on no compiler or Echo crate; a small decoder was chosen over a dependency so that the oracle stays an independent implementation. The translator handles the constructs of that one program and returns an error for anything else. It takes the expected package digest from the caller, because it reads only the envelope, the target IR, the core types and the target configuration. Table 13 records the package.
 
@@ -323,23 +332,18 @@ Three test-only faults calibrate them, and each is caught by a named assertion. 
 
 _Table 13. The retained package and its pins. The test `fixture_is_the_pinned_package` recomputes both digests of the bytes._
 
-The translated plan has three sites, each tied to the artifact's own occurrence: the read `replaceRange.step.0` with declared maximum 1,048,576, and the comparison and the guard of `replaceRange.require.0`. Under the test coefficients its bound is 3,145,738, a five-byte read costs 25 and an absent atom 7. The translation also keeps what the oracle has no event for: the two field projections of the input, which become parameters, the application basis expression, the authored failure coordinates, and the declared ceilings (`max_steps` 1,048,576). Those ceilings are limits the author declared; the package contains no computed bound.
+The translated plan has three sites, each tied to the artifact's own occurrence: the read `replaceRange.step.0` with declared maximum 1,048,576, and the comparison and the guard of `replaceRange.require.0`. Under `ambyte-tariff/2` its bound is `(5 + 1,048,576) + 2 + 1 = 1,048,584`; a five-byte value equal to the expected value costs 13, a one-byte value 9, an empty value 8, and a read that delivers nothing 5. The package's `max_steps` is the author's ceiling on Echo's step meter, not the delegated budget `B`. The translation also keeps what the oracle has no event for: the two field projections of the input, which become parameters, the application basis expression, the authored failure coordinates, and the declared ceilings (`max_steps` 1,048,576). Those ceilings are limits the author declared; the package contains no computed bound.
 
 ### Open decisions
 
-Each item below belongs to the owner. The oracle's present behaviour is stated so that a ruling can change it deliberately.
+Each item below belongs to the owner. The oracle's present behaviour is stated so that a ruling can change it deliberately. The [tariff 2 decision record](../../docs/design/ambyte-tariff-2-decision.md) decided the earlier rows on the coefficients, the other prices of tariff 2, a stored value longer than `M`, the dependency of a wrong-type read, the not-an-atom case, and whether the input's field projections and the application basis selection are charged events (they are not).
 
 | Decision | What the oracle does now |
 | --- | --- |
-| The coefficients `a` and `b` (Stage B) | None chosen; tests use 7 and 3 as labelled test values |
-| The prices of every other event in tariff 2 | Carried from tariff 1 as placeholders |
-| A stored value longer than `M`: violation or language failure, with what precedence, dependency and charge | Violation, reported alone with no reads and a charge of 0; type is checked before length. The package authors a failure coordinate for this case (`text.FactMalformed`), which a violation does not use |
-| The dependency of a wrong-type read | `atom(address)` with the type that was asked, as a wrong-type slot read records `slot` |
-| Whether the input's field projections and the application basis expression are charged events | Not events: projections become parameters and the basis expression is kept but not evaluated |
 | Ordering comparisons of `Bytes` | Rejected as a violation; only equality is defined |
-| A node attachment that is not an atom | No such case in the oracle |
-| Whether the laws of the specification's Section 5 extend to the typed-atom profile | Not claimed; the proof text is untouched |
+| Whether the laws of the specification's Section 5 extend to the typed-atom profile | Not claimed; the L1 proof text is untouched |
+| Distinct codes for "not an atom" and "wrong type" | One code, `wrong_type`; a package that authors different coordinates for them needs a distinct code |
 
-_Table 14. Open decisions from Stage A._
+_Table 14. Open decisions after `ambyte-tariff/2`._
 
 The repository has no fuzzing infrastructure, so the hand-written decoder has no fuzz target. Its tests cover each rejection, lengths beyond the input, and a sweep of prefixes and single-byte changes at every seventh offset of the real package.
