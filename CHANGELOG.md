@@ -8,6 +8,22 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: Section 1.2 of the Ambyte core semantics specification now applies
+  Sections 2 to 7 to the typed-atom profile except where the new Section 1.5
+  lists a stated difference (owner decision 2026-11-30, option (a) of #386).
+  The laws and the L1 proof stay stated for the first profile; Section 1.5
+  lists each claim that rests on them as not established for the profile.
+  Table 1b classifies every section. New rules: TA-Values (`Bytes`, typed
+  addresses, equality, node attachments in the basis), E-ReadAtom (the typed
+  atom read's operation rule: missing, not an atom, other type, too large,
+  success, each with its read dependency and charge, every clause cited to
+  Table 6b, Appendix A.1 or the `ambyte-tariff/2` decision), TA-Obs
+  (`too_large`, atom dependencies and their order, encoding 1, F4) and TA-Viol
+  (an adapter that delivers more than `M`). Table 1i lists seven questions on
+  which the profile's rule is not yet stated. Table 10 records each new rule.
+  TA-Cap's sentence saying Section 1.2 stays as written is corrected. No
+  price, encoding, first-profile rule or L1 proof text changes. Refs #386.
+
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's
   delegation after independent counsel (codex) over two rounds, the first
