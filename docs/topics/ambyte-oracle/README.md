@@ -73,6 +73,38 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   and no reads or proposal, even when the run read and staged a write
   ([ORACLE-REQ-009]).
 
+## Admission rules and where the oracle enforces them
+
+This table lists every static rule of the specification that requires a typed-atom plan, or its context, to be refused before evaluation, and where the oracle enforces it. It was built by reading Sections 2 to 4 and Section 1.5 of the specification for each rule that says "admission accepts only", "refused", "not admissible", "not admitted" or "rejected", including each numbered rule of Section 2.2. Each row was then traced in `AdmittedContext::admit` and what it calls (`roles.rs`, `static_bound.rs`), in the evaluator's entry (`evaluate`, `evaluator/wellformed.rs`) and in the firing rules. Paths are under `crates/ambyte-oracle/src/`. "At admission" means `admit` refuses the plan. "At evaluation start" and "at firing" mean the plan is admitted and the evaluator reports a violation or failure. "Nowhere" means no check exists. Every row other than "at admission" or "unrepresentable" is a gap, listed in flyingrobots/amblicit#390 as G7.
+
+| Rule (specification) | Oracle enforces it | Where | Example plan showing the gap |
+| --- | --- | --- | --- |
+| 2.2 rule 1: every name in scope where used | At evaluation start, or when a nested region is entered | `evaluator/structure.rs:203` (`lookup`) | `return y` with `y` never bound |
+| 2.2 rule 1: a call passes as many arguments as its function has parameters | Nowhere; an unused missing parameter is never looked up | `evaluator/structure.rs:157` (`zip`) | `f()` calling `f(x)` whose body returns `const U64(1)`: admitted, value `U64(1)`, charge 5 |
+| 2.2 rule 2: static loop counts; acyclic call graph | Unrepresentable | `ir.rs` (`rounds: u32`; functions held by `Rc`, no cycle without interior mutability) | none |
+| 2.2 rule 3: unique sites within a body | Nowhere | none | two steps at site 1 |
+| 2.2 rule 4: every name in `after` is bound by a write | Nowhere; any bound name is accepted as an input | `ir.rs:211` (`inputs`) | a write whose `after` names a constant |
+| 2.2 rule 5: arithmetic operands of type $\tau$ | At firing (`operand_type`) | `harness.rs:149` | `b = const Bool(true)`, `arith<+, U64>(b, b)`: admitted, `operand_type` at firing |
+| 2.2 rule 5: a `require` or `if` condition is a `Bool` | At firing (violation) | `evaluator/mod.rs:366`, `:372` | `c = const U64(1)`, `require c` |
+| 2.2 rule 5: a written value of type $\tau$ | At firing (violation) | `evaluator/slots.rs:49` | `v = const Str("a")`, `write<U64>(k, v)` |
+| 2.2 rule 5: key names and call arguments of a permitted kind (Table 1j) | At firing (violation), for `Unit` and `List` | `evaluator/slots.rs:75`, `evaluator/structure.rs:149` | a key naming a loop's list |
+| 2.2 rule 6: distinct parameter names; fold index differs from accumulator | At evaluation start (violation) | `evaluator/wellformed.rs:21`, `:45`, called at `evaluator/mod.rs:109` | parameters `x, x` |
+| 2.2 rule 7: a literal-only key spells a canonical slot | At evaluation start (violation) | `evaluator/wellformed.rs:72` | `has("a//b")` |
+| 2.1 and Table 1j: arithmetic selector is `I8` or `U64` | Unrepresentable | `ir.rs` (`IntTy`) | none |
+| 3.6 (Table 6 caption): every charged event has a price | At admission | `static_bound.rs:50`, via `context.rs:126` | none |
+| L2: bound arithmetic rejects overflow | At admission | `static_bound.rs:50` | none |
+| 2.5: $U \le B$ checked at admission | Nowhere; the oracle takes no $B$ | none | any plan with a budget below its bound |
+| 3.4 and TA-Cap: needed capabilities granted | At admission (and as a violation at evaluation start) | `context.rs:131`; `evaluator/mod.rs:103` | none |
+| P5: semantic pins name a supported profile | At admission | `context.rs:110` (`Profile::of`) | none |
+| P5: a typed-atom context pins `ambyte-tariff/2` | At admission | `context.rs:119` | none |
+| P5: the first profile's set includes `ambyte-oracle-tariff/1` | Nowhere | `context.rs:111` | first-profile pins with `ambyte-tariff/2` and a constant plan: admitted |
+| P5: the host-profile pin | Nowhere; no host profile in the API | none | none expressible |
+| P3: zero or one attachment per node | Nowhere; the basis type cannot hold more | `harness/atoms.rs:25` | none expressible |
+| 2.8: every slot of an admitted basis is canonical | Nowhere | `harness.rs` (`MemoryBasis`) | a basis slot `a//b` |
+| S1 to S8 (rule P1, with P2 and P4) | At admission | `roles.rs:63`, via `context.rs:123` | none |
+
+The table has 30 rows when S1 to S8 are counted separately. Fifteen have a gap: rule 1 (scope and arity), rule 3, rule 4, rule 5 (four rows), rule 6, rule 7, $U \le B$, the first-profile tariff, the host-profile pin, P3 and canonical basis slots.
+
 ## What is not established
 
 - No compiler bound and no runtime has been compared with these charges. W9 is

@@ -41,10 +41,11 @@ versions still track specification maturity rather than a released product.
   and Section 1.5 states that an evaluation entered through it is outside the
   admitted path. Existing expectations changed, each required by a rule: `<` on
   two `Bytes` arguments is `operand_type` (P2); a typed-atom plan under tariff 1
-  is refused as `TariffNotInProfile` (P5). Not implemented, each recorded in the
-  oracle test plan: P3's two-attachment basis (ORACLE-TP-011), P7's coverage
-  evidence for a failed observation (ORACLE-TP-040) and P5's host-profile pin.
-  P6 is Echo's rule and has no oracle witness. Refs #386.
+  is refused as `TariffNotInProfile` (P5). Not implemented: every
+  known gap is listed in flyingrobots/amblicit#390, and the oracle topic
+  shelf's table "Admission rules and where the oracle enforces them" gives each
+  admission rule with the place the oracle enforces it (30 rows, 15 gaps). P6
+  is Echo's rule and has no oracle witness. Refs #386.
 
 - Changed: Section 1.2 of the Ambyte core semantics specification now applies
   Sections 2 to 7 to the typed-atom profile except where the new Section 1.5

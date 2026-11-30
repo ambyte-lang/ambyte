@@ -64,14 +64,22 @@ enum TariffPin {
 }
 
 impl AdmittedContext {
-    /// Admit a plan: check it against the pinned profile's full version set and the grant, and compute its
-    /// static bound under the tariff. This is the checked admission.
+    /// Admit a plan. This is the checked admission, and it performs exactly these checks, in order:
+    ///
+    /// 1. the semantic versions pin a supported profile (`Profile::of`);
+    /// 2. under the first profile, the plan uses no typed-atom construct; under the typed-atom profile, the
+    ///    tariff is `ambyte-tariff/2` and the plan passes the static role checks S1 to S8 (`roles::check`);
+    /// 3. every charged event has a price and the static bound does not overflow;
+    /// 4. the grant holds every capability the plan needs.
+    ///
+    /// It does not check the first profile's tariff, a host-profile pin (the API has none), the delegated
+    /// budget, or Section 2.2's well-formedness rules beyond those S1 to S8 cover. Rules 6 and 7 are checked
+    /// when evaluation starts and others at firing; the oracle topic shelf lists each rule and where it is
+    /// enforced.
     ///
     /// # Errors
     ///
-    /// [`AdmissionError`] if the versions name no profile, the tariff is not the one the typed-atom profile
-    /// pins, the plan uses a construct outside the pinned profile or breaks a static role check of the
-    /// typed-atom profile, a needed capability is not granted or the bound cannot be computed.
+    /// [`AdmissionError`] for the first check that fails.
     pub fn admit(
         plan: &Program,
         grant: BTreeSet<Capability>,
@@ -142,14 +150,15 @@ impl AdmittedContext {
     /// UNCHECKED interface: it performs none of [`AdmittedContext::admit`]'s checks.
     ///
     /// Precondition: the plan that will be evaluated under this context has passed the pinned profile's
-    /// admission checks, including, for the typed-atom profile, the static role checks S1 to S8 and the full
-    /// version set of rule P5 (specification Section 1.5). The context is not bound to a plan, so the
+    /// admission checks, including, for the typed-atom profile, the static role checks S1 to S8 and rule P5's
+    /// version set (specification Section 1.5). The context is not bound to a plan, so the
     /// evaluator cannot check that it is.
     ///
     /// An evaluation entered here with a plan those checks would refuse is outside the admitted path
     /// (specification Section 1.5, "Unchecked entry"): the static rules do not govern its result, though
     /// every firing rule still applies to what fires. The evaluator still reports a violation for a
-    /// capability the grant lacks, a basis mismatch and a malformed plan.
+    /// capability the grant lacks, a basis mismatch, an unsupported version set, and well-formedness rules 6
+    /// and 7.
     #[must_use]
     pub fn with_bound_unchecked(
         grant: BTreeSet<Capability>,
