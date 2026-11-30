@@ -175,9 +175,6 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         bound: u64,
     ) -> Result<Outcome, Violation> {
         let result = self.instantiate(body, env, &[], &[], &[])?;
-        // A step that raises a violation stops only itself; the run reports the earliest violation in
-        // occurrence order, so which step a schedule happens to fire first cannot choose the violation.
-        let mut violations: Vec<(Identity, Violation)> = Vec::new();
         loop {
             let ready = self.ready();
             if ready.is_empty() {
@@ -188,22 +185,13 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 Pick::Stop => 0,
                 Pick::Index(i) => i % ready.len(),
             };
-            let fired = ready.get(index).copied().unwrap_or(0);
-            if let Err(v) = self.fire(fired) {
-                if let Some(inst) = self.insts.get(fired) {
-                    violations.push((inst.id.clone(), v));
-                }
-                self.set(fired, State::Blocked);
-            }
+            self.fire(ready.get(index).copied().unwrap_or(0))?;
             if fault::active(Fault::CancelSiblings) && !self.failures.is_empty() {
                 self.insts
                     .iter_mut()
                     .filter(|i| i.state == State::Pending)
                     .for_each(|i| i.state = State::Blocked);
             }
-        }
-        if let Some((_, v)) = violations.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
-            return Err(v);
         }
         if self.charge > bound {
             return Err(Violation::ChargeExceedsBound {

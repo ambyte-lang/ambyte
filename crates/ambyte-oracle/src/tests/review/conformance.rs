@@ -117,28 +117,6 @@ pub(crate) fn non_canonical_rendered_key_is_a_violation() -> Result<(), String> 
     )
 }
 
-/// Two independent steps that each render a non-canonical key: every schedule reports the violation at the
-/// earlier site, because a violation is chosen by occurrence order, not by which step ran first.
-pub(crate) fn first_violation_in_site_order_under_every_schedule() -> Result<(), String> {
-    let plan = program(
-        "two-bad-keys",
-        &["s"],
-        region(
-            vec![
-                step(1, "a", Op::Has(vec![text("buf/"), var("s")])),
-                step(2, "b", Op::Has(vec![text("buf/"), var("s")])),
-            ],
-            Some("a"),
-        ),
-    );
-    check_plan(
-        &plan,
-        &empty(),
-        &invocation(&[("s", Value::Str(String::new()))], 0),
-        &want(malformed("key at site 1 is not a canonical slot"), 0),
-    )
-}
-
 /// Rule 6 of Section 2.2: parameter names are distinct. The oracle let the later binding win.
 pub(crate) fn duplicate_parameter_names_are_not_well_formed() -> Result<(), String> {
     let plan = program(
@@ -227,7 +205,6 @@ mod run {
         non_scalar_call_argument_is_a_violation,
         non_canonical_literal_key_is_not_well_formed,
         non_canonical_rendered_key_is_a_violation,
-        first_violation_in_site_order_under_every_schedule,
         duplicate_parameter_names_are_not_well_formed,
         fold_index_equal_to_its_accumulator_is_not_well_formed,
         loop_of_zero_rounds_needs_no_round_price,
