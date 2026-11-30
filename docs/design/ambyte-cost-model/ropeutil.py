@@ -1,6 +1,8 @@
 """Plain-Python harness for the rope: a bulk loader, an invariant-checking reader, and runners.
 
-Nothing here is the program under test; it builds stores and checks them independently.
+Nothing here is the program under test. It builds stores and checks them without the rope's edit
+logic, but it shares inputs with the program: `rope.Config` and the node, atom and edge types of
+`rope.make_env`, so an error in either reaches both sides.
 """
 from __future__ import annotations
 

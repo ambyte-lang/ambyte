@@ -33,7 +33,9 @@ class Config:
     def __post_init__(self) -> None:
         # The builder fills a branch with at most `fanout` children and a level with at most
         # `leaf_chunks` or `branch_chunks` new nodes; reject a configuration that breaks either.
-        if self.fanout < 2 or self.max_height < 1 or self.leaf_max < 4 or self.repl_max < 0:
+        # leaf_max >= 11 gives a chunk target of at least 8, so neighbouring cuts lie at least 4 bytes
+        # apart and stay distinct after each snaps back at most 3 bytes to a character boundary.
+        if self.fanout < 2 or self.max_height < 1 or self.leaf_max < 11 or self.repl_max < 0:
             raise ValueError(f"invalid rope configuration: {self}")
         if self.leaf_chunks > self.fanout or self.branch_chunks > self.fanout:
             raise ValueError(f"a level's new nodes exceed the fan-out: {self}")

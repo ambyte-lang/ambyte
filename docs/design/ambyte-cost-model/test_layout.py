@@ -139,8 +139,6 @@ class Tails(unittest.TestCase):
         self.assertEqual((span.data(), span.bound), (b"ab\nc", 4096))
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class AtomTypeIdentity(unittest.TestCase):
@@ -159,3 +157,7 @@ class AtomTypeIdentity(unittest.TestCase):
         bits = L.Struct("Inner", (("v", L.Scalar("Bits<2>", 2)),))
         outer = lambda i: L.Struct("Outer", (("inner", i),))
         self.assertNotEqual(S.atom_type_id("c", outer(count)), S.atom_type_id("c", outer(bits)))
+
+
+if __name__ == "__main__":
+    unittest.main()

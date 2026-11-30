@@ -454,8 +454,9 @@ schedule's capability in the Core module. A program that uses a layout, view,
 arena or phased-fold capability MUST select it.
 
 `words(x)` is the size of `x` in bits divided by 64 and rounded up; for a type
-with a tail or a span it is taken over its maximum size. `maxBytes(v)` is the
-static maximum size in bytes of a view's or value's type. Constructs not
+with a tail or a span it is taken over its maximum size. `maxBytes(x)` is the
+static maximum size in bytes of the type of a view, span or value `x`; for
+`Span<max=N>` it is `N`. Constructs not
 listed keep their shared-read rule.
 
 | Construct | Steps | Bytes |
@@ -470,7 +471,7 @@ listed keep their shared-read rule.
 | `==`, `!=` on layout values, views or spans | `1 + words` of the larger static size | 0 |
 | struct or array literal | 1 per scalar field or element, plus `words` of each aggregate field or tail operand copied in, at its static size | `bytesof` the value, or the fixed size plus the smaller of the tail's bound and the operands' total static size |
 | union literal, `buffer<N>` | 1, plus `words` of the payload or bytes copied in | `bytesof` the value |
-| `copy(v)`, `bytes(s)` | `words` of the value | `maxBytes(v)` |
+| `copy(v)`, `bytes(s)` | `words` of the value | `maxBytes(v)`, `maxBytes(s)` |
 | `arenaNew<T, N>()` | 1 | `N` times `bytesof(T)`, or `N` times the maximum size for a tailed `T` |
 | `arenaPush(a, v)` | 1, plus the steps to build `v` if it is a literal, or `words(v)` if it is copied from a view | 0 |
 | `arenaGet`, `arenaLen` | 1 | 0 |
