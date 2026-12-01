@@ -5,7 +5,9 @@ use amblicit_provider_schema::{assemble_provider_contract_pack, ProviderContract
 use amblicit_syntax::canonical_target_profile_contract_resources;
 
 use crate::effect_cost_cddl::splice_effect_cost_levels;
-use crate::goldens::{check_golden_file_with_command, write_golden_file};
+use crate::goldens::{
+    check_golden_file_with_command, check_golden_file_with_instruction, write_golden_file,
+};
 
 const COMMON_CDDL: &str = "docs/abi/edict-common.cddl";
 const CORE_CDDL: &str = "docs/abi/edict-core.cddl";
@@ -26,6 +28,12 @@ pub(crate) const CONTRACT_PACK_CDDL: &str =
     "fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl";
 pub(crate) const CONTRACT_PACK_MANIFEST: &str =
     "fixtures/provider-contracts/typed-failures-bound-v1/manifest.json";
+
+/// What a maintainer does when the generated pair differs from the published
+/// one: a published pack is never rewritten under its identity.
+const NEW_IDENTITY_INSTRUCTION: &str = "publish the changed pair under a new pack identity \
+     (a new directory under fixtures/provider-contracts/, named in CONTRACT_PACK_CDDL and \
+     CONTRACT_PACK_MANIFEST), then cargo xtask provider-contract-pack --write";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProviderContractPackMode {
@@ -68,22 +76,21 @@ pub(crate) fn provider_contract_pack(
 
     match mode {
         ProviderContractPackMode::Check => {
-            check_golden_file_with_command(
+            check_golden_file_with_instruction(
                 root,
                 CONTRACT_PACK_CDDL,
                 pack.cddl_bytes(),
-                "cargo xtask provider-contract-pack --write",
+                NEW_IDENTITY_INSTRUCTION,
             )?;
-            check_golden_file_with_command(
+            check_golden_file_with_instruction(
                 root,
                 CONTRACT_PACK_MANIFEST,
                 &manifest,
-                "cargo xtask provider-contract-pack --write",
+                NEW_IDENTITY_INSTRUCTION,
             )?;
         }
         ProviderContractPackMode::Write => {
-            write_golden_file(&root.join(CONTRACT_PACK_CDDL), pack.cddl_bytes())?;
-            write_golden_file(&root.join(CONTRACT_PACK_MANIFEST), &manifest)?;
+            publish_pack(root, pack.cddl_bytes(), &manifest)?;
         }
     }
 
@@ -95,6 +102,64 @@ pub(crate) fn provider_contract_pack(
         }
     );
     Ok(())
+}
+
+/// Publish the pair at `CONTRACT_PACK_CDDL` and `CONTRACT_PACK_MANIFEST`.
+///
+/// The convention: regenerate in place only before publication, or when
+/// regeneration reproduces the published bytes exactly. So an existing pack
+/// directory is left alone when both files already hold these bytes and is
+/// refused when anything differs, a missing or extra file included. A new
+/// pack is written whole into a sibling temporary directory and renamed into
+/// place: `rename(2)` of a directory to an absent name on one file system is
+/// atomic on Linux and macOS, where CI and maintainers run, so the identity
+/// either does not exist or holds both files.
+fn publish_pack(root: &Path, cddl: &[u8], manifest: &[u8]) -> Result<(), String> {
+    let cddl_path = root.join(CONTRACT_PACK_CDDL);
+    let manifest_path = root.join(CONTRACT_PACK_MANIFEST);
+    let directory = cddl_path
+        .parent()
+        .filter(|parent| Some(*parent) == manifest_path.parent())
+        .ok_or("the pack's CDDL and manifest must share one directory")?;
+    if directory.exists() {
+        let unchanged = fs::read(&cddl_path).ok().as_deref() == Some(cddl)
+            && fs::read(&manifest_path).ok().as_deref() == Some(manifest);
+        if unchanged {
+            return Ok(());
+        }
+        return Err(format!(
+            "{} is a published pack and the generated pair differs from it; \
+             a published pack is never rewritten: {NEW_IDENTITY_INSTRUCTION}",
+            directory.display()
+        ));
+    }
+    let name = directory
+        .file_name()
+        .ok_or("the pack directory has no name")?
+        .to_string_lossy()
+        .into_owned();
+    let staging = directory.with_file_name(format!(".{name}.staging-{}", std::process::id()));
+    let file = |path: &Path| path.file_name().map(|name| staging.join(name));
+    let staged = (|| {
+        fs::create_dir_all(&staging)
+            .map_err(|err| format!("create {}: {err}", staging.display()))?;
+        for (path, bytes) in [(&cddl_path, cddl), (&manifest_path, manifest)] {
+            let target = file(path).ok_or("pack file has no name")?;
+            fs::write(&target, bytes)
+                .map_err(|err| format!("write {}: {err}", target.display()))?;
+        }
+        fs::rename(&staging, directory).map_err(|err| {
+            format!(
+                "rename {} to {}: {err}",
+                staging.display(),
+                directory.display()
+            )
+        })
+    })();
+    if staged.is_err() {
+        fs::remove_dir_all(&staging).ok();
+    }
+    staged
 }
 
 /// Check (`Check`) or rewrite (`Write`) the generated effect-cost block of

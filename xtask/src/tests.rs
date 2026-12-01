@@ -280,10 +280,10 @@ fn raw_sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-#[test]
-fn provider_contract_pack_check_rejects_drift_without_rewriting() {
+/// A temporary root holding a copy of every provider contract-pack source.
+fn provider_contract_pack_sources(name: &str) -> PathBuf {
     let source_root = repo_root().expect("repo root");
-    let root = temp_root("provider-contract-pack-drift");
+    let root = temp_root(name);
     for relative in [
         "docs/abi/edict-common.cddl",
         "docs/abi/edict-core.cddl",
@@ -302,6 +302,42 @@ fn provider_contract_pack_check_rejects_drift_without_rewriting() {
         fs::copy(source_root.join(relative), &destination).expect("copy contract source");
     }
 
+    root
+}
+
+/// A published pack is never rewritten under its identity: when a source
+/// change alters one byte of the generated pair, `--write` refuses, names the
+/// remedy (a new pack identity), and leaves both published files untouched.
+#[test]
+fn provider_contract_pack_write_refuses_to_replace_a_published_pack() {
+    let root = provider_contract_pack_sources("provider-contract-pack-published");
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("publish the pack into an empty directory");
+    let cddl = fs::read(root.join(CONTRACT_PACK_CDDL)).expect("published CDDL");
+    let manifest = fs::read(root.join(CONTRACT_PACK_MANIFEST)).expect("published manifest");
+    // Regeneration that reproduces the published bytes is allowed.
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("an identical regeneration is not a change");
+
+    let target_ir = root.join("docs/abi/edict-target-ir.cddl");
+    let mut changed = fs::read(&target_ir).expect("Target IR source");
+    changed.extend_from_slice(b"; one more comment line\n");
+    fs::write(&target_ir, changed).expect("change one source comment");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a changed pair must not replace the published pack");
+    assert!(error.contains("new pack identity"), "{error}");
+    assert_eq!(fs::read(root.join(CONTRACT_PACK_CDDL)).expect("CDDL"), cddl);
+    assert_eq!(
+        fs::read(root.join(CONTRACT_PACK_MANIFEST)).expect("manifest"),
+        manifest
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn provider_contract_pack_check_rejects_drift_without_rewriting() {
+    let root = provider_contract_pack_sources("provider-contract-pack-drift");
     provider_contract_pack(&root, ProviderContractPackMode::Write)
         .expect("write isolated provider contract pack");
     let cddl = fs::read(root.join(CONTRACT_PACK_CDDL)).expect("generated CDDL");
