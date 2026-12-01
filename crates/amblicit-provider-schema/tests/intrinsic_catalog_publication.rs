@@ -979,7 +979,9 @@ fn current_catalog_registry() -> &'static ProviderArtifactSchemaRegistry {
     })
 }
 
-/// The published current pack, as a provider package vendors it.
+/// The published catalog-v3 pack, `effect-cost-catalog-v1` (frozen at its
+/// first publication), as a provider package vendors it. Its catalog root is
+/// the one the target-profile ABI source states: `/v2` or `/v3`.
 const CURRENT_PACK_CDDL: &[u8] = include_bytes!(
     "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
 );
@@ -1006,12 +1008,7 @@ fn current_pack_admits(catalog: &V) -> bool {
 /// registry. Oracle: the pack manifest lists the roots a provider may bind.
 #[test]
 fn registry_loads_every_root_of_the_current_pack() {
-    let pack = catalog_v2_pack();
-    assert_eq!(
-        pack.cddl_bytes(),
-        CURRENT_PACK_CDDL,
-        "the committed current pack is stale; run cargo xtask provider-contract-pack --write"
-    );
+    let pack = bound_pack();
     let roots: BTreeSet<&str> = pack
         .manifest()
         .contracts
@@ -1029,7 +1026,7 @@ fn registry_loads_every_root_of_the_current_pack() {
         .iter()
         .filter_map(|root| {
             registry_binding(
-                CURRENT_PACK_CDDL,
+                BOUND_PACK_CDDL,
                 &[(format!("runtime.pack-root.{root}/v1"), (*root).to_owned())],
             )
             .err()
@@ -1136,4 +1133,176 @@ fn current_pack_refuses_an_unused_effect_nested_past_the_limit() {
     ]);
     intrinsics.push((text("echo.dpo@1.unused-effect"), unused));
     assert!(!current_pack_admits(&catalog));
+}
+
+// --- The bound pack (typed-failures-bound-v1) --------------------------------
+
+/// The published bound pack: `typed-failures-v1` plus the `semanticBound` arm.
+const BOUND_PACK_CDDL: &[u8] = include_bytes!(
+    "../../../fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl"
+);
+const BOUND_PACK_MANIFEST: &[u8] =
+    include_bytes!("../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json");
+/// The current Target IR schema, which carries `? semanticBound`.
+const TARGET_IR_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-target-ir.cddl");
+/// The Target IR schema as published before `semanticBound`.
+const PRE_SEMANTIC_BOUND_TARGET_IR_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/target-ir/pre-semantic-bound-target-ir.cddl");
+
+/// The bound pack, reproduced from its inputs (the retained typed-failures
+/// target-profile schema and the current Target IR schema) and checked
+/// against its published bytes.
+fn bound_pack() -> ProviderContractPack {
+    let pack = pack_with(
+        CORE_CDDL,
+        PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
+        TARGET_IR_CDDL,
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        BOUND_PACK_CDDL,
+        "its inputs no longer reproduce the published typed-failures-bound-v1 schema"
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        BOUND_PACK_MANIFEST,
+        "its inputs no longer reproduce the published typed-failures-bound-v1 manifest"
+    );
+    pack
+}
+
+/// The lines `new` adds to `old`, in order, when `old` is a subsequence of
+/// `new`'s lines. Panics when `new` removes or changes a line of `old`.
+fn added_lines<'a>(old: &str, new: &'a str) -> Vec<&'a str> {
+    let mut old_lines = old.lines().peekable();
+    let mut added = Vec::new();
+    for line in new.lines() {
+        if old_lines.peek() == Some(&line) {
+            old_lines.next();
+        } else {
+            added.push(line);
+        }
+    }
+    assert_eq!(
+        old_lines.next(),
+        None,
+        "the newer schema removes or changes a line"
+    );
+    added
+}
+
+fn utf8(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).expect("UTF-8 schema")
+}
+
+/// Oracle: the pack Echo `main` pins (`typed-failures-v1`, frozen; CDDL
+/// `ed60e6ad…`) plus exactly the lines the Target IR schema gained with
+/// `semanticBound` (the diff of the two Target IR schema fragments), and
+/// nothing else; its manifest differs only in the embedded schema and its
+/// digest. The two SHA-256 values were computed independently, by the
+/// generator at compiler commit `da1574f1` with only the Target IR fragment
+/// replaced by the bound's (Echo #1052 decision evidence, Fact 3).
+#[test]
+fn bound_pack_is_typed_failures_v1_plus_only_the_semantic_bound_arm() {
+    let pack = bound_pack();
+    let typed_failures = typed_failures_pack();
+
+    let schema_added = added_lines(
+        utf8(PRE_SEMANTIC_BOUND_TARGET_IR_CDDL),
+        utf8(TARGET_IR_CDDL),
+    );
+    assert_eq!(schema_added.len(), 16, "{schema_added:#?}");
+    assert!(schema_added.contains(&"  ? semanticBound: semantic-bound,"));
+    assert!(schema_added.contains(&"semantic-bound = {"));
+    assert_eq!(
+        added_lines(utf8(typed_failures.cddl_bytes()), utf8(pack.cddl_bytes())),
+        schema_added
+    );
+
+    let strip = |manifest: &amblicit_provider_schema::ProviderContractPackManifest| {
+        let mut manifest = manifest.clone();
+        manifest.schema_bytes.clear();
+        manifest.schema_sha256 = [0; 32];
+        manifest
+    };
+    assert_eq!(strip(pack.manifest()), strip(typed_failures.manifest()));
+
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        format!("{:x}", Sha256::digest(BOUND_PACK_CDDL)),
+        "3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d"
+    );
+    assert_eq!(
+        format!("{:x}", Sha256::digest(BOUND_PACK_MANIFEST)),
+        "f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2"
+    );
+}
+
+/// The bound pack admits a typed read with `semanticBound` (the retained
+/// in-domain golden) and the same intent without it (the shape of a graph
+/// read or a program outside the domain, which carry none), and an effect
+/// program, which carries none; it refuses a malformed bound.
+#[test]
+fn bound_pack_admits_intents_with_and_without_the_semantic_bound() {
+    let pack = bound_pack();
+    let golden = decode_canonical_cbor(include_bytes!(
+        "../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor"
+    ))
+    .expect("canonical Target IR golden");
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &golden)
+        .expect("the in-domain typed read with its bound");
+
+    let mut without = golden.clone();
+    remove_field(
+        field_mut(field_mut(&mut without, "intents"), "replaceRange"),
+        "semanticBound",
+    );
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &without)
+        .expect("the same intent without the field");
+
+    let effectful = decode_canonical_cbor(include_bytes!(
+        "../../../fixtures/target-ir/canonical/echo-effectful.target-ir.cbor"
+    ))
+    .expect("canonical Target IR golden");
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &effectful)
+        .expect("an effect program carries no bound");
+
+    let mut malformed = golden;
+    *field_mut(
+        field_mut(
+            field_mut(field_mut(&mut malformed, "intents"), "replaceRange"),
+            "semanticBound",
+        ),
+        "units",
+    ) = text("1048584");
+    assert_eq!(
+        pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &malformed),
+        Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
+    );
+}
+
+/// The bound pack decides every catalog exactly as `typed-failures-v1` does:
+/// it admits a `/v2` catalog and refuses `/v1` and `/v3` ones.
+#[test]
+fn bound_pack_decides_catalogs_as_typed_failures_v1() {
+    let pack = bound_pack();
+    let typed_failures = typed_failures_pack();
+    pack.validate_contract(CATALOG_CONTRACT, &catalog_v2())
+        .expect("the bound pack admits a /v2 catalog");
+    for (case, catalog) in [
+        ("v1", catalog_v1()),
+        ("v2", catalog_v2()),
+        ("v3", catalog_v3()),
+        ("Echo v3", echo_v3_catalog()),
+    ] {
+        assert_eq!(
+            pack.validate_contract(CATALOG_CONTRACT, &catalog),
+            typed_failures.validate_contract(CATALOG_CONTRACT, &catalog),
+            "{case}"
+        );
+    }
+    assert_eq!(
+        pack.validate_contract(CATALOG_CONTRACT, &catalog_v3()),
+        Err(ProviderContractInstanceValidationErrorKind::SchemaMismatch)
+    );
 }

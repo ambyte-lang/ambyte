@@ -113,22 +113,32 @@ domain-framed digests, and reviewed provenance before returning any authority.
 Controls whose nested rule graph is opaque through the schema dependency, such
 as `.cbor`, reject with a stable unsupported-control failure rather than being
 accepted without a complete closure proof.
-The checked Rust-neutral artifacts live under
-[`fixtures/provider-contracts/effect-cost-catalog-v1/`](../../../fixtures/provider-contracts/effect-cost-catalog-v1/):
+The checked Rust-neutral artifacts of the current publication live under
+[`fixtures/provider-contracts/typed-failures-bound-v1/`](../../../fixtures/provider-contracts/typed-failures-bound-v1/):
 one self-contained Apache-2.0 CDDL file and one deterministic manifest mapping
-logical contracts and provider artifact domains to exact roots. The current
-effect-cost-catalog publication is cumulative: it is the
+logical contracts and provider artifact domains to exact roots. It is the
 [typed-failure publication](../../../fixtures/provider-contracts/typed-failures-v1/)
 (catalog-v2 `intrinsics-document` root, function-precondition Core schema,
-typed-failure Core and Target IR shapes) with the `intrinsics-document` root
-also admitting `edict.target-profile.intrinsics/v3` catalogs, whose effect
+typed-failure Core and Target IR shapes) plus the Target IR's optional
+`semanticBound` arm and nothing else; the generator embeds the retained
+typed-failure target-profile schema
+(`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the current
+Target IR schema (see the
+[pack README](../../../fixtures/provider-contracts/typed-failures-bound-v1/README.md)).
+The frozen
+[effect-cost-catalog publication](../../../fixtures/provider-contracts/effect-cost-catalog-v1/)
+(bytes of compiler `aa8c7cbf`) is the typed-failure publication with the
+`intrinsics-document` root also admitting `edict.target-profile.intrinsics/v3` catalogs, whose effect
 intrinsics each carry an `effectCostRule` (issue #341). Its cost rules are
 written out level by level to a depth limit of level 10, which effect-cost
 admission also enforces, so that the provider artifact-schema registry can load the root
 (see the [pack README](../../../fixtures/provider-contracts/effect-cost-catalog-v1/README.md)).
 Tests bind every root of the current pack through the registry, not only
-through direct CDDL validation. The typed-failure pair
-is now frozen and reproduced from
+through direct CDDL validation. Every file of every frozen pack is pinned by
+SHA-256 (`frozen_contract_packs_keep_their_bytes`); a published pack is
+regenerated in place only when regeneration reproduces its bytes exactly, and
+any byte change needs a new identity. The typed-failure pair
+is frozen and reproduced from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl`. The prior
 [function-free v1 publication](../../../fixtures/provider-contracts/v1/),
 [source-function publication](../../../fixtures/provider-contracts/source-functions-v1/),

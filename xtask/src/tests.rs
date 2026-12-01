@@ -294,6 +294,7 @@ fn provider_contract_pack_check_rejects_drift_without_rewriting() {
         "docs/abi/edict-result-projection.cddl",
         "docs/abi/edict-target-ir.cddl",
         "docs/abi/edict-source-closure.cddl",
+        "fixtures/target-profile/pre-effect-cost-target-profile.cddl",
     ] {
         let destination = root.join(relative);
         fs::create_dir_all(destination.parent().expect("contract source parent"))

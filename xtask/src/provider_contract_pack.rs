@@ -15,11 +15,17 @@ const TARGET_PROFILE_CDDL: &str = "docs/abi/edict-target-profile.cddl";
 const AUTHORITY_FACTS_CDDL: &str = "docs/abi/edict-authority-facts.cddl";
 const RESULT_PROJECTION_CDDL: &str = "docs/abi/edict-result-projection.cddl";
 const TARGET_IR_CDDL: &str = "docs/abi/edict-target-ir.cddl";
+/// The target-profile schema of the `typed-failures-v1` publication, retained
+/// byte for byte. The current pack embeds it in place of the current
+/// target-profile ABI source, so its catalog root stays the one Echo pins
+/// (`/v2`), while its Target IR schema is the current one (`semanticBound`).
+const RETAINED_TARGET_PROFILE_CDDL: &str =
+    "fixtures/target-profile/pre-effect-cost-target-profile.cddl";
 
 pub(crate) const CONTRACT_PACK_CDDL: &str =
-    "fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl";
+    "fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl";
 pub(crate) const CONTRACT_PACK_MANIFEST: &str =
-    "fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json";
+    "fixtures/provider-contracts/typed-failures-bound-v1/manifest.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProviderContractPackMode {
@@ -35,7 +41,10 @@ pub(crate) fn provider_contract_pack(
     let core_cddl = read(root, CORE_CDDL)?;
     let lawpack_cddl = read(root, LAWPACK_CDDL)?;
     let lawpack_adapter_cddl = read(root, LAWPACK_ADAPTER_CDDL)?;
-    let target_profile_cddl = generated_target_profile_cddl(root, mode)?;
+    // The target-profile ABI source keeps its generated effect-cost block in
+    // step with the compiler; the pack embeds the retained schema instead.
+    generated_target_profile_cddl(root, mode)?;
+    let target_profile_cddl = read(root, RETAINED_TARGET_PROFILE_CDDL)?;
     let authority_facts_cddl = read(root, AUTHORITY_FACTS_CDDL)?;
     let result_projection_cddl = read(root, RESULT_PROJECTION_CDDL)?;
     let target_ir_cddl = read(root, TARGET_IR_CDDL)?;
@@ -88,12 +97,12 @@ pub(crate) fn provider_contract_pack(
     Ok(())
 }
 
-/// The target-profile ABI source with its generated effect-cost block checked
-/// (`Check`) or rewritten (`Write`).
+/// Check (`Check`) or rewrite (`Write`) the generated effect-cost block of
+/// the target-profile ABI source.
 fn generated_target_profile_cddl(
     root: &Path,
     mode: ProviderContractPackMode,
-) -> Result<Vec<u8>, String> {
+) -> Result<(), String> {
     let committed = read(root, TARGET_PROFILE_CDDL)?;
     let committed_text = String::from_utf8(committed)
         .map_err(|error| format!("{TARGET_PROFILE_CDDL} is not UTF-8: {error}"))?;
@@ -109,7 +118,7 @@ fn generated_target_profile_cddl(
             write_golden_file(&root.join(TARGET_PROFILE_CDDL), &generated)?;
         }
     }
-    Ok(generated)
+    Ok(())
 }
 
 fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {

@@ -4243,7 +4243,8 @@ mod tests {
         /// `typed-failures-v1`: the bytes Echo publishes today, which have no
         /// `semanticBound` (SHA-256 `ed60e6ad…`).
         EchoPublished,
-        /// The current pack, which has `? semanticBound`.
+        /// The current pack, `typed-failures-bound-v1`: `typed-failures-v1`
+        /// plus `? semanticBound`.
         Current,
     }
 
@@ -4265,10 +4266,10 @@ mod tests {
             ),
             TestSchemaPack::Current => (
                 include_bytes!(
-                    "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
+                    "../../../fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl"
                 ),
                 include_str!(
-                    "../../../fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json"
+                    "../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json"
                 ),
             ),
         };
