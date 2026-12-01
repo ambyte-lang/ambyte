@@ -280,10 +280,10 @@ fn raw_sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-#[test]
-fn provider_contract_pack_check_rejects_drift_without_rewriting() {
+/// A temporary root holding a copy of every provider contract-pack source.
+fn provider_contract_pack_sources(name: &str) -> PathBuf {
     let source_root = repo_root().expect("repo root");
-    let root = temp_root("provider-contract-pack-drift");
+    let root = temp_root(name);
     for relative in [
         "docs/abi/edict-common.cddl",
         "docs/abi/edict-core.cddl",
@@ -294,13 +294,308 @@ fn provider_contract_pack_check_rejects_drift_without_rewriting() {
         "docs/abi/edict-result-projection.cddl",
         "docs/abi/edict-target-ir.cddl",
         "docs/abi/edict-source-closure.cddl",
+        "fixtures/target-profile/pre-effect-cost-target-profile.cddl",
     ] {
         let destination = root.join(relative);
         fs::create_dir_all(destination.parent().expect("contract source parent"))
             .expect("create contract source parent");
         fs::copy(source_root.join(relative), &destination).expect("copy contract source");
     }
+    git_in(&root, &["init", "--quiet", "--initial-branch=main"]);
+    root
+}
 
+/// Run git in `root` with a fixed identity, failing the test on error.
+fn git_in(root: &Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "-c",
+            "user.name=xtask test",
+            "-c",
+            "user.email=xtask@example.invalid",
+        ])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .status()
+        .expect("run git");
+    assert!(status.success(), "git {args:?}");
+}
+
+/// Commit everything under `root`: the pack becomes published history.
+fn commit_all(root: &Path) {
+    git_in(root, &["add", "-A"]);
+    git_in(root, &["commit", "--quiet", "--no-verify", "-m", "publish"]);
+}
+
+/// A published pack is never rewritten under its identity: when a source
+/// change alters one byte of the generated pair, `--write` refuses, names the
+/// remedy (a new pack identity), and leaves both published files untouched.
+#[test]
+fn provider_contract_pack_write_refuses_to_replace_a_published_pack() {
+    let root = provider_contract_pack_sources("provider-contract-pack-published");
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("publish the pack into an empty directory");
+    let cddl = fs::read(root.join(CONTRACT_PACK_CDDL)).expect("published CDDL");
+    let manifest = fs::read(root.join(CONTRACT_PACK_MANIFEST)).expect("published manifest");
+    commit_all(&root);
+    // Regeneration that reproduces the published bytes is allowed.
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("an identical regeneration is not a change");
+
+    let target_ir = root.join("docs/abi/edict-target-ir.cddl");
+    let mut changed = fs::read(&target_ir).expect("Target IR source");
+    changed.extend_from_slice(b"; one more comment line\n");
+    fs::write(&target_ir, changed).expect("change one source comment");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a changed pair must not replace the published pack");
+    assert!(error.contains("new pack identity"), "{error}");
+    assert_eq!(fs::read(root.join(CONTRACT_PACK_CDDL)).expect("CDDL"), cddl);
+    assert_eq!(
+        fs::read(root.join(CONTRACT_PACK_MANIFEST)).expect("manifest"),
+        manifest
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// Only regular files count toward a pack's inventory: a directory named
+/// `README.md`, or a symbolic link in place of a pack file, is refused.
+#[test]
+fn provider_contract_pack_write_refuses_entries_that_are_not_regular_files() {
+    let root = provider_contract_pack_sources("provider-contract-pack-entry-kind");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let directory = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack directory")
+        .to_path_buf();
+    fs::create_dir(directory.join("README.md")).expect("README directory");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a README directory is refused");
+    assert!(error.contains("README.md is not a regular file"), "{error}");
+    fs::remove_dir(directory.join("README.md")).expect("remove README directory");
+
+    #[cfg(unix)]
+    {
+        let manifest = root.join(CONTRACT_PACK_MANIFEST);
+        let moved = root.join("manifest-target.json");
+        fs::rename(&manifest, &moved).expect("move manifest");
+        std::os::unix::fs::symlink(&moved, &manifest).expect("symlink manifest");
+        let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+            .expect_err("a symlinked pack file is refused");
+        assert!(
+            error.contains("manifest.json is not a regular file"),
+            "{error}"
+        );
+    }
+    fs::remove_dir_all(root).ok();
+}
+
+/// A read failure on a complete pack is reported as that failure, not as an
+/// incomplete pack with advice to remove it. Unix only: the test removes read
+/// permission, which Windows does not model with these modes; it is skipped
+/// when the process can read the file anyway (running as root).
+#[cfg(unix)]
+#[test]
+fn provider_contract_pack_write_reports_a_read_failure_as_itself() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = provider_contract_pack_sources("provider-contract-pack-permissions");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let manifest = root.join(CONTRACT_PACK_MANIFEST);
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o000)).expect("chmod");
+    if fs::read(&manifest).is_ok() {
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).ok();
+        fs::remove_dir_all(root).ok();
+        return;
+    }
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("an unreadable manifest is refused");
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).expect("chmod back");
+    assert!(error.contains("read "), "{error}");
+    assert!(!error.contains("incomplete"), "{error}");
+    assert!(!error.contains("remove the directory"), "{error}");
+    fs::remove_dir_all(root).ok();
+}
+
+/// A refused publication writes nothing, not even the generated block of the
+/// target-profile ABI source; an accepted one rewrites that source. The
+/// published record is git history: deleting a committed pack's directory
+/// does not make a changed pair publishable under its identity.
+#[test]
+fn provider_contract_pack_write_checks_publication_before_the_abi_source() {
+    let root = provider_contract_pack_sources("provider-contract-pack-abi-order");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    commit_all(&root);
+    let pack = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack")
+        .to_path_buf();
+    let source = root.join("docs/abi/edict-target-profile.cddl");
+    let regenerated = fs::read(&source).expect("ABI source");
+    let stale = String::from_utf8(regenerated.clone())
+        .expect("UTF-8")
+        .replacen(
+            "; END GENERATED effect-cost levels",
+            "; stale\n; END GENERATED effect-cost levels",
+            1,
+        );
+    fs::write(&source, &stale).expect("make the generated block stale");
+    let target_ir = root.join("docs/abi/edict-target-ir.cddl");
+    let original_target_ir = fs::read(&target_ir).expect("Target IR source");
+    let mut changed = original_target_ir.clone();
+    changed.extend_from_slice(b"; one more comment line\n");
+    fs::write(&target_ir, changed).expect("change the pack");
+
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("the changed pack is refused");
+    assert_eq!(fs::read(&source).expect("ABI source"), stale.as_bytes());
+
+    fs::remove_dir_all(&pack).expect("delete the committed pack from the checkout");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a committed identity stays published after its directory is deleted");
+    assert!(error.contains("committed in git history"), "{error}");
+    assert!(!pack.exists(), "nothing is written");
+    assert_eq!(fs::read(&source).expect("ABI source"), stale.as_bytes());
+
+    fs::write(&target_ir, original_target_ir).expect("restore the Target IR source");
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("the committed bytes may be restored");
+    assert_eq!(fs::read(&source).expect("ABI source"), regenerated);
+    fs::remove_dir_all(root).ok();
+}
+
+/// A pack published and then reverted on a topic branch that was merged into
+/// a branch which never had the pack is still in `HEAD`'s history: path-limited
+/// history simplification must not skip the merge parent that published it.
+#[test]
+fn provider_contract_pack_write_sees_a_pack_reverted_on_a_merged_branch() {
+    let root = provider_contract_pack_sources("provider-contract-pack-merged-revert");
+    commit_all(&root);
+    git_in(&root, &["checkout", "--quiet", "-b", "topic"]);
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish on topic");
+    commit_all(&root);
+    let pack = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack")
+        .to_path_buf();
+    git_in(
+        &root,
+        &["rm", "-r", "--quiet", pack.to_str().expect("UTF-8 path")],
+    );
+    git_in(
+        &root,
+        &["commit", "--quiet", "--no-verify", "-m", "revert the pack"],
+    );
+    git_in(&root, &["checkout", "--quiet", "main"]);
+    fs::write(root.join("unrelated.txt"), b"main moves on\n").expect("unrelated change");
+    commit_all(&root);
+    git_in(
+        &root,
+        &["merge", "--quiet", "--no-ff", "--no-edit", "topic"],
+    );
+    assert!(!pack.exists(), "the merged tree has no pack");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("the reverted pack is still published history");
+    assert!(error.contains("committed in git history"), "{error}");
+    assert!(!pack.exists(), "nothing is written");
+    fs::remove_dir_all(root).ok();
+}
+
+/// An interrupted manifest write leaves a complete CDDL beside a truncated
+/// manifest in a pack that is not committed: it is reported as an uncommitted,
+/// possibly interrupted publication, not as published drift.
+#[test]
+fn provider_contract_pack_write_reports_an_interrupted_uncommitted_publication() {
+    let root = provider_contract_pack_sources("provider-contract-pack-truncated");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let manifest = root.join(CONTRACT_PACK_MANIFEST);
+    let bytes = fs::read(&manifest).expect("manifest");
+    fs::write(&manifest, &bytes[..bytes.len() / 2]).expect("truncate the manifest");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a truncated uncommitted pack is refused");
+    assert!(
+        error.contains("uncommitted, possibly interrupted publication"),
+        "{error}"
+    );
+    assert!(!error.contains("new pack identity"), "{error}");
+    assert_eq!(
+        fs::read(&manifest).expect("manifest"),
+        &bytes[..bytes.len() / 2]
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// Without a git repository the command cannot know what is published, so it
+/// refuses to publish and writes nothing.
+#[test]
+fn provider_contract_pack_write_refuses_without_git_history() {
+    let root = provider_contract_pack_sources("provider-contract-pack-no-git");
+    fs::remove_dir_all(root.join(".git")).expect("remove the repository");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("publication needs git history");
+    assert!(error.contains("not the top of a git repository"), "{error}");
+    assert!(
+        !root.join(CONTRACT_PACK_CDDL).exists(),
+        "nothing is written"
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// An interrupted publication leaves an incomplete pack: the next `--write`
+/// refuses it as incomplete and writes nothing through the file that exists.
+#[test]
+fn provider_contract_pack_write_refuses_an_incomplete_pack() {
+    let root = provider_contract_pack_sources("provider-contract-pack-incomplete");
+    let manifest_path = root.join(CONTRACT_PACK_MANIFEST);
+    fs::create_dir_all(manifest_path.parent().expect("pack directory")).expect("pack directory");
+    fs::write(&manifest_path, b"left by an interrupted run").expect("foreign manifest");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("an incomplete pack is refused");
+    assert!(error.contains("incomplete"), "{error}");
+    assert_eq!(
+        fs::read(&manifest_path).expect("manifest"),
+        b"left by an interrupted run"
+    );
+    assert!(
+        !root.join(CONTRACT_PACK_CDDL).exists(),
+        "nothing is written"
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// A pack directory holds its CDDL, its manifest and an optional README and
+/// nothing else; regeneration beside an unexpected file is refused even when
+/// the pair is unchanged, and a README is allowed.
+#[test]
+fn provider_contract_pack_write_refuses_a_pack_with_an_unexpected_file() {
+    let root = provider_contract_pack_sources("provider-contract-pack-inventory");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let directory = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack directory")
+        .to_path_buf();
+    fs::write(directory.join("README.md"), b"# Pack\n").expect("README");
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("a README beside an unchanged pair is allowed");
+
+    fs::write(directory.join("notes.txt"), b"extra").expect("extra file");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("an extra file is refused");
+    assert!(error.contains("unexpected file notes.txt"), "{error}");
+    fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn provider_contract_pack_check_rejects_drift_without_rewriting() {
+    let root = provider_contract_pack_sources("provider-contract-pack-drift");
     provider_contract_pack(&root, ProviderContractPackMode::Write)
         .expect("write isolated provider contract pack");
     let cddl = fs::read(root.join(CONTRACT_PACK_CDDL)).expect("generated CDDL");

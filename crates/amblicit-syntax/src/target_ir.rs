@@ -484,8 +484,11 @@ pub enum TargetLoweringFailureKind {
     UndigestedCoreImport,
     InvalidCoreIdentity,
     NoTargetSteps,
-    /// The typed read's bound `U` could not be computed; the detail names the
-    /// subreason `Overflow`, `MissingPrice` or `UnsupportedConstruct`.
+    /// The typed read's bound `U` could not be given: its read maximum lies
+    /// outside D3's range (`UnsupportedConstruct (OneRead)`), or the
+    /// calculation refused a program inside the domain (`Overflow`,
+    /// `MissingPrice`). A program outside the domain carries no bound and is
+    /// not refused (Echo ruling C015).
     InvalidBound,
 }
 
@@ -550,7 +553,9 @@ pub struct TargetIrIntent {
     pub result: CoreExpr,
     /// The typed read's bound `U` (`semanticBound`): present exactly when the
     /// build's lowering configuration selects a kind that requires it (Echo
-    /// ruling C012), absent in every other intent.
+    /// ruling C012) and the program is inside the bound's domain (Echo ruling
+    /// C015); absent in every other intent. A program of such a kind whose
+    /// read maximum lies outside D3's range is refused, not emitted.
     pub semantic_bound: Option<SemanticBound>,
 }
 
@@ -657,7 +662,9 @@ pub fn lower_to_target_ir(
 
 /// Lower like [`lower_to_target_ir`], for a build whose selected lowering
 /// configuration was classified as `kind` (ruling C012). An intent of a kind
-/// that must carry `semanticBound` gets the computed bound, or lowering
+/// that must carry `semanticBound` gets the computed bound when its program
+/// is inside the bound's domain and no field when it is outside (ruling
+/// C015); when the calculation refuses a program inside the domain, lowering
 /// refuses with [`TargetLoweringFailureKind::InvalidBound`] and no artifact.
 #[must_use]
 pub fn lower_to_target_ir_for_program_kind(

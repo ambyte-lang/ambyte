@@ -196,23 +196,26 @@ fn invalid_bound(detail: &str) -> Vec<TargetLoweringFailure> {
     }]
 }
 
+/// Ruling C015 rule 3: an intent outside the domain carries no
+/// `semanticBound`, and the build proceeds. The intent is lowered, its field
+/// is absent, and its canonical bytes hold no `semanticBound` key.
+fn assert_lowered_without_bound(report: TargetLoweringReport) {
+    let artifact = lowered(report);
+    assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
+    let bytes = encode_target_ir_artifact(&artifact).expect("canonical Target IR");
+    assert_eq!(occurrences(&bytes, b"semanticBound"), 0);
+}
+
 #[test]
-fn an_unsupported_construct_refuses_lowering_with_invalid_bound() {
+fn an_unsupported_construct_lowers_without_the_bound() {
     // Ruling C008, D4: the one requirement must be `==`; `!=` is outside the
-    // domain and is never priced.
+    // domain and is never priced. Ruling C015 rule 3: emit none for it.
     let source = SOURCE.replace(
         "require actual == input.expected",
         "require actual != input.expected",
     );
-    let report = compile(&definition(), &source, "echo.dpo@1").expect("compiles to Core");
-    assert_eq!(report.status, TargetLoweringStatus::Unsupported);
-    assert_eq!(
-        report.artifact, None,
-        "no intent is emitted without its bound"
-    );
-    assert_eq!(
-        report.failures,
-        invalid_bound("typed read bound U: UnsupportedConstruct (OneEqualityRequirement)")
+    assert_lowered_without_bound(
+        compile(&definition(), &source, "echo.dpo@1").expect("compiles to Core"),
     );
 }
 
@@ -372,22 +375,88 @@ fn a_build_without_a_configuration_carries_no_bound() {
     assert_eq!(lowered(report).intents["replaceRange"].semantic_bound, None);
 }
 
-#[test]
-fn a_program_outside_the_domain_under_a_bounded_read_configuration_is_refused() {
-    // C012 W6: two reads (D3) under a bounded-read configuration without
-    // `graphReads`.
-    let source = SOURCE.replace(
+/// The retained source with a second read of the same address: two reads,
+/// outside the domain by D3.
+fn two_read_source() -> String {
+    SOURCE.replace(
         "  require actual",
         "  let again: text.FactBytes = text.readFact(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
+    )
+}
+
+#[test]
+fn a_program_outside_the_domain_under_a_bounded_read_configuration_lowers_without_the_bound() {
+    // Ruling C015 rule 3 (amending C012 W6): two reads (D3) under a
+    // bounded-read configuration without `graphReads` lower with no field.
+    assert_lowered_without_bound(
+        compile(&definition(), &two_read_source(), "echo.dpo@1").expect("compiles to Core"),
     );
-    let report = compile(&definition(), &source, "echo.dpo@1").expect("compiles to Core");
+}
+
+/// The retained source with `declarations` before the intent, `statements`
+/// before its requirement, and `operand` compared with the expected bytes.
+fn with_requirement_operand(declarations: &str, statements: &str, operand: &str) -> String {
+    SOURCE
+        .replace(
+            "intent replaceRange",
+            &format!("{declarations}\nintent replaceRange"),
+        )
+        .replace(
+            "  require actual == input.expected",
+            &format!("{statements}  require {operand} == input.expected"),
+        )
+}
+
+/// Compile `source` under the bounded-read configuration with a small read
+/// type and ample operational ceilings, so that only the bound decides.
+fn compile_small_read(source: &str) -> TargetLoweringReport {
+    compile(&with_read_maximum(8), source, "echo.dpo@1").expect("compiles to Core")
+}
+
+#[test]
+fn a_source_function_call_lowers_without_the_bound() {
+    // A source function call as the compared operand is outside D5 (operand
+    // forms). Ruling C015 rule 3: emit none.
+    assert_lowered_without_bound(compile_small_read(&with_requirement_operand(
+        "fn same(bytes: text.FactBytes) -> text.FactBytes { return bytes; }",
+        "",
+        "same(actual)",
+    )));
+}
+
+#[test]
+fn a_fold_lowers_without_the_bound() {
+    // A fold as the compared operand is outside D5. Ruling C015 rule 3:
+    // emit none.
+    assert_lowered_without_bound(compile_small_read(&with_requirement_operand(
+        "fn keep(bytes: text.FactBytes) -> text.FactBytes { return bytes; }",
+        "",
+        "fold(actual, keep, 1u64)",
+    )));
+}
+
+#[test]
+fn a_list_lowers_without_the_bound() {
+    // A list binding lowers to a pure binding, outside D1. Ruling C015
+    // rule 3: emit none.
+    assert_lowered_without_bound(compile_small_read(&with_requirement_operand(
+        "",
+        "  let both: List<text.FactBytes, max=1> = [actual];\n",
+        "(if 0u64 < listLen(both) then listAt(both, 0u64) else actual)",
+    )));
+}
+
+/// Ruling C015 rule 3 changes nothing for a program inside the domain: the
+/// retained program's canonical Target IR is the committed golden, whose
+/// bytes (SHA-256 `7d4508fb…0436`) were checked against this compiler's
+/// output at `75f78f51` by `cargo xtask target-ir-goldens` before the change.
+#[test]
+fn the_in_domain_program_emits_its_golden_bytes_unchanged() {
+    let artifact = lowered(compile_retained(&definition()));
+    let bytes = encode_target_ir_artifact(&artifact).expect("canonical Target IR");
     assert_eq!(
-        report.artifact, None,
-        "no intent is emitted without its bound"
-    );
-    assert_eq!(
-        report.failures,
-        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+        bytes,
+        include_bytes!("../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor")
     );
 }
 
@@ -403,18 +472,18 @@ fn a_bounded_read_configuration_declaring_graph_reads_carries_no_bound() {
     assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
 }
 
-/// The calculation is not run for a graph-read configuration: a program
-/// outside the domain (two reads), which a non-graph bounded read refuses
-/// with `InvalidBound`, lowers with no field.
+/// Output check: a two-read program under a graph-read configuration lowers
+/// with no field. It does not detect the calculation running, since a
+/// non-graph calculation would also give no field for two reads; the
+/// discriminating test is
+/// `a_bounded_read_configuration_declaring_graph_reads_carries_no_bound`,
+/// whose single read would carry a bound if the calculation ran.
 #[test]
 fn a_graph_read_configuration_does_not_run_the_calculation() {
     let mut definition = definition();
     configuration_mut(&mut definition)["graphReads"] = serde_json::json!({});
-    let source = SOURCE.replace(
-        "  require actual",
-        "  let again: text.FactBytes = text.readFact(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
-    );
-    let artifact = lowered(compile(&definition, &source, "echo.dpo@1").expect("compiles to Core"));
+    let artifact =
+        lowered(compile(&definition, &two_read_source(), "echo.dpo@1").expect("compiles to Core"));
     assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
 }
 
@@ -547,9 +616,9 @@ fn configurations_outside_echo_dpo_1_are_not_read() {
     );
 }
 
-/// The retained program under its bounded-read configuration with the read
-/// type `Bytes<max=M>` and ample operational ceilings, compiled and lowered.
-fn retained_with_read_maximum(max: u64) -> TargetLoweringReport {
+/// The retained lawpack with the read type `Bytes<max=M>` and ample
+/// operational ceilings, which are not inputs of `U`.
+fn with_read_maximum(max: u64) -> LawpackAuthoringDefinition {
     let mut definition = definition();
     let fact_bytes = definition
         .exports
@@ -558,14 +627,18 @@ fn retained_with_read_maximum(max: u64) -> TargetLoweringReport {
         .find(|ty| ty.coordinate == "jedit.text@1.FactBytes")
         .expect("FactBytes");
     fact_bytes.definition = format!("Bytes<max={max}>");
-    // Operational ceilings large enough for any read of the domain; they are
-    // not inputs of `U`.
     for budget in definition.target_adapters[0].budgets.values_mut() {
         budget.max_steps = 1 << 40;
         budget.max_allocated_bytes = 1 << 40;
         budget.max_output_bytes = 1 << 40;
     }
-    compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core")
+    definition
+}
+
+/// The retained program under its bounded-read configuration with the read
+/// type `Bytes<max=M>`, compiled and lowered.
+fn retained_with_read_maximum(max: u64) -> TargetLoweringReport {
+    compile(&with_read_maximum(max), SOURCE, "echo.dpo@1").expect("compiles to Core")
 }
 
 // Ruling C008, D3: the read is "bound to a `Bytes` type with `max` = `M`",
@@ -596,6 +669,28 @@ fn the_largest_read_maximum_in_the_domain_emits_its_bound() {
     );
 }
 
+// Ruling C015 (2026-11-30): D3's range is a validity condition of the
+// program, refused with `InvalidBound` before membership is decided.
+
+/// C015 rule 4 and Table 56e row 19: under a graph-read configuration the
+/// compiler runs neither the calculation nor the range check, so a read
+/// maximum outside D3's range lowers with no field and its refusal is left to
+/// Echo's decoder.
+#[test]
+fn a_graph_read_configuration_skips_the_range_check() {
+    for max in [0, 67_108_865] {
+        let mut definition = with_read_maximum(max);
+        configuration_mut(&mut definition)["graphReads"] = serde_json::json!({});
+        let report = compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core");
+        assert_eq!(report.failures, Vec::new(), "M = {max}");
+        assert_eq!(
+            lowered(report).intents["replaceRange"].semantic_bound,
+            None,
+            "M = {max}"
+        );
+    }
+}
+
 #[test]
 fn a_read_maximum_above_the_domain_is_refused() {
     let report = retained_with_read_maximum(67_108_865);
@@ -616,6 +711,142 @@ fn a_read_maximum_of_zero_is_refused() {
         report.artifact, None,
         "no intent is emitted without its bound"
     );
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
+}
+
+/// The four boundaries of D3's range in one place: 0 and 67,108,865 refuse,
+/// 1 and 67,108,864 carry `(5 + M) + 2 + 1` units.
+#[test]
+fn the_read_maximum_range_boundaries() {
+    let units = |max| {
+        let report = retained_with_read_maximum(max);
+        (
+            report.failures.len(),
+            report
+                .artifact
+                .and_then(|artifact| artifact.intents["replaceRange"].semantic_bound)
+                .map(|bound| bound.units),
+        )
+    };
+    assert_eq!(units(0), (1, None), "M = 0");
+    assert_eq!(units(1), (0, Some(9)), "M = 1");
+    assert_eq!(units(67_108_864), (0, Some(67_108_872)), "M = 67,108,864");
+    assert_eq!(units(67_108_865), (1, None), "M = 67,108,865");
+}
+
+/// Ruling C015, rule 3 and Table 56e (Echo `042ff0f4`): "A compiler-produced
+/// two-read program whose read maximum is 0 or 67,108,865 is refused by the
+/// compiler with `InvalidBound` and no artifact, and is never emitted without
+/// a bound, although it is also outside the domain". The range is checked on
+/// every read before membership.
+#[test]
+fn a_two_read_program_with_a_read_maximum_outside_the_range_is_refused() {
+    for max in [0, 67_108_865] {
+        let report = compile(&with_read_maximum(max), &two_read_source(), "echo.dpo@1")
+            .expect("compiles to Core");
+        assert_eq!(report.artifact, None, "M = {max}: no artifact");
+        assert_eq!(
+            report.failures,
+            invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)"),
+            "M = {max}"
+        );
+    }
+}
+
+/// The same two-read program with in-range maxima is outside the domain and
+/// builds without the field (C015 rule 3).
+#[test]
+fn a_two_read_program_with_in_range_read_maxima_lowers_without_the_bound() {
+    for max in [1, 67_108_864] {
+        assert_lowered_without_bound(
+            compile(&with_read_maximum(max), &two_read_source(), "echo.dpo@1")
+                .expect("compiles to Core"),
+        );
+    }
+}
+
+/// The retained lawpack (read type `FactBytes` = `Bytes<max=8>`) with a second
+/// node-atom-read effect, `readOther`, returning its own named type
+/// `OtherBytes` = `Bytes<max=second_max>`.
+fn with_second_read_type(second_max: u64) -> LawpackAuthoringDefinition {
+    let mut definition = with_read_maximum(8);
+    let mut other = definition
+        .exports
+        .types
+        .iter()
+        .find(|ty| ty.coordinate == "jedit.text@1.FactBytes")
+        .expect("FactBytes")
+        .clone();
+    "jedit.text@1.OtherBytes".clone_into(&mut other.coordinate);
+    other.definition = format!("Bytes<max={second_max}>");
+    definition.exports.types.push(other);
+    let mut effect = definition.exports.effects[0].clone();
+    "jedit.text@1.readOther".clone_into(&mut effect.coordinate);
+    "jedit.text@1.OtherBytes".clone_into(&mut effect.output_type);
+    definition.exports.effects.push(effect);
+    let adapter = &mut definition.target_adapters[0];
+    let implementation = adapter.effect_implementations["jedit.text@1.readFact"].clone();
+    adapter
+        .effect_implementations
+        .insert("jedit.text@1.readOther".to_owned(), implementation);
+    for profile in adapter.operation_profiles.values_mut() {
+        profile
+            .semantic_effects
+            .push("jedit.text@1.readOther".to_owned());
+    }
+    definition
+}
+
+/// The retained source, its first read's binding typed `first_type`, with a
+/// second read through `readOther`.
+fn first_and_other_read_source(first_type: &str) -> String {
+    SOURCE
+        .replace(
+            "let actual: text.FactBytes",
+            &format!("let actual: {first_type}"),
+        )
+        .replace(
+            "  require actual",
+            "  let again: text.OtherBytes = text.readOther(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
+        )
+}
+
+/// Ruling C015 rule 3: every read typed through C013 V2's named-type cases
+/// is range-checked, not only the first. A valid first read (`FactBytes`,
+/// `M` = 8) followed by a second read of its own type with `M` = 0 or
+/// 67,108,865 refuses; with 1 or 67,108,864 it lowers with no field.
+#[test]
+fn the_second_reads_maximum_is_range_checked() {
+    let source = first_and_other_read_source("text.FactBytes");
+    for max in [0, 67_108_865] {
+        let report =
+            compile(&with_second_read_type(max), &source, "echo.dpo@1").expect("compiles to Core");
+        assert_eq!(report.artifact, None, "second M = {max}: no artifact");
+        assert_eq!(
+            report.failures,
+            invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)"),
+            "second M = {max}"
+        );
+    }
+    for max in [1, 67_108_864] {
+        assert_lowered_without_bound(
+            compile(&with_second_read_type(max), &source, "echo.dpo@1").expect("compiles to Core"),
+        );
+    }
+}
+
+/// A first read whose type C013 V2 does not resolve (an inline structural
+/// spelling) has no maximum to check; a following read of a resolvable type
+/// with an invalid maximum still refuses.
+#[test]
+fn an_unresolved_first_read_does_not_hide_an_invalid_second_read() {
+    let source = first_and_other_read_source("Bytes<max=8>");
+    let report =
+        compile(&with_second_read_type(0), &source, "echo.dpo@1").expect("compiles to Core");
+    assert_eq!(report.artifact, None);
     assert_eq!(
         report.failures,
         invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")

@@ -8,6 +8,69 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the contract pack `typed-failures-bound-v1`
+  (`fixtures/provider-contracts/typed-failures-bound-v1/`), the current pack.
+  It is the pack Echo pins today, `typed-failures-v1`, plus the Target IR's
+  `? semanticBound` arm and its `semantic-bound` rule (16 CDDL lines) and
+  nothing else: its catalog root still admits only
+  `edict.target-profile.intrinsics/v2` catalogs. CDDL SHA-256
+  `3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d`, manifest
+  `f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2`.
+  `cargo xtask provider-contract-pack` has two modes. By default it checks:
+  the committed pair and the generated effect-cost block of
+  `docs/abi/edict-target-profile.cddl` must equal what it generates, and it
+  writes nothing. With `--write` it publishes, and never rewrites a published
+  pack. The published record is git history: when a commit reachable from
+  `HEAD` ever touched the pack directory (`git log -1 --full-history --
+  <directory>`, so no merge parent is skipped), the
+  generated pair must equal that commit's bytes or the command refuses, even
+  if the directory is absent from the checkout; without a git repository it
+  refuses to publish. In the checkout it writes nothing to a pack directory that holds the generated CDDL
+  and manifest byte for byte and at most a `README.md` (all regular files), and
+  refuses on changed bytes, any other entry, or a missing file: a committed
+  pack's checkout is to be restored from git, and for a pack not in git
+  history such a mismatch is reported as
+  an uncommitted, possibly interrupted publication, to be checked, removed and
+  run again; another read failure is reported as itself.
+  It publishes a new pack by exclusive creation (`create_dir`, then
+  `create_new` for each file), removing what it created if a write fails.
+  Only after the pack is checked or published does it rewrite the ABI
+  source's effect-cost block, and only when the bytes differ, through a
+  temporary file (a fresh random name, created exclusively) renamed over the
+  source. The command builds this pair
+  from the retained typed-failures target-profile schema
+  (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
+  current Target IR schema; it still checks the generated effect-cost block of
+  `docs/abi/edict-target-profile.cddl`. The compiler still admits `/v2` and
+  `/v3` catalogs.
+- Fixed: `effect-cost-catalog-v1` is restored byte for byte to its selected
+  frozen revision at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins;
+  the pack already existed at `a21de8c2` with other bytes, a change that
+  predates the publication convention),
+  undoing two in-place rewrites (`d04403e7…` at `75f78f51`, which added
+  `semanticBound`, and a superseded candidate `d7745547…`). No older pack
+  identity carries the `semanticBound` arm. The publication convention:
+  regenerate a pack in place only before publication, or when regeneration
+  reproduces the published bytes exactly; any byte change, including a CDDL
+  comment, needs a new identity. `frozen_contract_packs_keep_their_bytes`
+  pins every file of every frozen pack directory by SHA-256, and a frozen
+  directory may hold no other file.
+- Changed (amends the emission rule of the next entry): under a bounded-read configuration without `graphReads`, a program
+  outside the typed read bound's domain now lowers and builds with no
+  `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,
+  which amends C012 rule 4). Membership is the bound calculation's domain
+  check (D1, D2, D3's type shape, D4 to D8) and never depends on a carried
+  field. `InvalidBound` remains for a read maximum outside D3's range
+  `1..=67,108,864` on any read whose type resolves by C013 V2's two
+  named-type cases (other reads have no maximum the compiler can check and are
+  left to Echo's decoders), a validity condition checked before membership
+  even for a program outside the domain, and for a
+  calculation refusal of a program inside the domain (`Overflow`,
+  `MissingPrice`), the last two not reachable from
+  emission under `ambyte-tariff/2`. The in-domain program's Target IR bytes
+  are unchanged (`echo-bounded-read` golden). The `semantic-bound` comment in
+  `docs/abi/edict-target-ir.cddl` states the new rule; the current contract
+  pack, `typed-failures-bound-v1` (above), publishes it.
 - Changed: rule P7 of the Ambyte specification now states the coverage relation
   Echo's ruling C014 requires. An `atom` or `atom_absent` dependency is covered
   exactly when its (warp, node) pair is one of the candidate's atom-read
@@ -41,18 +104,25 @@ versions still track specification maturity rather than a released product.
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:
   `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
-  `target-ir-intent-common`, and the current contract pack
-  (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. Every
-  intent of a build whose selected configuration is the bounded-read kind
-  and declares no `graphReads` must carry the field. A bound the calculation refuses fails lowering with the new
+  `target-ir-intent-common`, published in the current contract pack
+  `typed-failures-bound-v1` (it was first written into
+  `effect-cost-catalog-v1` in place, which is now restored to its bytes at
+  `aa8c7cbf`). An intent of a build whose selected configuration is the
+  bounded-read kind and declares no `graphReads` carries the field when its
+  program is valid and inside the bound's domain. As first written, every such
+  intent had to carry it and any calculation refusal prevented emission; the
+  C015 entry above supersedes that rule: a program outside the domain lowers
+  without the field. A calculation refusal of a program inside the domain, or
+  an invalid read maximum, fails lowering with the new
   `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
   artifact. Which intents carry it follows Echo ruling C012: the application
   build classifies its selected, digest-checked lowering configuration
   (`classify_lowering_configuration`) and lowers with that fact
   (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
   (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) without
-  `graphReads` carries the field, and only when the read's `Bytes` maximum is
-  in `1..=67,108,864` (C008 D3; anything else refuses with `InvalidBound`),
+  `graphReads` carries the field, for a program inside the domain whose
+  V2-resolved read maximum is in `1..=67,108,864` (C008 D3; a V2-resolved
+  maximum outside it refuses with `InvalidBound`),
   effect programs and configuration-free paths carry none and do not run the
   calculation, external-action builds are not classified, a malformed
   Echo configuration fails a build that proceeds to provider lowering with
@@ -79,8 +149,9 @@ versions still track specification maturity rather than a released product.
   unqualified name defined once, or a name qualified by exactly one imported
   coordinate other than the consuming Core's, whose definition is `Bytes`
   with `max` and no `min` (V2). So in v0 no inline structural read type and no
-  explicit minimum carries a bound. The emission also requires C008 D3's range
-  `1..=67,108,864` for the read's maximum. Closes #394.
+  explicit minimum carries a bound; such a read is outside the domain. The
+  emission also requires C008 D3's range `1..=67,108,864` for every
+  V2-resolved read maximum. Closes #394.
 
 - Changed: witness W9 (Section 7.3 of the Ambyte core semantics
   specification), by the owner's decision of 2026-11-30. Its charge assertion

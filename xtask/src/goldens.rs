@@ -885,7 +885,7 @@ pub(crate) fn check_golden_file_with_command(
     check_golden_file_with_instruction(root, relative, expected, &format!("run `{write_command}`"))
 }
 
-fn check_golden_file_with_instruction(
+pub(crate) fn check_golden_file_with_instruction(
     root: &Path,
     relative: &str,
     expected: &[u8],
