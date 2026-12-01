@@ -24,7 +24,7 @@ versions still track specification maturity rather than a released product.
   provenance. A test pins every file (CDDL, manifest and README) of the nine frozen pack
   directories and refuses any unpinned file in them. Publication convention: regenerate in place only before
   publication or when regeneration reproduces the published bytes exactly;
-  any byte change to a published pack requires a new identity. Every test catalog moves to `/v3`. No
+  any byte change to a published pack requires a new identity. Every positive current-version test catalog moves to `/v3`; the `/v2` catalogs that remain are negative fixtures. No
   Target IR golden changes. A real migration does change bytes. The catalog
   digest changes, so the target profile that embeds it is repinned. For an
   application that uses only pure intrinsics, instructions and costs are
