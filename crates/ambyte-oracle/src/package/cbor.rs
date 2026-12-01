@@ -11,7 +11,7 @@ const MAX_DEPTH: u8 = 32;
 
 /// A decoded item.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Cbor {
+pub(crate) enum Cbor {
     /// An unsigned integer.
     Uint(u64),
     /// A byte string.
@@ -46,7 +46,7 @@ pub enum CborError {
 }
 
 /// Decode exactly one item that spans the whole input.
-pub(super) fn decode(input: &[u8]) -> Result<Cbor, CborError> {
+pub(crate) fn decode(input: &[u8]) -> Result<Cbor, CborError> {
     let mut reader = Reader { rest: input };
     let item = reader.item(0)?;
     if reader.rest.is_empty() {
@@ -54,6 +54,67 @@ pub(super) fn decode(input: &[u8]) -> Result<Cbor, CborError> {
     } else {
         Err(CborError::TrailingBytes)
     }
+}
+
+/// TEST ONLY: encode an item in canonical form (shortest arguments, map keys in length-first byte order),
+/// so a test can build a package variant whose enclosing lengths and digest are recomputed.
+#[cfg(test)]
+pub(crate) fn encode(item: &Cbor) -> Vec<u8> {
+    fn head(out: &mut Vec<u8>, major: u8, value: u64) {
+        let major = major << 5;
+        match value {
+            0..=23 => out.push(major | u8::try_from(value).expect("small")),
+            24..=0xFF => out.extend([major | 0x18, u8::try_from(value).expect("byte")]),
+            0x100..=0xFFFF => {
+                out.push(major | 0x19);
+                out.extend(u16::try_from(value).expect("half").to_be_bytes());
+            }
+            0x1_0000..=0xFFFF_FFFF => {
+                out.push(major | 0x1A);
+                out.extend(u32::try_from(value).expect("word").to_be_bytes());
+            }
+            _ => {
+                out.push(major | 0x1B);
+                out.extend(value.to_be_bytes());
+            }
+        }
+    }
+    fn length(items: usize) -> u64 {
+        u64::try_from(items).expect("length")
+    }
+    fn item_into(out: &mut Vec<u8>, item: &Cbor) {
+        match item {
+            Cbor::Uint(value) => head(out, 0, *value),
+            Cbor::Bytes(bytes) => {
+                head(out, 2, length(bytes.len()));
+                out.extend(bytes);
+            }
+            Cbor::Text(text) => {
+                head(out, 3, length(text.len()));
+                out.extend(text.as_bytes());
+            }
+            Cbor::Array(items) => {
+                head(out, 4, length(items.len()));
+                for inner in items {
+                    item_into(out, inner);
+                }
+            }
+            Cbor::Map(entries) => {
+                let mut sorted: Vec<&(String, Cbor)> = entries.iter().collect();
+                sorted.sort_by(|(a, _), (b, _)| {
+                    (a.len(), a.as_bytes()).cmp(&(b.len(), b.as_bytes()))
+                });
+                head(out, 5, length(sorted.len()));
+                for (key, value) in sorted {
+                    item_into(out, &Cbor::Text(key.clone()));
+                    item_into(out, value);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    item_into(&mut out, item);
+    out
 }
 
 struct Reader<'a> {
