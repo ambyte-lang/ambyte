@@ -137,7 +137,10 @@ Tests bind every root of the current pack through the registry, not only
 through direct CDDL validation. Every file of every frozen pack is pinned by
 SHA-256 (`frozen_contract_packs_keep_their_bytes`); a published pack is
 regenerated in place only when regeneration reproduces its bytes exactly, and
-any byte change needs a new identity. The typed-failure pair
+any byte change needs a new identity. `cargo xtask provider-contract-pack
+--write` enforces it: it leaves an existing pack directory unchanged when the
+generated pair equals it, refuses when anything differs, and writes a new pack
+whole into a temporary sibling directory that it renames into place. The typed-failure pair
 is frozen and reproduced from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl`. The prior
 [function-free v1 publication](../../../fixtures/provider-contracts/v1/),
