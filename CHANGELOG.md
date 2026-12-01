@@ -67,7 +67,12 @@ versions still track specification maturity rather than a released product.
   pack, `effect-cost-catalog-v1`, is frozen at its bytes on
   `design/ambyte-language` before this change, and a test pins every file of
   the nine frozen packs by SHA-256. Every test catalog moves to `/v3`. No
-  Target IR golden changes.
+  Target IR golden changes. A real migration does change Target IR bytes:
+  the catalog digest changes, so the target profile that embeds it is
+  repinned; instructions and costs are equal, and only the profile pin in Core
+  and Target IR and the Target IR's Core digest differ
+  (`catalog_migration_changes_only_the_profile_identity`, against Core and
+  Target IR produced at `75f78f51` from a `/v2` catalog).
 - Changed (amends the emission rule of the next entry): under a bounded-read configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
   `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,

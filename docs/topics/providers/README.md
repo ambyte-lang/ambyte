@@ -191,8 +191,9 @@ contracts. So admission can admit facts from a catalog this pack refuses, and
 an uncalled pure intrinsic can break an admission-only rule while passing both
 checks. A provider validates its catalog against the selected pack before
 pinning it. The frozen `pure-intrinsic-catalog-v1` publication has its own
-pre-typed-failure CDDL and manifest bytes; the current typed-failure publication
-retains the same catalog-v2 contract.
+pre-typed-failure CDDL and manifest bytes; the frozen typed-failure and
+effect-cost-catalog publications retain its catalog-v2 contract, and the
+current catalog-v3-only publication refuses `/v2`.
 The fold-capable publication adds the explicit `fold` Core expression; the
 precondition publication adds the optional nonempty `preconditions` predicate
 list on a source function. Consumers must select a new schema digest to accept
