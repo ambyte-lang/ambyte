@@ -80,7 +80,7 @@ fn pure_entry(name: &str, arguments: &[&str], base: i128, per_argument: &[i128])
 /// 71 + 1 per atom byte + 67 per edge, 70 and 69 steps.
 fn echo_catalog() -> V {
     map(vec![
-        ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+        ("apiVersion", text("edict.target-profile.intrinsics/v3")),
         ("types", map(vec![("echo.dpo@1.OutgoingEdge", text(EDGE))])),
         (
             "intrinsics",

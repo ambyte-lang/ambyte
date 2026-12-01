@@ -665,10 +665,10 @@ fn structured_iterable_schema_refuses_empty_aggregates() {
 #[test]
 fn published_target_ir_binding_constructs_the_production_registry_and_validates_v3() {
     const PUBLISHED_CDDL: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
+        "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
     );
     const PUBLISHED_MANIFEST: &[u8] =
-        include_bytes!("../../../fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json");
+        include_bytes!("../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json");
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
@@ -1655,7 +1655,7 @@ fn target_profile_manifest() -> CanonicalValue {
 
 fn intrinsics_document() -> CanonicalValue {
     map(vec![
-        ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+        ("apiVersion", text("edict.target-profile.intrinsics/v3")),
         ("intrinsics", map(vec![])),
     ])
 }

@@ -290,12 +290,12 @@ fn pure_intrinsic_catalog_publication_is_reproduced_from_frozen_failure_inputs()
     );
 }
 
-/// Each frozen v1-catalog pack refuses a v2 catalog that compiler admission
+/// Each frozen v1-catalog pack refuses a catalog that compiler admission
 /// accepts.
 #[test]
 fn frozen_packs_refuse_the_catalog_the_compiler_admits() {
-    let catalog = catalog_v2();
-    let facts = compiler_admission(&catalog).expect("compiler admits the v2 catalog");
+    let catalog = catalog_v3();
+    let facts = compiler_admission(&catalog).expect("compiler admits the v3 catalog");
     assert_eq!(facts.len(), 1, "one required pure intrinsic is admitted");
 
     for (name, pack) in frozen_v1_catalog_packs() {
@@ -330,7 +330,7 @@ fn frozen_packs_admit_the_v1_catalog_the_compiler_refuses() {
 // --- The catalog v2 publication ---------------------------------------------
 
 /// The current publication, assembled from the authoritative ABI sources.
-fn catalog_v2_pack() -> ProviderContractPack {
+fn current_docs_pack() -> ProviderContractPack {
     pack_with(
         CORE_CDDL,
         include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
@@ -367,10 +367,10 @@ fn pure_contract_mut(catalog: &mut V) -> &mut V {
 
 /// The current pack admits the v2 catalog that compiler admission accepts.
 #[test]
-fn catalog_v2_pack_admits_the_catalog_the_compiler_admits() {
-    let pack = catalog_v2_pack();
-    let catalog = catalog_v2();
-    compiler_admission(&catalog).expect("compiler admits the v2 catalog");
+fn current_docs_pack_admits_the_catalog_the_compiler_admits() {
+    let pack = current_docs_pack();
+    let catalog = catalog_v3();
+    compiler_admission(&catalog).expect("compiler admits the v3 catalog");
 
     pack.validate_contract(CATALOG_CONTRACT, &catalog)
         .expect("the current pack admits a v2 catalog");
@@ -378,8 +378,8 @@ fn catalog_v2_pack_admits_the_catalog_the_compiler_admits() {
 
 /// The current pack refuses a v1 catalog.
 #[test]
-fn catalog_v2_pack_refuses_a_v1_catalog() {
-    let pack = catalog_v2_pack();
+fn current_docs_pack_refuses_a_v1_catalog() {
+    let pack = current_docs_pack();
 
     assert_eq!(
         pack.validate_contract(CATALOG_CONTRACT, &catalog_v1()),
@@ -391,11 +391,11 @@ fn catalog_v2_pack_refuses_a_v1_catalog() {
 /// Any non-empty contract text that admission accepts, including line breaks,
 /// whitespace and non-ASCII characters, is also accepted by the current pack.
 #[test]
-fn catalog_v2_pack_admits_any_nonempty_contract_text() {
-    let pack = catalog_v2_pack();
+fn current_docs_pack_admits_any_nonempty_contract_text() {
+    let pack = current_docs_pack();
     for field in ["contractVersion", "footprintTemplate", "costTemplate"] {
         for value in ["\n", " ", "a\nb", "\u{e9}"] {
-            let mut catalog = catalog_v2();
+            let mut catalog = catalog_v3();
             *field_mut(pure_contract_mut(&mut catalog), field) = text(value);
             let mut required_version = VERSION;
             if field == "contractVersion" {
@@ -427,7 +427,7 @@ fn catalog_v2_pack_admits_any_nonempty_contract_text() {
 /// Thirteen single-field corruptions that admission refuses are refused by the
 /// current pack too. Type resolution is not among them: admission owns it.
 #[test]
-fn catalog_v2_pack_refuses_contracts_the_compiler_refuses() {
+fn current_docs_pack_refuses_contracts_the_compiler_refuses() {
     use TargetPureIntrinsicFailureKind as K;
     type Mutation = fn(&mut V);
     // Each row breaks one requirement the compiler's admission API reads.
@@ -514,10 +514,10 @@ fn catalog_v2_pack_refuses_contracts_the_compiler_refuses() {
             &[K::UnresolvedType, K::InvalidProviderType],
         ),
     ];
-    let pack = catalog_v2_pack();
+    let pack = current_docs_pack();
 
     for (case, mutate, compiler_refusal) in cases {
-        let mut catalog = catalog_v2();
+        let mut catalog = catalog_v3();
         mutate(&mut catalog);
         assert_eq!(
             compiler_admission(&catalog),
@@ -534,10 +534,10 @@ fn catalog_v2_pack_refuses_contracts_the_compiler_refuses() {
 
 /// The current pack refuses a catalog with an incomplete uncalled pure entry.
 #[test]
-fn catalog_v2_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
+fn current_docs_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
     // Publication rule: every pure intrinsic in a v2 catalog carries a
     // complete monomorphic contract, whether or not a consumer requires it.
-    let pack = catalog_v2_pack();
+    let pack = current_docs_pack();
     let generic = {
         let mut fields = pure_fields();
         fields.retain(|(key, _)| *key != "typeParameters");
@@ -556,7 +556,7 @@ fn catalog_v2_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
         ("generic pure constructor", generic),
         ("v1-shaped pure intrinsic", map(pure_fields())),
     ] {
-        let mut catalog = catalog_v2();
+        let mut catalog = catalog_v3();
         let V::Map(intrinsics) = field_mut(&mut catalog, "intrinsics") else {
             panic!("intrinsics map")
         };
@@ -601,15 +601,15 @@ fn source_fixture_does_not_compile_without_catalog_facts() {
     assert_eq!(errors, [CompilerErrorKind::UnresolvedFunction]);
 }
 
-/// Source calling a pure intrinsic from a published v2 catalog compiles to
+/// Source calling a pure intrinsic from a published v3 catalog compiles to
 /// Core that the current pack accepts.
 #[test]
-fn source_calling_a_catalog_v2_pure_intrinsic_compiles_to_core() {
-    let pack = catalog_v2_pack();
-    let catalog = catalog_v2();
+fn source_calling_a_catalog_v3_pure_intrinsic_compiles_to_core() {
+    let pack = current_docs_pack();
+    let catalog = catalog_v3();
     pack.validate_contract(CATALOG_CONTRACT, &catalog)
         .expect("the current pack admits the catalog the source is compiled against");
-    let facts = compiler_admission(&catalog).expect("compiler admits the v2 catalog");
+    let facts = compiler_admission(&catalog).expect("compiler admits the v3 catalog");
     let mut context = fixture_context();
     for fact in facts {
         context = context.with_target_pure_intrinsic(fact);
@@ -739,10 +739,21 @@ fn typed_failures_publication_refuses_an_emitted_semantic_bound() {
         .expect("without the field the published schema accepts the typed read");
 }
 
-/// A v2 catalog is admitted unchanged by the current pack.
+/// One catalog wire version (#374): the current pack's root refuses a `/v2`
+/// catalog, the superseded version, even one that is otherwise well formed.
 #[test]
-fn current_pack_still_admits_a_v2_catalog() {
-    assert!(current_pack_admits(&catalog_v2()));
+fn current_pack_refuses_a_v2_catalog() {
+    assert!(!current_pack_admits(&catalog_v2()));
+}
+
+/// The compiler admits only `/v3` catalogs (#374): a `/v2` catalog is
+/// malformed.
+#[test]
+fn compiler_admission_refuses_a_v2_catalog() {
+    assert_eq!(
+        compiler_admission(&catalog_v2()),
+        Err(vec![TargetPureIntrinsicFailureKind::MalformedCatalog])
+    );
 }
 
 #[test]
@@ -981,14 +992,14 @@ fn current_catalog_registry() -> &'static ProviderArtifactSchemaRegistry {
 
 /// The published current pack, as a provider package vendors it.
 const CURRENT_PACK_CDDL: &[u8] = include_bytes!(
-    "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
+    "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
 );
 
 /// What the current pack decides for `catalog`. Direct CDDL validation and
 /// the registry must agree, and a refusal from either must be a schema
 /// mismatch, not an unknown contract or an unsupported domain.
 fn current_pack_admits(catalog: &V) -> bool {
-    let direct = catalog_v2_pack().validate_contract(CATALOG_CONTRACT, catalog);
+    let direct = current_docs_pack().validate_contract(CATALOG_CONTRACT, catalog);
     let registry = current_catalog_registry().validate_canonical_value(V3_CATALOG_DOMAIN, catalog);
     match (direct, registry) {
         (Ok(()), Ok(())) => true,
@@ -1006,7 +1017,7 @@ fn current_pack_admits(catalog: &V) -> bool {
 /// registry. Oracle: the pack manifest lists the roots a provider may bind.
 #[test]
 fn registry_loads_every_root_of_the_current_pack() {
-    let pack = catalog_v2_pack();
+    let pack = current_docs_pack();
     assert_eq!(
         pack.cddl_bytes(),
         CURRENT_PACK_CDDL,

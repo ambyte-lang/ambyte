@@ -1,0 +1,123 @@
+//! Every frozen provider contract pack keeps its published bytes.
+//!
+//! A frozen pack's CDDL and manifest are pinned by consumers by digest, so its
+//! bytes never change. The expected SHA-256 of each file is that of the file
+//! at compiler commit `75f78f51`, the base before the `/v3`-only publication
+//! (`git show 75f78f51:<path> | shasum -a 256`); none is a value this code
+//! produced. `effect-cost-catalog-v1` is frozen by that publication.
+#![allow(clippy::unwrap_used, reason = "test code fails loudly")]
+
+use std::fmt::Write as _;
+
+use sha2::{Digest, Sha256};
+
+const FROZEN: &[(&str, &[u8], &str)] = &[
+    (
+        "fixtures/provider-contracts/bounded-state-fold-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/bounded-state-fold-v1/edict-provider-contracts.cddl"),
+        "2210f75386be76ea4182b967d2c29d1ff24c1c575ca4ffa7bbc1735f6e2c0284",
+    ),
+    (
+        "fixtures/provider-contracts/bounded-state-fold-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/bounded-state-fold-v1/manifest.json"),
+        "48c08670e27bd722dc779488e5839f01252ff4ecc90c670043a509365bab6361",
+    ),
+    (
+        "fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"),
+        "d04403e70991aa97d661e048f227452f2999bad591e0b3fe53e5dbffb598ab11",
+    ),
+    (
+        "fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json"),
+        "f38f4dfd322999ba35dd39c2faa662f6b1fe2d23910da722814e83781b9f3a95",
+    ),
+    (
+        "fixtures/provider-contracts/function-preconditions-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/function-preconditions-v1/edict-provider-contracts.cddl"),
+        "d83bb51133f7b7fc03f94dde4d3cc6dee165da31db77c6f82570b468223e1a1f",
+    ),
+    (
+        "fixtures/provider-contracts/function-preconditions-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/function-preconditions-v1/manifest.json"),
+        "31ebc222b80be213d4b240a7dee85d0c6e781851706294965d8d025684910d62",
+    ),
+    (
+        "fixtures/provider-contracts/pure-intrinsic-catalog-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/pure-intrinsic-catalog-v1/edict-provider-contracts.cddl"),
+        "198f4516e642c40b8201f73b5a69b07021f2e922ae7b11824a3f7b11bb2be65c",
+    ),
+    (
+        "fixtures/provider-contracts/pure-intrinsic-catalog-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/pure-intrinsic-catalog-v1/manifest.json"),
+        "4abaa81372c391dba9dee2c08facfe7ad9bcc177b4627d25161df25652eba5b3",
+    ),
+    (
+        "fixtures/provider-contracts/source-functions-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/source-functions-v1/edict-provider-contracts.cddl"),
+        "e484eabd615584a38cb57454b52747786f2314c135c13f99da6f6bae619a709f",
+    ),
+    (
+        "fixtures/provider-contracts/source-functions-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/source-functions-v1/manifest.json"),
+        "aebc2e4133407ae433c18b55421a89bf15dc5d489368f82ce4874f948d4f9c79",
+    ),
+    (
+        "fixtures/provider-contracts/source-modules-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/source-modules-v1/edict-provider-contracts.cddl"),
+        "8f8db4052e1bb85c4f728a0a453c4eb20904bcf2ce81530ffdbfce9351e209bc",
+    ),
+    (
+        "fixtures/provider-contracts/source-modules-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/source-modules-v1/manifest.json"),
+        "29927f6db5e0fe1e5e7475bef3fb2c6e7f0f84ea56304fd97bd1299f1c2bb4be",
+    ),
+    (
+        "fixtures/provider-contracts/structured-control-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/structured-control-v1/edict-provider-contracts.cddl"),
+        "d7602c50a2e6ed78e4e746eb561bcae9c8568def2bc6380f53086c852e127c47",
+    ),
+    (
+        "fixtures/provider-contracts/structured-control-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/structured-control-v1/manifest.json"),
+        "dfb0386c233cf13c721edaa7ea33d1c8318787ad5e98d1f47dc4c72c28a952de",
+    ),
+    (
+        "fixtures/provider-contracts/typed-failures-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/typed-failures-v1/edict-provider-contracts.cddl"),
+        "ed60e6ad6e0a80e23f915a8f791342b9e97cadd03034541865e754ef30352233",
+    ),
+    (
+        "fixtures/provider-contracts/typed-failures-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/typed-failures-v1/manifest.json"),
+        "ef57e32542bea8c07f4629e54174c1598fb1852378dc147ee2da505fdaf069fa",
+    ),
+    (
+        "fixtures/provider-contracts/v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/v1/edict-provider-contracts.cddl"),
+        "82273f3ea016a421c881f15b0fd451802205903ac9177bac8accbf3173f66d2c",
+    ),
+    (
+        "fixtures/provider-contracts/v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/v1/manifest.json"),
+        "6303668861667a30418870ef25e5f169017905ae1f9d261451ba298120afdd9d",
+    ),
+];
+
+#[test]
+fn frozen_contract_packs_keep_their_bytes() {
+    let changed = FROZEN
+        .iter()
+        .filter(|(_, bytes, expected)| {
+            let actual = Sha256::digest(bytes)
+                .iter()
+                .fold(String::new(), |mut hex, byte| {
+                    let _ = write!(hex, "{byte:02x}");
+                    hex
+                });
+            actual != *expected
+        })
+        .map(|(path, _, _)| *path)
+        .collect::<Vec<_>>();
+    assert_eq!(changed, Vec::<&str>::new());
+}
