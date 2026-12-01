@@ -1158,14 +1158,14 @@ fn differing_paths(left: &V, right: &V, path: &str, out: &mut Vec<String>) {
     match (left, right) {
         (V::Map(a), V::Map(b)) if a.len() == b.len() => {
             for ((ka, va), (kb, vb)) in a.iter().zip(b) {
-                if ka != kb {
-                    out.push(format!("{path}/<key {ka:?}>"));
-                } else {
+                if ka == kb {
                     let key = match ka {
                         V::Text(text) => text.clone(),
                         other => format!("{other:?}"),
                     };
                     differing_paths(va, vb, &format!("{path}/{key}"), out);
+                } else {
+                    out.push(format!("{path}/<key {ka:?}>"));
                 }
             }
         }
