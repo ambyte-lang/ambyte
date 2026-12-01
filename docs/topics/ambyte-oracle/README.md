@@ -156,9 +156,11 @@ The table has 28 physical rows; counting S1 to S8 separately gives 35 expanded r
   inherited gap is flyingrobots/amblicit#393.
 - The in-memory basis keeps one attachment per node, so rule P3's refusal of
   a node with two attachments cannot be exercised (ORACLE-TP-011).
-- The in-memory host settles a typed read only through a test evaluator over
-  an in-memory snapshot; its store holds no atoms, and no compiled package has
-  been settled through it.
+- The in-memory store holds no atoms. Through `default_evaluate` a typed read
+  therefore finds no atom: `missing` with `atom_absent`, settled `Failed`
+  (with the dependency as evidence when undeclared). A witness that needs an
+  atom to be present uses a test evaluator over an in-memory snapshot. No
+  compiled package has been settled through the host.
 - Three behaviours are undecided and pinned by gap tests so a ruling must
   change them: which of several violations is named, how a slot adapter whose
   value contradicts its tag is classified, and how the host treats a repeated
