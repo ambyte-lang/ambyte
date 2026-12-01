@@ -335,6 +335,96 @@ fn provider_contract_pack_write_refuses_to_replace_a_published_pack() {
     fs::remove_dir_all(root).ok();
 }
 
+/// Only regular files count toward a pack's inventory: a directory named
+/// `README.md`, or a symbolic link in place of a pack file, is refused.
+#[test]
+fn provider_contract_pack_write_refuses_entries_that_are_not_regular_files() {
+    let root = provider_contract_pack_sources("provider-contract-pack-entry-kind");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let directory = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack directory")
+        .to_path_buf();
+    fs::create_dir(directory.join("README.md")).expect("README directory");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a README directory is refused");
+    assert!(error.contains("README.md is not a regular file"), "{error}");
+    fs::remove_dir(directory.join("README.md")).expect("remove README directory");
+
+    #[cfg(unix)]
+    {
+        let manifest = root.join(CONTRACT_PACK_MANIFEST);
+        let moved = root.join("manifest-target.json");
+        fs::rename(&manifest, &moved).expect("move manifest");
+        std::os::unix::fs::symlink(&moved, &manifest).expect("symlink manifest");
+        let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+            .expect_err("a symlinked pack file is refused");
+        assert!(
+            error.contains("manifest.json is not a regular file"),
+            "{error}"
+        );
+    }
+    fs::remove_dir_all(root).ok();
+}
+
+/// A read failure on a complete pack is reported as that failure, not as an
+/// incomplete pack with advice to remove it. Unix only: the test removes read
+/// permission, which Windows does not model with these modes; it is skipped
+/// when the process can read the file anyway (running as root).
+#[cfg(unix)]
+#[test]
+fn provider_contract_pack_write_reports_a_read_failure_as_itself() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = provider_contract_pack_sources("provider-contract-pack-permissions");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let manifest = root.join(CONTRACT_PACK_MANIFEST);
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o000)).expect("chmod");
+    if fs::read(&manifest).is_ok() {
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).ok();
+        fs::remove_dir_all(root).ok();
+        return;
+    }
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("an unreadable manifest is refused");
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).expect("chmod back");
+    assert!(error.contains("read "), "{error}");
+    assert!(!error.contains("incomplete"), "{error}");
+    assert!(!error.contains("remove the directory"), "{error}");
+    fs::remove_dir_all(root).ok();
+}
+
+/// A refused publication writes nothing, not even the generated block of the
+/// target-profile ABI source; an accepted one rewrites that source.
+#[test]
+fn provider_contract_pack_write_checks_publication_before_the_abi_source() {
+    let root = provider_contract_pack_sources("provider-contract-pack-abi-order");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let source = root.join("docs/abi/edict-target-profile.cddl");
+    let regenerated = fs::read(&source).expect("ABI source");
+    let stale = String::from_utf8(regenerated.clone())
+        .expect("UTF-8")
+        .replacen(
+            "; END GENERATED effect-cost levels",
+            "; stale\n; END GENERATED effect-cost levels",
+            1,
+        );
+    fs::write(&source, &stale).expect("make the generated block stale");
+    let target_ir = root.join("docs/abi/edict-target-ir.cddl");
+    let mut changed = fs::read(&target_ir).expect("Target IR source");
+    changed.extend_from_slice(b"; one more comment line\n");
+    fs::write(&target_ir, changed).expect("change the pack");
+
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("the changed pack is refused");
+    assert_eq!(fs::read(&source).expect("ABI source"), stale.as_bytes());
+
+    fs::remove_dir_all(root.join(CONTRACT_PACK_CDDL).parent().expect("pack")).expect("unpublish");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish anew");
+    assert_eq!(fs::read(&source).expect("ABI source"), regenerated);
+    fs::remove_dir_all(root).ok();
+}
+
 /// An interrupted publication leaves an incomplete pack: the next `--write`
 /// refuses it as incomplete and writes nothing through the file that exists.
 #[test]

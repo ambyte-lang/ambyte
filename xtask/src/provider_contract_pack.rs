@@ -6,9 +6,7 @@ use amblicit_provider_schema::{assemble_provider_contract_pack, ProviderContract
 use amblicit_syntax::canonical_target_profile_contract_resources;
 
 use crate::effect_cost_cddl::splice_effect_cost_levels;
-use crate::goldens::{
-    check_golden_file_with_command, check_golden_file_with_instruction, write_golden_file,
-};
+use crate::goldens::{check_golden_file_with_command, check_golden_file_with_instruction};
 
 const COMMON_CDDL: &str = "docs/abi/edict-common.cddl";
 const CORE_CDDL: &str = "docs/abi/edict-core.cddl";
@@ -52,7 +50,9 @@ pub(crate) fn provider_contract_pack(
     let lawpack_adapter_cddl = read(root, LAWPACK_ADAPTER_CDDL)?;
     // The target-profile ABI source keeps its generated effect-cost block in
     // step with the compiler; the pack embeds the retained schema instead.
-    generated_target_profile_cddl(root, mode)?;
+    // In `Write` mode the source is rewritten only after the pack is checked
+    // or published, so a refused publication writes nothing.
+    let target_profile_source = generated_target_profile_cddl(root, mode)?;
     let target_profile_cddl = read(root, RETAINED_TARGET_PROFILE_CDDL)?;
     let authority_facts_cddl = read(root, AUTHORITY_FACTS_CDDL)?;
     let result_projection_cddl = read(root, RESULT_PROJECTION_CDDL)?;
@@ -92,6 +92,9 @@ pub(crate) fn provider_contract_pack(
         }
         ProviderContractPackMode::Write => {
             publish_pack(root, pack.cddl_bytes(), &manifest)?;
+            if let Some(generated) = target_profile_source {
+                replace_source_file(&root.join(TARGET_PROFILE_CDDL), &generated)?;
+            }
         }
     }
 
@@ -173,18 +176,20 @@ fn existing_pack_is_unchanged(
 ) -> Result<(), String> {
     let refuse = |reason: String| {
         Err(format!(
-            "{} is a published pack: {reason}; a published pack is never rewritten. \
-             An incomplete pack (a missing file) is left by an interrupted publication: \
-             check it and remove the directory by hand. Otherwise {NEW_IDENTITY_INSTRUCTION}",
+            "{} is a published pack: {reason}; a published pack is never rewritten: \
+             {NEW_IDENTITY_INSTRUCTION}",
             directory.display()
         ))
     };
-    let entries =
-        fs::read_dir(directory).map_err(|err| format!("read {}: {err}", directory.display()))?;
+    let io = |path: &Path, err: std::io::Error| format!("read {}: {err}", path.display());
+    let metadata = fs::symlink_metadata(directory).map_err(|err| io(directory, err))?;
+    if !metadata.is_dir() {
+        return refuse("it is not a directory".to_owned());
+    }
+    let entries = fs::read_dir(directory).map_err(|err| io(directory, err))?;
     for entry in entries {
-        let name = entry
-            .map_err(|err| format!("read {}: {err}", directory.display()))?
-            .file_name();
+        let entry = entry.map_err(|err| io(directory, err))?;
+        let name = entry.file_name();
         let allowed = name == PACK_README
             || pair
                 .iter()
@@ -195,39 +200,75 @@ fn existing_pack_is_unchanged(
                 name.to_string_lossy()
             ));
         }
+        let path = entry.path();
+        let kind = fs::symlink_metadata(&path).map_err(|err| io(&path, err))?;
+        if !kind.is_file() {
+            return refuse(format!("{} is not a regular file", name.to_string_lossy()));
+        }
     }
     for (path, bytes) in pair {
         match fs::read(path) {
             Ok(actual) if actual == *bytes => {}
             Ok(_) => return refuse(format!("the generated {} differs from it", path.display())),
-            Err(_) => return refuse(format!("it is incomplete: {} is missing", path.display())),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(format!(
+                    "{} is an incomplete pack: {} is missing. An interrupted publication \
+                     leaves one; check it and remove the directory by hand, then run \
+                     cargo xtask provider-contract-pack --write again",
+                    directory.display(),
+                    path.display()
+                ));
+            }
+            Err(err) => return Err(io(path, err)),
         }
     }
     Ok(())
 }
 
-/// Check (`Check`) or rewrite (`Write`) the generated effect-cost block of
-/// the target-profile ABI source.
+/// The generated effect-cost block of the target-profile ABI source: checked
+/// in `Check` mode; in `Write` mode, the regenerated source when its bytes
+/// differ from the committed ones (`None` when they are identical).
 fn generated_target_profile_cddl(
     root: &Path,
     mode: ProviderContractPackMode,
-) -> Result<(), String> {
+) -> Result<Option<Vec<u8>>, String> {
     let committed = read(root, TARGET_PROFILE_CDDL)?;
-    let committed_text = String::from_utf8(committed)
+    let committed_text = String::from_utf8(committed.clone())
         .map_err(|error| format!("{TARGET_PROFILE_CDDL} is not UTF-8: {error}"))?;
     let generated = splice_effect_cost_levels(&committed_text)?.into_bytes();
     match mode {
-        ProviderContractPackMode::Check => check_golden_file_with_command(
-            root,
-            TARGET_PROFILE_CDDL,
-            &generated,
-            "cargo xtask provider-contract-pack --write",
-        )?,
-        ProviderContractPackMode::Write => {
-            write_golden_file(&root.join(TARGET_PROFILE_CDDL), &generated)?;
+        ProviderContractPackMode::Check => {
+            check_golden_file_with_command(
+                root,
+                TARGET_PROFILE_CDDL,
+                &generated,
+                "cargo xtask provider-contract-pack --write",
+            )?;
+            Ok(None)
         }
+        ProviderContractPackMode::Write => Ok((generated != committed).then_some(generated)),
     }
-    Ok(())
+}
+
+/// Replace a generated source file (not a published identity) atomically: write
+/// a temporary file in the same directory, then rename it over the source.
+fn replace_source_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("{} has no file name", path.display()))?
+        .to_string_lossy()
+        .into_owned();
+    let temporary = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .and_then(|()| fs::rename(&temporary, path));
+    written.map_err(|err| {
+        fs::remove_file(&temporary).ok();
+        format!("replace {}: {err}", path.display())
+    })
 }
 
 fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {

@@ -16,20 +16,29 @@ versions still track specification maturity rather than a released product.
   `edict.target-profile.intrinsics/v2` catalogs. CDDL SHA-256
   `3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d`, manifest
   `f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2`.
-  `cargo xtask provider-contract-pack --write` never rewrites a published
-  pack: it writes nothing when the existing directory holds the generated
-  CDDL and manifest byte for byte and at most a `README.md`, and refuses
-  (naming a new pack identity) on changed bytes, a missing file or any other
-  file. It publishes a new pack by exclusive creation (`create_dir`, then
-  `create_new` for each file), removing what it created if a write fails; a
-  pack left incomplete by a crash is refused, never overwritten. `cargo xtask provider-contract-pack` writes and checks this pair, built
+  `cargo xtask provider-contract-pack` has two modes. By default it checks:
+  the committed pair and the generated effect-cost block of
+  `docs/abi/edict-target-profile.cddl` must equal what it generates, and it
+  writes nothing. With `--write` it publishes, and never rewrites a published
+  pack: it writes nothing to a pack directory that holds the generated CDDL
+  and manifest byte for byte and at most a `README.md` (all regular files), and
+  refuses (naming a new pack identity) on changed bytes, any other entry, or a
+  missing file (an incomplete pack, left by an interrupted publication, to be
+  checked and removed by hand); another read failure is reported as itself.
+  It publishes a new pack by exclusive creation (`create_dir`, then
+  `create_new` for each file), removing what it created if a write fails.
+  Only after the pack is checked or published does it rewrite the ABI
+  source's effect-cost block, and only when the bytes differ, through a
+  temporary file renamed over the source. The command builds this pair
   from the retained typed-failures target-profile schema
   (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
   current Target IR schema; it still checks the generated effect-cost block of
   `docs/abi/edict-target-profile.cddl`. The compiler still admits `/v2` and
   `/v3` catalogs.
-- Fixed: `effect-cost-catalog-v1` is restored byte for byte to its first
-  publication at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins),
+- Fixed: `effect-cost-catalog-v1` is restored byte for byte to its selected
+  frozen revision at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins;
+  the pack already existed at `a21de8c2` with other bytes, a change that
+  predates the publication convention),
   undoing two in-place rewrites (`d04403e7…` at `75f78f51`, which added
   `semanticBound`, and a superseded candidate `d7745547…`). No older pack
   identity carries the `semanticBound` arm. The publication convention:
