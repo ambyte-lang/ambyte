@@ -335,6 +335,52 @@ fn provider_contract_pack_write_refuses_to_replace_a_published_pack() {
     fs::remove_dir_all(root).ok();
 }
 
+/// An interrupted publication leaves an incomplete pack: the next `--write`
+/// refuses it as incomplete and writes nothing through the file that exists.
+#[test]
+fn provider_contract_pack_write_refuses_an_incomplete_pack() {
+    let root = provider_contract_pack_sources("provider-contract-pack-incomplete");
+    let manifest_path = root.join(CONTRACT_PACK_MANIFEST);
+    fs::create_dir_all(manifest_path.parent().expect("pack directory")).expect("pack directory");
+    fs::write(&manifest_path, b"left by an interrupted run").expect("foreign manifest");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("an incomplete pack is refused");
+    assert!(error.contains("incomplete"), "{error}");
+    assert_eq!(
+        fs::read(&manifest_path).expect("manifest"),
+        b"left by an interrupted run"
+    );
+    assert!(
+        !root.join(CONTRACT_PACK_CDDL).exists(),
+        "nothing is written"
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// A pack directory holds its CDDL, its manifest and an optional README and
+/// nothing else; regeneration beside an unexpected file is refused even when
+/// the pair is unchanged, and a README is allowed.
+#[test]
+fn provider_contract_pack_write_refuses_a_pack_with_an_unexpected_file() {
+    let root = provider_contract_pack_sources("provider-contract-pack-inventory");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let directory = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack directory")
+        .to_path_buf();
+    fs::write(directory.join("README.md"), b"# Pack\n").expect("README");
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("a README beside an unchanged pair is allowed");
+
+    fs::write(directory.join("notes.txt"), b"extra").expect("extra file");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("an extra file is refused");
+    assert!(error.contains("unexpected file notes.txt"), "{error}");
+    fs::remove_dir_all(root).ok();
+}
+
 #[test]
 fn provider_contract_pack_check_rejects_drift_without_rewriting() {
     let root = provider_contract_pack_sources("provider-contract-pack-drift");
