@@ -138,12 +138,17 @@ publication, or when regeneration reproduces the published bytes exactly.
 Publication under a consumer-addressable identity freezes the payload and its
 digest-bearing manifest; any byte change, including a CDDL comment, requires a
 new identity. `frozen_contract_packs_keep_their_bytes` enforces this: it pins
-every CDDL and manifest file of every frozen pack by the SHA-256 of its first
-publication. `effect-cost-catalog-v1` is frozen at its first publication
-(compiler `aa8c7cbf`, CDDL `ca33e999…`, manifest `6837fbf0…`). It had been
-rewritten in place twice, to `d04403e7…` (compiler `75f78f51`) and
-`d7745547…` (an unmerged branch); those bytes stay reachable at their
-commits, and every later change lives in `catalog-v3-only-v1`. The typed-failure pair
+every CDDL and manifest file of every frozen pack by SHA-256. `effect-cost-catalog-v1` is frozen at the bytes a live consumer
+head pins, as ruled on 2026-11-30: its whole directory as at compiler
+`aa8c7cbf`, CDDL `ca33e999…`, manifest `6837fbf0…`). Historical
+provenance of the other bytes this directory carried, none of them a
+publication a live consumer head pins: CDDL
+`66f28b74bfa236a534455c36cc12e4dce106e1a3346880638f73b827ffa57a82` at
+`a21de8c2`; `d04403e7…` at `75f78f51` (in place, adding `semanticBound`);
+`d7745547…` on the superseded #398 candidate (in place, a comment). The
+`a21de8c2` to `aa8c7cbf` change predates this convention. Those bytes stay
+reachable at their commits, and every later change lives in
+`catalog-v3-only-v1`. The typed-failure pair
 is frozen and reproduced from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl`. The prior
 [function-free v1 publication](../../../fixtures/provider-contracts/v1/),

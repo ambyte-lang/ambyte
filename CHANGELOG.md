@@ -17,10 +17,11 @@ versions still track specification maturity rather than a released product.
   `effect-intrinsic` rules are removed. A new contract pack,
   `fixtures/provider-contracts/catalog-v3-only-v1/`, carries that root and the
   Target IR's `? semanticBound`; it is the current pack. The previous current
-  pack, `effect-cost-catalog-v1`, is restored to and frozen at its first
-  published bytes (compiler `aa8c7cbf`, CDDL `ca33e999…`), undoing two
-  in-place rewrites; a test pins every file of the nine frozen packs at their
-  first publication. Publication convention: regenerate in place only before
+  pack, `effect-cost-catalog-v1`, is restored as a whole directory to its
+  bytes at compiler `aa8c7cbf` (CDDL `ca33e999…`, which a live consumer head
+  pins), undoing two in-place rewrites (`d04403e7…` at `75f78f51`,
+  `d7745547…` on a superseded candidate); `66f28b74…` at `a21de8c2` is earlier
+  provenance. A test pins every file of the nine frozen packs. Publication convention: regenerate in place only before
   publication or when regeneration reproduces the published bytes exactly;
   any byte change to a published pack requires a new identity. Every test catalog moves to `/v3`. No
   Target IR golden changes.
@@ -44,8 +45,8 @@ versions still track specification maturity rather than a released product.
   `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
   `target-ir-intent-common`, published in the current contract pack
   (`fixtures/provider-contracts/catalog-v3-only-v1/`; it was first written
-  into `effect-cost-catalog-v1` in place, which is now restored to its first
-  publication). Every
+  into `effect-cost-catalog-v1` in place, which is now restored to its bytes
+  at `aa8c7cbf`). Every
   intent of a build whose selected configuration is the bounded-read kind
   and declares no `graphReads` must carry the field. A bound the calculation refuses fails lowering with the new
   `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no

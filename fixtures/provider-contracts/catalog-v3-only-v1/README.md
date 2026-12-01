@@ -22,7 +22,10 @@ regenerate in place only before publication, or when regeneration reproduces
 the published bytes exactly; publication under a consumer-addressable
 identity freezes the payload and its digest-bearing manifest, and any byte
 change, including a CDDL comment, requires a new identity.
-`effect-cost-catalog-v1` is frozen at its first published bytes, and
+`effect-cost-catalog-v1` is frozen at its bytes at compiler `aa8c7cbf`, which
+a live consumer head pins (the `a21de8c2` to `aa8c7cbf` change predates this
+convention; later in-place rewrites, `d04403e7…` at `75f78f51` and
+`d7745547…` on a superseded candidate, are provenance only), and
 `frozen_contract_packs_keep_their_bytes`
 (`crates/amblicit-provider-schema/tests/frozen_contract_packs.rs`) pins every
 frozen pair by SHA-256.

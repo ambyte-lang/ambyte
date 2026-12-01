@@ -1,4 +1,4 @@
-//! Every frozen provider contract pack keeps its first published bytes.
+//! Every frozen provider contract pack keeps its frozen bytes.
 //!
 //! The convention: regenerate a pack in place only before publication, or when
 //! regeneration reproduces the published bytes exactly. Publication under a
@@ -6,13 +6,14 @@
 //! manifest; any byte change, including a CDDL comment, requires a new
 //! identity.
 //!
-//! The expected SHA-256 of each file is that of its first publication
-//! (`git show <commit>:<path> | shasum -a 256`), never a value this code
-//! produced. For every pack but one that is its bytes at compiler commit
-//! `75f78f51`. `effect-cost-catalog-v1` was first published at `aa8c7cbf`
-//! (CDDL `ca33e999…`, which Echo pins) and was then rewritten in place twice
-//! (`d04403e7…` at `75f78f51`, `d7745547…` on an unmerged branch); it is
-//! frozen at its first publication.
+//! The expected SHA-256 of each file is taken from git
+//! (`git show <commit>:<path> | shasum -a 256`), never from this code. For
+//! every pack but one that is its bytes at compiler commit `75f78f51`.
+//! `effect-cost-catalog-v1` is frozen at `aa8c7cbf` (CDDL `ca33e999…`), the
+//! bytes a live consumer head pins, as ruled on 2026-11-30. Its other bytes are
+//! historical provenance: `66f28b74…` at `a21de8c2` (a change that predates
+//! the convention), `d04403e7…` at `75f78f51` and `d7745547…` on a superseded
+//! candidate.
 #![allow(clippy::unwrap_used, reason = "test code fails loudly")]
 
 use std::fmt::Write as _;
