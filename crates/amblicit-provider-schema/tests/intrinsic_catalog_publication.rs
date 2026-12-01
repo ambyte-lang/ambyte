@@ -122,7 +122,9 @@ fn catalog_v1() -> V {
     ])
 }
 
-/// A v2 catalog: the same intrinsics, the pure one with a complete contract.
+/// A `/v2` catalog, the superseded version: the same intrinsics, the pure one
+/// with a complete contract. Current-version fixtures derive from it
+/// (`catalog_v3`); as itself it is a negative fixture.
 fn catalog_v2() -> V {
     let mut pure = pure_fields();
     pure.push(("contractVersion", text(VERSION)));
@@ -302,7 +304,7 @@ fn frozen_packs_refuse_the_catalog_the_compiler_admits() {
         assert_eq!(
             pack.validate_contract(CATALOG_CONTRACT, &catalog),
             Err(ProviderContractInstanceValidationErrorKind::SchemaMismatch),
-            "{name} must not admit a v2 catalog"
+            "{name} must not admit a v3 catalog"
         );
     }
 }
@@ -315,7 +317,7 @@ fn frozen_packs_admit_the_v1_catalog_the_compiler_refuses() {
     assert_eq!(
         compiler_admission(&catalog),
         Err(vec![TargetPureIntrinsicFailureKind::MalformedCatalog]),
-        "the compiler admits pure intrinsics only from a v2 catalog"
+        "the compiler admits pure intrinsics only from a v3 catalog"
     );
 
     for (name, pack) in frozen_v1_catalog_packs() {
@@ -327,7 +329,7 @@ fn frozen_packs_admit_the_v1_catalog_the_compiler_refuses() {
     }
 }
 
-// --- The catalog v2 publication ---------------------------------------------
+// --- The current catalog publication (`/v3` only) ---------------------------------------------
 
 /// The current publication, assembled from the authoritative ABI sources.
 fn current_docs_pack() -> ProviderContractPack {
@@ -365,7 +367,7 @@ fn pure_contract_mut(catalog: &mut V) -> &mut V {
     field_mut(field_mut(catalog, "intrinsics"), CONTENT_ADDRESS)
 }
 
-/// The current pack admits the v2 catalog that compiler admission accepts.
+/// The current pack admits the v3 catalog that compiler admission accepts.
 #[test]
 fn current_docs_pack_admits_the_catalog_the_compiler_admits() {
     let pack = current_docs_pack();
@@ -373,7 +375,7 @@ fn current_docs_pack_admits_the_catalog_the_compiler_admits() {
     compiler_admission(&catalog).expect("compiler admits the v3 catalog");
 
     pack.validate_contract(CATALOG_CONTRACT, &catalog)
-        .expect("the current pack admits a v2 catalog");
+        .expect("the current pack admits a v3 catalog");
 }
 
 /// The current pack refuses a v1 catalog.
@@ -433,7 +435,7 @@ fn current_docs_pack_refuses_contracts_the_compiler_refuses() {
     // Each row breaks one requirement the compiler's admission API reads.
     let cases: [(&str, Mutation, &[K]); 13] = [
         (
-            "v1 api version with v2 contracts",
+            "v1 api version with complete contracts",
             |v| *field_mut(v, "apiVersion") = text("edict.target-profile.intrinsics/v1"),
             &[K::MalformedCatalog],
         ),
@@ -535,7 +537,7 @@ fn current_docs_pack_refuses_contracts_the_compiler_refuses() {
 /// The current pack refuses a catalog with an incomplete uncalled pure entry.
 #[test]
 fn current_docs_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
-    // Publication rule: every pure intrinsic in a v2 catalog carries a
+    // Publication rule: every pure intrinsic in a v3 catalog carries a
     // complete monomorphic contract, whether or not a consumer requires it.
     let pack = current_docs_pack();
     let generic = {

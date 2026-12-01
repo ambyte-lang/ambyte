@@ -64,9 +64,9 @@ versions still track specification maturity rather than a released product.
   `effect-intrinsic` rules are removed. A new contract pack,
   `fixtures/provider-contracts/catalog-v3-only-v1/`, carries that root and the
   Target IR's `? semanticBound`; it is the current pack. The previous current
-  pack, `effect-cost-catalog-v1`, is frozen at its bytes on
-  `design/ambyte-language` before this change, and a test pins every file of
-  the nine frozen packs by SHA-256. Every test catalog moves to `/v3`. No
+  pack, `typed-failures-bound-v1`, and `effect-cost-catalog-v1` stay frozen at
+  their published bytes, and a test pins every file of every frozen pack by
+  SHA-256. Every positive current-version test catalog moves to `/v3`; the `/v2` catalogs that remain are negative fixtures. No
   Target IR golden changes. A real migration does change bytes. The catalog
   digest changes, so the target profile that embeds it is repinned. For an
   application that uses only pure intrinsics, instructions and costs are

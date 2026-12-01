@@ -1756,9 +1756,19 @@ fn effect_catalog_migration_raises_the_required_minimum_by_the_template() {
     let migrated = prepared(Some((V3, scan_rule())), None);
     let new = minimums(&migrated.context, SOURCE, schedule);
     assert_eq!(new, (old.0 + STEPS, old.1 + BYTES));
-    assert!(
-        compile(&migrated.context, SOURCE, schedule, budget(old.0, old.1)).is_err(),
-        "the old minimum is refused after migration"
+    // The old minimum is refused by the template-budget check: the budget
+    // left after the generic work cannot pay the template.
+    let refused = compile(&migrated.context, SOURCE, schedule, budget(old.0, old.1))
+        .expect_err("the old minimum is refused after migration");
+    assert_eq!(
+        refused
+            .iter()
+            .map(|error| (error.stage, error.kind))
+            .collect::<Vec<_>>(),
+        [(
+            amblicit_syntax::CompilerStage::TypeCheck,
+            CompilerErrorKind::InvalidBound
+        )]
     );
     let lowered = |prepared: &Prepared, (steps, bytes): (u64, u64)| {
         let core = compile(&prepared.context, SOURCE, schedule, budget(steps, bytes)).unwrap();
