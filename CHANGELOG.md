@@ -20,7 +20,10 @@ versions still track specification maturity rather than a released product.
 - Changed: the reference oracle follows rule P7. `Operation` gains
   `atom_reads` (`no_atom_reads` declares none), `TickReport` gains
   `uncovered`, and `run_tick` compares the basis before it calls the key
-  function (Table 8, D2). First-profile results are unchanged.
+  function (Table 8, D2). `KeyFn` and `AtomReadsFn` document their contract
+  (deterministic, side-effect-free); for such functions first-profile results
+  are unchanged. `key_soundness`, the first profile's L3 witness, now returns
+  `Result` and refuses a typed-atom operation as `NotFirstProfile`.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:

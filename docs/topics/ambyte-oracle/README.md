@@ -42,12 +42,18 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   the typed-atom profile an `atom` or `atom_absent` dependency is covered
   exactly when its (warp, node) is declared; no slot key covers one, even a
   key with no components. A covered successful read settles and its tick
-  commits; an uncovered one is `RefusedOutsideKeys`. The declarations reserve
-  nothing, so two reads of one atom in one tick both commit. For every
+  commits; an uncovered successful one is `RefusedOutsideKeys`, and a failed
+  one stays `Failed`. The declarations reserve nothing, so sharing one cannot
+  itself defer a candidate: two reads of one atom with no overlapping slot
+  keys both commit, while ordinary D3 still defers the second of two whose
+  slot keys overlap. For every
   complete observation the tick records the uncovered atom dependencies in
   `TickReport::uncovered`, beside `Failed`, a refusal, or `Aborted` when a
   peer's violation aborts the tick. Under the first profile an atom dependency
-  is still refused by its variant. The stale check runs before the key
+  is still refused by its variant. `key_soundness`, the L3 witness, accepts
+  first-profile operations only and refuses any other as `NotFirstProfile`.
+  For deterministic, side-effect-free key functions (the contract `KeyFn`
+  documents) first-profile results are unchanged. The stale check runs before the key
   function is called ([ORACLE-REQ-007]).
 - **Package prefixes.** Every proper prefix of the retained package fails
   translation as truncated CBOR ([ORACLE-REQ-008]).

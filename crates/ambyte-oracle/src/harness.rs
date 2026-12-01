@@ -173,10 +173,16 @@ fn checked<T>(
 }
 
 /// Conflict keys computed from an invocation's arguments: ownership domains.
+///
+/// Contract: deterministic and side-effect-free, a function of the arguments alone. The tick calls it only
+/// for a fresh candidate (the stale check comes first, Table 8, D2) and may call it more than once; a key
+/// function that is not pure can make results depend on those calls.
 pub type KeyFn = fn(&BTreeMap<String, Value>) -> BTreeSet<String>;
 
 /// Atom-read declarations computed from an invocation's arguments: the (warp, node) pairs its atom
 /// dependencies may fall under (specification rule P7). They are checked by coverage only and reserve nothing.
+///
+/// Contract: as for [`KeyFn`], deterministic and side-effect-free.
 pub type AtomReadsFn = fn(&BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)>;
 
 /// The declaration function of an operation that declares no atom reads.
@@ -505,9 +511,31 @@ pub fn overlaps(a: &str, b: &str) -> bool {
     covers(a, b) || covers(b, a)
 }
 
-/// Check key soundness on one witness pair by evaluating both against one basis.
-#[must_use]
-pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec<KeyDefect> {
+/// A pair given to [`key_soundness`] holds an operation that is not of the first profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotFirstProfile {
+    /// `'A'` or `'B'`: the first side whose context does not pin the first profile.
+    pub side: char,
+}
+
+/// Check key soundness (L3) on one witness pair by evaluating both against one basis.
+///
+/// L3 is stated for the first profile only; the typed-atom profile claims no conflict-key property
+/// (specification Table 1b, rule P7).
+///
+/// # Errors
+///
+/// [`NotFirstProfile`] when either side's context does not pin the first profile; nothing is evaluated.
+pub fn key_soundness(
+    a: &Intent<'_>,
+    b: &Intent<'_>,
+    basis: &MemoryBasis,
+) -> Result<Vec<KeyDefect>, NotFirstProfile> {
+    for (side, intent) in [('A', a), ('B', b)] {
+        if Profile::of(intent.op.context.semantic_versions()) != Ok(Profile::First) {
+            return Err(NotFirstProfile { side });
+        }
+    }
     let mut defects = Vec::new();
     let mut sides = Vec::new();
     for (side, intent) in [('A', a), ('B', b)] {
@@ -521,20 +549,13 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
                 0,
             )
         });
+        // A first-profile observation has slot dependencies only.
         let reads: BTreeSet<String> = obs.reads().iter().map(atoms::key_text).collect();
         let writes: BTreeSet<String> = obs.proposal().iter().map(|e| e.target.clone()).collect();
-        let atom_reads = obs
-            .reads()
-            .iter()
-            .filter(|d| d.slot().is_none())
-            .map(atoms::key_text);
         let outside: Vec<String> = reads
             .union(&writes)
             .filter(|s| !keys.iter().any(|k| covers(k, s)))
             .cloned()
-            .chain(atom_reads)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
             .collect();
         if !outside.is_empty() {
             defects.push(KeyDefect::OutsideKeys {
@@ -550,5 +571,5 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
             defects.push(KeyDefect::DisjointKeysInterfere);
         }
     }
-    defects
+    Ok(defects)
 }

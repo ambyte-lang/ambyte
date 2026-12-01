@@ -116,7 +116,8 @@ pub(crate) fn w6_write_only_keys_are_rejected() -> Result<(), String> {
         &intent(0, &a, &[], 0),
         &intent(1, &b, &[], 0),
         &xy_store().basis(),
-    );
+    )
+    .map_err(|e| format!("{e:?}"))?;
     let expected = vec![
         KeyDefect::OutsideKeys {
             side: 'A',
@@ -143,7 +144,8 @@ pub(crate) fn w6_covering_keys_are_accepted() -> Result<(), String> {
         &intent(0, &a, &[], 0),
         &intent(1, &b, &[], 0),
         &xy_store().basis(),
-    );
+    )
+    .map_err(|e| format!("{e:?}"))?;
     ensure(
         defects.is_empty(),
         &format!("covering keys: got {defects:?}"),

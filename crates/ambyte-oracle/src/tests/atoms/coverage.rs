@@ -377,3 +377,49 @@ fn a_read_beside_a_slot_writer_observes_the_parent_and_both_commit() {
         )
     );
 }
+
+/// The key-soundness helper is the first profile's L3 witness only: the typed-atom profile claims no
+/// conflict-key property (Table 1b, rule P7). Given the covered reader that `run_tick` commits, it refuses
+/// the pair as `NotFirstProfile` for side A, instead of reporting the read outside keys.
+#[test]
+fn key_soundness_refuses_a_typed_atom_operation() {
+    let op = reader(declares_at);
+    let basis = atoms(&[(at(), b"alpha")]);
+    assert_eq!(
+        crate::harness::key_soundness(&reading(0, &op), &reading(1, &op), &basis),
+        Err(crate::harness::NotFirstProfile { side: 'A' })
+    );
+}
+
+/// P7 and D3: sharing an atom declaration cannot itself defer a candidate, but ordinary D3 selection still
+/// applies. Two reads of one declared atom whose slot keys are both `k` overlap on `k`: the first commits,
+/// the second is `DeferredKeys`, pending, with no observation.
+#[test]
+fn two_reads_of_one_atom_with_the_same_slot_key_defer_the_second() {
+    let plan = read_only(8);
+    let op = Operation {
+        context: admit(&plan, published()),
+        plan,
+        keys: |_| ["k".to_owned()].into(),
+        atom_reads: declares_at,
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let ingress = [reading(0, &op), reading(1, &op)];
+    let report = tick(&mut store, &ingress, &mut status, &basis, &[], &[]);
+    assert_eq!(
+        (
+            report.decisions,
+            status,
+            store.parent(),
+            report.observations.contains_key(&1)
+        ),
+        (
+            [(0, Decision::Committed), (1, Decision::DeferredKeys)].into(),
+            [(0, Status::Committed), (1, Status::Pending)].into(),
+            BasisId(1),
+            false,
+        )
+    );
+}
