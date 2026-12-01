@@ -358,4 +358,3 @@ def empty_span(m: Machine, bound: int) -> object:
     if isinstance(m, Static):
         return SSpan(bound)
     return L.Span(b"", 0, 0, bound)
-

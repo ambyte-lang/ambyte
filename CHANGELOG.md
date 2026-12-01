@@ -69,7 +69,6 @@ versions still track specification maturity rather than a released product.
   explicit minimum carries a bound. The emission also requires C008 D3's range
   `1..=67,108,864` for the read's maximum. Closes #394.
 
-||||||| 83f1f889
 - Changed: witness W9 (Section 7.3 of the Ambyte core semantics
   specification), by the owner's decision of 2026-11-30. Its charge assertion
   is `C_oracle = C_Echo = C_specified <= U_compiler <= B`, where `C_specified`
