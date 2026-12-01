@@ -93,6 +93,7 @@ fn target_fixture(core: &CoreModule) -> TargetIrArtifact {
                 steps: Vec::new(),
                 external_action_requests: Vec::new(),
                 result: intent.body.result.clone(),
+                semantic_bound: None,
             },
         )]),
     }

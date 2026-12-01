@@ -434,7 +434,97 @@ fn an_effect_that_can_fail_still_needs_its_failure_map() {
         &authored,
         "  let fact: fx.Fact = fx.readFact(input.id)\n    else { missing(absent) => fx.Missing };\n",
     );
-    compile(&authored, &mapped).expect("the mapped control compiles");
+    let (_, report) = compile(&authored, &mapped).expect("the mapped control compiles");
+    let artifact = lowered(report);
+    assert_eq!(
+        artifact.intents["write"].steps[0].target_intrinsic,
+        "echo.dpo@1.node-atom-read"
+    );
+}
+
+/// A mapped `readFact` call: an `echo.dpo@1.node-atom-read` step.
+const MAPPED_READ: &str =
+    "  let fact: fx.Fact = fx.readFact(input.id)\n    else { missing(absent) => fx.Missing };\n";
+
+/// Echo ruling C012 W5: an `echo.dpo@1` effect program, under its own
+/// digest-bound effect configuration, lowers as before and carries no
+/// `semanticBound`; effect programs read atoms under `echo.dpo@1` too.
+fn lowers_without_semantic_bound(
+    definition: &amblicit_syntax::LawpackAuthoringDefinition,
+    body: &str,
+) {
+    let mut definition = definition.clone();
+    definition.local_resources[0].value = serde_json::json!({
+        "apiVersion": "echo.operation-lowering-configuration/v1",
+        "programKind": "edict-effect-program/v1"
+    });
+    let authored = author_lawpack(&definition, &[]).expect("author the lawpack");
+    let configuration = authored
+        .artifacts()
+        .iter()
+        .find(|artifact| artifact.path() == "echo-config.cbor")
+        .expect("the effect configuration")
+        .bytes();
+    let kind = amblicit_syntax::classify_lowering_configuration("echo.dpo@1", configuration)
+        .expect("classified");
+    assert_eq!(kind, amblicit_syntax::ProgramKindFact::OtherKind);
+    let source = program(&authored, body);
+    let manifest = authored.artifact(LawpackArtifactKind::Manifest).unwrap();
+    let exports = authored.artifact(LawpackArtifactKind::Exports).unwrap();
+    let adapter = authored.artifact(LawpackArtifactKind::Adapter).unwrap();
+    let bundle = decode_lawpack_bundle(manifest.bytes(), exports.bytes()).expect("exact bundle");
+    let adapter = decode_lawpack_adapter(&bundle, "echo.dpo@1", adapter.bytes()).expect("adapter");
+    let module = parse_module(&source).expect("consumer parses");
+    let preparation =
+        prepare_lawpack_compilation(&module, &bundle, &adapter).expect("exact closure");
+    let core = compile_to_core(&module, preparation.compiler_context()).expect("compiles to Core");
+    let report = amblicit_syntax::lower_to_target_ir_for_program_kind(
+        &core,
+        preparation.target_ir_facts(),
+        kind,
+    );
+    let artifact = lowered(report);
+    assert_eq!(artifact.intents["write"].semantic_bound, None);
+}
+
+#[test]
+fn an_echo_dpo_1_read_then_write_effect_program_lowers_without_a_bound() {
+    let (name, _, _, fields) = MUTATIONS[2];
+    let body = format!(
+        "{MAPPED_READ}  let {name}Done: fx.Done = fx.{name}({});\n",
+        record_for(fields)
+    );
+    lowers_without_semantic_bound(&definition(), &body);
+}
+
+#[test]
+fn an_echo_dpo_1_program_with_two_reads_lowers_without_a_bound() {
+    let second = MAPPED_READ.replace("let fact:", "let again:");
+    lowers_without_semantic_bound(&definition(), &format!("{MAPPED_READ}{second}"));
+}
+
+#[test]
+fn an_echo_dpo_1_program_with_an_atom_and_a_graph_read_lowers_without_a_bound() {
+    // `readEdges` lowers to Echo's graph read `outgoing-edge-read`.
+    let mut definition = definition();
+    let mut effect = definition.exports.effects[0].clone();
+    "graph.rope@1.readEdges".clone_into(&mut effect.coordinate);
+    definition.exports.effects.push(effect);
+    let adapter = &mut definition.target_adapters[0];
+    let mut implementation = adapter.effect_implementations["graph.rope@1.readFact"].clone();
+    "echo.dpo@1.outgoing-edge-read".clone_into(&mut implementation.target_intrinsic);
+    adapter
+        .effect_implementations
+        .insert("graph.rope@1.readEdges".to_owned(), implementation);
+    for profile in adapter.operation_profiles.values_mut() {
+        profile
+            .semantic_effects
+            .push("graph.rope@1.readEdges".to_owned());
+    }
+    let edges = MAPPED_READ
+        .replace("let fact:", "let edges:")
+        .replace("readFact", "readEdges");
+    lowers_without_semantic_bound(&definition, &format!("{MAPPED_READ}{edges}"));
 }
 
 #[test]

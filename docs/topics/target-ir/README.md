@@ -20,8 +20,8 @@ at this boundary. Provider and runtime support remain separate. [TIR-REQ-056]
 The compiler computes the semantic bound `U` of a bounded typed read with
 `typed_read_semantic_bound`, under `ambyte-tariff/2` and over Echo ruling
 C008's domain checks D1 to D7: one `echo.dpo@1.node-atom-read` step bound to
-a `Bytes` type of maximum `M`, whose failure table matches its obstruction
-arms and whose arms are argument-free calls; one terminal `==` requirement
+a `Bytes` type of maximum `M`, whose obstruction arms are argument-free
+calls; one terminal `==` requirement
 whose operands are the read binding or one input field; the read ordered
 before the requirement; no input constraints, pure bindings or external action
 requests. `U` is `(5 + M) + 2 + 1`, added event by event with checked `u64`
@@ -29,8 +29,88 @@ arithmetic; any other intent refuses with `UnsupportedConstruct`, and overflow
 refuses with `Overflow`. The module documentation classifies every field and
 variant an intent can carry. The helper cannot see D8 (`graphReads`) or the
 lowering ceilings `maxReads` and `maxReadBytes`, which are configuration
-outside the intent; the lowerer and Echo's admission must enforce them. `U` is
-not emitted into any artifact. [TIR-REQ-082]
+outside the intent; the lowerer and Echo's admission must enforce them.
+[TIR-REQ-082]
+
+The council's ruling on flyingrobots/amblicit#394 and flyingrobots/echo#1100
+narrows and settles the calculation. (V1) It does not validate the read's
+`obstructionFailures` list: a reordered, duplicated or unmatched list gives
+the same bound, and the list's structure is the decoders' to validate. (V2)
+It prices a read only when its type text `X` resolves, under the consuming
+Core's coordinate `C`, by one of two cases: `X` has no `.` and the table
+defines `X` but not `C.X`; or `X` is `D.N`, with `N` nonempty, for exactly
+one imported coordinate `D` other than `C` and is a table key (whatever other
+keys exist). Every text that begins with `C` and a dot, an empty suffix
+included, is refused first, before any imported qualifier is considered.
+In both, the
+definition is `Bytes` with `max` and no `min`. Intrinsic and reserved bare
+constructor names (including the wire spelling
+`edict.external-action.request/v1`) are never a read type, even with a table
+entry under that name. Several imports of one coordinate (aliases of one
+lawpack) count as one qualifier when they share one digest, compared as a
+canonical digest (hexadecimal case does not matter); two digests, or two
+distinct qualifying coordinates, refuse. "Qualified by `D`" is decided
+from the Core's imports, exactly as the compiler qualifies imported
+(`<import>.<suffix>`) and local (`C.<name>`) types, and as Echo's calculation
+does. So in v0 no inline structural read type (`Bytes<max=…>` and its other
+spellings) and no explicit minimum (even 0) carries a bound; every refusal
+is `UnsupportedConstruct (OneRead)`. The compiler's general type lookup is
+unchanged. (V3) Two calculations agree when they return the same complete
+tagged value, `UnsupportedTariff`, or `InvalidBound` with the same subreason;
+the named domain rule is diagnostic, and C008 fixes no order among D1 to D8.
+[TIR-REQ-084]
+
+Lowering writes that bound into the intent as `semanticBound`, a map of
+exactly `tariff` (the text `ambyte-tariff/2`) and `units` (`U` as an unsigned
+integer), in the one current Target IR schema (`? semanticBound` in
+`target-ir-intent-common`; Echo ruling C008, Table 55). Which intents carry
+it is decided by Echo ruling C012 from the lowering configuration, not from
+the program: after its digest check, the application build classifies the
+configuration it selected, for a build that proceeds to provider lowering
+(`classify_lowering_configuration`, with Echo's
+lowerer predicate: target profile `echo.dpo@1`, `apiVersion`
+`echo.operation-lowering-configuration/v1`, `programKind`
+`compiler-produced-bounded-read/v1`; `graphReads` by key presence) and lowers
+with that `ProgramKindFact` (`lower_to_target_ir_for_program_kind`). A
+bounded-read configuration that declares no `graphReads` requires the field;
+an effect configuration (even with the same read intrinsic), a bounded-read
+configuration that declares `graphReads`, and any other kind get none, and
+the calculation is not run. Paths without a
+configuration (`lower_to_target_ir`, the `project` command, the
+configuration-free goldens) emit no field; that is not evidence of another
+kind. An external-action build never reaches a lowerer: it is not
+classified and carries no field. A bounded read submitted as one has no
+typed request and is refused as `ExternalActionRequestUnavailable`; a program
+with a typed request and a callable step, such as a read, is refused as
+`MixedApplicationExecution`. The binding check runs first: configuration
+bytes that are not canonical CBOR fail there with
+`NonCanonicalApplicationArtifact`, and bytes that do not match the adapter's
+digest with `TargetConfigurationMismatch`. Under `echo.dpo@1`, a bound
+configuration that is not a map, has no text `apiVersion`, or is an Echo
+lowering configuration without a text `programKind`, then fails
+classification with `TargetConfigurationInvalid`. A
+bounded-read configuration that declares `graphReads` (key presence) carries
+no bound and the calculation is not run, as the owner decided proposal N2 on
+flyingrobots/echo#1097; the decision is one function in `emitted_bound`. When
+an intent that requires the field is outside the bound's domain, lowering
+refuses with
+`TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
+`InvalidBound` message naming the subreason, and emits no artifact; an intent
+is never emitted without its bound or with zero units. Emission checks the
+whole domain before any arithmetic, as C008 requires: it runs the
+calculation's domain checks, which give `M`, then requires `M` to lie in
+`1..=67,108,864`, the limit of Echo's read decoder that C008's D3 inherits,
+refusing any other `M` with `UnsupportedConstruct (OneRead)`, and only then
+sums the bound. So `Overflow` cannot be reached from emission. The
+calculation itself (`typed_read_semantic_bound`) still accepts any `M`, for
+C008's calculator-level vectors. The tariff is the constant
+`SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and
+`SemanticBoundTariff::from_identifier` refuses any other identifier, such as
+the oracle's `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. Until Echo
+publishes a provider schema with the field, a bounded read built through
+Echo's published provider fails the schema check that runs before its lowerer.
+`U` measures tariff units; it is not Core work, and the Core step and
+allocation checks stay as they are. [TIR-REQ-083]
 
 The current target IR implementation is deliberately narrow:
 

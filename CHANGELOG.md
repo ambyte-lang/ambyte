@@ -8,6 +8,52 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: lowering writes the typed read's bound `U` into the Target IR intent
+  as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
+  `units` (Echo ruling C008, Table 55), in the one current schema:
+  `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
+  `target-ir-intent-common`, and the current contract pack
+  (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. Every
+  intent of a build whose selected configuration is the bounded-read kind
+  and declares no `graphReads` must carry the field. A bound the calculation refuses fails lowering with the new
+  `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
+  artifact. Which intents carry it follows Echo ruling C012: the application
+  build classifies its selected, digest-checked lowering configuration
+  (`classify_lowering_configuration`) and lowers with that fact
+  (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
+  (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) without
+  `graphReads` carries the field, and only when the read's `Bytes` maximum is
+  in `1..=67,108,864` (C008 D3; anything else refuses with `InvalidBound`),
+  effect programs and configuration-free paths carry none and do not run the
+  calculation, external-action builds are not classified, a malformed
+  Echo configuration fails a build that proceeds to provider lowering with
+  `TargetConfigurationInvalid`, and a bounded-read configuration declaring
+  `graphReads` carries no bound (the owner's decision on proposal N2,
+  flyingrobots/echo#1097). The `project` command's Target IR review can
+  render `semanticBound`, but `project` has no configuration, so its output
+  never carries the field. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
+  `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
+  `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained
+  `node-atom-read` source, copied from Echo into `fixtures/lang/bounded-read/`,
+  compiles to an intent whose entry is the 49 bytes written out in the ruling,
+  and becomes the eighth Target IR golden (`echo-bounded-read`). The seven
+  earlier Target IR goldens and their digests are byte-identical, and the
+  provider component inventory, its source digest and the five component
+  digests are unchanged. The frozen typed-failures-v1 pack, whose bytes Echo
+  publishes, refuses the field: until Echo replaces its schema, a bounded read
+  built through Echo's published provider fails its schema check (Echo ruling
+  C010). That pack now reassembles from
+  `fixtures/target-ir/pre-semantic-bound-target-ir.cddl`. Refs #359.
+  The bound calculation follows the council's ruling on #394 and
+  flyingrobots/echo#1100: it no longer validates the read's
+  `obstructionFailures` list (V1), and it prices a read only for an
+  unqualified name defined once, or a name qualified by exactly one imported
+  coordinate other than the consuming Core's, whose definition is `Bytes`
+  with `max` and no `min` (V2). So in v0 no inline structural read type and no
+  explicit minimum carries a bound. The emission also requires C008 D3's range
+  `1..=67,108,864` for the read's maximum. Closes #394.
+
+||||||| 83f1f889
 - Changed: witness W9 (Section 7.3 of the Ambyte core semantics
   specification), by the owner's decision of 2026-11-30. Its charge assertion
   is `C_oracle = C_Echo = C_specified <= U_compiler <= B`, where `C_specified`

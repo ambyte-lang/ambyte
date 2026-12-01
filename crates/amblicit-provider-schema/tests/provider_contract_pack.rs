@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 #[path = "provider_contract_pack/ordered_records.rs"]
 mod ordered_records;
+#[path = "provider_contract_pack/semantic_bound.rs"]
+mod semantic_bound;
 
 use cddl_cat::flatten::flatten_from_str;
 
@@ -1559,6 +1561,7 @@ fn representative_target_ir(coordinate: &str) -> TargetIrArtifact {
                 steps: Vec::new(),
                 external_action_requests: Vec::new(),
                 result: CoreExpr::Const(CoreValue::Null),
+                semantic_bound: None,
             },
         )]),
     }

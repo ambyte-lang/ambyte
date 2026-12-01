@@ -244,6 +244,7 @@ enum TargetIrGoldenKind {
     OptionSpine,
     EchoFunctionPrecondition,
     EchoDpo2Structured,
+    EchoBoundedRead,
 }
 
 #[derive(Debug)]
@@ -288,6 +289,11 @@ const TARGET_IR_GOLDEN_CASES: &[TargetIrGoldenCase] = &[
         kind: TargetIrGoldenKind::EchoDpo2Structured,
         bytes: "fixtures/target-ir/canonical/echo-dpo-2-structured.target-ir.cbor",
         digest: "fixtures/target-ir/canonical/echo-dpo-2-structured.target-ir.sha256",
+    },
+    TargetIrGoldenCase {
+        kind: TargetIrGoldenKind::EchoBoundedRead,
+        bytes: "fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor",
+        digest: "fixtures/target-ir/canonical/echo-bounded-read.target-ir.sha256",
     },
 ];
 
@@ -421,6 +427,10 @@ fn check_or_write_target_ir_golden(
 
 fn target_ir_golden_artifact(case: &TargetIrGoldenCase) -> Result<TargetIrArtifact, String> {
     let (source, context, facts) = match case.kind {
+        // The typed read compiles through its authored lawpack, not a context.
+        TargetIrGoldenKind::EchoBoundedRead => {
+            return crate::bounded_read_golden::bounded_read_target_ir();
+        }
         TargetIrGoldenKind::Echo => (
             TARGET_IR_ECHO_SOURCE,
             target_ir_echo_context(),
