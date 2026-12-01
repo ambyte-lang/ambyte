@@ -41,14 +41,15 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   arguments giving (warp, node) pairs; `no_atom_reads` declares none). Under
   the typed-atom profile an `atom` or `atom_absent` dependency is covered
   exactly when its (warp, node) is declared; no slot key covers one, even a
-  key with no components. In a tick whose settlement no violation aborts and
-  whose parent can advance, a covered successful read settles and the tick
-  commits, an uncovered successful one is `RefusedOutsideKeys`, and a failed
-  one is `Failed`; beside a violating peer each is `Aborted`, pending, and at
-  the last parent identity a would-be commit is `Aborted`. The declarations reserve nothing, so sharing one cannot
-  itself defer a candidate: two reads of one atom with no overlapping slot
-  keys both commit in such a tick, while ordinary D3 still defers the second of two whose
-  slot keys overlap. For every
+  key with no components. A successful observation whose atom dependencies
+  are all covered is not refused for coverage (`RefusedOutsideKeys` does not
+  arise from them); its disposition is then decided by the remaining checks
+  of settlement (D8, capacity, the unit's outcome), exactly as for any other
+  candidate. A successful observation with an uncovered atom dependency is
+  `RefusedOutsideKeys`. A failed observation keeps the disposition settlement
+  gives it, with its uncovered atom dependencies recorded beside it. The
+  declarations reserve nothing, so sharing one cannot itself defer a
+  candidate; ordinary D3 selection on slot keys still applies. For every
   complete observation the tick records the uncovered atom dependencies in
   `TickReport::uncovered`, beside `Failed`, a refusal, or `Aborted` when a
   peer's violation aborts the tick. Under the first profile an atom dependency

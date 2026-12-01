@@ -13,11 +13,12 @@ versions still track specification maturity rather than a released product.
   exactly when its (warp, node) pair is one of the candidate's atom-read
   declarations, which the host supplies with the invocation (for the Echo host
   profile, the accepted read aperture); slot keys, the root key included, never
-  cover one; the declarations reserve nothing under D3. A covered successful
-  typed read settles and may commit in a tick that no violation aborts and
-  whose parent can advance; an uncovered one is `RefusedOutsideKeys`;
-  uncovered atom dependencies of every complete observation are recorded beside
-  `Failed`, a refusal, or `Aborted`. Section 7.3 states what W9 still needs.
+  cover one; the declarations reserve nothing under D3. A successful
+  observation whose atom dependencies are all covered is not refused for
+  coverage; its disposition is then decided by the remaining checks of
+  settlement, as for any other candidate. An uncovered one is
+  `RefusedOutsideKeys`. A failed observation keeps the disposition settlement
+  gives it, with its uncovered atom dependencies recorded beside it. Section 7.3 states what W9 still needs.
 - Changed: the reference oracle follows rule P7. `Operation` gains
   `atom_reads` (`no_atom_reads` declares none), `TickReport` gains
   `uncovered`, and `run_tick` compares the basis before it calls the key
