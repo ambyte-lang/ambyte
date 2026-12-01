@@ -91,17 +91,23 @@ lowering configuration without a text `programKind`, then fails
 classification with `TargetConfigurationInvalid`. A
 bounded-read configuration that declares `graphReads` (key presence) carries
 no bound and the calculation is not run, as the owner decided proposal N2 on
-flyingrobots/echo#1097; the decision is one function in `emitted_bound`. When
-an intent that requires the field is outside the bound's domain, lowering
-refuses with
-`TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
-`InvalidBound` message naming the subreason, and emits no artifact; an intent
-is never emitted without its bound or with zero units. Emission checks the
-whole domain before any arithmetic, as C008 requires: it runs the
-calculation's domain checks, which give `M`, then requires `M` to lie in
-`1..=67,108,864`, the limit of Echo's read decoder that C008's D3 inherits,
-refusing any other `M` with `UnsupportedConstruct (OneRead)`, and only then
-sums the bound. So `Overflow` cannot be reached from emission. The
+flyingrobots/echo#1097; the decision is one function in `emitted_bound`. For
+an intent that requires the field, presence follows the bound's domain (Echo
+ruling C015, which amends C012 rule 4). Emission checks the whole domain
+before any arithmetic, as C008 requires: it runs the calculation's domain
+checks, which give `M`, then requires `M` to lie in `1..=67,108,864`, the
+limit of Echo's read decoder that C008's D3 inherits. A program that fails
+any of these checks (`UnsupportedConstruct`) is outside the domain: its
+intent is emitted with no `semanticBound` and the build proceeds, as for two
+reads, a `!=` requirement, a source function, fold or list in the
+requirement, or `M` = 0. Membership is that check alone; it never reads a
+carried `semanticBound`. A program inside the domain gets the computed bound,
+never zero units; when the calculation refuses it (`Overflow`,
+`MissingPrice`), lowering refuses with `TargetLoweringFailureKind::InvalidBound`,
+whose detail is the calculation's `InvalidBound` message naming the
+subreason, and emits no artifact. Neither refusal can be reached from
+emission today: `ambyte-tariff/2` prices every event of the domain, and
+inside D3's range the sum is at most 67,108,872. The
 calculation itself (`typed_read_semantic_bound`) still accepts any `M`, for
 C008's calculator-level vectors. The tariff is the constant
 `SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and

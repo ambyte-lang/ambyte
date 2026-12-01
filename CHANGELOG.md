@@ -8,6 +8,17 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: under a bounded-read configuration without `graphReads`, a program
+  outside the typed read bound's domain now lowers and builds with no
+  `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,
+  which amends C012 rule 4). Membership is the bound calculation's domain
+  check, D3's read maximum range included, and never depends on a carried
+  field. `InvalidBound` remains only for a calculation refusal of a program
+  inside the domain (`Overflow`, `MissingPrice`), neither reachable from
+  emission under `ambyte-tariff/2`. The in-domain program's Target IR bytes
+  are unchanged (`echo-bounded-read` golden). The `semantic-bound` comment in
+  `docs/abi/edict-target-ir.cddl` states the new rule, so the current contract
+  pack (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:
