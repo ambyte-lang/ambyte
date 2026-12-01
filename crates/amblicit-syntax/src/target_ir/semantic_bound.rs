@@ -441,10 +441,13 @@ pub(super) fn typed_read_domain(
 }
 
 /// The read maximum of every `echo.dpo@1.node-atom-read` step of `intent`
-/// whose type this calculation resolves (C013 V2) to `Bytes` with `max` and
-/// no `min`, in step order. A read whose type it does not resolve so (an
-/// inline structural spelling, an explicit `min`, a type qualified by the
-/// consuming Core, another definition) has no maximum here and is not listed.
+/// typed through one of C013 V2's two named-type cases (an unqualified name
+/// the table defines and the consuming Core does not, or a table key
+/// qualified by another coordinate) whose definition is `Bytes` with `max`
+/// and no `min`, in step order. Only these reads are range-checked. Any other
+/// read (an inline structural spelling, an explicit `min`, a type qualified by
+/// the consuming Core, another definition) has no maximum here and is not
+/// listed.
 /// Reads are steps: a read never occurs elsewhere in an intent.
 pub(super) fn node_atom_read_maxima(core: &CoreModule, intent: &TargetIrIntent) -> Vec<u64> {
     intent
