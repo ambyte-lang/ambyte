@@ -672,6 +672,25 @@ fn the_largest_read_maximum_in_the_domain_emits_its_bound() {
 // Ruling C015 (2026-11-30): D3's range is a validity condition of the
 // program, refused with `InvalidBound` before membership is decided.
 
+/// C015 rule 4 and Table 56e row 19: under a graph-read configuration the
+/// compiler runs neither the calculation nor the range check, so a read
+/// maximum outside D3's range lowers with no field and its refusal is left to
+/// Echo's decoder.
+#[test]
+fn a_graph_read_configuration_skips_the_range_check() {
+    for max in [0, 67_108_865] {
+        let mut definition = with_read_maximum(max);
+        configuration_mut(&mut definition)["graphReads"] = serde_json::json!({});
+        let report = compile(&definition, SOURCE, "echo.dpo@1").expect("compiles to Core");
+        assert_eq!(report.failures, Vec::new(), "M = {max}");
+        assert_eq!(
+            lowered(report).intents["replaceRange"].semantic_bound,
+            None,
+            "M = {max}"
+        );
+    }
+}
+
 #[test]
 fn a_read_maximum_above_the_domain_is_refused() {
     let report = retained_with_read_maximum(67_108_865);
