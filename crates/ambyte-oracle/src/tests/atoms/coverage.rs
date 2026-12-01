@@ -491,3 +491,48 @@ fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
         )
     );
 }
+
+/// Rule P7: a declaration belongs to the candidate whose evaluation produced the observation. Two
+/// candidates share sequence 0 (the open duplicate-sequence question of Table 11): the first declares
+/// nothing and reads `at` successfully; the second declares `at` and is void. Settlement must check the
+/// first's observation against the first's declarations: `RefusedOutsideKeys`, with `atom(at)` uncovered,
+/// and the parent unchanged.
+#[test]
+fn a_declaration_is_paired_with_the_candidate_that_produced_the_observation() {
+    let (undeclared, declared) = (reader(no_atom_reads), reader(declares_at));
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let ingress = [reading(0, &undeclared), reading(0, &declared)];
+    let mut evaluator = |intent: &Intent<'_>, _: &MemoryBasis| {
+        if std::ptr::eq(intent.op, std::ptr::from_ref(&declared)) {
+            return Err(InfrastructureFault);
+        }
+        Ok(evaluate(
+            &intent.op.plan,
+            &intent.invocation,
+            &intent.op.context,
+            &basis,
+            &MemoryIntrinsics,
+            &mut Standard::Source,
+        ))
+    };
+    let report = run_tick(
+        &mut store,
+        &ingress,
+        &mut status,
+        8,
+        CompletionOrder::Ingress,
+        &mut evaluator,
+    );
+    let refused = matches!(
+        report.decisions.get(&0),
+        Some(Decision::RefusedOutsideKeys(_))
+    );
+    assert_eq!(
+        (refused, store.parent(), report.uncovered),
+        (true, BasisId(0), [(0, vec![ReadDep::Atom(at())])].into()),
+        "decisions: {:?}",
+        report.decisions
+    );
+}

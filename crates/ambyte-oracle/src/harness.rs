@@ -325,11 +325,14 @@ pub fn run_tick(
     if order == CompletionOrder::Reversed {
         finishing.reverse();
     }
-    let mut observations = BTreeMap::new();
+    // One record per sequence number: the observation with the candidate whose evaluation produced it, so
+    // that its atom-read declarations are that candidate's (rule P7). A later evaluation under the same
+    // sequence number replaces the record (the open duplicate-sequence question, Table 11).
+    let mut evaluated: BTreeMap<u64, (&Intent<'_>, Observation)> = BTreeMap::new();
     for intent in &finishing {
         match evaluator(intent, &basis) {
             Ok(obs) => {
-                observations.insert(intent.seq, obs);
+                evaluated.insert(intent.seq, (*intent, obs));
             }
             Err(InfrastructureFault) => {
                 decisions.insert(intent.seq, Decision::Void);
@@ -342,7 +345,11 @@ pub fn run_tick(
         &selected
     };
     // Rule P7: atom coverage evidence for every complete observation, kept when the settlement is aborted.
-    let (declarations, uncovered) = atom_coverage(settle_order, &observations);
+    let (declarations, uncovered) = atom_coverage(&evaluated);
+    let observations: BTreeMap<u64, Observation> = evaluated
+        .into_iter()
+        .map(|(seq, (_, obs))| (seq, obs))
+        .collect();
     // O10: an invariant violation aborts the whole settlement. Each violating intent is refused terminally;
     // every other evaluated candidate settles nothing and stays pending, keeping its observation.
     if settle_order.iter().any(|i| {
@@ -376,7 +383,7 @@ pub fn run_tick(
         };
         let (keys, declared) = (
             (intent.op.keys)(&intent.invocation.args),
-            declarations.get(&intent.seq),
+            declarations.get(&intent.seq).and_then(Option::as_ref),
         );
         let (decision, terminal) = settle(obs, &keys, declared, &mut remaining);
         if decision == Decision::Committed {
@@ -444,26 +451,29 @@ fn select<'i, 'o>(
     selected
 }
 
-/// Atom-read declarations by ingress sequence, for typed-atom candidates only.
-type Declarations = BTreeMap<u64, BTreeSet<(WarpId, NodeId)>>;
+/// Atom-read declarations by ingress sequence, of the candidate that produced each observation; `None` for a
+/// first-profile producer.
+type Declarations = BTreeMap<u64, Option<BTreeSet<(WarpId, NodeId)>>>;
 
-/// Atom-read declarations of the typed-atom candidates, and coverage evidence: the uncovered atom
-/// dependencies of each complete observation, for candidates that have any (rule P7).
+/// Atom-read declarations of each observation's producer, and coverage evidence: the uncovered atom
+/// dependencies of each complete observation of a typed-atom producer, for those that have any (rule P7).
 fn atom_coverage(
-    candidates: &[&Intent<'_>],
-    observations: &BTreeMap<u64, Observation>,
+    evaluated: &BTreeMap<u64, (&Intent<'_>, Observation)>,
 ) -> (Declarations, BTreeMap<u64, Vec<ReadDep>>) {
-    let declarations: Declarations = candidates
+    let declarations: Declarations = evaluated
         .iter()
-        .filter(|i| typed_atoms(i.op))
-        .map(|i| (i.seq, (i.op.atom_reads)(&i.invocation.args)))
+        .map(|(seq, (producer, _))| {
+            let declared = typed_atoms(producer.op)
+                .then(|| (producer.op.atom_reads)(&producer.invocation.args));
+            (*seq, declared)
+        })
         .collect();
-    let uncovered = candidates
+    let uncovered = evaluated
         .iter()
-        .filter_map(|i| {
-            let declared = declarations.get(&i.seq)?;
-            let missing = uncovered_atoms(observations.get(&i.seq)?, Some(declared));
-            (!missing.is_empty()).then_some((i.seq, missing))
+        .filter_map(|(seq, (_, obs))| {
+            let declared = declarations.get(seq)?.as_ref()?;
+            let missing = uncovered_atoms(obs, Some(declared));
+            (!missing.is_empty()).then_some((*seq, missing))
         })
         .collect();
     (declarations, uncovered)

@@ -24,7 +24,10 @@ versions still track specification maturity rather than a released product.
   function (Table 8, D2). `KeyFn` and `AtomReadsFn` document their contract
   (deterministic, side-effect-free); for such functions first-profile results
   are unchanged. `key_soundness`, the first profile's L3 witness, now returns
-  `Result` and refuses a typed-atom operation as `NotFirstProfile`.
+  `Result` and refuses a typed-atom operation as `NotFirstProfile`. The tick
+  keeps each observation with the candidate that produced it, so its atom
+  coverage is checked against that candidate's declarations, also when two
+  candidates share a sequence number.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:
