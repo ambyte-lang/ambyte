@@ -42,6 +42,7 @@ fn violator(tag: &'static str) -> Operation {
             "1" => |_| key("V1"),
             _ => |_| key("V2"),
         },
+        atom_reads: crate::harness::no_atom_reads,
     }
 }
 
@@ -72,6 +73,7 @@ fn run(
         CompletionOrder::Ingress,
         evaluator,
     )
+    .expect("distinct ingress sequences")
 }
 
 /// O10's domain, one candidate in every position, with two violators. Expected dispositions:
@@ -119,7 +121,8 @@ fn violation_domain(order: CompletionOrder) -> Result<(), String> {
         CAPACITY,
         order,
         &mut evaluator,
-    );
+    )
+    .expect("distinct ingress sequences");
     let expected: BTreeMap<u64, Decision> = [
         (1, Decision::RefusedStale),
         (2, Decision::RefusedViolation),
@@ -186,7 +189,8 @@ pub(crate) fn o11_only_a_commit_advances_the_parent() -> Result<(), String> {
         0,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == [(0, Decision::DeferredCapacity)].into() && store.parent().0 == 0,
         &format!(
@@ -246,6 +250,48 @@ pub(crate) fn parent_identity_never_wraps() -> Result<(), String> {
             && store.slots().is_empty()
             && status.get(&0) == Some(&Status::Pending),
         "nothing settles at the last parent identity",
+    )
+}
+
+std::thread_local! {
+    static STALE_KEY_CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Table 8, D2 and D7 (and rule P7 for the typed-atom profile): the stale check comes first, before keys are
+/// considered. A first-profile tick at parent 1: seq 0 names basis 0 and is stale, with a key function that
+/// counts its calls; seq 1 is fresh and writes `A`. The stale key function is never called. The decisions are
+/// those the base gives (seq 0 `RefusedStale`, seq 1 `Committed`), the parent advances from 1 to 2, and the
+/// first profile records no coverage evidence.
+#[test]
+fn a_stale_candidates_key_function_is_not_called() -> Result<(), String> {
+    STALE_KEY_CALLS.with(|c| c.set(0));
+    let stale = operation(set("S"), |_| {
+        STALE_KEY_CALLS.with(|c| c.set(c.get() + 1));
+        key("S")
+    });
+    let fresh = operation(set("A"), |_| key("A"));
+    let mut store = MemoryStore::new(BTreeMap::new()).with_parent(BasisId(1));
+    let mut status = BTreeMap::new();
+    let r = run(
+        &mut store,
+        &[at(0, &stale, 0), at(1, &fresh, 1)],
+        &mut status,
+        &mut default_evaluate,
+    );
+    let calls = STALE_KEY_CALLS.with(std::cell::Cell::get);
+    ensure(
+        calls == 0,
+        &format!("the stale candidate's key function was called {calls} times"),
+    )?;
+    ensure(
+        r.decisions == [(0, Decision::RefusedStale), (1, Decision::Committed)].into()
+            && status == [(0, Status::RefusedStale), (1, Status::Committed)].into()
+            && store.parent() == BasisId(2)
+            && r.uncovered.is_empty(),
+        &format!(
+            "first-profile results: {:?} {:?} {:?}",
+            r.decisions, status, r.uncovered
+        ),
     )
 }
 

@@ -186,13 +186,13 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 
 | Part | Lines |
 | --- | --- |
-| Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 3,932 |
-| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 4,898, of which the review witnesses are 1,074 and the typed-atom tests 1,617 |
+| Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 4,606 |
+| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,758, of which the review witnesses are 1,869 and the typed-atom tests 3,806 |
 | Fixtures | 31 (corpus exporter), 98 and 56 (digest vectors), one 153 KB JSON line and the 21 KB retained package |
 
-_Table 6. Line counts after `cargo fmt`, with comments and doc comments._
+_Table 6. Line counts after `cargo fmt`, with comments and doc comments, measured at commit `43ecb4c1` (flyingrobots/amblicit#396); the figures are that commit's and are not kept current. Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
 
-The library is about twice the target after W9 Stage A, and the tests are larger again. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. No library file exceeds 500 lines (the largest is `harness.rs` at 473), and the code was not compressed to meet the target.
+The library is about twice the target after W9 Stage A, and the tests are larger again. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. One library file exceeds 500 lines: `harness.rs`, at 622 after rule P7's settlement (commit `43ecb4c1`), and the code was not compressed to meet the target.
 
 ## Ambiguity log
 
@@ -235,7 +235,7 @@ Some parts of the contract are outside this oracle, and its results say nothing 
 | Closure or graph traversal reads | Not modelled; the plan representation has none |
 | W9, one field read costed by model, compiler and Echo | Outstanding. The oracle side exists (typed-atom profile, the published `ambyte-tariff/2`, witnesses, translator); no compiler bound and no Echo run has been compared with it |
 | A node attachment that is not an atom (Echo's `echo.atom-required/v1`) | Modelled only as a case of the memory basis: the read fails with `wrong_type`. Its content is not modelled; the translator keeps the authored coordinate |
-| Host settlement of a typed-atom plan | Not modelled; a proposal with an atom dependency is refused as outside its keys |
+| Host settlement of a typed-atom plan | Rule P7: an atom dependency is covered when the operation's `atom_reads` declares its (warp, node). When every atom dependency of a successful observation is declared, the declarations satisfy the atom portion of the coverage check: no atom dependency of the observation causes `RefusedOutsideKeys`; the candidate passes the coverage check only if its slot dependencies and proposed writes also pass the slot-key check, and its disposition is then decided by the remaining checks of settlement (D8, capacity, the unit's outcome), as for any other candidate. If settlement reaches the coverage check, an uncovered atom dependency of a successful observation causes `RefusedOutsideKeys`, before D8 and capacity. A failed observation keeps the disposition settlement gives it (an undeclared oversized read, if settlement reaches the language-failure check, is `Failed` with evidence), with its uncovered atom dependencies recorded in `TickReport::uncovered`. `key_soundness` (L3) refuses typed-atom operations as `NotFirstProfile`. The store holds no atoms: tests evaluate against a snapshot |
 
 _Table 8. Unmodelled parts. Each needs its own witnesses before the oracle can speak to it._
 

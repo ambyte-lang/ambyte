@@ -48,6 +48,35 @@ versions still track specification maturity rather than a released product.
   are unchanged (`echo-bounded-read` golden). The `semantic-bound` comment in
   `docs/abi/edict-target-ir.cddl` states the new rule; the current contract
   pack, `typed-failures-bound-v1` (above), publishes it.
+- Changed: rule P7 of the Ambyte specification now states the coverage relation
+  Echo's ruling C014 requires. An `atom` or `atom_absent` dependency is covered
+  exactly when its (warp, node) pair is one of the candidate's atom-read
+  declarations, which the host supplies with the invocation (for the Echo host
+  profile, the accepted read aperture); slot keys, the root key included, never
+  cover one; the declarations reserve nothing under D3. When every atom
+  dependency of a successful observation is declared, the declarations satisfy the atom portion of the coverage check: no atom dependency of the observation causes `RefusedOutsideKeys`; the candidate passes the coverage check only if its slot dependencies and proposed writes also pass the slot-key check, and its disposition is then decided by the remaining checks of settlement, as for any other candidate. If settlement reaches the
+  coverage check, an uncovered atom dependency of a successful observation
+  causes `RefusedOutsideKeys`, before D8 and capacity. A failed observation keeps the disposition settlement
+  gives it, with its uncovered atom dependencies recorded beside it. Section 7.3 states what W9 still needs.
+- BREAKING (`ambyte-oracle` public API): the reference oracle follows rule
+  P7. `Operation` gains the field `atom_reads` (`no_atom_reads` declares
+  none), `TickReport` gains `uncovered`, `run_tick` returns
+  `Result<TickReport, TickError>`, and `key_soundness` returns
+  `Result<Vec<KeyDefect>, NotFirstProfile>`. `run_tick` compares the basis
+  before it calls the key function (Table 8, D2); `KeyFn` and `AtomReadsFn`
+  document their contract (deterministic, side-effect-free), and for such
+  functions first-profile results are unchanged. `run_tick` refuses, before
+  selection and evaluation, a tick in which two candidates share an ingress
+  sequence and any candidate is a typed-atom operation
+  (`TickError::DuplicateSequence { sequence }`): a precondition of the
+  reference harness, not a rule of the language. An all-first-profile tick
+  keeps the documented duplicate-sequence behaviour. `key_soundness` refuses
+  a typed-atom operation as `NotFirstProfile`. Migration: add
+  `atom_reads: no_atom_reads` to every `Operation` literal (or a declaration
+  function for typed-atom operations); handle the `Result` of `run_tick`
+  (an all-first-profile tick always returns `Ok`) and of `key_soundness` (a
+  first-profile pair always returns `Ok`); give every candidate of a tick
+  with a typed-atom operation a distinct sequence number.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:
@@ -101,7 +130,6 @@ versions still track specification maturity rather than a released product.
   emission also requires C008 D3's range `1..=67,108,864` for every
   V2-resolved read maximum. Closes #394.
 
-||||||| 83f1f889
 - Changed: witness W9 (Section 7.3 of the Ambyte core semantics
   specification), by the owner's decision of 2026-11-30. Its charge assertion
   is `C_oracle = C_Echo = C_specified <= U_compiler <= B`, where `C_specified`

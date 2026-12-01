@@ -36,9 +36,34 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   selected candidate reports a violation, decision O10 aborts the tick and the
   `too_large` candidate stays pending as `Aborted`. The witness for
   [ORACLE-REQ-006] has a peer that commits in the same tick.
-- **Atom dependencies in the host.** The host refuses a proposal with an atom
-  dependency as outside its keys by the dependency's variant, so even a key
-  with no components does not cover it ([ORACLE-REQ-007]).
+- **Atom dependencies in the host (rule P7).** An `Operation` carries
+  atom-read declarations (`atom_reads`, a function of the invocation's
+  arguments giving (warp, node) pairs; `no_atom_reads` declares none). Under
+  the typed-atom profile an `atom` or `atom_absent` dependency is covered
+  exactly when its (warp, node) is declared; no slot key covers one, even a
+  key with no components. When every atom dependency of a successful
+  observation is declared, the declarations satisfy the atom portion of the coverage check: no atom dependency of the observation causes `RefusedOutsideKeys`; the candidate passes the coverage check only if its slot dependencies and proposed writes also pass the slot-key check, and its disposition is then decided by the remaining checks of settlement (D8, capacity, the unit's outcome), exactly as
+  for any other candidate. If settlement reaches the coverage check, an uncovered atom
+  dependency of a successful observation causes `RefusedOutsideKeys`, before
+  D8 and capacity. A failed observation keeps the disposition settlement
+  gives it, with its uncovered atom dependencies recorded beside it. The
+  declarations reserve nothing, so sharing one cannot itself defer a
+  candidate; ordinary D3 selection on slot keys still applies. For every
+  complete observation the tick records the uncovered atom dependencies in
+  `TickReport::uncovered`, beside `Failed`, a refusal, or `Aborted` when a
+  peer's violation aborts the tick. `run_tick` returns
+  `Result<TickReport, TickError>`: a tick with any typed-atom candidate and a
+  repeated ingress sequence is refused before selection and evaluation as
+  `TickError::DuplicateSequence { sequence }`, a precondition of the reference
+  harness (its report is keyed by sequence, and rule P7 binds a declaration
+  to the candidate that produced the observation), not a rule of the
+  language. An all-first-profile tick keeps the documented duplicate-sequence
+  behaviour (ORACLE-TP-017). Under the first profile an atom dependency
+  is still refused by its variant. `key_soundness`, the L3 witness, accepts
+  first-profile operations only and refuses any other as `NotFirstProfile`.
+  For deterministic, side-effect-free key functions (the contract `KeyFn`
+  documents) first-profile results are unchanged. The stale check runs before the key
+  function is called ([ORACLE-REQ-007]).
 - **Package prefixes.** Every proper prefix of the retained package fails
   translation as truncated CBOR ([ORACLE-REQ-008]).
 - **Value roles (rule P1).** For a typed-atom plan, `AdmittedContext::admit`
@@ -131,10 +156,12 @@ The table has 28 physical rows; counting S1 to S8 separately gives 35 expanded r
   inherited gap is flyingrobots/amblicit#393.
 - The in-memory basis keeps one attachment per node, so rule P3's refusal of
   a node with two attachments cannot be exercised (ORACLE-TP-011).
-- The in-memory host records no coverage evidence beside a failed
-  observation, which rule P7 requires of a host (ORACLE-TP-040).
-- The in-memory host does not settle a successful typed-atom read: a proposal
-  with an atom dependency is refused as outside its keys.
+- The in-memory store holds no atoms. Through `default_evaluate` a typed read
+  therefore finds no atom and observes `missing` with `atom_absent`; when
+  settlement reaches that candidate's own checks its disposition is `Failed`
+  (with the dependency as evidence when undeclared). A witness that needs an
+  atom to be present uses a test evaluator over an in-memory snapshot. No
+  compiled package has been settled through the host.
 - Three behaviours are undecided and pinned by gap tests so a ruling must
   change them: which of several violations is named, how a slot adapter whose
   value contradicts its tag is classified, and how the host treats a repeated
