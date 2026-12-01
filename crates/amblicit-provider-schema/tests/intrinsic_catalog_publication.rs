@@ -1204,6 +1204,7 @@ fn utf8(bytes: &[u8]) -> &str {
 /// replaced by the bound's (Echo #1052 decision evidence, Fact 3).
 #[test]
 fn bound_pack_is_typed_failures_v1_plus_only_the_semantic_bound_arm() {
+    use sha2::Digest as _;
     let pack = bound_pack();
     let typed_failures = typed_failures_pack();
 
@@ -1227,13 +1228,12 @@ fn bound_pack_is_typed_failures_v1_plus_only_the_semantic_bound_arm() {
     };
     assert_eq!(strip(pack.manifest()), strip(typed_failures.manifest()));
 
-    use sha2::{Digest, Sha256};
     assert_eq!(
-        format!("{:x}", Sha256::digest(BOUND_PACK_CDDL)),
+        format!("{:x}", sha2::Sha256::digest(BOUND_PACK_CDDL)),
         "3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d"
     );
     assert_eq!(
-        format!("{:x}", Sha256::digest(BOUND_PACK_MANIFEST)),
+        format!("{:x}", sha2::Sha256::digest(BOUND_PACK_MANIFEST)),
         "f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2"
     );
 }
