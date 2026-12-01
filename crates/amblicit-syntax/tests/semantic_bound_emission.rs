@@ -25,8 +25,8 @@ use amblicit_syntax::{
     lower_to_target_ir_for_program_kind, parse_module, prepare_lawpack_compilation, CanonicalValue,
     CompilerError, CompilerErrorKind, CompilerStage, LawpackArtifactKind,
     LawpackAuthoringDefinition, LoweringConfigurationError, ProgramKindFact, SemanticBound,
-    SemanticBoundTariff, TargetIrArtifact, TargetLoweringReport, TargetLoweringStatus,
-    UnsupportedTariff,
+    SemanticBoundTariff, TargetIrArtifact, TargetLoweringFailure, TargetLoweringFailureKind,
+    TargetLoweringReport, TargetLoweringStatus, UnsupportedTariff,
 };
 
 const SOURCE: &str = include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
@@ -183,6 +183,17 @@ fn node_atom_read_emits_semantic_bound() {
             units: 1_048_584,
         })
     );
+}
+
+/// The one failure a refused bound leaves: `InvalidBound` on the intent, with
+/// the calculation's message naming the subreason.
+fn invalid_bound(detail: &str) -> Vec<TargetLoweringFailure> {
+    vec![TargetLoweringFailure {
+        kind: TargetLoweringFailureKind::InvalidBound,
+        intent: Some("replaceRange".to_owned()),
+        node_index: None,
+        detail: detail.to_owned(),
+    }]
 }
 
 /// Ruling C015 rule 3: an intent outside the domain carries no
@@ -461,8 +472,12 @@ fn a_bounded_read_configuration_declaring_graph_reads_carries_no_bound() {
     assert_eq!(artifact.intents["replaceRange"].semantic_bound, None);
 }
 
-/// The calculation is not run for a graph-read configuration: a program
-/// outside the domain (two reads) lowers with no field.
+/// Output check: a two-read program under a graph-read configuration lowers
+/// with no field. It does not detect the calculation running, since a
+/// non-graph calculation would also give no field for two reads; the
+/// discriminating test is
+/// `a_bounded_read_configuration_declaring_graph_reads_carries_no_bound`,
+/// whose single read would carry a bound if the calculation ran.
 #[test]
 fn a_graph_read_configuration_does_not_run_the_calculation() {
     let mut definition = definition();
@@ -654,16 +669,51 @@ fn the_largest_read_maximum_in_the_domain_emits_its_bound() {
     );
 }
 
-// Ruling C015 rule 1: D3's range is part of the domain, so a read maximum
-// outside it is a program outside the domain, which rule 3 emits without the
-// field.
+// Ruling C015 (2026-11-30): D3's range is a validity condition of the
+// program, refused with `InvalidBound` before membership is decided.
 
 #[test]
-fn a_read_maximum_above_the_domain_lowers_without_the_bound() {
-    assert_lowered_without_bound(retained_with_read_maximum(67_108_865));
+fn a_read_maximum_above_the_domain_is_refused() {
+    let report = retained_with_read_maximum(67_108_865);
+    assert_eq!(
+        report.artifact, None,
+        "no intent is emitted without its bound"
+    );
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
 }
 
 #[test]
-fn a_read_maximum_of_zero_lowers_without_the_bound() {
-    assert_lowered_without_bound(retained_with_read_maximum(0));
+fn a_read_maximum_of_zero_is_refused() {
+    let report = retained_with_read_maximum(0);
+    assert_eq!(
+        report.artifact, None,
+        "no intent is emitted without its bound"
+    );
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
+}
+
+/// The four boundaries of D3's range in one place: 0 and 67,108,865 refuse,
+/// 1 and 67,108,864 carry `(5 + M) + 2 + 1` units.
+#[test]
+fn the_read_maximum_range_boundaries() {
+    let units = |max| {
+        let report = retained_with_read_maximum(max);
+        (
+            report.failures.len(),
+            report
+                .artifact
+                .and_then(|artifact| artifact.intents["replaceRange"].semantic_bound)
+                .map(|bound| bound.units),
+        )
+    };
+    assert_eq!(units(0), (1, None), "M = 0");
+    assert_eq!(units(1), (0, Some(9)), "M = 1");
+    assert_eq!(units(67_108_864), (0, Some(67_108_872)), "M = 67,108,864");
+    assert_eq!(units(67_108_865), (1, None), "M = 67,108,865");
 }
