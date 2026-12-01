@@ -14,7 +14,8 @@ versions still track specification maturity rather than a released product.
   declarations, which the host supplies with the invocation (for the Echo host
   profile, the accepted read aperture); slot keys, the root key included, never
   cover one; the declarations reserve nothing under D3. A covered successful
-  typed read settles and may commit; an uncovered one is `RefusedOutsideKeys`;
+  typed read settles and may commit in a tick that no violation aborts and
+  whose parent can advance; an uncovered one is `RefusedOutsideKeys`;
   uncovered atom dependencies of every complete observation are recorded beside
   `Failed`, a refusal, or `Aborted`. Section 7.3 states what W9 still needs.
 - Changed: the reference oracle follows rule P7. `Operation` gains

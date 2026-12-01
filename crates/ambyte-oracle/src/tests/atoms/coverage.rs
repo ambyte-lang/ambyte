@@ -314,11 +314,12 @@ fn two_reads_of_one_atom_in_one_tick_both_commit() {
     );
 }
 
-/// P7 and D6: a covered read beside a slot writer in one tick. Both are evaluated against the frozen
-/// parent, so the read observes the atom as stored at basis 0, `alpha` with `atom(at)`; the writer's key `x`
-/// and the read's declaration do not interact; both commit and the parent advances once, to 1.
+/// P7 and D3: a covered read beside a slot writer in one tick. The writer's key `x` and the read's
+/// declaration do not interact; both commit and the parent advances once, to 1. The read is evaluated against
+/// this file's fixture snapshot, not the basis `run_tick` supplies, so this does not witness which snapshot
+/// the harness gives an evaluation.
 #[test]
-fn a_read_beside_a_slot_writer_observes_the_parent_and_both_commit() {
+fn a_read_beside_a_slot_writer_both_commit() {
     let read = reader(declares_at);
     let set_x: Program = program(
         "set-x",

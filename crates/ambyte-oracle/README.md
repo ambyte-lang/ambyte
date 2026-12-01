@@ -186,11 +186,11 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 
 | Part | Lines |
 | --- | --- |
-| Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 3,932 |
-| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 4,898, of which the review witnesses are 1,074 and the typed-atom tests 1,617 |
+| Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 4,559 |
+| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,467, of which the review witnesses are 1,822 and the typed-atom tests 3,584 |
 | Fixtures | 31 (corpus exporter), 98 and 56 (digest vectors), one 153 KB JSON line and the 21 KB retained package |
 
-_Table 6. Line counts after `cargo fmt`, with comments and doc comments._
+_Table 6. Line counts after `cargo fmt`, with comments and doc comments, at the rule-P7 settlement change (flyingrobots/amblicit#396). Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
 
 The library is about twice the target after W9 Stage A, and the tests are larger again. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. One library file exceeds 500 lines: `harness.rs`, at 575 after rule P7's settlement, and the code was not compressed to meet the target.
 
@@ -235,7 +235,7 @@ Some parts of the contract are outside this oracle, and its results say nothing 
 | Closure or graph traversal reads | Not modelled; the plan representation has none |
 | W9, one field read costed by model, compiler and Echo | Outstanding. The oracle side exists (typed-atom profile, the published `ambyte-tariff/2`, witnesses, translator); no compiler bound and no Echo run has been compared with it |
 | A node attachment that is not an atom (Echo's `echo.atom-required/v1`) | Modelled only as a case of the memory basis: the read fails with `wrong_type`. Its content is not modelled; the translator keeps the authored coordinate |
-| Host settlement of a typed-atom plan | Rule P7: an atom dependency is covered when the operation's `atom_reads` declares its (warp, node). A failed observation is `Failed` first, whatever its coverage (an undeclared oversized read is `Failed` with evidence); a successful observation with an uncovered atom dependency is `RefusedOutsideKeys`, before D8 and capacity. Uncovered atom dependencies of complete observations are recorded in `TickReport::uncovered`. `key_soundness` (L3) refuses typed-atom operations as `NotFirstProfile`. The store holds no atoms: tests evaluate against a snapshot |
+| Host settlement of a typed-atom plan | Rule P7: an atom dependency is covered when the operation's `atom_reads` declares its (warp, node). In a tick no violation aborts: a failed observation is `Failed` first, whatever its coverage (an undeclared oversized read is `Failed` with evidence); a successful observation with an uncovered atom dependency is `RefusedOutsideKeys`, before D8 and capacity; a covered one commits if the parent can advance. Beside a violating peer a complete observation is `Aborted`, pending, with its evidence. Uncovered atom dependencies of complete observations are recorded in `TickReport::uncovered`. `key_soundness` (L3) refuses typed-atom operations as `NotFirstProfile`. The store holds no atoms: tests evaluate against a snapshot |
 
 _Table 8. Unmodelled parts. Each needs its own witnesses before the oracle can speak to it._
 
