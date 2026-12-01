@@ -16,7 +16,7 @@ use crate::context::{AdmittedContext, Capability};
 use crate::evaluate;
 use crate::harness::{
     no_atom_reads, run_tick, CompletionOrder, Decision, InfrastructureFault, Intent, MemoryBasis,
-    MemoryIntrinsics, MemoryStore, Operation, Status, TickReport,
+    MemoryIntrinsics, MemoryStore, Operation, Status, TickError, TickReport,
 };
 use crate::ir::{IntTy, Op, Program, Ty, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep};
@@ -105,6 +105,7 @@ fn tick(
         CompletionOrder::Ingress,
         &mut evaluator,
     )
+    .expect("distinct ingress sequences")
 }
 
 /// P7: a successful read whose (warp, node) is declared is covered. Its proposal is empty, so D8 and D4
@@ -497,57 +498,51 @@ fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
     );
 }
 
-/// Rule P7: a declaration belongs to the candidate whose evaluation produced the observation. Two
-/// candidates share sequence 0 (the open duplicate-sequence question of Table 11): the first declares
-/// nothing and reads `at` successfully; the second declares `at` and is void. Settlement must check the
-/// first's observation against the first's declarations: `RefusedOutsideKeys`, with `atom(at)` uncovered,
-/// and the parent unchanged.
-#[test]
-fn a_declaration_is_paired_with_the_candidate_that_produced_the_observation() {
-    let (undeclared, declared) = (reader(no_atom_reads), reader(declares_at));
+/// Run one tick at parent 0 whose evaluator makes `void` void and reads through `Unbounded` for
+/// `violating`, and return whether the harness refused it as a duplicate sequence, with the status map.
+fn duplicate_tick(
+    ingress: &[Intent<'_>],
+    violating: Option<&Operation>,
+    void: Option<&Operation>,
+    order: CompletionOrder,
+) -> (Result<TickReport, TickError>, BTreeMap<u64, Status>) {
+    let basis = atoms(&[(at(), b"123456789")]);
     let mut store = MemoryStore::new(BTreeMap::new());
     let mut status = BTreeMap::new();
-    let basis = atoms(&[(at(), b"alpha")]);
-    let ingress = [reading(0, &undeclared), reading(0, &declared)];
+    let is = |op: &Operation, which: Option<&Operation>| which.is_some_and(|w| std::ptr::eq(op, w));
     let mut evaluator = |intent: &Intent<'_>, _: &MemoryBasis| {
-        if std::ptr::eq(intent.op, std::ptr::from_ref(&declared)) {
+        if is(intent.op, void) {
             return Err(InfrastructureFault);
         }
-        Ok(evaluate(
-            &intent.op.plan,
-            &intent.invocation,
-            &intent.op.context,
-            &basis,
-            &MemoryIntrinsics,
-            &mut Standard::Source,
-        ))
+        let (plan, args, ctx) = (&intent.op.plan, &intent.invocation, &intent.op.context);
+        let (intrinsics, schedule) = (&MemoryIntrinsics, &mut Standard::Source);
+        Ok(if is(intent.op, violating) {
+            evaluate(plan, args, ctx, &Unbounded, intrinsics, schedule)
+        } else {
+            evaluate(plan, args, ctx, &basis, intrinsics, schedule)
+        })
     };
-    let report = run_tick(
-        &mut store,
-        &ingress,
-        &mut status,
-        8,
-        CompletionOrder::Ingress,
-        &mut evaluator,
-    );
-    let refused = matches!(
-        report.decisions.get(&0),
-        Some(Decision::RefusedOutsideKeys(_))
-    );
-    assert_eq!(
-        (refused, store.parent(), report.uncovered),
-        (true, BasisId(0), [(0, vec![ReadDep::Atom(at())])].into()),
-        "decisions: {:?}",
-        report.decisions
-    );
+    let report = run_tick(&mut store, ingress, &mut status, 8, order, &mut evaluator);
+    (report, status)
 }
 
-/// Rule P7 and Table 8: everything settlement uses about a candidate is that candidate's own. Two
-/// typed-atom candidates share sequence 0: the first is `read_and_set_x` (declared read, unkeyed write of
-/// `x`); the second holds the key `x` and is void. The first's write is outside its own keys:
-/// `RefusedOutsideKeys("x")`, the parent unchanged, `x` not written.
+const REFUSED: Result<(), TickError> = Err(TickError::DuplicateSequence { sequence: 0 });
+
+/// The harness requires distinct ingress sequences in a tick with a typed-atom candidate (its report is
+/// keyed by sequence, and rule P7 binds a declaration to the candidate that produced the observation).
+/// An undeclared reader and a declared void reader under sequence 0: refused before evaluation, no status.
 #[test]
-fn a_void_peer_does_not_lend_its_slot_keys() {
+fn a_typed_atom_tick_with_a_repeated_sequence_is_refused() {
+    let (undeclared, declared) = (reader(no_atom_reads), reader(declares_at));
+    let ingress = [reading(0, &undeclared), reading(0, &declared)];
+    let (got, status) = duplicate_tick(&ingress, None, Some(&declared), CompletionOrder::Ingress);
+    assert_eq!((got.map(|_| ()), status), (REFUSED, BTreeMap::new()));
+}
+
+/// The same for a declared read with an unkeyed write of `x` beside a void candidate keyed `x`: refused, so
+/// no candidate's key can cover another's write.
+#[test]
+fn a_typed_atom_tick_whose_void_duplicate_holds_a_key_is_refused() {
     let writer = read_and_set_x();
     let plan = read_only(8);
     let keyed = Operation {
@@ -556,37 +551,51 @@ fn a_void_peer_does_not_lend_its_slot_keys() {
         keys: |_| ["x".to_owned()].into(),
         atom_reads: no_atom_reads,
     };
-    let mut store = MemoryStore::new(BTreeMap::new());
-    let mut status = BTreeMap::new();
-    let basis = atoms(&[(at(), b"alpha")]);
     let ingress = [reading(0, &writer), reading(0, &keyed)];
-    let mut evaluator = |intent: &Intent<'_>, _: &MemoryBasis| {
-        if std::ptr::eq(intent.op, std::ptr::from_ref(&keyed)) {
-            return Err(InfrastructureFault);
-        }
-        Ok(evaluate(
-            &intent.op.plan,
-            &intent.invocation,
-            &intent.op.context,
-            &basis,
-            &MemoryIntrinsics,
-            &mut Standard::Source,
-        ))
+    let (got, status) = duplicate_tick(&ingress, None, Some(&keyed), CompletionOrder::Ingress);
+    assert_eq!((got.map(|_| ()), status), (REFUSED, BTreeMap::new()));
+}
+
+/// A mixed-profile tick: a first-profile constant and a typed-atom reader under sequence 0. One typed-atom
+/// candidate is enough for the precondition: refused.
+#[test]
+fn a_mixed_profile_tick_with_a_repeated_sequence_is_refused() {
+    let constant = crate::tests::program(
+        "constant",
+        &[],
+        region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
+    );
+    let first = Operation {
+        context: crate::tests::context(&constant),
+        plan: constant,
+        keys: |_| BTreeSet::new(),
+        atom_reads: no_atom_reads,
     };
-    let report = run_tick(
-        &mut store,
-        &ingress,
-        &mut status,
-        8,
-        CompletionOrder::Ingress,
-        &mut evaluator,
-    );
-    assert_eq!(
-        (report.decisions, store.parent(), store.slots().is_empty()),
-        (
-            [(0, Decision::RefusedOutsideKeys("x".to_owned()))].into(),
-            BasisId(0),
-            true,
-        )
-    );
+    let typed = reader(declares_at);
+    let ingress = [
+        Intent {
+            seq: 0,
+            op: &first,
+            invocation: invocation(&[], 0),
+        },
+        reading(0, &typed),
+    ];
+    let (got, status) = duplicate_tick(&ingress, None, None, CompletionOrder::Ingress);
+    assert_eq!((got.map(|_| ()), status), (REFUSED, BTreeMap::new()));
+}
+
+/// A violating read and a failed (`too_large`) read under sequence 0, in both completion orders: refused,
+/// so the report never gives one sequence both a terminal refusal and `Aborted`.
+#[test]
+fn a_violating_and_a_failed_read_under_one_sequence_are_refused_in_either_order() {
+    let (violator, failing) = (reader(no_atom_reads), reader(no_atom_reads));
+    let ingress = [reading(0, &violator), reading(0, &failing)];
+    for order in [CompletionOrder::Ingress, CompletionOrder::Reversed] {
+        let (got, status) = duplicate_tick(&ingress, Some(&violator), None, order);
+        assert_eq!(
+            (got.map(|_| ()), status),
+            (REFUSED, BTreeMap::new()),
+            "{order:?}"
+        );
+    }
 }

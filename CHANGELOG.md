@@ -24,10 +24,13 @@ versions still track specification maturity rather than a released product.
   function (Table 8, D2). `KeyFn` and `AtomReadsFn` document their contract
   (deterministic, side-effect-free); for such functions first-profile results
   are unchanged. `key_soundness`, the first profile's L3 witness, now returns
-  `Result` and refuses a typed-atom operation as `NotFirstProfile`. A
-  typed-atom candidate is settled against its own record (observation, slot
-  keys and atom-read declarations), also when two candidates share a sequence
-  number; first-profile candidates keep the documented behaviour.
+  `Result` and refuses a typed-atom operation as `NotFirstProfile`.
+  `run_tick` now returns `Result<TickReport, TickError>` and refuses, before
+  evaluating anything, a tick in which two candidates share an ingress
+  sequence and at least one is a typed-atom operation
+  (`TickError::DuplicateSequence { sequence }`): a precondition of the
+  reference harness, not a rule of the language. An all-first-profile tick
+  keeps the documented duplicate-sequence behaviour.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:

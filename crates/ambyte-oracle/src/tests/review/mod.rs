@@ -106,6 +106,7 @@ pub(super) fn tick(
         CompletionOrder::Ingress,
         &mut default_evaluate,
     )
+    .expect("distinct ingress sequences")
     .decisions
 }
 

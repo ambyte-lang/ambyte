@@ -309,7 +309,26 @@ pub fn default_evaluate(
     ))
 }
 
+/// A tick the reference harness refuses before evaluating anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickError {
+    /// Two candidates share this ingress sequence number and at least one candidate of the tick is a
+    /// typed-atom operation. The report is keyed by sequence number, and rule P7 binds a declaration to the
+    /// candidate that produced the observation, so the harness requires distinct sequences for such a tick.
+    /// A precondition of this harness, not a rule of the language.
+    DuplicateSequence {
+        /// The repeated sequence number.
+        sequence: u64,
+    },
+}
+
 /// Run one tick over the recorded ingress. `status` is updated in place.
+///
+/// # Errors
+///
+/// [`TickError::DuplicateSequence`] when two candidates share a sequence number and at least one candidate
+/// is a typed-atom operation; nothing is evaluated and `status` is not changed. An all-first-profile tick
+/// keeps the documented duplicate-sequence behaviour (specification Table 11).
 pub fn run_tick(
     store: &mut MemoryStore,
     ingress: &[Intent<'_>],
@@ -317,7 +336,13 @@ pub fn run_tick(
     capacity: u64,
     order: CompletionOrder,
     evaluator: &mut EvaluateFn<'_>,
-) -> TickReport {
+) -> Result<TickReport, TickError> {
+    if ingress.iter().any(|i| typed_atoms(i.op)) {
+        let mut seen = BTreeSet::new();
+        if let Some(dup) = ingress.iter().find(|i| !seen.insert(i.seq)) {
+            return Err(TickError::DuplicateSequence { sequence: dup.seq });
+        }
+    }
     let basis = store.basis();
     let mut decisions = BTreeMap::new();
     let selected = select(store.parent, ingress, status, &mut decisions);
@@ -325,15 +350,16 @@ pub fn run_tick(
     if order == CompletionOrder::Reversed {
         finishing.reverse();
     }
-    let mut results = Vec::new();
+    let mut evaluated = Vec::new();
     for intent in &finishing {
-        let result = evaluator(intent, &basis);
-        if result.is_err() {
-            decisions.insert(intent.seq, Decision::Void);
+        match evaluator(intent, &basis) {
+            Ok(obs) => evaluated.push((*intent, obs)),
+            Err(InfrastructureFault) => {
+                decisions.insert(intent.seq, Decision::Void);
+            }
         }
-        results.push((*intent, result.ok()));
     }
-    let report = Reported::of(&results);
+    let report = Reported::of(evaluated);
     let settle_order = if fault::active(Fault::CapacityByCompletion) {
         &finishing
     } else {
@@ -341,7 +367,7 @@ pub fn run_tick(
     };
     let candidates: Vec<Candidate<'_>> = settle_order
         .iter()
-        .map(|i| Candidate::new(i, &results, &report.observations))
+        .map(|i| Candidate::new(i, &report.observations))
         .collect();
     // O10: an invariant violation aborts the whole settlement. Each violating intent is refused terminally;
     // every other evaluated candidate settles nothing and stays pending, keeping its observation.
@@ -359,7 +385,7 @@ pub fn run_tick(
                 decisions.insert(c.seq, Decision::Aborted);
             }
         }
-        return report.with(decisions);
+        return Ok(report.with(decisions));
     }
     let mut remaining = capacity;
     let mut writes = Vec::new();
@@ -394,7 +420,7 @@ pub fn run_tick(
             }
         }
     }
-    report.with(decisions)
+    Ok(report.with(decisions))
 }
 
 /// The selection phase (D2, D3, D7): considers the pending intents in ingress order, refusing a stale one
@@ -428,13 +454,11 @@ fn select<'i, 'o>(
     selected
 }
 
-/// What settlement uses about one candidate, all of it that candidate's own: its sequence number, slot keys,
-/// atom-read declarations and the observation it is settled against.
-///
-/// A typed-atom candidate is settled against its own evaluation's observation (rule P7), so a void
-/// candidate is not settled. A first-profile candidate keeps the first profile's documented behaviour for
-/// a repeated sequence number (Table 11): it is settled against the surviving observation of its sequence
-/// number, with its own keys.
+/// What settlement uses about one candidate: its sequence number, slot keys, atom-read declarations (a
+/// typed-atom candidate only) and the observation recorded under its sequence number. A tick with a
+/// typed-atom candidate has distinct sequences (`TickError::DuplicateSequence`), so a typed-atom candidate's
+/// observation is its own. For an all-first-profile tick that repeats a sequence number, a candidate is
+/// settled against the surviving observation with its own keys (the documented gap, Table 11).
 struct Candidate<'r> {
     seq: u64,
     keys: BTreeSet<String>,
@@ -443,31 +467,19 @@ struct Candidate<'r> {
 }
 
 impl<'r> Candidate<'r> {
-    fn new(
-        intent: &Intent<'_>,
-        results: &'r [(&Intent<'_>, Option<Observation>)],
-        surviving: &'r BTreeMap<u64, Observation>,
-    ) -> Self {
-        let typed = typed_atoms(intent.op);
-        let observation = if typed {
-            results
-                .iter()
-                .find(|(i, _)| std::ptr::eq(*i, intent))
-                .and_then(|(_, o)| o.as_ref())
-        } else {
-            surviving.get(&intent.seq)
-        };
+    fn new(intent: &Intent<'_>, observations: &'r BTreeMap<u64, Observation>) -> Self {
         Candidate {
             seq: intent.seq,
             keys: (intent.op.keys)(&intent.invocation.args),
-            declared: typed.then(|| (intent.op.atom_reads)(&intent.invocation.args)),
-            observation,
+            declared: typed_atoms(intent.op)
+                .then(|| (intent.op.atom_reads)(&intent.invocation.args)),
+            observation: observations.get(&intent.seq),
         }
     }
 }
 
-/// The report's observations and coverage evidence, by sequence number. A later evaluation under a repeated
-/// sequence number replaces an earlier one (Table 11), and its evidence goes with it.
+/// The report's observations and coverage evidence, by sequence number. In an all-first-profile tick a later
+/// evaluation under a repeated sequence number replaces an earlier one (Table 11).
 struct Reported {
     observations: BTreeMap<u64, Observation>,
     uncovered: BTreeMap<u64, Vec<ReadDep>>,
@@ -475,21 +487,19 @@ struct Reported {
 
 impl Reported {
     /// Record each evaluation in completion order. Coverage evidence (rule P7) is computed for each complete
-    /// observation of a typed-atom candidate, against that candidate's own declarations.
-    fn of(results: &[(&Intent<'_>, Option<Observation>)]) -> Self {
+    /// observation of a typed-atom candidate, against its declarations.
+    fn of(evaluated: Vec<(&Intent<'_>, Observation)>) -> Self {
         let mut observations = BTreeMap::new();
         let mut uncovered = BTreeMap::new();
-        for (intent, obs) in results {
-            let Some(obs) = obs else { continue };
-            uncovered.remove(&intent.seq);
+        for (intent, obs) in evaluated {
             if typed_atoms(intent.op) {
                 let declared = (intent.op.atom_reads)(&intent.invocation.args);
-                let missing = uncovered_atoms(obs, Some(&declared));
+                let missing = uncovered_atoms(&obs, Some(&declared));
                 if !missing.is_empty() {
                     uncovered.insert(intent.seq, missing);
                 }
             }
-            observations.insert(intent.seq, obs.clone());
+            observations.insert(intent.seq, obs);
         }
         Reported {
             observations,

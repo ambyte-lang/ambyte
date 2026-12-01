@@ -96,7 +96,8 @@ pub(crate) fn a_violation_aborts_the_whole_settlement() -> Result<(), String> {
         128,
         crate::harness::CompletionOrder::Ingress,
         &mut crate::harness::default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     let expected: BTreeMap<u64, Decision> =
         [(0, Decision::Aborted), (1, Decision::RefusedViolation)].into();
     ensure(
@@ -266,6 +267,7 @@ pub(crate) fn gap_repeated_sequence_number_depends_on_completion_order() -> Resu
             order,
             &mut default_evaluate,
         )
+        .expect("distinct ingress sequences")
         .decisions
     };
     let got = (
@@ -283,7 +285,7 @@ pub(crate) fn gap_repeated_sequence_number_depends_on_completion_order() -> Resu
 /// holding no key, the second holds the key `x` and its evaluation is void. Each candidate is settled
 /// against the surviving observation with its own keys, so the void intent's key covers the first's write
 /// and it commits (`Committed`, parent 0 to 1). Pinned so that a change to the first profile's handling has
-/// to change this test; the typed-atom profile settles each candidate's own record instead (rule P7).
+/// to change this test; a tick with a typed-atom candidate refuses a repeated sequence instead.
 pub(crate) fn gap_a_void_duplicate_lends_its_keys_under_the_first_profile() -> Result<(), String> {
     use crate::harness::{run_tick, CompletionOrder, InfrastructureFault, Intent, MemoryBasis};
     let body = vec![
@@ -310,7 +312,8 @@ pub(crate) fn gap_a_void_duplicate_lends_its_keys_under_the_first_profile() -> R
         8,
         CompletionOrder::Ingress,
         &mut evaluator,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == [(0, Decision::Committed)].into()
             && store.parent() == crate::ports::BasisId(1),

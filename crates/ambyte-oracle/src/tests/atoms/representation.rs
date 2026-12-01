@@ -645,7 +645,8 @@ fn host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys() {
         8,
         CompletionOrder::Ingress,
         &mut with_atoms,
-    );
+    )
+    .expect("distinct ingress sequences");
     assert!(
         matches!(
             report.decisions.get(&0),
@@ -694,7 +695,8 @@ fn host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot() {
         8,
         CompletionOrder::Ingress,
         &mut with_atoms,
-    );
+    )
+    .expect("distinct ingress sequences");
     assert!(
         matches!(
             report.decisions.get(&0),
@@ -741,7 +743,8 @@ fn a_successful_read_under_the_root_key_alone_is_refused_outside_keys() {
         8,
         CompletionOrder::Ingress,
         &mut with_atoms,
-    );
+    )
+    .expect("distinct ingress sequences");
     // Rule P7: no key, the root key included, covers an atom dependency, even with no effect proposed.
     let observed = report.observations.get(&0).expect("the read was evaluated");
     assert_eq!(

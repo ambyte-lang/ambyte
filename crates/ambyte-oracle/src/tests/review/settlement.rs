@@ -73,6 +73,7 @@ fn run(
         CompletionOrder::Ingress,
         evaluator,
     )
+    .expect("distinct ingress sequences")
 }
 
 /// O10's domain, one candidate in every position, with two violators. Expected dispositions:
@@ -120,7 +121,8 @@ fn violation_domain(order: CompletionOrder) -> Result<(), String> {
         CAPACITY,
         order,
         &mut evaluator,
-    );
+    )
+    .expect("distinct ingress sequences");
     let expected: BTreeMap<u64, Decision> = [
         (1, Decision::RefusedStale),
         (2, Decision::RefusedViolation),
@@ -187,7 +189,8 @@ pub(crate) fn o11_only_a_commit_advances_the_parent() -> Result<(), String> {
         0,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == [(0, Decision::DeferredCapacity)].into() && store.parent().0 == 0,
         &format!(
