@@ -1731,3 +1731,72 @@ fn other_effect_input_forms_are_costed_and_lowered_at_their_minimum() {
         }
     }
 }
+
+/// Catalog migration for an effect application (#374). At `75f78f51` a `/v2`
+/// catalog admitted no templates, so the effect kept the compiler's generic
+/// charge: that is `prepared(None, None)`, no admitted cost facts. After
+/// migration the selected `/v3` effect must carry a template. With the scan
+/// template (`STEPS`, `BYTES`), the copying schedule's minimum rises by
+/// exactly that charge, so an application configured at the old minimum is
+/// refused after migration. Lowered at each one's own minimum, the Target IR
+/// differs only in the intent's evaluation budget.
+#[test]
+fn effect_catalog_migration_raises_the_required_minimum_by_the_template() {
+    let v2_era = prepared(None, None);
+    let migrated = prepared(Some((V3, scan_rule())), None);
+    let schedule = CoreCostSchedule::Copying;
+    let old = minimums(&v2_era.context, SOURCE, schedule);
+    let new = minimums(&migrated.context, SOURCE, schedule);
+    assert_eq!(new, (old.0 + STEPS, old.1 + BYTES));
+    assert!(
+        compile(&migrated.context, SOURCE, schedule, budget(old.0, old.1)).is_err(),
+        "the old minimum is refused after migration"
+    );
+    let lowered = |prepared: &Prepared, (steps, bytes): (u64, u64)| {
+        let core = compile(&prepared.context, SOURCE, schedule, budget(steps, bytes)).unwrap();
+        let report = lower_to_target_ir(&core, &prepared.facts);
+        amblicit_syntax::encode_target_ir_artifact(&report.artifact.expect("lowered")).unwrap()
+    };
+    let before = amblicit_syntax::decode_canonical_cbor(&lowered(&v2_era, old)).unwrap();
+    let after = amblicit_syntax::decode_canonical_cbor(&lowered(&migrated, new)).unwrap();
+    let mut paths = Vec::new();
+    differing_paths(&before, &after, "", &mut paths);
+    // Every instruction is equal. The budget the source declares at its
+    // minimum differs, and so does the Core digest the semantic closure takes.
+    // Under a real migration the profile pin also changes, as
+    // `catalog_migration_changes_only_the_profile_identity` shows.
+    assert_eq!(
+        paths,
+        [
+            "/intents/createGreeting/coreEvaluationBudget/maxSteps",
+            "/intents/createGreeting/coreEvaluationBudget/maxAllocatedBytes",
+            "/semanticClosure/sourceCore/digest/1",
+        ]
+    );
+}
+
+/// The paths at which two decoded canonical values differ.
+fn differing_paths(left: &C, right: &C, path: &str, out: &mut Vec<String>) {
+    match (left, right) {
+        (C::Map(a), C::Map(b)) if a.len() == b.len() => {
+            for ((ka, va), (kb, vb)) in a.iter().zip(b) {
+                if ka == kb {
+                    let key = match ka {
+                        C::Text(text) => text.clone(),
+                        other => format!("{other:?}"),
+                    };
+                    differing_paths(va, vb, &format!("{path}/{key}"), out);
+                } else {
+                    out.push(format!("{path}/<key {ka:?}>"));
+                }
+            }
+        }
+        (C::Array(a), C::Array(b)) if a.len() == b.len() => {
+            for (index, (va, vb)) in a.iter().zip(b).enumerate() {
+                differing_paths(va, vb, &format!("{path}/{index}"), out);
+            }
+        }
+        _ if left == right => {}
+        _ => out.push(path.to_owned()),
+    }
+}

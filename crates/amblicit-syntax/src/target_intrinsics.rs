@@ -283,9 +283,10 @@ pub fn admit_target_pure_intrinsics(
 /// Admit the effect cost template of every effect a target lowering selects.
 ///
 /// `lowerings` pairs each semantic effect with the target intrinsic it lowers
-/// to. A `/v2` catalog carries no templates and admits none, which keeps the
-/// compiler's existing effect charge. In a `/v3` catalog every selected
-/// effect intrinsic must carry a well-formed `effectCostRule`.
+/// to. The catalog must be `/v3`, the one catalog version (#374); any other
+/// `apiVersion`, `/v2` included, is refused as `MalformedCatalog`. Every
+/// selected effect intrinsic must carry a well-formed `effectCostRule`, which
+/// replaces or adds to the compiler's generic effect charge.
 ///
 /// `configuration` is the canonical CBOR operation configuration the effects
 /// use. The catalog's `parameters` map declares each template parameter's
@@ -296,7 +297,7 @@ pub fn admit_target_pure_intrinsics(
 /// # Errors
 ///
 /// Returns every refused obligation when a pin is missing or mismatched, the
-/// catalog is malformed, a selected effect intrinsic is absent, not an
+/// catalog is malformed or not `/v3`, a selected effect intrinsic is absent, not an
 /// effect, or carries a malformed template, or a template uses a parameter
 /// that is undeclared, of another kind, or absent from the configuration.
 pub fn admit_target_effect_costs(
