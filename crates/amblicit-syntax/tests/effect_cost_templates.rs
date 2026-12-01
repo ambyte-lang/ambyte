@@ -1735,17 +1735,25 @@ fn other_effect_input_forms_are_costed_and_lowered_at_their_minimum() {
 /// Catalog migration for an effect application (#374). At `75f78f51` a `/v2`
 /// catalog admitted no templates, so the effect kept the compiler's generic
 /// charge: that is `prepared(None, None)`, no admitted cost facts. After
-/// migration the selected `/v3` effect must carry a template. With the scan
-/// template (`STEPS`, `BYTES`), the copying schedule's minimum rises by
-/// exactly that charge, so an application configured at the old minimum is
-/// refused after migration. Lowered at each one's own minimum, the Target IR
-/// differs only in the intent's evaluation budget.
+/// migration the selected `/v3` effect must carry a template, and under the
+/// copying schedule the minimum rises by exactly the template's charge: by
+/// nothing for a zero template, and for the nonzero scan template (`STEPS`,
+/// `BYTES`) enough that the old minimum is refused. With the profile pin held
+/// fixed and each lowered at its own minimum, the scan template's Target IR
+/// differs in exactly two places: the intent's evaluation budget and the
+/// semantic closure's source-Core digest.
 #[test]
 fn effect_catalog_migration_raises_the_required_minimum_by_the_template() {
     let v2_era = prepared(None, None);
-    let migrated = prepared(Some((V3, scan_rule())), None);
     let schedule = CoreCostSchedule::Copying;
     let old = minimums(&v2_era.context, SOURCE, schedule);
+    let zero = prepared(Some((V3, zero_rule())), None);
+    assert_eq!(
+        minimums(&zero.context, SOURCE, schedule),
+        old,
+        "a zero template adds nothing"
+    );
+    let migrated = prepared(Some((V3, scan_rule())), None);
     let new = minimums(&migrated.context, SOURCE, schedule);
     assert_eq!(new, (old.0 + STEPS, old.1 + BYTES));
     assert!(

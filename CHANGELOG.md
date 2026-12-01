@@ -75,9 +75,11 @@ versions still track specification maturity rather than a released product.
   against Core and Target IR produced at `75f78f51` from a `/v2` catalog). An
   application that selects an effect intrinsic also changes cost: a `/v2`
   catalog admitted no templates, and a `/v3` effect must carry one, which the
-  compiler charges. Under the copying schedule the required minimum rises by
-  the template's charge, so a budget at the old minimum is refused
-  (`effect_catalog_migration_raises_the_required_minimum_by_the_template`).
+  compiler charges. Under the copying schedule the required minimum may rise,
+  by exactly the template's charge: a zero template adds nothing, and a
+  nonzero one makes a budget at the old minimum fail
+  (`effect_catalog_migration_raises_the_required_minimum_by_the_template`
+  shows both).
 - Changed (amends the emission rule of the next entry): under a bounded-read configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
   `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,
