@@ -484,8 +484,10 @@ pub enum TargetLoweringFailureKind {
     UndigestedCoreImport,
     InvalidCoreIdentity,
     NoTargetSteps,
-    /// The typed read's bound `U` could not be computed; the detail names the
-    /// subreason `Overflow`, `MissingPrice` or `UnsupportedConstruct`.
+    /// The typed read's bound `U` of a program inside the bound's domain could
+    /// not be computed; the detail names the subreason `Overflow` or
+    /// `MissingPrice`. A program outside the domain carries no bound and is
+    /// not refused (Echo ruling C015).
     InvalidBound,
 }
 
@@ -657,7 +659,9 @@ pub fn lower_to_target_ir(
 
 /// Lower like [`lower_to_target_ir`], for a build whose selected lowering
 /// configuration was classified as `kind` (ruling C012). An intent of a kind
-/// that must carry `semanticBound` gets the computed bound, or lowering
+/// that must carry `semanticBound` gets the computed bound when its program
+/// is inside the bound's domain and no field when it is outside (ruling
+/// C015); when the calculation refuses a program inside the domain, lowering
 /// refuses with [`TargetLoweringFailureKind::InvalidBound`] and no artifact.
 #[must_use]
 pub fn lower_to_target_ir_for_program_kind(

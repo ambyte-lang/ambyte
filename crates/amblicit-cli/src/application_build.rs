@@ -4529,22 +4529,18 @@ mod tests {
         assert!(passed_lowering_validation(&failure), "{failure:?}");
     }
 
-    /// Echo ruling C012: a program outside the domain (two reads) under a
-    /// bounded-read configuration without `graphReads` fails with
-    /// `InvalidBound` and no artifact.
+    /// Echo ruling C015 rule 3: a program outside the domain (two reads)
+    /// under a bounded-read configuration without `graphReads` builds with
+    /// no `semanticBound`. Echo's published schema, which refuses the field
+    /// (`carries_semantic_bound`), passes its lowering request.
     #[test]
-    fn application_build_refuses_a_bounded_read_outside_the_domain() {
-        let root = temp_tree("c012-outside-domain");
-        let config_path = write_retained_application(
-            &root,
+    fn application_build_lowers_a_bounded_read_outside_the_domain_without_the_bound() {
+        let outcome = published_schema_outcome(
+            "c015-outside-domain",
             &retained_definition(bounded_read_configuration()),
             &two_read_source("readFact"),
         );
-        let failure = test_err(build_application(&config_path), "the build must fail");
-        assert_eq!(failure.kind, "TargetLoweringFailed", "{failure:?}");
-        assert!(failure.message.contains("InvalidBound"), "{failure:?}");
-        assert!(!root.join(".build/application").exists());
-        test_ok(fs::remove_dir_all(root), "remove build tree");
+        assert!(passed_lowering_validation(&outcome), "{outcome:?}");
     }
 
     /// Echo ruling C012: `echo.dpo@1` effect programs that read two atoms, or
