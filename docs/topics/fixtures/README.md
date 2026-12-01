@@ -28,10 +28,11 @@ Current checked-in fixture families are:
   for the five Edict-owned resource coordinates and their coordinate-framed
   digests;
 - the provider contract pack under
-  [`fixtures/provider-contracts/effect-cost-catalog-v1/`](../../../fixtures/provider-contracts/effect-cost-catalog-v1/)
+  [`fixtures/provider-contracts/catalog-v3-only-v1/`](../../../fixtures/provider-contracts/catalog-v3-only-v1/)
   for self-contained CDDL, root bindings, exact schema/resource bytes, raw and
   domain-framed digests, and reviewed provenance;
 - frozen earlier provider-pack publications, including
+  [`effect-cost-catalog-v1/`](../../../fixtures/provider-contracts/effect-cost-catalog-v1/) and
   [`pure-intrinsic-catalog-v1/`](../../../fixtures/provider-contracts/pure-intrinsic-catalog-v1/),
   retain their exact CDDL/manifest bytes for explicitly pinned consumers;
 - golden CLI cases under [`fixtures/cli/`](../../../fixtures/cli/) replayed
