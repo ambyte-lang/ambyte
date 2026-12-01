@@ -50,7 +50,8 @@ impl ApplicationPureIntrinsics {
     }
 
     /// The effect cost templates (#341) the same pinned catalog publishes for
-    /// the effects this application lowers; none for a `/v2` catalog.
+    /// the effects this application lowers. The catalog must be `/v3`; any
+    /// other version is refused as `MalformedCatalog` (#374).
     pub(super) fn load_effect_costs(
         &self,
         provider_root: &Path,

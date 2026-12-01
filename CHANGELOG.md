@@ -21,10 +21,16 @@ versions still track specification maturity rather than a released product.
   bytes at compiler `aa8c7cbf` (CDDL `ca33e999…`, which a live consumer head
   pins), undoing two in-place rewrites (`d04403e7…` at `75f78f51`,
   `d7745547…` on a superseded candidate); `66f28b74…` at `a21de8c2` is earlier
-  provenance. A test pins every file of the nine frozen packs. Publication convention: regenerate in place only before
+  provenance. A test pins every file (CDDL, manifest and README) of the nine frozen pack
+  directories and refuses any unpinned file in them. Publication convention: regenerate in place only before
   publication or when regeneration reproduces the published bytes exactly;
   any byte change to a published pack requires a new identity. Every test catalog moves to `/v3`. No
-  Target IR golden changes.
+  Target IR golden changes. A real migration does change Target IR bytes:
+  the catalog digest changes, so the target profile that embeds it is
+  repinned; instructions and costs are equal, and only the profile pin in Core
+  and Target IR and the Target IR's Core digest differ
+  (`catalog_migration_changes_only_the_profile_identity`, against Core and
+  Target IR produced at `75f78f51` from a `/v2` catalog).
 - Changed: under a bounded-read configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
   `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,
