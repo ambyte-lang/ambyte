@@ -325,69 +325,50 @@ pub fn run_tick(
     if order == CompletionOrder::Reversed {
         finishing.reverse();
     }
-    // One record per sequence number: the observation with the candidate whose evaluation produced it, so
-    // that its atom-read declarations are that candidate's (rule P7). A later evaluation under the same
-    // sequence number replaces the record (the open duplicate-sequence question, Table 11).
-    let mut evaluated: BTreeMap<u64, (&Intent<'_>, Observation)> = BTreeMap::new();
+    let mut results = Vec::new();
     for intent in &finishing {
-        match evaluator(intent, &basis) {
-            Ok(obs) => {
-                evaluated.insert(intent.seq, (*intent, obs));
-            }
-            Err(InfrastructureFault) => {
-                decisions.insert(intent.seq, Decision::Void);
-            }
+        let result = evaluator(intent, &basis);
+        if result.is_err() {
+            decisions.insert(intent.seq, Decision::Void);
         }
+        results.push((*intent, result.ok()));
     }
+    let report = Reported::of(&results);
     let settle_order = if fault::active(Fault::CapacityByCompletion) {
         &finishing
     } else {
         &selected
     };
-    // Rule P7: atom coverage evidence for every complete observation, kept when the settlement is aborted.
-    let (declarations, uncovered) = atom_coverage(&evaluated);
-    let observations: BTreeMap<u64, Observation> = evaluated
-        .into_iter()
-        .map(|(seq, (_, obs))| (seq, obs))
+    let candidates: Vec<Candidate<'_>> = settle_order
+        .iter()
+        .map(|i| Candidate::new(i, &results, &report.observations))
         .collect();
     // O10: an invariant violation aborts the whole settlement. Each violating intent is refused terminally;
     // every other evaluated candidate settles nothing and stays pending, keeping its observation.
-    if settle_order.iter().any(|i| {
-        observations
-            .get(&i.seq)
-            .is_some_and(|o| matches!(o.outcome(), Outcome::Violation(_)))
-    }) {
-        for intent in settle_order {
-            let Some(obs) = observations.get(&intent.seq) else {
-                continue;
-            };
-            if matches!(obs.outcome(), Outcome::Violation(_)) {
-                status.insert(intent.seq, Status::RefusedViolation);
-                decisions.insert(intent.seq, Decision::RefusedViolation);
+    let violates = |o: &Observation| matches!(o.outcome(), Outcome::Violation(_));
+    if candidates
+        .iter()
+        .any(|c| c.observation.is_some_and(violates))
+    {
+        for c in &candidates {
+            let Some(obs) = c.observation else { continue };
+            if violates(obs) {
+                status.insert(c.seq, Status::RefusedViolation);
+                decisions.insert(c.seq, Decision::RefusedViolation);
             } else {
-                decisions.insert(intent.seq, Decision::Aborted);
+                decisions.insert(c.seq, Decision::Aborted);
             }
         }
-        return TickReport {
-            decisions,
-            observations,
-            uncovered,
-        };
+        return report.with(decisions);
     }
     let mut remaining = capacity;
     let mut writes = Vec::new();
     let mut committed = Vec::new();
-    for intent in settle_order {
-        let Some(obs) = observations.get(&intent.seq) else {
-            continue;
-        };
-        let (keys, declared) = (
-            (intent.op.keys)(&intent.invocation.args),
-            declarations.get(&intent.seq).and_then(Option::as_ref),
-        );
-        let (decision, terminal) = settle(obs, &keys, declared, &mut remaining);
+    for c in &candidates {
+        let Some(obs) = c.observation else { continue };
+        let (decision, terminal) = settle(obs, &c.keys, c.declared.as_ref(), &mut remaining);
         if decision == Decision::Committed {
-            committed.push(intent.seq);
+            committed.push(c.seq);
             writes.extend(
                 obs.proposal()
                     .iter()
@@ -395,9 +376,9 @@ pub fn run_tick(
             );
         }
         if let Some(t) = terminal {
-            status.insert(intent.seq, t);
+            status.insert(c.seq, t);
         }
-        decisions.insert(intent.seq, decision);
+        decisions.insert(c.seq, decision);
     }
     // O11: every commit is receipt-bearing and advances the parent, with or without effects. The parent
     // identity never wraps or saturates: at the last identity no commit is possible, so the settlement is
@@ -413,11 +394,7 @@ pub fn run_tick(
             }
         }
     }
-    TickReport {
-        decisions,
-        observations,
-        uncovered,
-    }
+    report.with(decisions)
 }
 
 /// The selection phase (D2, D3, D7): considers the pending intents in ingress order, refusing a stale one
@@ -451,32 +428,82 @@ fn select<'i, 'o>(
     selected
 }
 
-/// Atom-read declarations by ingress sequence, of the candidate that produced each observation; `None` for a
-/// first-profile producer.
-type Declarations = BTreeMap<u64, Option<BTreeSet<(WarpId, NodeId)>>>;
+/// What settlement uses about one candidate, all of it that candidate's own: its sequence number, slot keys,
+/// atom-read declarations and the observation it is settled against.
+///
+/// A typed-atom candidate is settled against its own evaluation's observation (rule P7), so a void
+/// candidate is not settled. A first-profile candidate keeps the first profile's documented behaviour for
+/// a repeated sequence number (Table 11): it is settled against the surviving observation of its sequence
+/// number, with its own keys.
+struct Candidate<'r> {
+    seq: u64,
+    keys: BTreeSet<String>,
+    declared: Option<BTreeSet<(WarpId, NodeId)>>,
+    observation: Option<&'r Observation>,
+}
 
-/// Atom-read declarations of each observation's producer, and coverage evidence: the uncovered atom
-/// dependencies of each complete observation of a typed-atom producer, for those that have any (rule P7).
-fn atom_coverage(
-    evaluated: &BTreeMap<u64, (&Intent<'_>, Observation)>,
-) -> (Declarations, BTreeMap<u64, Vec<ReadDep>>) {
-    let declarations: Declarations = evaluated
-        .iter()
-        .map(|(seq, (producer, _))| {
-            let declared = typed_atoms(producer.op)
-                .then(|| (producer.op.atom_reads)(&producer.invocation.args));
-            (*seq, declared)
-        })
-        .collect();
-    let uncovered = evaluated
-        .iter()
-        .filter_map(|(seq, (_, obs))| {
-            let declared = declarations.get(seq)?.as_ref()?;
-            let missing = uncovered_atoms(obs, Some(declared));
-            (!missing.is_empty()).then_some((*seq, missing))
-        })
-        .collect();
-    (declarations, uncovered)
+impl<'r> Candidate<'r> {
+    fn new(
+        intent: &Intent<'_>,
+        results: &'r [(&Intent<'_>, Option<Observation>)],
+        surviving: &'r BTreeMap<u64, Observation>,
+    ) -> Self {
+        let typed = typed_atoms(intent.op);
+        let observation = if typed {
+            results
+                .iter()
+                .find(|(i, _)| std::ptr::eq(*i, intent))
+                .and_then(|(_, o)| o.as_ref())
+        } else {
+            surviving.get(&intent.seq)
+        };
+        Candidate {
+            seq: intent.seq,
+            keys: (intent.op.keys)(&intent.invocation.args),
+            declared: typed.then(|| (intent.op.atom_reads)(&intent.invocation.args)),
+            observation,
+        }
+    }
+}
+
+/// The report's observations and coverage evidence, by sequence number. A later evaluation under a repeated
+/// sequence number replaces an earlier one (Table 11), and its evidence goes with it.
+struct Reported {
+    observations: BTreeMap<u64, Observation>,
+    uncovered: BTreeMap<u64, Vec<ReadDep>>,
+}
+
+impl Reported {
+    /// Record each evaluation in completion order. Coverage evidence (rule P7) is computed for each complete
+    /// observation of a typed-atom candidate, against that candidate's own declarations.
+    fn of(results: &[(&Intent<'_>, Option<Observation>)]) -> Self {
+        let mut observations = BTreeMap::new();
+        let mut uncovered = BTreeMap::new();
+        for (intent, obs) in results {
+            let Some(obs) = obs else { continue };
+            uncovered.remove(&intent.seq);
+            if typed_atoms(intent.op) {
+                let declared = (intent.op.atom_reads)(&intent.invocation.args);
+                let missing = uncovered_atoms(obs, Some(&declared));
+                if !missing.is_empty() {
+                    uncovered.insert(intent.seq, missing);
+                }
+            }
+            observations.insert(intent.seq, obs.clone());
+        }
+        Reported {
+            observations,
+            uncovered,
+        }
+    }
+
+    fn with(self, decisions: BTreeMap<u64, Decision>) -> TickReport {
+        TickReport {
+            decisions,
+            observations: self.observations,
+            uncovered: self.uncovered,
+        }
+    }
 }
 
 /// Whether an operation's context pins the typed-atom profile, whose host rules include rule P7.

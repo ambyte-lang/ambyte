@@ -425,11 +425,8 @@ fn two_reads_of_one_atom_with_the_same_slot_key_defer_the_second() {
     );
 }
 
-/// Characterization (the behaviour existed before this test): the declarations satisfy only the atom
-/// portion of the coverage check. A declared read that also writes the slot `x`, with no slot key, is
-/// `RefusedOutsideKeys("x")` for the slot write, and no atom dependency is recorded as uncovered.
-#[test]
-fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
+/// A declared read of `at` that also writes `x := 1`, with no slot keys.
+fn read_and_set_x() -> Operation {
     let plan = program(
         "read-and-set-x",
         &["address"],
@@ -458,7 +455,7 @@ fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
             Some("actual"),
         ),
     );
-    let op = Operation {
+    Operation {
         context: AdmittedContext::admit(
             &plan,
             [Capability::ReadAtoms, Capability::WriteSlots].into(),
@@ -469,7 +466,15 @@ fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
         plan,
         keys: |_| BTreeSet::new(),
         atom_reads: declares_at,
-    };
+    }
+}
+
+/// Characterization (the behaviour existed before this test): the declarations satisfy only the atom
+/// portion of the coverage check. A declared read that also writes the slot `x`, with no slot key, is
+/// `RefusedOutsideKeys("x")` for the slot write, and no atom dependency is recorded as uncovered.
+#[test]
+fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
+    let op = read_and_set_x();
     let mut store = MemoryStore::new(BTreeMap::new());
     let mut status = BTreeMap::new();
     let basis = atoms(&[(at(), b"alpha")]);
@@ -534,5 +539,54 @@ fn a_declaration_is_paired_with_the_candidate_that_produced_the_observation() {
         (true, BasisId(0), [(0, vec![ReadDep::Atom(at())])].into()),
         "decisions: {:?}",
         report.decisions
+    );
+}
+
+/// Rule P7 and Table 8: everything settlement uses about a candidate is that candidate's own. Two
+/// typed-atom candidates share sequence 0: the first is `read_and_set_x` (declared read, unkeyed write of
+/// `x`); the second holds the key `x` and is void. The first's write is outside its own keys:
+/// `RefusedOutsideKeys("x")`, the parent unchanged, `x` not written.
+#[test]
+fn a_void_peer_does_not_lend_its_slot_keys() {
+    let writer = read_and_set_x();
+    let plan = read_only(8);
+    let keyed = Operation {
+        context: admit(&plan, published()),
+        plan,
+        keys: |_| ["x".to_owned()].into(),
+        atom_reads: no_atom_reads,
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let ingress = [reading(0, &writer), reading(0, &keyed)];
+    let mut evaluator = |intent: &Intent<'_>, _: &MemoryBasis| {
+        if std::ptr::eq(intent.op, std::ptr::from_ref(&keyed)) {
+            return Err(InfrastructureFault);
+        }
+        Ok(evaluate(
+            &intent.op.plan,
+            &intent.invocation,
+            &intent.op.context,
+            &basis,
+            &MemoryIntrinsics,
+            &mut Standard::Source,
+        ))
+    };
+    let report = run_tick(
+        &mut store,
+        &ingress,
+        &mut status,
+        8,
+        CompletionOrder::Ingress,
+        &mut evaluator,
+    );
+    assert_eq!(
+        (report.decisions, store.parent(), store.slots().is_empty()),
+        (
+            [(0, Decision::RefusedOutsideKeys("x".to_owned()))].into(),
+            BasisId(0),
+            true,
+        )
     );
 }

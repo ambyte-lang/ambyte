@@ -51,9 +51,10 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   candidate; ordinary D3 selection on slot keys still applies. For every
   complete observation the tick records the uncovered atom dependencies in
   `TickReport::uncovered`, beside `Failed`, a refusal, or `Aborted` when a
-  peer's violation aborts the tick. The tick keeps each observation with the
-  candidate that produced it, and checks it against that candidate's
-  declarations. Under the first profile an atom dependency
+  peer's violation aborts the tick. A typed-atom candidate is settled only
+  against its own record (observation, slot keys and declarations); a void
+  candidate is not settled. First-profile candidates that share a sequence
+  number keep the documented behaviour (ORACLE-TP-017). Under the first profile an atom dependency
   is still refused by its variant. `key_soundness`, the L3 witness, accepts
   first-profile operations only and refuses any other as `NotFirstProfile`.
   For deterministic, side-effect-free key functions (the contract `KeyFn`
