@@ -2,8 +2,10 @@
 //! and how the host model treats an atom dependency.
 //!
 //! The host model's conflict keys name slots only. Under the typed-atom profile an atom dependency is covered
-//! by an atom-read declaration of its (warp, node) (rule P7, `settle`); an uncovered one is reported under
-//! its debug text.
+//! by an atom-read declaration of its (warp, node) (rule P7, `settle`). An uncovered one is exposed as the
+//! structured `ReadDep` in `TickReport::uncovered`, beside `Failed`, and beside `Aborted` when a peer's
+//! violation leaves the candidate pending. Its debug text is used only in the `RefusedOutsideKeys` decision,
+//! when the coverage check supplies the refusal.
 
 use std::collections::BTreeMap;
 
