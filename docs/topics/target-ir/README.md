@@ -93,16 +93,21 @@ bounded-read configuration that declares `graphReads` (key presence) carries
 no bound and the calculation is not run, as the owner decided proposal N2 on
 flyingrobots/echo#1097; the decision is one function in `emitted_bound`. For
 an intent that requires the field, presence follows the bound's domain (Echo
-ruling C015, which amends C012 rule 4). Emission decides membership with the
-calculation's domain checks: D1, D2, D3's type shape as narrowed by C013 V2,
-and D4 to D8. A program that fails any of them (`UnsupportedConstruct`) is
-outside the domain: its intent is emitted with no `semanticBound` and the
-build proceeds, as for two reads, a `!=` requirement, or a source function,
-fold or list in the requirement. D3's range `1..=67,108,864`, the limit of
-Echo's read decoder, is a validity condition of the program, not of
-membership (the C015 ruling of 2026-11-30): a read maximum outside it refuses
-with `InvalidBound` and the detail `UnsupportedConstruct (OneRead)`, before
-any arithmetic, so it is never reported as `Overflow`. Membership is that check alone; it never reads a
+ruling C015, which amends C012 rule 4). Emission first checks D3's range `1..=67,108,864`, the limit of
+Echo's read decoder, on every `echo.dpo@1.node-atom-read` step whose type the
+calculation resolves (C013 V2) to `Bytes` with `max` and no `min`. The range
+is a validity condition of the program, not of membership (C015 rule 3 and
+Table 56e): a read maximum outside it refuses with `InvalidBound` and the
+detail `UnsupportedConstruct (OneRead)`, even for a program that is also
+outside the domain, and before any arithmetic, so it is never reported as
+`Overflow`. A read whose type that resolver does not resolve so (an inline
+`Bytes<max=…>`, an explicit `min`, a type qualified by the consuming Core) has
+no maximum to check and is outside the domain by D3's shape. Emission then
+decides membership with the calculation's domain checks: D1, D2, D3's type
+shape, and D4 to D8. A program that fails any of them (`UnsupportedConstruct`)
+is outside the domain: its intent is emitted with no `semanticBound` and the
+build proceeds, as for two in-range reads, a `!=` requirement, or a source
+function, fold or list in the requirement. Membership is that check alone; it never reads a
 carried `semanticBound`. A program inside the domain gets the computed bound,
 never zero units; when the calculation refuses it (`Overflow`,
 `MissingPrice`), lowering also refuses with `TargetLoweringFailureKind::InvalidBound`,

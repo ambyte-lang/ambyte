@@ -717,3 +717,34 @@ fn the_read_maximum_range_boundaries() {
     assert_eq!(units(67_108_864), (0, Some(67_108_872)), "M = 67,108,864");
     assert_eq!(units(67_108_865), (1, None), "M = 67,108,865");
 }
+
+/// Ruling C015, rule 3 and Table 56e (Echo `042ff0f4`): "A compiler-produced
+/// two-read program whose read maximum is 0 or 67,108,865 is refused by the
+/// compiler with `InvalidBound` and no artifact, and is never emitted without
+/// a bound, although it is also outside the domain". The range is checked on
+/// every read before membership.
+#[test]
+fn a_two_read_program_with_a_read_maximum_outside_the_range_is_refused() {
+    for max in [0, 67_108_865] {
+        let report = compile(&with_read_maximum(max), &two_read_source(), "echo.dpo@1")
+            .expect("compiles to Core");
+        assert_eq!(report.artifact, None, "M = {max}: no artifact");
+        assert_eq!(
+            report.failures,
+            invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)"),
+            "M = {max}"
+        );
+    }
+}
+
+/// The same two-read program with in-range maxima is outside the domain and
+/// builds without the field (C015 rule 3).
+#[test]
+fn a_two_read_program_with_in_range_read_maxima_lowers_without_the_bound() {
+    for max in [1, 67_108_864] {
+        assert_lowered_without_bound(
+            compile(&with_read_maximum(max), &two_read_source(), "echo.dpo@1")
+                .expect("compiles to Core"),
+        );
+    }
+}

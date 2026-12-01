@@ -14,7 +14,8 @@ versions still track specification maturity rather than a released product.
   which amends C012 rule 4). Membership is the bound calculation's domain
   check (D1, D2, D3's type shape, D4 to D8) and never depends on a carried
   field. `InvalidBound` remains for a read maximum outside D3's range
-  `1..=67,108,864`, a validity condition of the program, and for a
+  `1..=67,108,864` on any read, a validity condition checked before
+  membership even for a program outside the domain, and for a
   calculation refusal of a program inside the domain (`Overflow`,
   `MissingPrice`), the last two not reachable from
   emission under `ambyte-tariff/2`. The in-domain program's Target IR bytes

@@ -440,6 +440,20 @@ pub(super) fn typed_read_domain(
     Ok(max)
 }
 
+/// The read maximum of every `echo.dpo@1.node-atom-read` step of `intent`
+/// whose type this calculation resolves (C013 V2) to `Bytes` with `max` and
+/// no `min`, in step order. A read whose type it does not resolve so (an
+/// inline structural spelling, an explicit `min`, a type qualified by the
+/// consuming Core, another definition) has no maximum here and is not listed.
+/// Reads are steps: a read never occurs elsewhere in an intent.
+pub(super) fn node_atom_read_maxima(core: &CoreModule, intent: &TargetIrIntent) -> Vec<u64> {
+    intent
+        .steps
+        .iter()
+        .filter_map(|step| read_maximum(core, &step.target_intrinsic, &step.binding.ty))
+        .collect()
+}
+
 fn refuse<T>(rule: BoundDomainRule) -> Result<T, SemanticBoundError> {
     Err(SemanticBoundError::UnsupportedConstruct { rule })
 }

@@ -46,7 +46,7 @@ use crate::core_ir::CoreModule;
 use crate::ECHO_DPO_TARGET_PROFILE;
 
 use super::semantic_bound::{
-    price_typed_read, typed_read_domain, BoundDomainRule, SemanticBoundError,
+    node_atom_read_maxima, price_typed_read, typed_read_domain, BoundDomainRule, SemanticBoundError,
 };
 use super::TargetIrIntent;
 
@@ -253,23 +253,28 @@ pub(super) fn intent_semantic_bound(
     if !requires_semantic_bound(kind) {
         return Ok(None);
     }
+    // D3's range is a validity condition of the program, checked first, on
+    // every read, before membership (C015 rule 3 and Table 56e): a read
+    // maximum outside `1..=67,108,864` refuses with `InvalidBound` even when
+    // the program is also outside the domain, so it is never emitted
+    // without a bound. It precedes arithmetic (C008), so an out-of-range `M`
+    // is never reported as `Overflow`.
+    if node_atom_read_maxima(core, intent)
+        .into_iter()
+        .any(|max| !(1..=READ_MAXIMUM_LIMIT).contains(&max))
+    {
+        return Err(SemanticBoundError::UnsupportedConstruct {
+            rule: BoundDomainRule::OneRead,
+        });
+    }
     // Membership (C015 rule 2) is the domain check alone (D1, D2, D3's type
     // shape as narrowed by C013 V2, D4 to D8), and it never reads the
-    // intent's `semanticBound`. D3's range is a validity condition of the
-    // program, not of membership (C015, ruling of 2026-11-30): a read maximum
-    // outside it refuses with `InvalidBound`. The whole check precedes
-    // arithmetic (C008), so an out-of-range `M` is never reported as
-    // `Overflow`.
+    // intent's `semanticBound`.
     let max = match typed_read_domain(core, intent) {
         Ok(max) => max,
         Err(SemanticBoundError::UnsupportedConstruct { .. }) => return Ok(None),
         Err(error) => return Err(error),
     };
-    if !(1..=READ_MAXIMUM_LIMIT).contains(&max) {
-        return Err(SemanticBoundError::UnsupportedConstruct {
-            rule: BoundDomainRule::OneRead,
-        });
-    }
     let units = price_typed_read(max)?;
     Ok(Some(SemanticBound {
         tariff: SemanticBoundTariff::AmbyteTariff2,
