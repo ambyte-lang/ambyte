@@ -20,16 +20,23 @@ versions still track specification maturity rather than a released product.
   the committed pair and the generated effect-cost block of
   `docs/abi/edict-target-profile.cddl` must equal what it generates, and it
   writes nothing. With `--write` it publishes, and never rewrites a published
-  pack: it writes nothing to a pack directory that holds the generated CDDL
+  pack. The published record is git history: when a commit reachable from
+  `HEAD` ever touched the pack directory (`git log -1 -- <directory>`), the
+  generated pair must equal that commit's bytes or the command refuses, even
+  if the directory is absent from the checkout; without a git repository it
+  refuses to publish. In the checkout it writes nothing to a pack directory that holds the generated CDDL
   and manifest byte for byte and at most a `README.md` (all regular files), and
-  refuses (naming a new pack identity) on changed bytes, any other entry, or a
-  missing file (an incomplete pack, left by an interrupted publication, to be
-  checked and removed by hand); another read failure is reported as itself.
+  refuses on changed bytes, any other entry, or a missing file: a committed
+  pack's checkout is to be restored from git, and for a pack not in git
+  history such a mismatch is reported as
+  an uncommitted, possibly interrupted publication, to be checked, removed and
+  run again; another read failure is reported as itself.
   It publishes a new pack by exclusive creation (`create_dir`, then
   `create_new` for each file), removing what it created if a write fails.
   Only after the pack is checked or published does it rewrite the ABI
   source's effect-cost block, and only when the bytes differ, through a
-  temporary file renamed over the source. The command builds this pair
+  temporary file (a fresh random name, created exclusively) renamed over the
+  source. The command builds this pair
   from the retained typed-failures target-profile schema
   (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
   current Target IR schema; it still checks the generated effect-cost block of

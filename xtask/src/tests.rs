@@ -301,8 +301,32 @@ fn provider_contract_pack_sources(name: &str) -> PathBuf {
             .expect("create contract source parent");
         fs::copy(source_root.join(relative), &destination).expect("copy contract source");
     }
-
+    git_in(&root, &["init", "--quiet"]);
     root
+}
+
+/// Run git in `root` with a fixed identity, failing the test on error.
+fn git_in(root: &Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "-c",
+            "user.name=xtask test",
+            "-c",
+            "user.email=xtask@example.invalid",
+        ])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .status()
+        .expect("run git");
+    assert!(status.success(), "git {args:?}");
+}
+
+/// Commit everything under `root`: the pack becomes published history.
+fn commit_all(root: &Path) {
+    git_in(root, &["add", "-A"]);
+    git_in(root, &["commit", "--quiet", "--no-verify", "-m", "publish"]);
 }
 
 /// A published pack is never rewritten under its identity: when a source
@@ -315,6 +339,7 @@ fn provider_contract_pack_write_refuses_to_replace_a_published_pack() {
         .expect("publish the pack into an empty directory");
     let cddl = fs::read(root.join(CONTRACT_PACK_CDDL)).expect("published CDDL");
     let manifest = fs::read(root.join(CONTRACT_PACK_MANIFEST)).expect("published manifest");
+    commit_all(&root);
     // Regeneration that reproduces the published bytes is allowed.
     provider_contract_pack(&root, ProviderContractPackMode::Write)
         .expect("an identical regeneration is not a change");
@@ -395,11 +420,19 @@ fn provider_contract_pack_write_reports_a_read_failure_as_itself() {
 }
 
 /// A refused publication writes nothing, not even the generated block of the
-/// target-profile ABI source; an accepted one rewrites that source.
+/// target-profile ABI source; an accepted one rewrites that source. The
+/// published record is git history: deleting a committed pack's directory
+/// does not make a changed pair publishable under its identity.
 #[test]
 fn provider_contract_pack_write_checks_publication_before_the_abi_source() {
     let root = provider_contract_pack_sources("provider-contract-pack-abi-order");
     provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    commit_all(&root);
+    let pack = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack")
+        .to_path_buf();
     let source = root.join("docs/abi/edict-target-profile.cddl");
     let regenerated = fs::read(&source).expect("ABI source");
     let stale = String::from_utf8(regenerated.clone())
@@ -411,7 +444,8 @@ fn provider_contract_pack_write_checks_publication_before_the_abi_source() {
         );
     fs::write(&source, &stale).expect("make the generated block stale");
     let target_ir = root.join("docs/abi/edict-target-ir.cddl");
-    let mut changed = fs::read(&target_ir).expect("Target IR source");
+    let original_target_ir = fs::read(&target_ir).expect("Target IR source");
+    let mut changed = original_target_ir.clone();
     changed.extend_from_slice(b"; one more comment line\n");
     fs::write(&target_ir, changed).expect("change the pack");
 
@@ -419,9 +453,58 @@ fn provider_contract_pack_write_checks_publication_before_the_abi_source() {
         .expect_err("the changed pack is refused");
     assert_eq!(fs::read(&source).expect("ABI source"), stale.as_bytes());
 
-    fs::remove_dir_all(root.join(CONTRACT_PACK_CDDL).parent().expect("pack")).expect("unpublish");
-    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish anew");
+    fs::remove_dir_all(&pack).expect("delete the committed pack from the checkout");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a committed identity stays published after its directory is deleted");
+    assert!(error.contains("committed in git history"), "{error}");
+    assert!(!pack.exists(), "nothing is written");
+    assert_eq!(fs::read(&source).expect("ABI source"), stale.as_bytes());
+
+    fs::write(&target_ir, original_target_ir).expect("restore the Target IR source");
+    provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect("the committed bytes may be restored");
     assert_eq!(fs::read(&source).expect("ABI source"), regenerated);
+    fs::remove_dir_all(root).ok();
+}
+
+/// An interrupted manifest write leaves a complete CDDL beside a truncated
+/// manifest in a pack that is not committed: it is reported as an uncommitted,
+/// possibly interrupted publication, not as published drift.
+#[test]
+fn provider_contract_pack_write_reports_an_interrupted_uncommitted_publication() {
+    let root = provider_contract_pack_sources("provider-contract-pack-truncated");
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    let manifest = root.join(CONTRACT_PACK_MANIFEST);
+    let bytes = fs::read(&manifest).expect("manifest");
+    fs::write(&manifest, &bytes[..bytes.len() / 2]).expect("truncate the manifest");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("a truncated uncommitted pack is refused");
+    assert!(
+        error.contains("uncommitted, possibly interrupted publication"),
+        "{error}"
+    );
+    assert!(!error.contains("new pack identity"), "{error}");
+    assert_eq!(
+        fs::read(&manifest).expect("manifest"),
+        &bytes[..bytes.len() / 2]
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// Without a git repository the command cannot know what is published, so it
+/// refuses to publish and writes nothing.
+#[test]
+fn provider_contract_pack_write_refuses_without_git_history() {
+    let root = provider_contract_pack_sources("provider-contract-pack-no-git");
+    fs::remove_dir_all(root.join(".git")).expect("remove the repository");
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("publication needs git history");
+    assert!(error.contains("not the top of a git repository"), "{error}");
+    assert!(
+        !root.join(CONTRACT_PACK_CDDL).exists(),
+        "nothing is written"
+    );
     fs::remove_dir_all(root).ok();
 }
 
