@@ -21,7 +21,8 @@ versions still track specification maturity rather than a released product.
   `docs/abi/edict-target-profile.cddl` must equal what it generates, and it
   writes nothing. With `--write` it publishes, and never rewrites a published
   pack. The published record is git history: when a commit reachable from
-  `HEAD` ever touched the pack directory (`git log -1 -- <directory>`), the
+  `HEAD` ever touched the pack directory (`git log -1 --full-history --
+  <directory>`, so no merge parent is skipped), the
   generated pair must equal that commit's bytes or the command refuses, even
   if the directory is absent from the checkout; without a git repository it
   refuses to publish. In the checkout it writes nothing to a pack directory that holds the generated CDDL

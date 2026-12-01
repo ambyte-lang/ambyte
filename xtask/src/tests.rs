@@ -301,7 +301,7 @@ fn provider_contract_pack_sources(name: &str) -> PathBuf {
             .expect("create contract source parent");
         fs::copy(source_root.join(relative), &destination).expect("copy contract source");
     }
-    git_in(&root, &["init", "--quiet"]);
+    git_in(&root, &["init", "--quiet", "--initial-branch=main"]);
     root
 }
 
@@ -464,6 +464,45 @@ fn provider_contract_pack_write_checks_publication_before_the_abi_source() {
     provider_contract_pack(&root, ProviderContractPackMode::Write)
         .expect("the committed bytes may be restored");
     assert_eq!(fs::read(&source).expect("ABI source"), regenerated);
+    fs::remove_dir_all(root).ok();
+}
+
+/// A pack published and then reverted on a topic branch that was merged into
+/// a branch which never had the pack is still in `HEAD`'s history: path-limited
+/// history simplification must not skip the merge parent that published it.
+#[test]
+fn provider_contract_pack_write_sees_a_pack_reverted_on_a_merged_branch() {
+    let root = provider_contract_pack_sources("provider-contract-pack-merged-revert");
+    commit_all(&root);
+    git_in(&root, &["checkout", "--quiet", "-b", "topic"]);
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish on topic");
+    commit_all(&root);
+    let pack = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack")
+        .to_path_buf();
+    git_in(
+        &root,
+        &["rm", "-r", "--quiet", pack.to_str().expect("UTF-8 path")],
+    );
+    git_in(
+        &root,
+        &["commit", "--quiet", "--no-verify", "-m", "revert the pack"],
+    );
+    git_in(&root, &["checkout", "--quiet", "main"]);
+    fs::write(root.join("unrelated.txt"), b"main moves on\n").expect("unrelated change");
+    commit_all(&root);
+    git_in(
+        &root,
+        &["merge", "--quiet", "--no-ff", "--no-edit", "topic"],
+    );
+    assert!(!pack.exists(), "the merged tree has no pack");
+
+    let error = provider_contract_pack(&root, ProviderContractPackMode::Write)
+        .expect_err("the reverted pack is still published history");
+    assert!(error.contains("committed in git history"), "{error}");
+    assert!(!pack.exists(), "nothing is written");
     fs::remove_dir_all(root).ok();
 }
 
