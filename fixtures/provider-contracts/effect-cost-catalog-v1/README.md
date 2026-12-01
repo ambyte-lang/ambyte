@@ -58,9 +58,9 @@ provider artifact-schema registry refuses (`SchemaCompileFailed`), so no
 provider package carrying them could load. No consumer could depend on those
 bytes.
 
-Run `cargo xtask provider-contract-pack --write` to regenerate this current pair
-and the generated effect-cost block of `docs/abi/edict-target-profile.cddl`.
-`cargo xtask provider-contract-pack --check` and `cargo xtask verify` check it.
+This pair is frozen: the [catalog-v3-only publication](../catalog-v3-only-v1/README.md)
+replaced it as the current pair (issue #374), and
+`frozen_contract_packs_keep_their_bytes` pins its bytes.
 The typed-failures pair and every earlier pair remain byte-identical; tests
 reproduce the typed-failures pair from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl` and show that it
