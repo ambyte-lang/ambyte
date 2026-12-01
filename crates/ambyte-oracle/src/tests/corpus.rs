@@ -198,7 +198,7 @@ pub(crate) type Stats = (usize, usize, usize, u64);
 
 fn check_one(name: &str, plan: &Program, py: &Json) -> Result<(bool, u64), String> {
     let bound = program_bound(plan, &Tariff::oracle_v1()).map_err(|e| format!("{name}: {e:?}"))?;
-    let ctx = AdmittedContext::with_bound(
+    let ctx = AdmittedContext::with_bound_unchecked(
         all_capabilities(),
         versions(),
         Tariff::oracle_v1(),

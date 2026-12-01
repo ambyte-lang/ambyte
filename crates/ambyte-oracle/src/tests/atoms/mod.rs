@@ -10,9 +10,11 @@
 //! The witness check compares each observation field separately and names every field that differs, so a
 //! mutant test can require that one named assertion, and no other, catches it.
 
+mod capability;
 mod mutants;
 mod pricing;
 mod representation;
+mod roles;
 mod translation;
 mod witnesses;
 
@@ -61,10 +63,17 @@ pub(crate) fn grant() -> BTreeSet<Capability> {
     [Capability::ReadAtoms].into_iter().collect()
 }
 
-/// Admit a plan under the typed-atom profile and a tariff.
+/// Admit a plan under the typed-atom profile through the public admission, which pins `ambyte-tariff/2`.
 pub(crate) fn admit(plan: &Program, tariff: Tariff) -> AdmittedContext {
     AdmittedContext::admit(plan, grant(), typed_atom_versions(), tariff)
         .expect("typed-atom plans admit")
+}
+
+/// FIXTURE ROUTE: admit a plan under the typed-atom profile and a SYNTHETIC tariff (the flat reading of
+/// tariff 1, or the draft under test coefficients), with every admission check except rule P5's tariff pin.
+pub(crate) fn admit_fixture(plan: &Program, tariff: Tariff) -> AdmittedContext {
+    AdmittedContext::admit_with_fixture_tariff(plan, grant(), typed_atom_versions(), tariff)
+        .expect("typed-atom plans admit under a fixture tariff")
 }
 
 /// The published tariff `ambyte-tariff/2`: read `5 + n`, bound `5 + M`, cmp 2, require 1, const 1.

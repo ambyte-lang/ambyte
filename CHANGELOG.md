@@ -53,6 +53,90 @@ versions still track specification maturity rather than a released product.
   explicit minimum carries a bound. The emission also requires C008 D3's range
   `1..=67,108,864` for the read's maximum. Closes #394.
 
+||||||| 83f1f889
+- Changed: witness W9 (Section 7.3 of the Ambyte core semantics
+  specification), by the owner's decision of 2026-11-30. Its charge assertion
+  is `C_oracle = C_Echo = C_specified <= U_compiler <= B`, where `C_specified`
+  is derived from the tariff independently of both runtimes: 13 for the
+  retained program's five-byte success, 8 for an empty success, 5 for each
+  read failure, and the bound 1,048,584. Its successful read must also settle
+  and commit in Echo's full tick. While rule P7 stands, a successful typed
+  read cannot settle, so W9 cannot yet be met; the resolution is an open
+  decision (flyingrobots/echo#1102). W9's status is unchanged. The typed-atom
+  amendment lands specification-first under the owner's exception to the
+  executable-evidence rule; flyingrobots/amblicit#390 lists every known gap
+  between the oracle and the rules. Refs #386.
+
+- Changed: the reference oracle follows the typed-atom rules adopted in #386,
+  each change written test-first. Admission of a typed-atom plan applies
+  checks S1 to S8 of rule P1 (module `roles`, refusal
+  `AdmissionError::Role`). A loop join that would collect a `Bytes` value or a
+  typed address is a violation. A `Bytes` value and a typed address are
+  permitted call arguments. Under rule P2, an ordering comparison (`<`, `<=`)
+  of `Bytes` or of an address is the language failure `operand_type`, which
+  replaces the violation the oracle gave before; the test that asserted that
+  violation now asserts `operand_type`. Equality on addresses already gave
+  `operand_type` through the comparison intrinsic; the typed-atom profile now
+  gives it directly, with the same result. New witnesses cover rule P4's
+  operands, rule P5's fully pinned mixed version set, rule P7 under the single
+  root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
+  Typed-atom admission and the evaluator share one rule for which steps bind
+  a name, and admission refuses a `require` that carries a name.
+  Branch witnesses cover S1 for a slot write, S3 for an `if` condition and S8
+  for an address in a list literal; the role-walk branches still without a
+  witness are named in P1's rule record and in #390.
+  The typed-atom run-time rules apply only under that profile; under the first
+  profile the evaluator keeps its earlier results, also for a value a
+  mistagged slot delivers. `AdmittedContext::admit` enforces rule P5's tariff
+  pin (`AdmissionError::TariffNotInProfile`). Tests that cost a plan under a
+  synthetic tariff use a test-only fixture route. `AdmittedContext::with_bound`
+  is renamed `with_bound_unchecked` and documented as an unchecked interface,
+  and Section 1.5 states that an evaluation entered through it is outside the
+  admitted path. Existing expectations changed, each required by a rule: `<` on
+  two `Bytes` arguments is `operand_type` (P2); a typed-atom plan under tariff 1
+  is refused as `TariffNotInProfile` (P5). Not implemented: every
+  known gap is listed in flyingrobots/amblicit#390, and the oracle topic
+  shelf's table "Admission rules and where the oracle enforces them" gives each
+  admission rule with the place the oracle enforces it (35 expanded rows, one a host evidence row; 18 known
+  gaps; not claimed complete). P6
+  is Echo's rule and has no oracle witness. Refs #386.
+
+- Changed: Section 1.2 of the Ambyte core semantics specification now applies
+  Sections 2 to 7 to the typed-atom profile except where the new Section 1.5
+  lists a stated difference (owner decision 2026-11-30, option (a) of #386).
+  The laws and the L1 proof stay stated for the first profile; Section 1.5
+  lists each claim that rests on them, wherever the inherited text states it,
+  as not established for the profile, including D8's cross-candidate
+  guarantee and D6's composition. A typed-atom context pins `ambyte-tariff/2`.
+  Table 1b classifies every section, and Table 1r lists every new violation,
+  failure and refusal and where it is raised.
+  - Adopted by the owner's decision: TA-Scope, TA-Values (`Bytes`, typed
+    addresses, `=` and `!=` on `Bytes`, zero or one attachment per node),
+    E-ReadAtom (the typed atom read, each clause cited to Table 6b, Appendix
+    A.1 or the `ambyte-tariff/2` decision), TA-Obs (`too_large`, atom
+    dependencies, encoding 1, F4's counting rule) and TA-Viol (an adapter
+    that delivers more than `M`).
+  - Adopted 2026-11-30 by Claude under the owner's delegation, after
+    independent counsel (codex) approved them in a third round with no MUST
+    outstanding; the owner may overrule them: P1 to P7, on the roles of the
+    new values, comparison, the basis domain, a non-address read operand,
+    version sets, a bound that is too low (citing Echo ruling C008 as a
+    host-profile rule) and key coverage of atom dependencies. P1's admission
+    checks are S1 to S8, each read from the plan alone.
+  - Changed after the council's rounds, on independent review of #392, under
+    the same delegation: Table 1j overrides, for the two new kinds only, each
+    inherited sentence that restricts arguments to scalars; and P1 was
+    narrowed so that neither new kind may be an element of a list (check S8,
+    and a violation when a loop's join would collect one), because a loop can
+    return values of different kinds in different rounds.
+  - Inherited text: TA-Cap's sentence saying Section 1.2 stays as written is
+    corrected; Section 7.4's reference to owner decision 5 now says O10
+    superseded it; Section 7.2's oracle test count is a historical note.
+  - Records: every new rule record says "tested" only for what a named test
+    asserts as ruled, with a "Limit:" clause for the rest. The oracle test
+    plan's ORACLE-TP-011 now points to rule P3.
+  No price, encoding, first-profile rule or L1 proof text changes. Refs #386.
+
 - Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
   specification, adopted 2026-11-30. Ruled by Claude under the owner's
   delegation after independent counsel (codex) over two rounds, the first

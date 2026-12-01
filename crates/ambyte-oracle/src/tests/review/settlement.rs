@@ -31,7 +31,7 @@ fn at(seq: u64, op: &Operation, basis: u64) -> Intent<'_> {
 /// W1 under a static bound of 1, below its charge of 2: a violation (F5). Keyed `V` plus `tag`.
 fn violator(tag: &'static str) -> Operation {
     Operation {
-        context: AdmittedContext::with_bound(
+        context: AdmittedContext::with_bound_unchecked(
             all_capabilities(),
             versions(),
             Tariff::oracle_v1(),
