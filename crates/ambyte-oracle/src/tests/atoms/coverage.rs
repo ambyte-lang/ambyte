@@ -1,0 +1,379 @@
+//! Rule P7 of the specification (Section 1.5): an atom dependency is covered exactly when its (warp, node)
+//! pair is one of the candidate's atom-read declarations; slot keys cover slots only; the declarations reserve
+//! nothing under D3; and the host records the uncovered atom dependencies of every complete observation
+//! beside its disposition, keeping them when a peer's violation aborts the tick.
+//!
+//! Oracle: the text of rule P7 and Table 8 of `docs/SPEC_ambyte-core-semantics-v0.md`, by hand. Each tick is
+//! run through `run_tick` with no slot keys unless a test says otherwise, so that only the declarations
+//! decide atom coverage. The in-memory store holds no atoms, so each evaluation is given a snapshot of the
+//! same parent (basis 0) that has them, as the older P7 witnesses do.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{address, admit, atoms, bytes, published, read_only, typed_atom_versions, DOCUMENT};
+use crate::atom::{NodeId, TypedAddress, WarpId};
+use crate::context::{AdmittedContext, Capability};
+use crate::evaluate;
+use crate::harness::{
+    no_atom_reads, run_tick, CompletionOrder, Decision, InfrastructureFault, Intent, MemoryBasis,
+    MemoryIntrinsics, MemoryStore, Operation, Status, TickReport,
+};
+use crate::ir::{IntTy, Op, Program, Ty, Value};
+use crate::observation::{FailureCode, Outcome, ReadDep};
+use crate::ports::{AtomRead, Basis, BasisId, SlotRead};
+use crate::schedule::Standard;
+use crate::tests::{invocation, n, program, region, step, text};
+
+/// The address every test reads: warp 1, node 2, type `DOCUMENT`.
+fn at() -> TypedAddress {
+    address(1, 2, DOCUMENT)
+}
+
+/// Declares the pair (warp 1, node 2), which `at()` falls under.
+fn declares_at(_: &BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)> {
+    [(WarpId([1; 32]), NodeId([2; 32]))].into()
+}
+
+/// Declares node 2 under warp 9 only: the same node identity in a different warp.
+fn declares_other_warp(_: &BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)> {
+    [(WarpId([9; 32]), NodeId([2; 32]))].into()
+}
+
+/// `read_atom(address, 8)` under `ambyte-tariff/2`, with no slot keys and the given declarations.
+fn reader(atom_reads: crate::harness::AtomReadsFn) -> Operation {
+    let plan = read_only(8);
+    Operation {
+        context: admit(&plan, published()),
+        plan,
+        keys: |_| BTreeSet::new(),
+        atom_reads,
+    }
+}
+
+fn reading(seq: u64, op: &Operation) -> Intent<'_> {
+    Intent {
+        seq,
+        op,
+        invocation: invocation(&[("address", Value::Address(at()))], 0),
+    }
+}
+
+/// An adapter that breaks the port's rule: it delivers 9 bytes under any maximum, the violation
+/// `AdapterExceededBound` for a read whose maximum is 8.
+#[derive(Debug)]
+struct Unbounded;
+
+impl Basis for Unbounded {
+    fn id(&self) -> BasisId {
+        BasisId(0)
+    }
+    fn read_slot(&self, _key: &str) -> SlotRead {
+        SlotRead::Absent
+    }
+    fn read_atom(&self, _address: &TypedAddress, _max_bytes: u64) -> AtomRead {
+        AtomRead::Payload(b"123456789".to_vec())
+    }
+}
+
+/// Run one tick at parent 0 with capacity 8. Every intent is evaluated against `basis`, except that the
+/// sequence numbers in `violating` read through `Unbounded` and those in `void` fail in infrastructure.
+fn tick(
+    store: &mut MemoryStore,
+    ingress: &[Intent<'_>],
+    status: &mut BTreeMap<u64, Status>,
+    basis: &MemoryBasis,
+    violating: &[u64],
+    void: &[u64],
+) -> TickReport {
+    let mut evaluator = |intent: &Intent<'_>, _: &MemoryBasis| {
+        if void.contains(&intent.seq) {
+            return Err(InfrastructureFault);
+        }
+        let (plan, args, ctx) = (&intent.op.plan, &intent.invocation, &intent.op.context);
+        let (intrinsics, schedule) = (&MemoryIntrinsics, &mut Standard::Source);
+        Ok(if violating.contains(&intent.seq) {
+            evaluate(plan, args, ctx, &Unbounded, intrinsics, schedule)
+        } else {
+            evaluate(plan, args, ctx, basis, intrinsics, schedule)
+        })
+    };
+    run_tick(
+        store,
+        ingress,
+        status,
+        8,
+        CompletionOrder::Ingress,
+        &mut evaluator,
+    )
+}
+
+/// P7: a successful read whose (warp, node) is declared is covered. Its proposal is empty, so D8 and D4
+/// pass, it settles `Committed`, and the commit advances the parent from 0 to 1 (O11). No evidence entry.
+#[test]
+fn a_successful_read_whose_warp_and_node_are_declared_commits() {
+    let op = reader(declares_at);
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let report = tick(
+        &mut store,
+        &[reading(0, &op)],
+        &mut status,
+        &basis,
+        &[],
+        &[],
+    );
+    let observed = report.observations.get(&0).map(|o| o.outcome().clone());
+    assert_eq!(
+        (
+            report.decisions,
+            status,
+            store.parent(),
+            report.uncovered,
+            observed
+        ),
+        (
+            [(0, Decision::Committed)].into(),
+            [(0, Status::Committed)].into(),
+            BasisId(1),
+            BTreeMap::new(),
+            Some(Outcome::Value(bytes(b"alpha"))),
+        )
+    );
+}
+
+/// P7: with no declaration, or with node 2 declared only under another warp, the same successful read is
+/// uncovered: `RefusedOutsideKeys`, terminal, the parent stays 0, and the uncovered dependency `atom(at)` is
+/// recorded beside the refusal (every complete observation's coverage is validated, O2).
+#[test]
+fn a_successful_read_with_no_declaration_or_another_warps_declaration_is_refused() {
+    for (name, declares) in [
+        ("empty", no_atom_reads as crate::harness::AtomReadsFn),
+        ("other warp", declares_other_warp),
+    ] {
+        let op = reader(declares);
+        let mut store = MemoryStore::new(BTreeMap::new());
+        let mut status = BTreeMap::new();
+        let basis = atoms(&[(at(), b"alpha")]);
+        let report = tick(
+            &mut store,
+            &[reading(0, &op)],
+            &mut status,
+            &basis,
+            &[],
+            &[],
+        );
+        let refused = matches!(
+            report.decisions.get(&0),
+            Some(Decision::RefusedOutsideKeys(_))
+        );
+        assert_eq!(
+            (refused, status, store.parent(), report.uncovered),
+            (
+                true,
+                [(0, Status::RefusedOutsideKeys)].into(),
+                BasisId(0),
+                [(0, vec![ReadDep::Atom(at())])].into(),
+            ),
+            "declaration: {name}"
+        );
+    }
+}
+
+/// P7: `atom_absent` is covered by the same rule. A missing read is the language failure `missing` with
+/// the dependency `atom_absent(at)` (E-ReadAtom), so it is `Failed` either way; declared, it has no
+/// evidence entry; declared only under another warp, `atom_absent(at)` is recorded beside `Failed`.
+#[test]
+fn a_missing_read_is_covered_by_its_warp_and_node() {
+    for (declares, evidence) in [
+        (declares_at as crate::harness::AtomReadsFn, BTreeMap::new()),
+        (
+            declares_other_warp,
+            [(0, vec![ReadDep::AtomAbsent(at())])].into(),
+        ),
+    ] {
+        let op = reader(declares);
+        let mut store = MemoryStore::new(BTreeMap::new());
+        let mut status = BTreeMap::new();
+        let basis = atoms(&[]);
+        let report = tick(
+            &mut store,
+            &[reading(0, &op)],
+            &mut status,
+            &basis,
+            &[],
+            &[],
+        );
+        let reads = report.observations.get(&0).map(|o| o.reads().to_vec());
+        assert_eq!(
+            (report.decisions, status, reads, report.uncovered),
+            (
+                [(0, Decision::Failed)].into(),
+                [(0, Status::Failed)].into(),
+                Some(vec![ReadDep::AtomAbsent(at())]),
+                evidence,
+            )
+        );
+    }
+}
+
+/// P7: a failed observation keeps `Failed` as its disposition, and its uncovered atom dependency is
+/// recorded beside it. Nine stored bytes under maximum 8 are `too_large` with the dependency `atom(at)`.
+#[test]
+fn a_failed_read_outside_its_declarations_is_failed_with_the_uncovered_dependency() {
+    let op = reader(no_atom_reads);
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"123456789")]);
+    let report = tick(
+        &mut store,
+        &[reading(0, &op)],
+        &mut status,
+        &basis,
+        &[],
+        &[],
+    );
+    let outcome = report.observations.get(&0).map(|o| o.outcome().clone());
+    let too_large = matches!(outcome, Some(Outcome::Failures(ref f)) if f.iter().any(|x| x.code == FailureCode::TooLarge));
+    assert_eq!(
+        (too_large, report.decisions, status, report.uncovered),
+        (
+            true,
+            [(0, Decision::Failed)].into(),
+            [(0, Status::Failed)].into(),
+            [(0, vec![ReadDep::Atom(at())])].into(),
+        )
+    );
+}
+
+/// P7 and Table 8's Violation row: seq 0 violates (`AdapterExceededBound`), seq 1 is the same failed read as
+/// above, seq 2 is void. The violator is `RefusedViolation`, terminal; the failed peer is `Aborted`,
+/// pending, with its observation and its uncovered `atom(at)` kept; the void peer keeps `Void` with no
+/// observation. Nothing settles: the parent stays 0.
+#[test]
+fn a_violating_peer_aborts_a_failed_read_and_keeps_its_observation_and_evidence() {
+    let op = reader(no_atom_reads);
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"123456789")]);
+    let ingress = [reading(0, &op), reading(1, &op), reading(2, &op)];
+    let report = tick(&mut store, &ingress, &mut status, &basis, &[0], &[2]);
+    let kept = report.observations.get(&1).map(|o| {
+        (
+            matches!(o.outcome(), Outcome::Failures(_)),
+            o.reads().to_vec(),
+        )
+    });
+    assert_eq!(
+        (
+            report.decisions,
+            status,
+            store.parent(),
+            kept,
+            report.observations.contains_key(&2),
+            report.uncovered,
+        ),
+        (
+            [
+                (0, Decision::RefusedViolation),
+                (1, Decision::Aborted),
+                (2, Decision::Void),
+            ]
+            .into(),
+            [
+                (0, Status::RefusedViolation),
+                (1, Status::Pending),
+                (2, Status::Pending),
+            ]
+            .into(),
+            BasisId(0),
+            Some((true, vec![ReadDep::Atom(at())])),
+            false,
+            [(1, vec![ReadDep::Atom(at())])].into(),
+        )
+    );
+}
+
+/// P7: the declarations reserve nothing under D3, so two reads of the same atom in one tick are both
+/// selected and both commit; the tick commits once, parent 0 to 1.
+#[test]
+fn two_reads_of_one_atom_in_one_tick_both_commit() {
+    let op = reader(declares_at);
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let ingress = [reading(0, &op), reading(1, &op)];
+    let report = tick(&mut store, &ingress, &mut status, &basis, &[], &[]);
+    assert_eq!(
+        (report.decisions, status, store.parent()),
+        (
+            [(0, Decision::Committed), (1, Decision::Committed)].into(),
+            [(0, Status::Committed), (1, Status::Committed)].into(),
+            BasisId(1),
+        )
+    );
+}
+
+/// P7 and D6: a covered read beside a slot writer in one tick. Both are evaluated against the frozen
+/// parent, so the read observes the atom as stored at basis 0, `alpha` with `atom(at)`; the writer's key `x`
+/// and the read's declaration do not interact; both commit and the parent advances once, to 1.
+#[test]
+fn a_read_beside_a_slot_writer_observes_the_parent_and_both_commit() {
+    let read = reader(declares_at);
+    let set_x: Program = program(
+        "set-x",
+        &[],
+        region(
+            vec![
+                step(1, "v", Op::Const(Value::U64(1))),
+                step(
+                    2,
+                    "w",
+                    Op::Write {
+                        key: vec![text("x")],
+                        value: n("v"),
+                        ty: Ty::Int(IntTy::U64),
+                        after: vec![],
+                    },
+                ),
+            ],
+            Some("v"),
+        ),
+    );
+    let writer = Operation {
+        context: AdmittedContext::admit(
+            &set_x,
+            [Capability::ReadAtoms, Capability::WriteSlots].into(),
+            typed_atom_versions(),
+            published(),
+        )
+        .expect("a slot writer admits under the typed-atom profile"),
+        plan: set_x,
+        keys: |_| ["x".to_owned()].into(),
+        atom_reads: no_atom_reads,
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let ingress = [
+        reading(0, &read),
+        Intent {
+            seq: 1,
+            op: &writer,
+            invocation: invocation(&[], 0),
+        },
+    ];
+    let report = tick(&mut store, &ingress, &mut status, &basis, &[], &[]);
+    let observed = report
+        .observations
+        .get(&0)
+        .map(|o| (o.outcome().clone(), o.reads().to_vec()));
+    assert_eq!(
+        (report.decisions, store.parent(), observed),
+        (
+            [(0, Decision::Committed), (1, Decision::Committed)].into(),
+            BasisId(1),
+            Some((Outcome::Value(bytes(b"alpha")), vec![ReadDep::Atom(at())])),
+        )
+    );
+}

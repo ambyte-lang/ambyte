@@ -235,7 +235,7 @@ Some parts of the contract are outside this oracle, and its results say nothing 
 | Closure or graph traversal reads | Not modelled; the plan representation has none |
 | W9, one field read costed by model, compiler and Echo | Outstanding. The oracle side exists (typed-atom profile, the published `ambyte-tariff/2`, witnesses, translator); no compiler bound and no Echo run has been compared with it |
 | A node attachment that is not an atom (Echo's `echo.atom-required/v1`) | Modelled only as a case of the memory basis: the read fails with `wrong_type`. Its content is not modelled; the translator keeps the authored coordinate |
-| Host settlement of a typed-atom plan | Not modelled; a proposal with an atom dependency is refused as outside its keys |
+| Host settlement of a typed-atom plan | Rule P7: an atom dependency is covered when the operation's `atom_reads` declares its (warp, node); otherwise `RefusedOutsideKeys`. Uncovered atom dependencies of complete observations are recorded in `TickReport::uncovered`. The store holds no atoms: tests evaluate against a snapshot |
 
 _Table 8. Unmodelled parts. Each needs its own witnesses before the oracle can speak to it._
 

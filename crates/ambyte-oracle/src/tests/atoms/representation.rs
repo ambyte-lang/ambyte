@@ -617,6 +617,7 @@ fn host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys() {
         context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| ["atoms".to_owned()].into_iter().collect(),
+        atom_reads: crate::harness::no_atom_reads,
     };
     let intent = Intent {
         seq: 0,
@@ -665,6 +666,7 @@ fn host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot() {
         context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| [String::new(), "/".to_owned()].into_iter().collect(),
+        atom_reads: crate::harness::no_atom_reads,
     };
     let intent = Intent {
         seq: 0,
@@ -712,6 +714,7 @@ fn a_successful_read_under_the_root_key_alone_is_refused_outside_keys() {
         context: admit(&plan, super::published()),
         plan,
         keys: |_| [String::new()].into_iter().collect(),
+        atom_reads: crate::harness::no_atom_reads,
     };
     let intent = Intent {
         seq: 0,

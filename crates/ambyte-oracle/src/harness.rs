@@ -14,19 +14,23 @@
 //! The D1 freeze is enforced by `run_tick`'s signature: it borrows the candidates as `&[Intent]` for the whole
 //! call and takes the store as `&mut MemoryStore`, so nothing can add a candidate or move the parent while
 //! the tick evaluates.
+//!
+//! Under the typed-atom profile an operation's atom-read declarations cover its atom dependencies (rule P7):
+//! they are checked at settlement only and reserve nothing, and the uncovered atom dependencies of every
+//! complete observation are reported beside the decisions.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 mod atoms;
 mod settle;
 
-use settle::settle;
+use settle::{settle, uncovered_atoms};
 
-use crate::atom::TypedAddress;
+use crate::atom::{NodeId, TypedAddress, WarpId};
 use crate::context::{AdmittedContext, Invocation};
 use crate::fault::{self, Fault};
 use crate::ir::{ArithOp, CmpOp, IntTy, Program, Ty, Value};
-use crate::observation::{Observation, Outcome};
+use crate::observation::{Observation, Outcome, ReadDep};
 use crate::ports::{AtomRead, Basis, BasisId, Intrinsic, IntrinsicFailure, Intrinsics, SlotRead};
 use crate::profile::Profile;
 use crate::schedule::Standard;
@@ -171,7 +175,17 @@ fn checked<T>(
 /// Conflict keys computed from an invocation's arguments: ownership domains.
 pub type KeyFn = fn(&BTreeMap<String, Value>) -> BTreeSet<String>;
 
-/// An admitted operation with its compiled key function.
+/// Atom-read declarations computed from an invocation's arguments: the (warp, node) pairs its atom
+/// dependencies may fall under (specification rule P7). They are checked by coverage only and reserve nothing.
+pub type AtomReadsFn = fn(&BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)>;
+
+/// The declaration function of an operation that declares no atom reads.
+#[must_use]
+pub fn no_atom_reads(_args: &BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)> {
+    BTreeSet::new()
+}
+
+/// An admitted operation with its compiled key function and its atom-read declarations.
 #[derive(Clone, Debug)]
 pub struct Operation {
     /// The plan.
@@ -180,6 +194,8 @@ pub struct Operation {
     pub context: AdmittedContext,
     /// The key function.
     pub keys: KeyFn,
+    /// The atom-read declarations (typed-atom profile, rule P7); [`no_atom_reads`] for none.
+    pub atom_reads: AtomReadsFn,
 }
 
 /// An invocation recorded at ingress.
@@ -258,6 +274,10 @@ pub struct TickReport {
     pub decisions: BTreeMap<u64, Decision>,
     /// Observations by ingress sequence. An evaluation performed keeps its observation (W3).
     pub observations: BTreeMap<u64, Observation>,
+    /// Coverage evidence by ingress sequence (typed-atom profile, rule P7): the atom dependencies of a
+    /// complete observation that no atom-read declaration covers, in the observation's order. Host evidence
+    /// beside the decision, outside the observation and its digest; a candidate with none has no entry.
+    pub uncovered: BTreeMap<u64, Vec<ReadDep>>,
 }
 
 /// An evaluator the tick calls for each selected intent.
@@ -294,25 +314,7 @@ pub fn run_tick(
 ) -> TickReport {
     let basis = store.basis();
     let mut decisions = BTreeMap::new();
-    let mut held = BTreeSet::new();
-    let mut selected = Vec::new();
-    for intent in ingress {
-        if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
-            continue;
-        }
-        // N2: exact-basis validity is checked before the candidate reserves keys or competes for capacity.
-        // Every candidate is checked against the one frozen parent; nothing settles until the tick ends (N1).
-        let keys = (intent.op.keys)(&intent.invocation.args);
-        if intent.invocation.basis != store.parent {
-            status.insert(intent.seq, Status::RefusedStale);
-            decisions.insert(intent.seq, Decision::RefusedStale);
-        } else if any_overlap(&held, &keys) {
-            decisions.insert(intent.seq, Decision::DeferredKeys);
-        } else {
-            held.extend(keys);
-            selected.push(intent);
-        }
-    }
+    let selected = select(store.parent, ingress, status, &mut decisions);
     let mut finishing = selected.clone();
     if order == CompletionOrder::Reversed {
         finishing.reverse();
@@ -333,6 +335,8 @@ pub fn run_tick(
     } else {
         &selected
     };
+    // Rule P7: atom coverage evidence for every complete observation, kept when the settlement is aborted.
+    let (declarations, uncovered) = atom_coverage(settle_order, &observations);
     // O10: an invariant violation aborts the whole settlement. Each violating intent is refused terminally;
     // every other evaluated candidate settles nothing and stays pending, keeping its observation.
     if settle_order.iter().any(|i| {
@@ -354,6 +358,7 @@ pub fn run_tick(
         return TickReport {
             decisions,
             observations,
+            uncovered,
         };
     }
     let mut remaining = capacity;
@@ -363,8 +368,11 @@ pub fn run_tick(
         let Some(obs) = observations.get(&intent.seq) else {
             continue;
         };
-        let keys = (intent.op.keys)(&intent.invocation.args);
-        let (decision, terminal) = settle(obs, &keys, &mut remaining);
+        let (keys, declared) = (
+            (intent.op.keys)(&intent.invocation.args),
+            declarations.get(&intent.seq),
+        );
+        let (decision, terminal) = settle(obs, &keys, declared, &mut remaining);
         if decision == Decision::Committed {
             committed.push(intent.seq);
             writes.extend(
@@ -395,7 +403,69 @@ pub fn run_tick(
     TickReport {
         decisions,
         observations,
+        uncovered,
     }
+}
+
+/// The selection phase (D2, D3, D7): considers the pending intents in ingress order, refusing a stale one
+/// before its keys are derived, deferring one whose keys overlap a held key, and selecting the rest.
+fn select<'i, 'o>(
+    parent: BasisId,
+    ingress: &'i [Intent<'o>],
+    status: &mut BTreeMap<u64, Status>,
+    decisions: &mut BTreeMap<u64, Decision>,
+) -> Vec<&'i Intent<'o>> {
+    let mut held = BTreeSet::new();
+    let mut selected = Vec::new();
+    for intent in ingress {
+        if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
+            continue;
+        }
+        // N2 (D2, D7): the basis is checked before keys are derived; nothing settles until the tick ends (N1).
+        if intent.invocation.basis != parent {
+            status.insert(intent.seq, Status::RefusedStale);
+            decisions.insert(intent.seq, Decision::RefusedStale);
+            continue;
+        }
+        let keys = (intent.op.keys)(&intent.invocation.args);
+        if any_overlap(&held, &keys) {
+            decisions.insert(intent.seq, Decision::DeferredKeys);
+        } else {
+            held.extend(keys);
+            selected.push(intent);
+        }
+    }
+    selected
+}
+
+/// Atom-read declarations by ingress sequence, for typed-atom candidates only.
+type Declarations = BTreeMap<u64, BTreeSet<(WarpId, NodeId)>>;
+
+/// Atom-read declarations of the typed-atom candidates, and coverage evidence: the uncovered atom
+/// dependencies of each complete observation, for candidates that have any (rule P7).
+fn atom_coverage(
+    candidates: &[&Intent<'_>],
+    observations: &BTreeMap<u64, Observation>,
+) -> (Declarations, BTreeMap<u64, Vec<ReadDep>>) {
+    let declarations: Declarations = candidates
+        .iter()
+        .filter(|i| typed_atoms(i.op))
+        .map(|i| (i.seq, (i.op.atom_reads)(&i.invocation.args)))
+        .collect();
+    let uncovered = candidates
+        .iter()
+        .filter_map(|i| {
+            let declared = declarations.get(&i.seq)?;
+            let missing = uncovered_atoms(observations.get(&i.seq)?, Some(declared));
+            (!missing.is_empty()).then_some((i.seq, missing))
+        })
+        .collect();
+    (declarations, uncovered)
+}
+
+/// Whether an operation's context pins the typed-atom profile, whose host rules include rule P7.
+fn typed_atoms(op: &Operation) -> bool {
+    Profile::of(op.context.semantic_versions()) == Ok(Profile::TypedAtoms)
 }
 
 /// A defect in a pair of key functions (Listing 3, Table 11).

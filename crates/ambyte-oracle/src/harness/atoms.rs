@@ -1,9 +1,9 @@
 //! This module owns the typed-atom side of the in-memory adapters: the atoms a `MemoryBasis` snapshot stores
 //! and how the host model treats an atom dependency.
 //!
-//! The host model's conflict keys name slots only. It does not model settlement of typed-atom plans: an
-//! atom dependency is reported under a text no slot key covers, so a proposal that has one is refused as
-//! outside its keys instead of being settled unchecked.
+//! The host model's conflict keys name slots only. Under the typed-atom profile an atom dependency is covered
+//! by an atom-read declaration of its (warp, node) (rule P7, `settle`); an uncovered one is reported under
+//! its debug text.
 
 use std::collections::BTreeMap;
 
@@ -65,7 +65,8 @@ impl MemoryBasis {
 }
 
 /// The text the host reports for a read dependency: the slot, or for an atom dependency its debug form. The
-/// key checks refuse an atom dependency by its variant, never by comparing this text with a key.
+/// key checks decide an atom dependency by its variant and the declarations, never by comparing this text
+/// with a key.
 pub(super) fn key_text(dep: &ReadDep) -> String {
     dep.slot().map_or_else(|| format!("{dep:?}"), str::to_owned)
 }

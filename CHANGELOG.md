@@ -8,6 +8,19 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: rule P7 of the Ambyte specification now states the coverage relation
+  Echo's ruling C014 requires. An `atom` or `atom_absent` dependency is covered
+  exactly when its (warp, node) pair is one of the candidate's atom-read
+  declarations, which the host supplies with the invocation (for the Echo host
+  profile, the accepted read aperture); slot keys, the root key included, never
+  cover one; the declarations reserve nothing under D3. A covered successful
+  typed read settles and may commit; an uncovered one is `RefusedOutsideKeys`;
+  uncovered atom dependencies of every complete observation are recorded beside
+  `Failed`, a refusal, or `Aborted`. Section 7.3 states what W9 still needs.
+- Changed: the reference oracle follows rule P7. `Operation` gains
+  `atom_reads` (`no_atom_reads` declares none), `TickReport` gains
+  `uncovered`, and `run_tick` compares the basis before it calls the key
+  function (Table 8, D2). First-profile results are unchanged.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:

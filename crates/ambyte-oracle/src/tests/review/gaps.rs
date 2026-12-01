@@ -84,6 +84,7 @@ pub(crate) fn a_violation_aborts_the_whole_settlement() -> Result<(), String> {
         ),
         plan: programs::w1(),
         keys: |_| BTreeSet::new(),
+        atom_reads: crate::harness::no_atom_reads,
     };
     let peer = operation(set_x(1, "set-1"), |_| key("X"));
     let mut store = MemoryStore::new(BTreeMap::new());

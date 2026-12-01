@@ -35,6 +35,7 @@ fn op(plan: Program, keys: crate::harness::KeyFn) -> Operation {
         plan,
         context,
         keys,
+        atom_reads: crate::harness::no_atom_reads,
     }
 }
 
