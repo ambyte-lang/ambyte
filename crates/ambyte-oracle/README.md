@@ -186,13 +186,13 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 
 | Part | Lines |
 | --- | --- |
-| Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 4,596 |
-| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,673, of which the review witnesses are 1,862 and the typed-atom tests 3,750 |
+| Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 4,606 |
+| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,715, of which the review witnesses are 1,869 and the typed-atom tests 3,763 |
 | Fixtures | 31 (corpus exporter), 98 and 56 (digest vectors), one 153 KB JSON line and the 21 KB retained package |
 
-_Table 6. Line counts after `cargo fmt`, with comments and doc comments, measured at commit `8120f2e3` (flyingrobots/amblicit#396); later commits of that pull request change no file under `src/`. Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
+_Table 6. Line counts after `cargo fmt`, with comments and doc comments, measured at commit `0bb32c7d` (flyingrobots/amblicit#396); later commits of that pull request change no file under `src/`. Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
 
-The library is about twice the target after W9 Stage A, and the tests are larger again. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. One library file exceeds 500 lines: `harness.rs`, at 612 after rule P7's settlement (commit `8120f2e3`), and the code was not compressed to meet the target.
+The library is about twice the target after W9 Stage A, and the tests are larger again. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. One library file exceeds 500 lines: `harness.rs`, at 622 after rule P7's settlement (commit `0bb32c7d`), and the code was not compressed to meet the target.
 
 ## Ambiguity log
 
