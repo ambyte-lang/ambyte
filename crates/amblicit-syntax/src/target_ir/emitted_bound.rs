@@ -20,12 +20,19 @@
 //! [`ProgramKindFact::NoConfiguration`]; that never certifies another kind.
 //!
 //! An intent that need not carry the field gets none, and the calculation is
-//! not run on it. An intent that must carry it gets the computed bound, or
-//! lowering refuses with `InvalidBound` and no artifact: never an omission
-//! and never zero units. A bounded read whose configuration declares
-//! `graphReads` carries no bound (the owner's decision on proposal N2,
-//! flyingrobots/echo#1097). The decision is made in one place,
+//! not run on it. A bounded read whose configuration declares `graphReads`
+//! carries no bound (the owner's decision on proposal N2,
+//! flyingrobots/echo#1097). That decision is made in one place,
 //! `requires_semantic_bound`.
+//!
+//! For an intent of a kind that requires the field, presence follows the
+//! domain (Echo ruling C015, which amends C012 rule 4): the calculation runs;
+//! a program outside the domain (the domain check refuses with
+//! `UnsupportedConstruct`) gets no field and the build proceeds; a program
+//! inside it gets the computed bound, or, when the calculation refuses it
+//! (`Overflow`, `MissingPrice`), lowering refuses with `InvalidBound` and no
+//! artifact. A program inside the domain never lacks the field and never
+//! carries zero units.
 //!
 //! The lowering ceilings `maxReads`, `maxReadBytes` and `graphReads` are not
 //! inputs of the calculation, and none of them enters `U`. The lowerer
@@ -226,8 +233,15 @@ pub struct SemanticBound {
     pub units: u64,
 }
 
-/// The bound an intent must carry: `None`, without running the calculation,
-/// when the build's kind does not require it; otherwise the computed bound.
+/// The bound an intent carries (ruling C015 rule 3): `None`, without running
+/// the calculation, when the build's kind does not require it; `None` when
+/// the program is outside the domain; otherwise the computed bound.
+///
+/// # Errors
+/// [`SemanticBoundError::Overflow`] or [`SemanticBoundError::MissingPrice`]
+/// when the calculation refuses a program inside the domain. Never
+/// [`SemanticBoundError::UnsupportedConstruct`]: that refusal is the domain
+/// check's, and it means the program is outside the domain.
 pub(super) fn intent_semantic_bound(
     core: &CoreModule,
     intent: &TargetIrIntent,
@@ -236,20 +250,36 @@ pub(super) fn intent_semantic_bound(
     if !requires_semantic_bound(kind) {
         return Ok(None);
     }
-    // The whole domain before arithmetic (C008): the calculation's domain
-    // checks give `M`, D3's range is checked on it, and only then is the
-    // bound priced, so an out-of-range `M` is never reported as `Overflow`.
+    // Membership (C015 rule 2) is the domain check alone, and it never reads
+    // the intent's `semanticBound`. The whole domain precedes arithmetic
+    // (C008), so an out-of-range `M` is never reported as `Overflow`.
+    let max = match domain_read_maximum(core, intent) {
+        Ok(max) => max,
+        Err(SemanticBoundError::UnsupportedConstruct { .. }) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let units = price_typed_read(max)?;
+    Ok(Some(SemanticBound {
+        tariff: SemanticBoundTariff::AmbyteTariff2,
+        units,
+    }))
+}
+
+/// The domain check of ruling C008, D1 to D8 with D3 narrowed by C013 V2: the
+/// calculation's own checks, which give the read maximum `M`, then D3's range
+/// on `M`. A program is outside the domain exactly when this refuses with
+/// `UnsupportedConstruct` (C015 rule 2).
+fn domain_read_maximum(
+    core: &CoreModule,
+    intent: &TargetIrIntent,
+) -> Result<u64, SemanticBoundError> {
     let max = typed_read_domain(core, intent)?;
     if !(1..=READ_MAXIMUM_LIMIT).contains(&max) {
         return Err(SemanticBoundError::UnsupportedConstruct {
             rule: BoundDomainRule::OneRead,
         });
     }
-    let units = price_typed_read(max)?;
-    Ok(Some(SemanticBound {
-        tariff: SemanticBoundTariff::AmbyteTariff2,
-        units,
-    }))
+    Ok(max)
 }
 
 /// The largest read maximum `M` of ruling C008's domain. D3 inherits Echo's
@@ -261,12 +291,14 @@ const READ_MAXIMUM_LIMIT: u64 = 67_108_864;
 
 #[cfg(test)]
 mod tests {
-    use super::{intent_semantic_bound, ProgramKindFact};
+    use super::{
+        intent_semantic_bound, ProgramKindFact, SemanticBound, SemanticBoundTariff, TargetIrIntent,
+    };
     use crate::core_ir::CoreType;
     use crate::{
         author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
         lower_to_target_ir_for_program_kind, parse_module, prepare_lawpack_compilation,
-        BoundDomainRule, LawpackArtifactKind, LawpackAuthoringDefinition, SemanticBoundError,
+        LawpackArtifactKind, LawpackAuthoringDefinition, SemanticBoundError,
     };
 
     const BOUNDED: ProgramKindFact = ProgramKindFact::BoundedRead {
@@ -281,6 +313,13 @@ mod tests {
     fn emit_with_read_maximum(
         max: u64,
     ) -> Result<Option<super::SemanticBound>, SemanticBoundError> {
+        let (core, intent) = retained_with_read_maximum(max);
+        intent_semantic_bound(&core, &intent, BOUNDED)
+    }
+
+    /// The retained program's Core, with read type maximum `max`, and its
+    /// lowered intent.
+    fn retained_with_read_maximum(max: u64) -> (crate::core_ir::CoreModule, TargetIrIntent) {
         let build: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../fixtures/lang/bounded-read/edict.lawpack.json"
         ))
@@ -313,24 +352,42 @@ mod tests {
             "jedit.text@1.FactBytes".to_owned(),
             CoreType::Bytes { min: None, max },
         );
-        intent_semantic_bound(&core, &intent, BOUNDED)
+        (core, intent)
     }
 
     /// C008 fixes the whole domain before arithmetic, and D3's range is part
-    /// of the domain: a maximum outside `1..=67,108,864` is refused as
-    /// `UnsupportedConstruct`, never reported as `Overflow`, even when the
-    /// arithmetic on it would overflow.
+    /// of the domain: a maximum outside `1..=67,108,864` is a program outside
+    /// the domain, never reported as `Overflow`, even when the arithmetic on
+    /// it would overflow. Ruling C015 rule 3: such an intent carries no bound
+    /// and the build proceeds.
     #[test]
-    fn a_read_maximum_outside_the_domain_is_refused_before_arithmetic() {
-        let refused = Err(SemanticBoundError::UnsupportedConstruct {
-            rule: BoundDomainRule::OneRead,
-        });
-        assert_eq!(emit_with_read_maximum(u64::MAX), refused, "M = u64::MAX");
+    fn a_read_maximum_outside_the_domain_carries_no_bound_and_is_never_priced() {
+        assert_eq!(emit_with_read_maximum(u64::MAX), Ok(None), "M = u64::MAX");
         assert_eq!(
             emit_with_read_maximum(67_108_865),
-            refused,
+            Ok(None),
             "M = 67,108,865"
         );
-        assert_eq!(emit_with_read_maximum(0), refused, "M = 0");
+        assert_eq!(emit_with_read_maximum(0), Ok(None), "M = 0");
+    }
+
+    /// Ruling C015 rule 2 and C008's D1: membership is decided from the
+    /// program, never from the presence of a field. The same intent, inside
+    /// the domain (M = 1,048,576) and outside it (M = 0), gives the same
+    /// result with and without a carried `semanticBound`.
+    #[test]
+    fn membership_does_not_depend_on_a_carried_bound() {
+        let carried = Some(SemanticBound {
+            tariff: SemanticBoundTariff::AmbyteTariff2,
+            units: 1,
+        });
+        for max in [1_048_576, 0] {
+            let (core, mut intent) = retained_with_read_maximum(max);
+            intent.semantic_bound = None;
+            let without = intent_semantic_bound(&core, &intent, BOUNDED);
+            intent.semantic_bound = carried;
+            let with = intent_semantic_bound(&core, &intent, BOUNDED);
+            assert_eq!(with, without, "M = {max}");
+        }
     }
 }
