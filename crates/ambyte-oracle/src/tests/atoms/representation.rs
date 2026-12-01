@@ -1,15 +1,17 @@
 //! The typed-atom profile: `Bytes`, typed addresses, the typed atom read and encoding version 1.
 //!
-//! Oracle: the profile as `profile.rs`, `atom.rs` and `observation.rs` define it. Charges here use the flat
-//! comparison reading of tariff 1 (read 5, cmp 2, require 1), so that representation is tested apart from
-//! the pricing rule; only the specification's Table 15 vectors run under `ambyte-tariff/2`. The version-1
-//! digest literals come from `fixtures/golden_digests_v1.py`, which shares no code with `observation.rs`.
+//! Oracle: the profile as `profile.rs`, `atom.rs` and `observation.rs` define it. Most charges here use the
+//! flat comparison reading of tariff 1 (read 5, cmp 2, require 1), admitted through the test-only fixture
+//! route, so that representation is tested apart from the pricing rule. Two tests run under
+//! `ambyte-tariff/2` through public admission: the specification's Table 15 vectors and the single-root-key
+//! witness of rule P7. The version-1 digest literals come from `fixtures/golden_digests_v1.py`, which shares
+//! no code with `observation.rs`.
 
 use std::collections::BTreeMap;
 
 use super::{
-    address, admit, atoms, bytes, check_fields, grant, observe, read_guard, read_guard_args,
-    read_only, typed_atom_versions, Want, DOCUMENT,
+    address, admit, admit_fixture, atoms, bytes, check_fields, grant, observe, read_guard,
+    read_guard_args, read_only, typed_atom_versions, Want, DOCUMENT,
 };
 use crate::context::{AdmissionError, AdmittedContext};
 use crate::evaluate;
@@ -47,7 +49,7 @@ fn atom_read_delivers_the_stored_bytes_and_a_typed_dependency() {
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = check_fields(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(at, b"alpha")]),
         &inv,
         &want,
@@ -69,7 +71,7 @@ fn another_type_at_the_same_node_is_a_wrong_type_failure() {
     let inv = invocation(&[("address", Value::Address(asked))], 0);
     let got = check_fields(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(stored, b"alpha")]),
         &inv,
         &want,
@@ -91,7 +93,7 @@ fn the_same_node_in_another_warp_is_missing() {
     let inv = invocation(&[("address", Value::Address(asked))], 0);
     let got = check_fields(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(stored, b"alpha")]),
         &inv,
         &want,
@@ -142,7 +144,7 @@ fn read_dependencies_order_by_kind_then_warp_node_and_type() {
     );
     let basis = atoms(&[(low, b"l"), (high, b"h")]);
     assert_eq!(
-        check_fields(&plan, &admit(&plan, flat()), &basis, &inv, &want),
+        check_fields(&plan, &admit_fixture(&plan, flat()), &basis, &inv, &want),
         Ok(())
     );
 }
@@ -157,7 +159,7 @@ fn bytes_are_equal_when_their_content_is_equal() {
         reads: vec![ReadDep::Atom(at)],
         charge: 8,
     };
-    let ctx = admit(&plan, flat());
+    let ctx = admit_fixture(&plan, flat());
     let basis = atoms(&[(at, b"alpha")]);
     assert_eq!(
         check_fields(&plan, &ctx, &basis, &read_guard_args(at, b"alpha"), &want),
@@ -166,7 +168,7 @@ fn bytes_are_equal_when_their_content_is_equal() {
 }
 
 #[test]
-fn ordering_comparison_of_bytes_is_rejected() {
+fn ordering_comparison_of_two_bytes_arguments_fails_with_operand_type() {
     let plan = program(
         "bytes-less-than",
         &["a", "b"],
@@ -176,13 +178,22 @@ fn ordering_comparison_of_bytes_is_rejected() {
         ),
     );
     let inv = invocation(&[("a", bytes(b"a")), ("b", bytes(b"b"))], 0);
-    let got = observe(&plan, &admit(&plan, flat()), &atoms(&[]), &inv).expect("one observation");
+    // Rule P2 (specification Section 1.5): no ordering of `Bytes`; reaching firing, it is `operand_type`.
+    // charge: one comparison, 2 (Table 6)
+    let want = Want {
+        outcome: Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::OperandType)]),
+        reads: vec![],
+        charge: 2,
+    };
     assert_eq!(
-        got.outcome(),
-        &Outcome::Violation(Violation::MalformedPlan(
-            "comparison at site 1 orders Bytes or addresses, which this profile does not define"
-                .to_owned()
-        ))
+        check_fields(
+            &plan,
+            &admit_fixture(&plan, flat()),
+            &atoms(&[]),
+            &inv,
+            &want
+        ),
+        Ok(())
     );
 }
 
@@ -196,7 +207,7 @@ fn bytes_slot_is_rejected() {
             Some("v"),
         ),
     );
-    let ctx = AdmittedContext::with_bound(
+    let ctx = AdmittedContext::with_bound_unchecked(
         [crate::Capability::ReadSlots].into_iter().collect(),
         typed_atom_versions(),
         flat(),
@@ -215,7 +226,8 @@ fn bytes_slot_is_rejected() {
 fn atom_read_of_a_value_that_is_not_an_address_is_a_violation() {
     let plan = read_only(8);
     let inv = invocation(&[("address", bytes(b"not an address"))], 0);
-    let got = observe(&plan, &admit(&plan, flat()), &atoms(&[]), &inv).expect("one observation");
+    let got =
+        observe(&plan, &admit_fixture(&plan, flat()), &atoms(&[]), &inv).expect("one observation");
     assert_eq!(
         got.outcome(),
         &Outcome::Violation(Violation::MalformedPlan(
@@ -231,7 +243,7 @@ fn stored_value_longer_than_the_bound_is_a_too_large_failure() {
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = observe(
         &plan,
-        &admit(&plan, flat()),
+        &admit_fixture(&plan, flat()),
         &atoms(&[(at, b"alpha")]),
         &inv,
     )
@@ -255,7 +267,7 @@ fn first_profile_rejects_a_typed_atom_plan_at_admission_and_evaluation() {
         admitted,
         Err(AdmissionError::NotInProfile(Construct::AtomRead))
     );
-    let ctx = AdmittedContext::with_bound(grant(), versions(), flat(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant(), versions(), flat(), 100);
     let at = address(1, 2, DOCUMENT);
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = observe(&plan, &ctx, &atoms(&[(at, b"alpha")]), &inv).expect("one observation");
@@ -268,7 +280,7 @@ fn first_profile_rejects_a_typed_atom_plan_at_admission_and_evaluation() {
 #[test]
 fn first_profile_rejects_a_bytes_argument() {
     let plan = program("echo", &["x"], region(vec![], Some("x")));
-    let ctx = AdmittedContext::with_bound(grant(), versions(), flat(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant(), versions(), flat(), 100);
     let inv = invocation(&[("x", bytes(b"alpha"))], 0);
     let got = observe(&plan, &ctx, &atoms(&[]), &inv).expect("one observation");
     assert_eq!(
@@ -292,7 +304,7 @@ fn mixed_profile_versions_are_rejected() {
         AdmittedContext::admit(&plan, grant(), only_plan_2.clone(), flat()),
         Err(AdmissionError::Versions(unknown.clone()))
     );
-    let ctx = AdmittedContext::with_bound(grant(), only_plan_2, flat(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(grant(), only_plan_2, flat(), 100);
     let got = observe(
         &plan,
         &ctx,
@@ -315,7 +327,7 @@ fn the_two_profiles_never_share_a_digest() {
         region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
     );
     let run = |versions| {
-        let ctx = AdmittedContext::with_bound(grant(), versions, flat(), 100);
+        let ctx = AdmittedContext::with_bound_unchecked(grant(), versions, flat(), 100);
         evaluate(
             &plan,
             &invocation(&[], 0),
@@ -343,7 +355,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: read 5 + cmp 2 + require 1 = 8
     let delivered = observe(
         &guard,
-        &admit(&guard, flat()),
+        &admit_fixture(&guard, flat()),
         &basis,
         &read_guard_args(present, b"alpha"),
     );
@@ -351,7 +363,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: read 5
     let missing = observe(
         &read,
-        &admit(&read, flat()),
+        &admit_fixture(&read, flat()),
         &basis,
         &invocation(&[("address", Value::Address(gone))], 0),
     );
@@ -359,7 +371,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: nothing runs
     let returned = observe(
         &echo,
-        &admit(&echo, flat()),
+        &admit_fixture(&echo, flat()),
         &basis,
         &invocation(&[("x", Value::Address(present))], 0),
     );
@@ -367,7 +379,7 @@ fn observation_digests_match_the_version_1_vectors() {
     // charge: read attempt 5; the five stored bytes exceed the maximum of 4, so nothing is delivered
     let too_large = observe(
         &short,
-        &admit(&short, flat()),
+        &admit_fixture(&short, flat()),
         &basis,
         &invocation(&[("address", Value::Address(present))], 0),
     );
@@ -414,12 +426,22 @@ fn tariff_1_is_unchanged_and_does_not_price_an_atom_read() {
     );
     let plan = read_only(8);
     assert_eq!(
-        AdmittedContext::admit(&plan, grant(), typed_atom_versions(), Tariff::oracle_v1()),
+        AdmittedContext::admit_with_fixture_tariff(
+            &plan,
+            grant(),
+            typed_atom_versions(),
+            Tariff::oracle_v1()
+        ),
         Err(AdmissionError::Bound(BoundError::Unpriced(
             Primitive::ReadAtom
         )))
     );
-    let ctx = AdmittedContext::with_bound(grant(), typed_atom_versions(), Tariff::oracle_v1(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(
+        grant(),
+        typed_atom_versions(),
+        Tariff::oracle_v1(),
+        100,
+    );
     let at = address(1, 2, DOCUMENT);
     let inv = invocation(&[("address", Value::Address(at))], 0);
     let got = observe(&plan, &ctx, &atoms(&[(at, b"alpha")]), &inv).expect("one observation");
@@ -592,7 +614,7 @@ fn host_refuses_a_proposal_with_an_atom_dependency_as_outside_its_keys() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(8);
     let op = Operation {
-        context: admit(&plan, flat()),
+        context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| ["atoms".to_owned()].into_iter().collect(),
     };
@@ -640,7 +662,7 @@ fn host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot() {
     let at = address(1, 2, DOCUMENT);
     let plan = read_only(8);
     let op = Operation {
-        context: admit(&plan, flat()),
+        context: admit_fixture(&plan, flat()),
         plan,
         keys: |_| [String::new(), "/".to_owned()].into_iter().collect(),
     };
@@ -670,6 +692,58 @@ fn host_refuses_an_atom_dependency_even_under_a_key_that_covers_every_slot() {
         8,
         CompletionOrder::Ingress,
         &mut with_atoms,
+    );
+    assert!(
+        matches!(
+            report.decisions.get(&0),
+            Some(Decision::RefusedOutsideKeys(_))
+        ),
+        "got {:?}",
+        report.decisions
+    );
+}
+
+#[test]
+fn a_successful_read_under_the_root_key_alone_is_refused_outside_keys() {
+    use crate::harness::{run_tick, CompletionOrder, Decision, Intent, MemoryStore, Operation};
+    let at = address(1, 2, DOCUMENT);
+    let plan = read_only(8);
+    let op = Operation {
+        context: admit(&plan, super::published()),
+        plan,
+        keys: |_| [String::new()].into_iter().collect(),
+    };
+    let intent = Intent {
+        seq: 0,
+        op: &op,
+        invocation: invocation(&[("address", Value::Address(at))], 0),
+    };
+    let basis = atoms(&[(at, b"alpha")]);
+    let mut with_atoms = |intent: &Intent<'_>, _: &crate::harness::MemoryBasis| {
+        let (plan, ctx) = (&intent.op.plan, &intent.op.context);
+        Ok(evaluate(
+            plan,
+            &intent.invocation,
+            ctx,
+            &basis,
+            &MemoryIntrinsics,
+            &mut Standard::Source,
+        ))
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let report = run_tick(
+        &mut store,
+        &[intent],
+        &mut BTreeMap::new(),
+        8,
+        CompletionOrder::Ingress,
+        &mut with_atoms,
+    );
+    // Rule P7: no key, the root key included, covers an atom dependency, even with no effect proposed.
+    let observed = report.observations.get(&0).expect("the read was evaluated");
+    assert_eq!(
+        (observed.proposal().len(), observed.reads()),
+        (0, &[ReadDep::Atom(at)][..])
     );
     assert!(
         matches!(

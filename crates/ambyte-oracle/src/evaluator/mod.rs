@@ -124,6 +124,7 @@ pub fn evaluate(
         env.insert(p.clone(), Binding::Bound(v.clone()));
     }
     let mut core = Core {
+        profile,
         basis,
         intrinsics,
         tariff: context.tariff(),
@@ -156,6 +157,9 @@ pub fn evaluate(
 }
 
 struct Core<'p, 'a, B, I> {
+    /// The pinned profile. The typed-atom profile's run-time rules apply only under it; under the first
+    /// profile the core keeps its earlier results.
+    profile: Profile,
     basis: &'a B,
     intrinsics: &'a I,
     tariff: &'a Tariff,
@@ -275,6 +279,18 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         };
         if let Some(join) = &inst.join {
             let values: Option<Vec<Value>> = join.results.iter().map(|b| self.value(b)).collect();
+            // Rule P1's loop join (specification Section 1.5): neither `Bytes` nor a typed address may be
+            // an element of a list.
+            let new_kind = |v: &Value| matches!(v, Value::Bytes(_) | Value::Address(_));
+            if self.profile == Profile::TypedAtoms
+                && join.collect
+                && values.as_ref().is_some_and(|v| v.iter().any(new_kind))
+            {
+                return Err(Violation::MalformedPlan(format!(
+                    "loop at site {} would collect a Bytes value or a typed address",
+                    inst.step.site.0
+                )));
+            }
             let state = match values {
                 Some(v) if join.collect => State::Done(Value::List(v)),
                 Some(mut v) => State::Done(v.pop().unwrap_or(Value::Unit)),
@@ -332,8 +348,14 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 .intrinsics
                 .apply(Intrinsic::Arith(*op, *ty), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),
+            Op::Cmp(op, _, _)
+                if self.profile == Profile::TypedAtoms
+                    && atoms::unsupported_comparison(*op, args) =>
+            {
+                Err(FailureCode::OperandType)
+            }
             Op::Cmp(op, _, _) => self
-                .ordered(*op, step, args)?
+                .first_profile_ordering(*op, step, args)?
                 .intrinsics
                 .apply(Intrinsic::Cmp(*op), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),

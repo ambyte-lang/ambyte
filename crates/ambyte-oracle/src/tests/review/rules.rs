@@ -291,7 +291,12 @@ pub(super) fn write_in_unselected_arm() -> Program {
 /// The capability check is a property of the plan and the grant, made before any step runs: a write in an
 /// arm that would not be selected still needs `WriteSlots`.
 pub(crate) fn capability_is_checked_for_the_whole_plan_before_any_step() -> Result<(), String> {
-    let ctx = AdmittedContext::with_bound(BTreeSet::new(), versions(), Tariff::oracle_v1(), 100);
+    let ctx = AdmittedContext::with_bound_unchecked(
+        BTreeSet::new(),
+        versions(),
+        Tariff::oracle_v1(),
+        100,
+    );
     let outcome = Outcome::Violation(Violation::CapabilityNotGranted(Capability::WriteSlots));
     check(
         &write_in_unselected_arm(),

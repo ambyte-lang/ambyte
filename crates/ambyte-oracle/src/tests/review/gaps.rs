@@ -76,7 +76,7 @@ pub(crate) fn commit_without_effects_advances_the_parent() -> Result<(), String>
 /// here is a static bound below the charge.
 pub(crate) fn a_violation_aborts_the_whole_settlement() -> Result<(), String> {
     let broken_bound = Operation {
-        context: AdmittedContext::with_bound(
+        context: AdmittedContext::with_bound_unchecked(
             all_capabilities(),
             versions(),
             Tariff::oracle_v1(),

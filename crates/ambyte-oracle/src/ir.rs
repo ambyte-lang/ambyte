@@ -208,6 +208,13 @@ pub struct Program {
 
 impl Op {
     /// The bindings this operation consumes from its environment: its data and effect edges.
+    /// Whether a step with this operation binds its name. A `require` binds none (Section 2.2); every
+    /// other step binds its name, whatever its text. The evaluator and the static role checks share this
+    /// rule, so admission and evaluation agree on what each name denotes.
+    pub(crate) fn binds_name(&self) -> bool {
+        !matches!(self, Op::Require(_))
+    }
+
     pub(crate) fn inputs(&self) -> Vec<&str> {
         match self {
             Op::Const(_) | Op::Fail(_) | Op::Loop { fold: None, .. } => Vec::new(),
