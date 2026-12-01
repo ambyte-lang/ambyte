@@ -1,6 +1,6 @@
 //! Admission of pinned target-catalog pure intrinsics.
 //!
-//! A target profile's intrinsic catalog (`edict.target-profile.intrinsics/v2`)
+//! A target profile's intrinsic catalog (`edict.target-profile.intrinsics/v3`)
 //! declares `intrinsicClass: "pure"` constructors the target owns. A consumer
 //! admits exactly the contracts it requires, against a digest it already
 //! trusts, and passes the resulting facts to the source compiler and to Target
@@ -15,10 +15,10 @@ use crate::canonical::{
 use crate::core_ir::{classify_core_type_reference, CoreType, CoreTypeReference, ResourceRef};
 use crate::target_ir::effect_parameters::ParameterDeclarations;
 
-/// Intrinsic catalog document version this crate admits.
-pub const TARGET_INTRINSICS_API_VERSION: &str = "edict.target-profile.intrinsics/v2";
-/// Catalog version whose effect entries carry `effectCostRule` templates (#341).
-pub const TARGET_INTRINSICS_EFFECT_COST_API_VERSION: &str = "edict.target-profile.intrinsics/v3";
+/// The one intrinsic catalog document version this crate admits: `/v3`, whose
+/// effect entries carry `effectCostRule` templates (#341). The superseded
+/// `/v2` is refused as malformed (#374).
+pub const TARGET_INTRINSICS_API_VERSION: &str = "edict.target-profile.intrinsics/v3";
 
 const PURE_FIELDS: [&str; 10] = [
     "argumentTypes",
@@ -49,7 +49,7 @@ pub enum TargetPureIntrinsicFailureKind {
     NonCanonicalCatalog,
     /// The catalog bytes do not match the trusted pinned digest.
     DigestMismatch,
-    /// The catalog document is not an `edict.target-profile.intrinsics/v2` catalog.
+    /// The catalog document is not an `edict.target-profile.intrinsics/v3` catalog.
     MalformedCatalog,
     /// A required coordinate is absent from the catalog.
     MissingIntrinsic,
@@ -240,15 +240,12 @@ pub fn admit_target_pure_intrinsics(
         .map_err(|_| vec![failure(K::NonCanonicalCatalog, &catalog.coordinate)])?;
     let malformed = || vec![failure(K::MalformedCatalog, &catalog.coordinate)];
     let fields = text_map(&document).ok_or_else(malformed)?;
-    // `/v3` adds the effect-cost `parameters` map, which effect admission
-    // validates; `/v2` keeps its closed key set.
-    let allowed: &[&str] = match fields.get("apiVersion").and_then(|value| text(value)) {
-        Some(TARGET_INTRINSICS_API_VERSION) => &["apiVersion", "intrinsics", "types"],
-        Some(TARGET_INTRINSICS_EFFECT_COST_API_VERSION) => {
-            &["apiVersion", "intrinsics", "parameters", "types"]
-        }
-        _ => return Err(malformed()),
-    };
+    // The effect-cost `parameters` map is validated by effect admission.
+    if fields.get("apiVersion").and_then(|value| text(value)) != Some(TARGET_INTRINSICS_API_VERSION)
+    {
+        return Err(malformed());
+    }
+    let allowed: &[&str] = &["apiVersion", "intrinsics", "parameters", "types"];
     if fields.keys().any(|key| !allowed.contains(key)) {
         return Err(malformed());
     }
@@ -286,9 +283,10 @@ pub fn admit_target_pure_intrinsics(
 /// Admit the effect cost template of every effect a target lowering selects.
 ///
 /// `lowerings` pairs each semantic effect with the target intrinsic it lowers
-/// to. A `/v2` catalog carries no templates and admits none, which keeps the
-/// compiler's existing effect charge. In a `/v3` catalog every selected
-/// effect intrinsic must carry a well-formed `effectCostRule`.
+/// to. The catalog must be `/v3`, the one catalog version (#374); any other
+/// `apiVersion`, `/v2` included, is refused as `MalformedCatalog`. Every
+/// selected effect intrinsic must carry a well-formed `effectCostRule`, which
+/// replaces or adds to the compiler's generic effect charge.
 ///
 /// `configuration` is the canonical CBOR operation configuration the effects
 /// use. The catalog's `parameters` map declares each template parameter's
@@ -299,7 +297,7 @@ pub fn admit_target_pure_intrinsics(
 /// # Errors
 ///
 /// Returns every refused obligation when a pin is missing or mismatched, the
-/// catalog is malformed, a selected effect intrinsic is absent, not an
+/// catalog is malformed or not `/v3`, a selected effect intrinsic is absent, not an
 /// effect, or carries a malformed template, or a template uses a parameter
 /// that is undeclared, of another kind, or absent from the configuration.
 pub fn admit_target_effect_costs(
@@ -324,10 +322,9 @@ pub fn admit_target_effect_costs(
         .map_err(|_| vec![failure(K::NonCanonicalCatalog, &catalog.coordinate)])?;
     let malformed = || vec![failure(K::MalformedCatalog, &catalog.coordinate)];
     let fields = text_map(&document).ok_or_else(malformed)?;
-    match fields.get("apiVersion").and_then(|value| text(value)) {
-        Some(TARGET_INTRINSICS_API_VERSION) => return Ok(Vec::new()),
-        Some(TARGET_INTRINSICS_EFFECT_COST_API_VERSION) => {}
-        _ => return Err(malformed()),
+    if fields.get("apiVersion").and_then(|value| text(value)) != Some(TARGET_INTRINSICS_API_VERSION)
+    {
+        return Err(malformed());
     }
     let intrinsics = fields
         .get("intrinsics")

@@ -91,17 +91,31 @@ lowering configuration without a text `programKind`, then fails
 classification with `TargetConfigurationInvalid`. A
 bounded-read configuration that declares `graphReads` (key presence) carries
 no bound and the calculation is not run, as the owner decided proposal N2 on
-flyingrobots/echo#1097; the decision is one function in `emitted_bound`. When
-an intent that requires the field is outside the bound's domain, lowering
-refuses with
-`TargetLoweringFailureKind::InvalidBound`, whose detail is the calculation's
-`InvalidBound` message naming the subreason, and emits no artifact; an intent
-is never emitted without its bound or with zero units. Emission checks the
-whole domain before any arithmetic, as C008 requires: it runs the
-calculation's domain checks, which give `M`, then requires `M` to lie in
-`1..=67,108,864`, the limit of Echo's read decoder that C008's D3 inherits,
-refusing any other `M` with `UnsupportedConstruct (OneRead)`, and only then
-sums the bound. So `Overflow` cannot be reached from emission. The
+flyingrobots/echo#1097; the decision is one function in `emitted_bound`. For
+an intent that requires the field, presence follows the bound's domain (Echo
+ruling C015, which amends C012 rule 4). Emission first checks D3's range `1..=67,108,864`, the limit of
+Echo's read decoder, on every `echo.dpo@1.node-atom-read` step typed through
+one of C013 V2's two named-type cases to `Bytes` with `max` and no `min`; only
+those reads are range-checked. The range
+is a validity condition of the program, not of membership (C015 rule 3 and
+Table 56e): a read maximum outside it refuses with `InvalidBound` and the
+detail `UnsupportedConstruct (OneRead)`, even for a program that is also
+outside the domain, and before any arithmetic, so it is never reported as
+`Overflow`. A read whose type that resolver does not resolve so (an inline
+`Bytes<max=…>`, an explicit `min`, a type qualified by the consuming Core) has
+no maximum to check and is outside the domain by D3's shape. Emission then
+decides membership with the calculation's domain checks: D1, D2, D3's type
+shape, and D4 to D8. A program that fails any of them (`UnsupportedConstruct`)
+is outside the domain: its intent is emitted with no `semanticBound` and the
+build proceeds, as for two in-range reads, a `!=` requirement, or a source
+function, fold or list in the requirement. Membership is that check alone; it never reads a
+carried `semanticBound`. A program inside the domain gets the computed bound,
+never zero units; when the calculation refuses it (`Overflow`,
+`MissingPrice`), lowering also refuses with `TargetLoweringFailureKind::InvalidBound`,
+whose detail is the calculation's `InvalidBound` message naming the
+subreason, and emits no artifact. Neither calculation refusal can be reached from
+emission today: `ambyte-tariff/2` prices every event of the domain, and
+inside D3's range the sum is at most 67,108,872. The
 calculation itself (`typed_read_semantic_bound`) still accepts any `M`, for
 C008's calculator-level vectors. The tariff is the constant
 `SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and

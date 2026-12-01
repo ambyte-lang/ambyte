@@ -114,10 +114,14 @@ Controls whose nested rule graph is opaque through the schema dependency, such
 as `.cbor`, reject with a stable unsupported-control failure rather than being
 accepted without a complete closure proof.
 The checked Rust-neutral artifacts live under
-[`fixtures/provider-contracts/effect-cost-catalog-v1/`](../../../fixtures/provider-contracts/effect-cost-catalog-v1/):
+[`fixtures/provider-contracts/catalog-v3-only-v1/`](../../../fixtures/provider-contracts/catalog-v3-only-v1/):
 one self-contained Apache-2.0 CDDL file and one deterministic manifest mapping
 logical contracts and provider artifact domains to exact roots. The current
-effect-cost-catalog publication is cumulative: it is the
+catalog-v3-only publication (issue #374) is the effect-cost-catalog
+publication with its `intrinsics-document` root narrowed to
+`edict.target-profile.intrinsics/v3` catalogs: a `/v2` catalog is refused, and
+the compiler admits only `/v3`, so one catalog wire version exists. The
+effect-cost-catalog publication, now frozen at the bytes Echo pins, is the
 [typed-failure publication](../../../fixtures/provider-contracts/typed-failures-v1/)
 (catalog-v2 `intrinsics-document` root, function-precondition Core schema,
 typed-failure Core and Target IR shapes) with the `intrinsics-document` root
@@ -127,8 +131,25 @@ written out level by level to a depth limit of level 10, which effect-cost
 admission also enforces, so that the provider artifact-schema registry can load the root
 (see the [pack README](../../../fixtures/provider-contracts/effect-cost-catalog-v1/README.md)).
 Tests bind every root of the current pack through the registry, not only
-through direct CDDL validation. The typed-failure pair
-is now frozen and reproduced from
+through direct CDDL validation.
+
+**Publication convention.** Regenerate a pack in place only before
+publication, or when regeneration reproduces the published bytes exactly.
+Publication under a consumer-addressable identity freezes the payload and its
+digest-bearing manifest; any byte change, including a CDDL comment, requires a
+new identity. `frozen_contract_packs_keep_their_bytes` enforces this: it pins
+every CDDL and manifest file of every frozen pack by SHA-256. `effect-cost-catalog-v1` is frozen at the bytes a live consumer
+head pins, as ruled on 2026-11-30: its whole directory as at compiler
+`aa8c7cbf`, CDDL `ca33e999…`, manifest `6837fbf0…`). Historical
+provenance of the other bytes this directory carried, none of them a
+publication a live consumer head pins: CDDL
+`66f28b74bfa236a534455c36cc12e4dce106e1a3346880638f73b827ffa57a82` at
+`a21de8c2`; `d04403e7…` at `75f78f51` (in place, adding `semanticBound`);
+`d7745547…` on the superseded #398 candidate (in place, a comment). The
+`a21de8c2` to `aa8c7cbf` change predates this convention. Those bytes stay
+reachable at their commits, and every later change lives in
+`catalog-v3-only-v1`. The typed-failure pair
+is frozen and reproduced from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl`. The prior
 [function-free v1 publication](../../../fixtures/provider-contracts/v1/),
 [source-function publication](../../../fixtures/provider-contracts/source-functions-v1/),
@@ -153,9 +174,9 @@ pure-intrinsic-catalog publication changes the `intrinsics-document` root, bound
 not, is monomorphic and carries a non-empty `contractVersion` and a `costRule`,
 and the catalog may publish provider-owned `types`. It also carries the
 function-precondition Core schema. It refuses a v1 catalog, and the earlier
-v1-catalog publications refuse a v2 catalog, so a provider whose source programs
-call pure intrinsics must select this publication or the frozen catalog-v2
-publication. The schema fixes catalog shape only; the remaining checks stay
+v1-catalog publications refuse a v2 catalog. The compiler no longer admits a
+v2 catalog; a provider whose source programs call pure intrinsics publishes a
+`/v3` catalog and selects the current publication. The schema fixes catalog shape only; the remaining checks stay
 with `admit_target_pure_intrinsics`. For the whole catalog, admission checks the
 pinned digest, the top-level fields and every `types` definition. Its
 per-contract checks (contract version, field shape, the intrinsic's namespace,
@@ -164,8 +185,9 @@ contracts. So admission can admit facts from a catalog this pack refuses, and
 an uncalled pure intrinsic can break an admission-only rule while passing both
 checks. A provider validates its catalog against the selected pack before
 pinning it. The frozen `pure-intrinsic-catalog-v1` publication has its own
-pre-typed-failure CDDL and manifest bytes; the current typed-failure publication
-retains the same catalog-v2 contract.
+pre-typed-failure CDDL and manifest bytes; the frozen typed-failure and
+effect-cost-catalog publications retain its catalog-v2 contract, and the
+current catalog-v3-only publication refuses `/v2`.
 The fold-capable publication adds the explicit `fold` Core expression; the
 precondition publication adds the optional nonempty `preconditions` predicate
 list on a source function. Consumers must select a new schema digest to accept
