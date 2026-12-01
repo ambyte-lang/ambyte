@@ -41,8 +41,8 @@ versions still track specification maturity rather than a released product.
   from the retained typed-failures target-profile schema
   (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
   current Target IR schema; it still checks the generated effect-cost block of
-  `docs/abi/edict-target-profile.cddl`. The compiler still admits `/v2` and
-  `/v3` catalogs.
+  `docs/abi/edict-target-profile.cddl`. (At that publication the compiler still
+  admitted `/v2` and `/v3` catalogs; the next entry supersedes that.)
 - Fixed: `effect-cost-catalog-v1` is restored byte for byte to its selected
   frozen revision at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins;
   the pack already existed at `a21de8c2` with other bytes, a change that
@@ -55,6 +55,19 @@ versions still track specification maturity rather than a released product.
   comment, needs a new identity. `frozen_contract_packs_keep_their_bytes`
   pins every file of every frozen pack directory by SHA-256, and a frozen
   directory may hold no other file.
+- Changed: one intrinsic catalog wire version (#374). The compiler admits only
+  `edict.target-profile.intrinsics/v3` catalogs: `TARGET_INTRINSICS_API_VERSION`
+  is now `/v3`, `TARGET_INTRINSICS_EFFECT_COST_API_VERSION` is removed, and pure
+  and effect-cost admission refuse a `/v2` catalog as `MalformedCatalog`. The
+  ABI root `intrinsics-document` in `docs/abi/edict-target-profile.cddl` admits
+  only `intrinsics-document-v3`; the v2 document rule and its `intrinsic` and
+  `effect-intrinsic` rules are removed. A new contract pack,
+  `fixtures/provider-contracts/catalog-v3-only-v1/`, carries that root and the
+  Target IR's `? semanticBound`; it is the current pack. The previous current
+  pack, `effect-cost-catalog-v1`, is frozen at its bytes on
+  `design/ambyte-language` before this change, and a test pins every file of
+  the nine frozen packs by SHA-256. Every test catalog moves to `/v3`. No
+  Target IR golden changes.
 - Changed (amends the emission rule of the next entry): under a bounded-read configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
   `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,

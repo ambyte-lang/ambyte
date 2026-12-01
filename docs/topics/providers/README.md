@@ -113,10 +113,15 @@ domain-framed digests, and reviewed provenance before returning any authority.
 Controls whose nested rule graph is opaque through the schema dependency, such
 as `.cbor`, reject with a stable unsupported-control failure rather than being
 accepted without a complete closure proof.
-The checked Rust-neutral artifacts of the current publication live under
-[`fixtures/provider-contracts/typed-failures-bound-v1/`](../../../fixtures/provider-contracts/typed-failures-bound-v1/):
+The checked Rust-neutral artifacts live under
+[`fixtures/provider-contracts/catalog-v3-only-v1/`](../../../fixtures/provider-contracts/catalog-v3-only-v1/):
 one self-contained Apache-2.0 CDDL file and one deterministic manifest mapping
-logical contracts and provider artifact domains to exact roots. It is the
+logical contracts and provider artifact domains to exact roots. The current
+catalog-v3-only publication (issue #374) is the effect-cost-catalog
+publication with its `intrinsics-document` root narrowed to
+`edict.target-profile.intrinsics/v3` catalogs: a `/v2` catalog is refused, and
+the compiler admits only `/v3`, so one catalog wire version exists. The
+effect-cost-catalog publication, now frozen at the bytes Echo pins, is the
 [typed-failure publication](../../../fixtures/provider-contracts/typed-failures-v1/)
 (catalog-v2 `intrinsics-document` root, function-precondition Core schema,
 typed-failure Core and Target IR shapes) plus the Target IR's optional
@@ -175,9 +180,9 @@ pure-intrinsic-catalog publication changes the `intrinsics-document` root, bound
 not, is monomorphic and carries a non-empty `contractVersion` and a `costRule`,
 and the catalog may publish provider-owned `types`. It also carries the
 function-precondition Core schema. It refuses a v1 catalog, and the earlier
-v1-catalog publications refuse a v2 catalog, so a provider whose source programs
-call pure intrinsics must select this publication or the frozen catalog-v2
-publication. The schema fixes catalog shape only; the remaining checks stay
+v1-catalog publications refuse a v2 catalog. The compiler no longer admits a
+v2 catalog; a provider whose source programs call pure intrinsics publishes a
+`/v3` catalog and selects the current publication. The schema fixes catalog shape only; the remaining checks stay
 with `admit_target_pure_intrinsics`. For the whole catalog, admission checks the
 pinned digest, the top-level fields and every `types` definition. Its
 per-contract checks (contract version, field shape, the intrinsic's namespace,
