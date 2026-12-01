@@ -31,14 +31,17 @@ versions still track specification maturity rather than a released product.
   and Target IR and the Target IR's Core digest differ
   (`catalog_migration_changes_only_the_profile_identity`, against Core and
   Target IR produced at `75f78f51` from a `/v2` catalog).
-- Changed: under a bounded-read configuration without `graphReads`, a program
+- Changed (amends the emission rule of the next entry): under a bounded-read
+  configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
   `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,
   which amends C012 rule 4). Membership is the bound calculation's domain
   check (D1, D2, D3's type shape, D4 to D8) and never depends on a carried
   field. `InvalidBound` remains for a read maximum outside D3's range
-  `1..=67,108,864` on any read, a validity condition checked before
-  membership even for a program outside the domain, and for a
+  `1..=67,108,864` on any read whose type resolves by C013 V2's two
+  named-type cases (other reads have no maximum the compiler can check and are
+  left to Echo's decoders), a validity condition checked before membership
+  even for a program outside the domain, and for a
   calculation refusal of a program inside the domain (`Overflow`,
   `MissingPrice`), the last two not reachable from
   emission under `ambyte-tariff/2`. The in-domain program's Target IR bytes
@@ -52,17 +55,22 @@ versions still track specification maturity rather than a released product.
   `target-ir-intent-common`, published in the current contract pack
   (`fixtures/provider-contracts/catalog-v3-only-v1/`; it was first written
   into `effect-cost-catalog-v1` in place, which is now restored to its bytes
-  at `aa8c7cbf`). Every
-  intent of a build whose selected configuration is the bounded-read kind
-  and declares no `graphReads` must carry the field. A bound the calculation refuses fails lowering with the new
+  at `aa8c7cbf`). An intent of a build whose selected configuration is the
+  bounded-read kind and declares no `graphReads` carries the field when its
+  program is valid and inside the bound's domain. As first written, every such
+  intent had to carry it and any calculation refusal prevented emission; the
+  C015 entry above supersedes that rule: a program outside the domain lowers
+  without the field. A calculation refusal of a program inside the domain, or
+  an invalid read maximum, fails lowering with the new
   `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
   artifact. Which intents carry it follows Echo ruling C012: the application
   build classifies its selected, digest-checked lowering configuration
   (`classify_lowering_configuration`) and lowers with that fact
   (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
   (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) without
-  `graphReads` carries the field, and only when the read's `Bytes` maximum is
-  in `1..=67,108,864` (C008 D3; anything else refuses with `InvalidBound`),
+  `graphReads` carries the field, for a program inside the domain whose
+  V2-resolved read maximum is in `1..=67,108,864` (C008 D3; a V2-resolved
+  maximum outside it refuses with `InvalidBound`),
   effect programs and configuration-free paths carry none and do not run the
   calculation, external-action builds are not classified, a malformed
   Echo configuration fails a build that proceeds to provider lowering with
@@ -89,8 +97,9 @@ versions still track specification maturity rather than a released product.
   unqualified name defined once, or a name qualified by exactly one imported
   coordinate other than the consuming Core's, whose definition is `Bytes`
   with `max` and no `min` (V2). So in v0 no inline structural read type and no
-  explicit minimum carries a bound. The emission also requires C008 D3's range
-  `1..=67,108,864` for the read's maximum. Closes #394.
+  explicit minimum carries a bound; such a read is outside the domain. The
+  emission also requires C008 D3's range `1..=67,108,864` for every
+  V2-resolved read maximum. Closes #394.
 
 ||||||| 83f1f889
 - Changed: witness W9 (Section 7.3 of the Ambyte core semantics
