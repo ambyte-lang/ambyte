@@ -16,8 +16,9 @@ versions still track specification maturity rather than a released product.
   cover one; the declarations reserve nothing under D3. A successful
   observation whose atom dependencies are all covered is not refused for
   coverage; its disposition is then decided by the remaining checks of
-  settlement, as for any other candidate. An uncovered one is
-  `RefusedOutsideKeys`. A failed observation keeps the disposition settlement
+  settlement, as for any other candidate. If settlement reaches the
+  coverage check, an uncovered atom dependency of a successful observation
+  causes `RefusedOutsideKeys`, before D8 and capacity. A failed observation keeps the disposition settlement
   gives it, with its uncovered atom dependencies recorded beside it. Section 7.3 states what W9 still needs.
 - Changed: the reference oracle follows rule P7. `Operation` gains
   `atom_reads` (`no_atom_reads` declares none), `TickReport` gains

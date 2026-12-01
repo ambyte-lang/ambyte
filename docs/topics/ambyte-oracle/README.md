@@ -45,8 +45,9 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   are all covered is not refused for coverage (`RefusedOutsideKeys` does not
   arise from them); its disposition is then decided by the remaining checks
   of settlement (D8, capacity, the unit's outcome), exactly as for any other
-  candidate. A successful observation with an uncovered atom dependency is
-  `RefusedOutsideKeys`. A failed observation keeps the disposition settlement
+  candidate. If settlement reaches the coverage check, an uncovered atom
+  dependency of a successful observation causes `RefusedOutsideKeys`, before
+  D8 and capacity. A failed observation keeps the disposition settlement
   gives it, with its uncovered atom dependencies recorded beside it. The
   declarations reserve nothing, so sharing one cannot itself defer a
   candidate; ordinary D3 selection on slot keys still applies. For every
