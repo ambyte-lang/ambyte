@@ -748,3 +748,88 @@ fn a_two_read_program_with_in_range_read_maxima_lowers_without_the_bound() {
         );
     }
 }
+
+/// The retained lawpack (read type `FactBytes` = `Bytes<max=8>`) with a second
+/// node-atom-read effect, `readOther`, returning its own named type
+/// `OtherBytes` = `Bytes<max=second_max>`.
+fn with_second_read_type(second_max: u64) -> LawpackAuthoringDefinition {
+    let mut definition = with_read_maximum(8);
+    let mut other = definition
+        .exports
+        .types
+        .iter()
+        .find(|ty| ty.coordinate == "jedit.text@1.FactBytes")
+        .expect("FactBytes")
+        .clone();
+    "jedit.text@1.OtherBytes".clone_into(&mut other.coordinate);
+    other.definition = format!("Bytes<max={second_max}>");
+    definition.exports.types.push(other);
+    let mut effect = definition.exports.effects[0].clone();
+    "jedit.text@1.readOther".clone_into(&mut effect.coordinate);
+    "jedit.text@1.OtherBytes".clone_into(&mut effect.output_type);
+    definition.exports.effects.push(effect);
+    let adapter = &mut definition.target_adapters[0];
+    let implementation = adapter.effect_implementations["jedit.text@1.readFact"].clone();
+    adapter
+        .effect_implementations
+        .insert("jedit.text@1.readOther".to_owned(), implementation);
+    for profile in adapter.operation_profiles.values_mut() {
+        profile
+            .semantic_effects
+            .push("jedit.text@1.readOther".to_owned());
+    }
+    definition
+}
+
+/// The retained source, its first read's binding typed `first_type`, with a
+/// second read through `readOther`.
+fn first_and_other_read_source(first_type: &str) -> String {
+    SOURCE
+        .replace(
+            "let actual: text.FactBytes",
+            &format!("let actual: {first_type}"),
+        )
+        .replace(
+            "  require actual",
+            "  let again: text.OtherBytes = text.readOther(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
+        )
+}
+
+/// Ruling C015 rule 3: every read typed through C013 V2's named-type cases
+/// is range-checked, not only the first. A valid first read (`FactBytes`,
+/// `M` = 8) followed by a second read of its own type with `M` = 0 or
+/// 67,108,865 refuses; with 1 or 67,108,864 it lowers with no field.
+#[test]
+fn the_second_reads_maximum_is_range_checked() {
+    let source = first_and_other_read_source("text.FactBytes");
+    for max in [0, 67_108_865] {
+        let report =
+            compile(&with_second_read_type(max), &source, "echo.dpo@1").expect("compiles to Core");
+        assert_eq!(report.artifact, None, "second M = {max}: no artifact");
+        assert_eq!(
+            report.failures,
+            invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)"),
+            "second M = {max}"
+        );
+    }
+    for max in [1, 67_108_864] {
+        assert_lowered_without_bound(
+            compile(&with_second_read_type(max), &source, "echo.dpo@1").expect("compiles to Core"),
+        );
+    }
+}
+
+/// A first read whose type C013 V2 does not resolve (an inline structural
+/// spelling) has no maximum to check; a following read of a resolvable type
+/// with an invalid maximum still refuses.
+#[test]
+fn an_unresolved_first_read_does_not_hide_an_invalid_second_read() {
+    let source = first_and_other_read_source("Bytes<max=8>");
+    let report =
+        compile(&with_second_read_type(0), &source, "echo.dpo@1").expect("compiles to Core");
+    assert_eq!(report.artifact, None);
+    assert_eq!(
+        report.failures,
+        invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
+    );
+}

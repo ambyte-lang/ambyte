@@ -321,6 +321,18 @@ mod tests {
     /// The retained program's Core, with read type maximum `max`, and its
     /// lowered intent.
     fn retained_with_read_maximum(max: u64) -> (crate::core_ir::CoreModule, TargetIrIntent) {
+        retained_source_with_read_maximum(
+            include_str!("../../../../fixtures/lang/bounded-read/ReplaceRange.amblicit"),
+            max,
+        )
+    }
+
+    /// `source`, compiled under the retained lawpack and lowered, with its
+    /// read type's maximum then set to `max` in Core.
+    fn retained_source_with_read_maximum(
+        source: &str,
+        max: u64,
+    ) -> (crate::core_ir::CoreModule, TargetIrIntent) {
         let build: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../fixtures/lang/bounded-read/edict.lawpack.json"
         ))
@@ -340,10 +352,7 @@ mod tests {
             artifact(LawpackArtifactKind::Adapter).bytes(),
         )
         .unwrap();
-        let module = parse_module(include_str!(
-            "../../../../fixtures/lang/bounded-read/ReplaceRange.amblicit"
-        ))
-        .unwrap();
+        let module = parse_module(source).unwrap();
         let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter).unwrap();
         let mut core = compile_to_core(&module, preparation.compiler_context()).unwrap();
         let report =
@@ -372,6 +381,28 @@ mod tests {
             "M = 67,108,865"
         );
         assert_eq!(emit_with_read_maximum(0), refused, "M = 0");
+    }
+
+    /// Ruling C015: an intent outside the domain carries no field whatever it
+    /// was given. A valid two-read program (`M` = 1,048,576 on both reads,
+    /// inside D3's range, outside the domain by the read count) gives
+    /// `Ok(None)` with and without a supplied `semanticBound`.
+    #[test]
+    fn a_valid_program_outside_the_domain_never_keeps_a_supplied_bound() {
+        let source = include_str!("../../../../fixtures/lang/bounded-read/ReplaceRange.amblicit")
+            .replace(
+                "  require actual",
+                "  let again: text.FactBytes = text.readFact(input.address)\n    else {\n      missing(address) => text.FactMissing,\n      typeMismatch(address) => text.FactMalformed,\n      notAtom(address) => text.FactMalformed,\n      tooLarge(address) => text.FactMalformed,\n    };\n  require actual",
+            );
+        let (core, mut intent) = retained_source_with_read_maximum(&source, 1_048_576);
+        assert_eq!(intent.steps.len(), 2, "two reads");
+        intent.semantic_bound = None;
+        assert_eq!(intent_semantic_bound(&core, &intent, BOUNDED), Ok(None));
+        intent.semantic_bound = Some(SemanticBound {
+            tariff: SemanticBoundTariff::AmbyteTariff2,
+            units: 1_048_584,
+        });
+        assert_eq!(intent_semantic_bound(&core, &intent, BOUNDED), Ok(None));
     }
 
     /// Ruling C015 rule 2 and C008's D1: membership is decided from the
