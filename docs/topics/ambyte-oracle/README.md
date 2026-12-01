@@ -53,7 +53,7 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   `TickReport::uncovered`, beside `Failed`, a refusal, or `Aborted` when a
   peer's violation aborts the tick. `run_tick` returns
   `Result<TickReport, TickError>`: a tick with any typed-atom candidate and a
-  repeated ingress sequence is refused before evaluation as
+  repeated ingress sequence is refused before selection and evaluation as
   `TickError::DuplicateSequence { sequence }`, a precondition of the reference
   harness (its report is keyed by sequence, and rule P7 binds a declaration
   to the candidate that produced the observation), not a rule of the

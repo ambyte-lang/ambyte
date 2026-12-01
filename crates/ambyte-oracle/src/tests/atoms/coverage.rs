@@ -499,18 +499,20 @@ fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
 }
 
 /// Run one tick at parent 0 whose evaluator makes `void` void and reads through `Unbounded` for
-/// `violating`, and return whether the harness refused it as a duplicate sequence, with the status map.
+/// `violating`, and return the harness's result, the status map and how many times the evaluator was called.
 fn duplicate_tick(
     ingress: &[Intent<'_>],
     violating: Option<&Operation>,
     void: Option<&Operation>,
     order: CompletionOrder,
-) -> (Result<TickReport, TickError>, BTreeMap<u64, Status>) {
+) -> (Result<TickReport, TickError>, BTreeMap<u64, Status>, u32) {
+    let mut calls = 0;
     let basis = atoms(&[(at(), b"123456789")]);
     let mut store = MemoryStore::new(BTreeMap::new());
     let mut status = BTreeMap::new();
     let is = |op: &Operation, which: Option<&Operation>| which.is_some_and(|w| std::ptr::eq(op, w));
     let mut evaluator = |intent: &Intent<'_>, _: &MemoryBasis| {
+        calls += 1;
         if is(intent.op, void) {
             return Err(InfrastructureFault);
         }
@@ -523,7 +525,7 @@ fn duplicate_tick(
         })
     };
     let report = run_tick(&mut store, ingress, &mut status, 8, order, &mut evaluator);
-    (report, status)
+    (report, status, calls)
 }
 
 const REFUSED: Result<(), TickError> = Err(TickError::DuplicateSequence { sequence: 0 });
@@ -535,8 +537,12 @@ const REFUSED: Result<(), TickError> = Err(TickError::DuplicateSequence { sequen
 fn a_typed_atom_tick_with_a_repeated_sequence_is_refused() {
     let (undeclared, declared) = (reader(no_atom_reads), reader(declares_at));
     let ingress = [reading(0, &undeclared), reading(0, &declared)];
-    let (got, status) = duplicate_tick(&ingress, None, Some(&declared), CompletionOrder::Ingress);
-    assert_eq!((got.map(|_| ()), status), (REFUSED, BTreeMap::new()));
+    let (got, status, calls) =
+        duplicate_tick(&ingress, None, Some(&declared), CompletionOrder::Ingress);
+    assert_eq!(
+        (got.map(|_| ()), status, calls),
+        (REFUSED, BTreeMap::new(), 0)
+    );
 }
 
 /// The same for a declared read with an unkeyed write of `x` beside a void candidate keyed `x`: refused, so
@@ -552,8 +558,12 @@ fn a_typed_atom_tick_whose_void_duplicate_holds_a_key_is_refused() {
         atom_reads: no_atom_reads,
     };
     let ingress = [reading(0, &writer), reading(0, &keyed)];
-    let (got, status) = duplicate_tick(&ingress, None, Some(&keyed), CompletionOrder::Ingress);
-    assert_eq!((got.map(|_| ()), status), (REFUSED, BTreeMap::new()));
+    let (got, status, calls) =
+        duplicate_tick(&ingress, None, Some(&keyed), CompletionOrder::Ingress);
+    assert_eq!(
+        (got.map(|_| ()), status, calls),
+        (REFUSED, BTreeMap::new(), 0)
+    );
 }
 
 /// A mixed-profile tick: a first-profile constant and a typed-atom reader under sequence 0. One typed-atom
@@ -580,8 +590,11 @@ fn a_mixed_profile_tick_with_a_repeated_sequence_is_refused() {
         },
         reading(0, &typed),
     ];
-    let (got, status) = duplicate_tick(&ingress, None, None, CompletionOrder::Ingress);
-    assert_eq!((got.map(|_| ()), status), (REFUSED, BTreeMap::new()));
+    let (got, status, calls) = duplicate_tick(&ingress, None, None, CompletionOrder::Ingress);
+    assert_eq!(
+        (got.map(|_| ()), status, calls),
+        (REFUSED, BTreeMap::new(), 0)
+    );
 }
 
 /// A violating read and a failed (`too_large`) read under sequence 0, in both completion orders: refused,
@@ -591,11 +604,41 @@ fn a_violating_and_a_failed_read_under_one_sequence_are_refused_in_either_order(
     let (violator, failing) = (reader(no_atom_reads), reader(no_atom_reads));
     let ingress = [reading(0, &violator), reading(0, &failing)];
     for order in [CompletionOrder::Ingress, CompletionOrder::Reversed] {
-        let (got, status) = duplicate_tick(&ingress, Some(&violator), None, order);
+        let (got, status, calls) = duplicate_tick(&ingress, Some(&violator), None, order);
         assert_eq!(
-            (got.map(|_| ()), status),
-            (REFUSED, BTreeMap::new()),
+            (got.map(|_| ()), status, calls),
+            (REFUSED, BTreeMap::new(), 0),
             "{order:?}"
         );
     }
+}
+
+/// The precondition is tick-wide: two first-profile candidates under sequence 0 and a typed-atom reader under
+/// sequence 1. The repeated sequence belongs to first-profile candidates, but the tick holds a typed-atom
+/// candidate, so it is refused before selection and evaluation: no evaluator call, no status.
+#[test]
+fn a_first_profile_duplicate_in_a_tick_with_a_typed_atom_candidate_is_refused() {
+    let constant = crate::tests::program(
+        "constant",
+        &[],
+        region(vec![step(1, "one", Op::Const(Value::U64(1)))], Some("one")),
+    );
+    let first = Operation {
+        context: crate::tests::context(&constant),
+        plan: constant,
+        keys: |_| BTreeSet::new(),
+        atom_reads: no_atom_reads,
+    };
+    let typed = reader(declares_at);
+    let plain = |seq| Intent {
+        seq,
+        op: &first,
+        invocation: invocation(&[], 0),
+    };
+    let ingress = [plain(0), plain(0), reading(1, &typed)];
+    let (got, status, calls) = duplicate_tick(&ingress, None, None, CompletionOrder::Ingress);
+    assert_eq!(
+        (got.map(|_| ()), status, calls),
+        (REFUSED, BTreeMap::new(), 0)
+    );
 }

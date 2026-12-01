@@ -18,19 +18,25 @@ versions still track specification maturity rather than a released product.
   coverage check, an uncovered atom dependency of a successful observation
   causes `RefusedOutsideKeys`, before D8 and capacity. A failed observation keeps the disposition settlement
   gives it, with its uncovered atom dependencies recorded beside it. Section 7.3 states what W9 still needs.
-- Changed: the reference oracle follows rule P7. `Operation` gains
-  `atom_reads` (`no_atom_reads` declares none), `TickReport` gains
-  `uncovered`, and `run_tick` compares the basis before it calls the key
-  function (Table 8, D2). `KeyFn` and `AtomReadsFn` document their contract
-  (deterministic, side-effect-free); for such functions first-profile results
-  are unchanged. `key_soundness`, the first profile's L3 witness, now returns
-  `Result` and refuses a typed-atom operation as `NotFirstProfile`.
-  `run_tick` now returns `Result<TickReport, TickError>` and refuses, before
-  evaluating anything, a tick in which two candidates share an ingress
-  sequence and at least one is a typed-atom operation
+- BREAKING (`ambyte-oracle` public API): the reference oracle follows rule
+  P7. `Operation` gains the field `atom_reads` (`no_atom_reads` declares
+  none), `TickReport` gains `uncovered`, `run_tick` returns
+  `Result<TickReport, TickError>`, and `key_soundness` returns
+  `Result<Vec<KeyDefect>, NotFirstProfile>`. `run_tick` compares the basis
+  before it calls the key function (Table 8, D2); `KeyFn` and `AtomReadsFn`
+  document their contract (deterministic, side-effect-free), and for such
+  functions first-profile results are unchanged. `run_tick` refuses, before
+  selection and evaluation, a tick in which two candidates share an ingress
+  sequence and any candidate is a typed-atom operation
   (`TickError::DuplicateSequence { sequence }`): a precondition of the
   reference harness, not a rule of the language. An all-first-profile tick
-  keeps the documented duplicate-sequence behaviour.
+  keeps the documented duplicate-sequence behaviour. `key_soundness` refuses
+  a typed-atom operation as `NotFirstProfile`. Migration: add
+  `atom_reads: no_atom_reads` to every `Operation` literal (or a declaration
+  function for typed-atom operations); handle the `Result` of `run_tick`
+  (an all-first-profile tick always returns `Ok`) and of `key_soundness` (a
+  first-profile pair always returns `Ok`); give every candidate of a tick
+  with a typed-atom operation a distinct sequence number.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:
