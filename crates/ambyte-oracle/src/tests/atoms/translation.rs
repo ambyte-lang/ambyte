@@ -22,7 +22,7 @@ use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::package::{
     decode, encode, package_digest, translate, ArtifactVersions, BoundField, CarriedBound, Cbor,
     CborError, ClaimedBound, DeclaredCeilings, Event, GuardSite, Origin, Parameter, ReadSite,
-    TranslateError, Translation,
+    Refusal, TranslateError, Translation,
 };
 use crate::tariff::Tariff;
 use crate::tests::{invocation, n, occ, program, region, step};
@@ -544,17 +544,35 @@ fn supplied_bound_cannot_change_the_calculated_bound() {
     }
 }
 
+fn names(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn refused(refusal: Refusal) -> Result<Translation, TranslateError> {
+    Err(TranslateError::Refused(refusal))
+}
+
+fn field_set(
+    map: &str,
+    missing: &[&str],
+    extra: &[&str],
+    found: usize,
+    expected: usize,
+) -> Refusal {
+    Refusal::FieldSet {
+        map: map.to_owned(),
+        missing: names(missing),
+        extra: names(extra),
+        found,
+        expected,
+    }
+}
+
 #[test]
 fn the_superseded_ten_field_package_is_refused() {
-    let bytes = from_hex(TEN_FIELD_HEX);
-    let Err(TranslateError::Unsupported(what)) = repinned(&bytes) else {
-        panic!("the ten-field package was not refused as a field-set mismatch");
-    };
-    assert!(
-        what.starts_with("package has fields [")
-            && what.contains("expected [")
-            && what.matches("semantic_bound").count() == 1,
-        "{what}"
+    assert_eq!(
+        repinned(&from_hex(TEN_FIELD_HEX)),
+        refused(field_set("package", &["semantic_bound"], &[], 10, 11))
     );
 }
 
@@ -566,84 +584,139 @@ fn a_package_carrying_only_one_bound_field_is_refused() {
             map_mut(intent).retain(|(k, _)| k != "semanticBound");
         });
     });
-    let field_set = |bytes: &[u8]| match repinned(bytes) {
-        Err(TranslateError::Unsupported(what)) => {
-            what.split(" has fields").next().map(str::to_owned)
-        }
-        other => panic!("expected a field-set refusal, got {other:?}"),
-    };
+    let with_extra = rebuilt(|root| map_mut(root).push((n("unknown_field"), Cbor::Uint(0))));
     assert_eq!(
-        (field_set(&without_package), field_set(&without_target)),
-        (Some(n("package")), Some(n("target intent")))
+        [
+            repinned(&without_package),
+            repinned(&without_target),
+            repinned(&with_extra)
+        ],
+        [
+            refused(field_set("package", &["semantic_bound"], &[], 10, 11)),
+            refused(field_set("target intent", &["semanticBound"], &[], 8, 9)),
+            refused(field_set("package", &[], &["unknown_field"], 12, 11)),
+        ]
     );
 }
 
 #[test]
 fn a_bound_field_with_another_tariff_or_shape_is_refused() {
-    let with = |bound: Cbor| rebuilt(|root| *field_mut(root, "semantic_bound") = bound);
+    let in_package = |bound: Cbor| rebuilt(|root| *field_mut(root, "semantic_bound") = bound);
+    let in_target = |bound: Cbor| {
+        rebuilt(|root| edit_intent(root, |intent| *field_mut(intent, "semanticBound") = bound))
+    };
+    let text_units = || {
+        Cbor::Map(vec![
+            (n("units"), Cbor::Text(n("1048584"))),
+            (n("tariff"), Cbor::Text(n("ambyte-tariff/2"))),
+        ])
+    };
+    let units_only = || Cbor::Map(vec![(n("units"), Cbor::Uint(CLAIMED_U))]);
     assert_eq!(
         [
-            repinned(&with(bound_item(CLAIMED_U, "ambyte-tariff/3"))),
-            repinned(&with(Cbor::Map(vec![
-                ("units".to_owned(), Cbor::Text(n("1048584"))),
-                ("tariff".to_owned(), Cbor::Text(n("ambyte-tariff/2"))),
-            ]))),
-            repinned(&with(Cbor::Map(vec![(
-                "units".to_owned(),
-                Cbor::Uint(CLAIMED_U)
-            )]))),
+            repinned(&in_package(bound_item(CLAIMED_U, "ambyte-tariff/3"))),
+            repinned(&in_target(bound_item(CLAIMED_U, "ambyte-tariff/3"))),
+            repinned(&in_package(text_units())),
+            repinned(&in_target(text_units())),
+            repinned(&in_package(units_only())),
+            repinned(&in_target(units_only())),
         ],
         [
-            Err(TranslateError::Unsupported(n(
-                "tariff is ambyte-tariff/3, expected ambyte-tariff/2"
-            ))),
-            Err(TranslateError::Malformed(n(
-                "field units is not an unsigned integer"
-            ))),
-            Err(TranslateError::Unsupported(n(
-                "semantic_bound has fields [\"units\"], expected [\"units\", \"tariff\"]"
-            ))),
+            refused(Refusal::UnsupportedTariff {
+                field: BoundField::Package,
+                found: n("ambyte-tariff/3")
+            }),
+            refused(Refusal::UnsupportedTariff {
+                field: BoundField::TargetIr,
+                found: n("ambyte-tariff/3")
+            }),
+            refused(Refusal::MalformedBound {
+                field: BoundField::Package,
+                part: n("units")
+            }),
+            refused(Refusal::MalformedBound {
+                field: BoundField::TargetIr,
+                part: n("units")
+            }),
+            refused(field_set("semantic_bound", &["tariff"], &[], 1, 2)),
+            refused(field_set("semanticBound", &["tariff"], &[], 1, 2)),
         ]
     );
 }
 
-/// Amendment A1: a package whose configuration declares `graphReads` carries no bound.
-#[test]
-fn a_graph_read_package_with_a_bound_is_refused() {
-    let graph = |root: &mut Cbor| {
+/// The retained package with its configuration declaring `graphReads` as `declaration`, and with the bound
+/// fields named in `keep` kept.
+fn graph_package(declaration: Cbor, keep: &[BoundField]) -> Vec<u8> {
+    rebuilt(|root| {
         edit_embedded(root, "program", |program| {
             edit_embedded(program, "target_configuration_artifact", |configuration| {
-                map_mut(configuration).push(("graphReads".to_owned(), Cbor::Array(vec![])));
+                map_mut(configuration).push((n("graphReads"), declaration));
             });
         });
+        if !keep.contains(&BoundField::Package) {
+            map_mut(root).retain(|(k, _)| k != "semantic_bound");
+        }
+        if !keep.contains(&BoundField::TargetIr) {
+            edit_intent(root, |intent| {
+                map_mut(intent).retain(|(k, _)| k != "semanticBound");
+            });
+        }
+    })
+}
+
+/// A well-formed `graphReads` declaration record, as Echo's decoder requires it.
+fn graph_declaration() -> Cbor {
+    Cbor::Map(vec![
+        (n("maxEdgeScans"), Cbor::Uint(1)),
+        (n("maxClosureNodes"), Cbor::Uint(1)),
+        (n("maxClosureDepth"), Cbor::Uint(1)),
+    ])
+}
+
+/// Amendment A1: a package whose configuration declares `graphReads` carries no bound. The declaration's
+/// shape is checked before the graph rule, so a malformed declaration is never reported as a graph read.
+#[test]
+fn a_graph_read_package_with_a_bound_is_refused() {
+    use BoundField::{Package, TargetIr};
+    let carries = |fields: &[BoundField]| {
+        refused(Refusal::GraphReadCarriesBound {
+            fields: fields.to_vec(),
+        })
     };
-    let with_both = rebuilt(graph);
-    let with_target_only = rebuilt(|root| {
-        graph(root);
-        map_mut(root).retain(|(k, _)| k != "semantic_bound");
-    });
-    let with_neither = rebuilt(|root| {
-        graph(root);
-        map_mut(root).retain(|(k, _)| k != "semantic_bound");
-        edit_intent(root, |intent| {
-            map_mut(intent).retain(|(k, _)| k != "semanticBound");
-        });
-    });
-    let carries = Err(TranslateError::Malformed(n(
-        "a graph-read package carries a bound",
-    )));
     assert_eq!(
         [
-            repinned(&with_both),
-            repinned(&with_target_only),
-            repinned(&with_neither)
+            repinned(&graph_package(graph_declaration(), &[Package, TargetIr])),
+            repinned(&graph_package(graph_declaration(), &[TargetIr])),
+            repinned(&graph_package(graph_declaration(), &[Package])),
+            repinned(&graph_package(graph_declaration(), &[])),
+            repinned(&graph_package(Cbor::Array(vec![]), &[])),
+            repinned(&graph_package(Cbor::Array(vec![]), &[Package, TargetIr])),
         ],
         [
-            carries.clone(),
-            carries,
-            Err(TranslateError::Unsupported(n("graph reads")))
+            carries(&[Package, TargetIr]),
+            carries(&[TargetIr]),
+            carries(&[Package]),
+            refused(Refusal::GraphReads),
+            refused(Refusal::MalformedGraphReads),
+            refused(Refusal::MalformedGraphReads),
         ]
     );
+}
+
+/// The envelope and kinds are checked before the graph rule.
+#[test]
+fn a_graph_read_package_with_a_wrong_kind_is_refused_for_its_kind() {
+    let bytes = {
+        let graph = graph_package(graph_declaration(), &[]);
+        let mut root = decode(&graph).expect("decodes");
+        *field_mut(&mut root, "package_kind") = Cbor::Text(n("compiler-produced-bounded-read/v2"));
+        encode(&root)
+    };
+    // The kind refusal is the translator's existing unsupported-construct error, not a graph refusal.
+    assert!(matches!(
+        repinned(&bytes),
+        Err(TranslateError::Unsupported(_))
+    ));
 }
 
 #[test]

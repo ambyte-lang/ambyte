@@ -2,7 +2,7 @@
 //! each field exactly the expected kind, so an artifact that carries anything more is refused, not skimmed.
 
 use super::cbor::{decode, Cbor};
-use super::TranslateError;
+use super::{Refusal, TranslateError};
 
 pub(super) type Entries = [(String, Cbor)];
 
@@ -30,10 +30,22 @@ pub(super) fn record<'a>(
     if exact {
         Ok(entries)
     } else {
-        let found: Vec<&str> = entries.iter().map(|(key, _)| key.as_str()).collect();
-        Err(unsupported(format!(
-            "{what} has fields {found:?}, expected {fields:?}"
-        )))
+        let has = |key: &str| entries.iter().any(|(k, _)| k == key);
+        Err(TranslateError::Refused(Refusal::FieldSet {
+            map: what.to_owned(),
+            missing: fields
+                .iter()
+                .filter(|f| !has(f))
+                .map(|f| (*f).to_owned())
+                .collect(),
+            extra: entries
+                .iter()
+                .filter(|(key, _)| !fields.contains(&key.as_str()))
+                .map(|(key, _)| key.clone())
+                .collect(),
+            found: entries.len(),
+            expected: fields.len(),
+        }))
     }
 }
 

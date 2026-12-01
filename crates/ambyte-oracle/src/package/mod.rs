@@ -35,6 +35,49 @@ pub enum TranslateError {
     Malformed(String),
     /// The package is well shaped but uses a construct outside the one translated program; the text names it.
     Unsupported(String),
+    /// A refusal with a stable, structured reason.
+    Refused(Refusal),
+}
+
+/// A structured refusal reason, for callers and tests that must not depend on diagnostic text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// A map does not have exactly the expected fields. `found` and `expected` are the field counts.
+    FieldSet {
+        /// The map, named as the translator names it (`package`, `target intent`, `semantic_bound`, ...).
+        map: String,
+        /// Expected fields that are absent, in expected order.
+        missing: Vec<String>,
+        /// Fields that are not expected, in encoded order.
+        extra: Vec<String>,
+        /// The number of fields found.
+        found: usize,
+        /// The number of fields expected.
+        expected: usize,
+    },
+    /// A carried bound names a tariff other than `ambyte-tariff/2`.
+    UnsupportedTariff {
+        /// The field.
+        field: BoundField,
+        /// The tariff text found.
+        found: String,
+    },
+    /// A carried bound's part has the wrong kind of value.
+    MalformedBound {
+        /// The field.
+        field: BoundField,
+        /// The part: `units` or `tariff`.
+        part: String,
+    },
+    /// A package whose configuration declares `graphReads` carries these bound fields (Echo amendment A1).
+    GraphReadCarriesBound {
+        /// The bound fields present, in field order.
+        fields: Vec<BoundField>,
+    },
+    /// The configuration's `graphReads` declaration is not the declaration record.
+    MalformedGraphReads,
+    /// A valid graph-read package with no bound: outside the one translated program.
+    GraphReads,
 }
 
 /// The semantic event a plan site stands for.
