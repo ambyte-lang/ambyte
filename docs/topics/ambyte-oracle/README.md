@@ -157,7 +157,8 @@ The table has 28 physical rows; counting S1 to S8 separately gives 35 expanded r
 - The in-memory basis keeps one attachment per node, so rule P3's refusal of
   a node with two attachments cannot be exercised (ORACLE-TP-011).
 - The in-memory store holds no atoms. Through `default_evaluate` a typed read
-  therefore finds no atom: `missing` with `atom_absent`, settled `Failed`
+  therefore finds no atom and observes `missing` with `atom_absent`; when
+  settlement reaches that candidate's own checks its disposition is `Failed`
   (with the dependency as evidence when undeclared). A witness that needs an
   atom to be present uses a test evaluator over an in-memory snapshot. No
   compiled package has been settled through the host.
