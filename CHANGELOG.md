@@ -17,10 +17,12 @@ versions still track specification maturity rather than a released product.
   `3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d`, manifest
   `f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2`.
   `cargo xtask provider-contract-pack --write` never rewrites a published
-  pack: it is a no-op when the generated pair equals the existing directory,
-  refuses (naming a new pack identity) when anything differs, and publishes a
-  new pack by writing both files into a temporary sibling directory renamed
-  into place. `cargo xtask provider-contract-pack` writes and checks this pair, built
+  pack: it writes nothing when the existing directory holds the generated
+  CDDL and manifest byte for byte and at most a `README.md`, and refuses
+  (naming a new pack identity) on changed bytes, a missing file or any other
+  file. It publishes a new pack by exclusive creation (`create_dir`, then
+  `create_new` for each file), removing what it created if a write fails; a
+  pack left incomplete by a crash is refused, never overwritten. `cargo xtask provider-contract-pack` writes and checks this pair, built
   from the retained typed-failures target-profile schema
   (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
   current Target IR schema; it still checks the generated effect-cost block of

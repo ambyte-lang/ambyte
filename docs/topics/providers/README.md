@@ -138,9 +138,13 @@ through direct CDDL validation. Every file of every frozen pack is pinned by
 SHA-256 (`frozen_contract_packs_keep_their_bytes`); a published pack is
 regenerated in place only when regeneration reproduces its bytes exactly, and
 any byte change needs a new identity. `cargo xtask provider-contract-pack
---write` enforces it: it leaves an existing pack directory unchanged when the
-generated pair equals it, refuses when anything differs, and writes a new pack
-whole into a temporary sibling directory that it renames into place. The typed-failure pair
+--write` enforces it. It only reads an existing pack directory: success, with
+nothing written, when the directory holds the generated CDDL and manifest
+byte for byte and at most a `README.md` beside them; refusal on changed bytes,
+a missing file (an incomplete pack, left by an interrupted publication, which
+a maintainer checks and removes by hand) or any other file. A new pack is
+created exclusively: the directory with `create_dir`, each file with
+`create_new`, so no existing path is replaced or written through. The typed-failure pair
 is frozen and reproduced from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl`. The prior
 [function-free v1 publication](../../../fixtures/provider-contracts/v1/),
