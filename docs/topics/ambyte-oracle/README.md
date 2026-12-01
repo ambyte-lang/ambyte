@@ -96,7 +96,7 @@ Such a gap is covered by the owner's specification-first exception of 2026-11-30
 | 2.2 rule 5: arithmetic operands of type $\tau$ | At firing (`operand_type`) | `harness.rs:149` | `b = const Bool(true)`, `arith<+, U64>(b, b)`: admitted, `operand_type` at firing |
 | 2.2 rule 5: a `require` or `if` condition is a `Bool` | At firing (violation) | `evaluator/mod.rs:366`, `:372` | `c = const U64(1)`, `require c` |
 | 2.2 rule 5: a written value of type $\tau$ | At firing (violation) | `evaluator/slots.rs:49` | `v = const Str("a")`, `write<U64>(k, v)` |
-| 2.2 rule 5 and Table 1j: key names of a permitted kind | At firing (violation), for `Unit`, `List`, `Bytes` and typed addresses | `evaluator/slots.rs:75` | a key naming a loop's list; a key naming a `Bytes` parameter |
+| 2.2 rule 5 and Table 1j: key names of a permitted kind | At firing (violation), for `Unit`, `List`, `Bytes` and typed addresses | `evaluator/slots.rs:75` | a key naming a loop's list (a key naming a `Bytes` parameter is not a gap: P1 makes it a violation at firing, as `a_bytes_argument_in_a_key_is_a_violation_reported_alone` asserts) |
 | 2.2 rule 5 and Table 1j: call arguments of a permitted kind | At firing (violation), for `Unit` and `List` only; `Bytes` and typed addresses are permitted arguments in the typed-atom profile | `evaluator/structure.rs:149` | a call passing a loop's list |
 | 2.2 rule 6: distinct parameter names; fold index differs from accumulator | At evaluation start (violation) | `evaluator/wellformed.rs:21`, `:45`, called at `evaluator/mod.rs:109` | parameters `x, x` |
 | 2.2 rule 7: a literal-only key spells a canonical slot | At evaluation start (violation) | `evaluator/wellformed.rs:72` | `has("a//b")` |
