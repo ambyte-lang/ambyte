@@ -424,3 +424,70 @@ fn two_reads_of_one_atom_with_the_same_slot_key_defer_the_second() {
         )
     );
 }
+
+/// Characterization (the behaviour existed before this test): the declarations satisfy only the atom
+/// portion of the coverage check. A declared read that also writes the slot `x`, with no slot key, is
+/// `RefusedOutsideKeys("x")` for the slot write, and no atom dependency is recorded as uncovered.
+#[test]
+fn a_covered_read_with_an_uncovered_slot_write_is_refused_for_the_slot() {
+    let plan = program(
+        "read-and-set-x",
+        &["address"],
+        region(
+            vec![
+                step(
+                    1,
+                    "actual",
+                    Op::ReadAtom {
+                        address: n("address"),
+                        max_bytes: 8,
+                    },
+                ),
+                step(2, "v", Op::Const(Value::U64(1))),
+                step(
+                    3,
+                    "w",
+                    Op::Write {
+                        key: vec![text("x")],
+                        value: n("v"),
+                        ty: Ty::Int(IntTy::U64),
+                        after: vec![],
+                    },
+                ),
+            ],
+            Some("actual"),
+        ),
+    );
+    let op = Operation {
+        context: AdmittedContext::admit(
+            &plan,
+            [Capability::ReadAtoms, Capability::WriteSlots].into(),
+            typed_atom_versions(),
+            published(),
+        )
+        .expect("a read and a slot write admit under the typed-atom profile"),
+        plan,
+        keys: |_| BTreeSet::new(),
+        atom_reads: declares_at,
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let basis = atoms(&[(at(), b"alpha")]);
+    let report = tick(
+        &mut store,
+        &[reading(0, &op)],
+        &mut status,
+        &basis,
+        &[],
+        &[],
+    );
+    assert_eq!(
+        (report.decisions, status, store.parent(), report.uncovered),
+        (
+            [(0, Decision::RefusedOutsideKeys("x".to_owned()))].into(),
+            [(0, Status::RefusedOutsideKeys)].into(),
+            BasisId(0),
+            BTreeMap::new(),
+        )
+    );
+}

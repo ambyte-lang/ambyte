@@ -13,10 +13,8 @@ versions still track specification maturity rather than a released product.
   exactly when its (warp, node) pair is one of the candidate's atom-read
   declarations, which the host supplies with the invocation (for the Echo host
   profile, the accepted read aperture); slot keys, the root key included, never
-  cover one; the declarations reserve nothing under D3. A successful
-  observation whose atom dependencies are all covered is not refused for
-  coverage; its disposition is then decided by the remaining checks of
-  settlement, as for any other candidate. If settlement reaches the
+  cover one; the declarations reserve nothing under D3. When every atom
+  dependency of a successful observation is declared, the declarations satisfy the atom portion of the coverage check: no atom dependency of the observation causes `RefusedOutsideKeys`; the candidate passes the coverage check only if its slot dependencies and proposed writes also pass the slot-key check, and its disposition is then decided by the remaining checks of settlement, as for any other candidate. If settlement reaches the
   coverage check, an uncovered atom dependency of a successful observation
   causes `RefusedOutsideKeys`, before D8 and capacity. A failed observation keeps the disposition settlement
   gives it, with its uncovered atom dependencies recorded beside it. Section 7.3 states what W9 still needs.

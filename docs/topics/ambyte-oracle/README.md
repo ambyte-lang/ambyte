@@ -41,11 +41,9 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   arguments giving (warp, node) pairs; `no_atom_reads` declares none). Under
   the typed-atom profile an `atom` or `atom_absent` dependency is covered
   exactly when its (warp, node) is declared; no slot key covers one, even a
-  key with no components. A successful observation whose atom dependencies
-  are all covered is not refused for coverage (`RefusedOutsideKeys` does not
-  arise from them); its disposition is then decided by the remaining checks
-  of settlement (D8, capacity, the unit's outcome), exactly as for any other
-  candidate. If settlement reaches the coverage check, an uncovered atom
+  key with no components. When every atom dependency of a successful
+  observation is declared, the declarations satisfy the atom portion of the coverage check: no atom dependency of the observation causes `RefusedOutsideKeys`; the candidate passes the coverage check only if its slot dependencies and proposed writes also pass the slot-key check, and its disposition is then decided by the remaining checks of settlement (D8, capacity, the unit's outcome), exactly as
+  for any other candidate. If settlement reaches the coverage check, an uncovered atom
   dependency of a successful observation causes `RefusedOutsideKeys`, before
   D8 and capacity. A failed observation keeps the disposition settlement
   gives it, with its uncovered atom dependencies recorded beside it. The
