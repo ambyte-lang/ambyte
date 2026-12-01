@@ -16,7 +16,6 @@ use amblicit_syntax::{
     CoreModule, LawpackArtifactKind, LawpackAuthoringDefinition, ResourceRef, TargetEffectCostFact,
     TargetIrLoweringFacts, TargetLoweringStatus, TargetPureIntrinsicFailureKind,
     TARGET_EFFECT_COST_MAX_DEPTH, TARGET_INTRINSICS_API_VERSION,
-    TARGET_INTRINSICS_EFFECT_COST_API_VERSION,
 };
 
 const MANIFEST: &[u8] = include_bytes!("../../../fixtures/lawpack/hello-echo/manifest.cbor");
@@ -31,7 +30,9 @@ const SCANS: u64 = 7;
 /// The scan template: steps `1000 + maxEdgeScans`, bytes `4096 + 3·maxEdgeScans`.
 const STEPS: u64 = 1000 + SCANS;
 const BYTES: u64 = 4096 + 3 * SCANS;
-const V3: &str = TARGET_INTRINSICS_EFFECT_COST_API_VERSION;
+const V3: &str = TARGET_INTRINSICS_API_VERSION;
+/// The superseded catalog version, which no consumer admits (#374).
+const SUPERSEDED_V2: &str = "edict.target-profile.intrinsics/v2";
 
 fn text(value: &str) -> C {
     C::Text(value.into())
@@ -296,17 +297,16 @@ fn native_target_admits_the_minimum_and_refuses_one_below() {
     }
 }
 
+/// One catalog wire version (#374): effect admission refuses a `/v2`
+/// catalog, which used to publish no templates and change nothing.
 #[test]
-fn a_v2_catalog_publishes_no_templates_and_changes_nothing() {
-    let plain = prepared(None, None);
-    let v2 = prepared(Some((TARGET_INTRINSICS_API_VERSION, scan_rule())), None);
-    assert_eq!(v2.costs, Vec::<TargetEffectCostFact>::new());
-    for schedule in [CoreCostSchedule::Copying, SHARED] {
-        assert_eq!(
-            minimums(&plain.context, SOURCE, schedule),
-            minimums(&v2.context, SOURCE, schedule)
-        );
-    }
+fn a_v2_catalog_is_refused_at_effect_admission() {
+    let facts = prepared(None, None).facts;
+    let failures =
+        admit(SUPERSEDED_V2, scan_rule(), &configuration(None), &facts).expect_err("v2 refused");
+    assert!(failures
+        .iter()
+        .all(|failure| failure.kind == TargetPureIntrinsicFailureKind::MalformedCatalog));
 }
 
 #[test]
@@ -456,7 +456,7 @@ fn a_v2_catalog_with_a_parameters_map_is_still_malformed() {
     let facts = prepared(None, None).facts;
     let entry = map(vec![("intrinsicClass", text("effect"))]);
     let bytes = encode_canonical_cbor(&map(vec![
-        ("apiVersion", text(TARGET_INTRINSICS_API_VERSION)),
+        ("apiVersion", text(SUPERSEDED_V2)),
         ("intrinsics", map(vec![(INTRINSIC, entry)])),
         ("parameters", declarations()),
         ("types", C::Map(Vec::new())),

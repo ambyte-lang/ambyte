@@ -81,7 +81,7 @@ fn effect_entry() -> V {
 /// The catalog document, as a mutable value so tests can corrupt one field.
 fn catalog_value() -> V {
     map(vec![
-        ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+        ("apiVersion", text("edict.target-profile.intrinsics/v3")),
         ("types", map(vec![("echo.dpo@1.OutgoingEdge", text(EDGE))])),
         (
             "intrinsics",
@@ -386,7 +386,7 @@ fn rule(base: i128, per_argument: &[i128]) -> V {
 }
 
 /// One corruption of an otherwise valid catalog, and the refusal it must cause.
-fn contract_mutations() -> [(&'static str, Mutation, TargetPureIntrinsicFailureKind); 12] {
+fn contract_mutations() -> [(&'static str, Mutation, TargetPureIntrinsicFailureKind); 13] {
     use TargetPureIntrinsicFailureKind as K;
     [
         (
@@ -475,6 +475,12 @@ fn contract_mutations() -> [(&'static str, Mutation, TargetPureIntrinsicFailureK
         (
             "v1 catalog without pure contracts",
             |v| *field_mut(v, "apiVersion") = text("edict.target-profile.intrinsics/v1"),
+            K::MalformedCatalog,
+        ),
+        (
+            // One catalog wire version (#374): `/v2` is superseded.
+            "v2 catalog",
+            |v| *field_mut(v, "apiVersion") = text("edict.target-profile.intrinsics/v2"),
             K::MalformedCatalog,
         ),
     ]

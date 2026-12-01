@@ -239,7 +239,6 @@ pub use target_intrinsics::{
     admit_target_effect_costs, admit_target_pure_intrinsics, digest_target_intrinsics_catalog,
     RequiredPureIntrinsic, TargetPureIntrinsicFact, TargetPureIntrinsicFailure,
     TargetPureIntrinsicFailureKind, TARGET_INTRINSICS_API_VERSION,
-    TARGET_INTRINSICS_EFFECT_COST_API_VERSION,
 };
 pub use target_ir::effect_costs::{
     TargetEffectCostFact, TargetEffectCostRule, TARGET_EFFECT_COST_MAX_DEPTH,
