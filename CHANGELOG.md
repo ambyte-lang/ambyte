@@ -17,9 +17,12 @@ versions still track specification maturity rather than a released product.
   `effect-intrinsic` rules are removed. A new contract pack,
   `fixtures/provider-contracts/catalog-v3-only-v1/`, carries that root and the
   Target IR's `? semanticBound`; it is the current pack. The previous current
-  pack, `effect-cost-catalog-v1`, is frozen at its bytes on
-  `design/ambyte-language` before this change, and a test pins every file of
-  the nine frozen packs by SHA-256. Every test catalog moves to `/v3`. No
+  pack, `effect-cost-catalog-v1`, is restored to and frozen at its first
+  published bytes (compiler `aa8c7cbf`, CDDL `ca33e999…`), undoing two
+  in-place rewrites; a test pins every file of the nine frozen packs at their
+  first publication. Publication convention: regenerate in place only before
+  publication or when regeneration reproduces the published bytes exactly;
+  any byte change to a published pack requires a new identity. Every test catalog moves to `/v3`. No
   Target IR golden changes.
 - Changed: under a bounded-read configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
@@ -33,14 +36,16 @@ versions still track specification maturity rather than a released product.
   `MissingPrice`), the last two not reachable from
   emission under `ambyte-tariff/2`. The in-domain program's Target IR bytes
   are unchanged (`echo-bounded-read` golden). The `semantic-bound` comment in
-  `docs/abi/edict-target-ir.cddl` states the new rule, so the current contract
-  pack (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated.
+  `docs/abi/edict-target-ir.cddl` states the new rule; it is published in the
+  new current pack `catalog-v3-only-v1`.
 - Added: lowering writes the typed read's bound `U` into the Target IR intent
   as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
   `units` (Echo ruling C008, Table 55), in the one current schema:
   `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
-  `target-ir-intent-common`, and the current contract pack
-  (`fixtures/provider-contracts/effect-cost-catalog-v1/`) is regenerated. Every
+  `target-ir-intent-common`, published in the current contract pack
+  (`fixtures/provider-contracts/catalog-v3-only-v1/`; it was first written
+  into `effect-cost-catalog-v1` in place, which is now restored to its first
+  publication). Every
   intent of a build whose selected configuration is the bounded-read kind
   and declares no `graphReads` must carry the field. A bound the calculation refuses fails lowering with the new
   `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no

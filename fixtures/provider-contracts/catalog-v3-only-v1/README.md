@@ -17,11 +17,15 @@ The pack coordinate remains `edict.provider-contract-pack.cddl@1` and the
 manifest API version remains `edict.provider-contract-pack/v1`. Consumers
 select the exact CDDL/manifest pair and verify its schema digest.
 
-This is a new pack identity, not an in-place regeneration: Echo pins the
-earlier pair by digest, so `effect-cost-catalog-v1` and every earlier pair are
-frozen, and `frozen_contract_packs_keep_their_bytes`
-(`crates/amblicit-provider-schema/tests/frozen_contract_packs.rs`) pins each
-of their files by SHA-256.
+This is a new pack identity, not an in-place regeneration. The convention:
+regenerate in place only before publication, or when regeneration reproduces
+the published bytes exactly; publication under a consumer-addressable
+identity freezes the payload and its digest-bearing manifest, and any byte
+change, including a CDDL comment, requires a new identity.
+`effect-cost-catalog-v1` is frozen at its first published bytes, and
+`frozen_contract_packs_keep_their_bytes`
+(`crates/amblicit-provider-schema/tests/frozen_contract_packs.rs`) pins every
+frozen pair by SHA-256.
 
 Run `cargo xtask provider-contract-pack --write` to regenerate this current
 pair. `cargo xtask provider-contract-pack --check` and `cargo xtask verify`

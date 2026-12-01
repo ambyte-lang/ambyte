@@ -254,7 +254,8 @@ pub(super) fn intent_semantic_bound(
         return Ok(None);
     }
     // D3's range is a validity condition of the program, checked first, on
-    // every read, before membership (C015 rule 3 and Table 56e): a read
+    // every read typed through C013 V2's two named-type cases, before
+    // membership (C015 rule 3 and Table 56e): a read
     // maximum outside `1..=67,108,864` refuses with `InvalidBound` even when
     // the program is also outside the domain, so it is never emitted
     // without a bound. It precedes arithmetic (C008), so an out-of-range `M`

@@ -94,8 +94,9 @@ no bound and the calculation is not run, as the owner decided proposal N2 on
 flyingrobots/echo#1097; the decision is one function in `emitted_bound`. For
 an intent that requires the field, presence follows the bound's domain (Echo
 ruling C015, which amends C012 rule 4). Emission first checks D3's range `1..=67,108,864`, the limit of
-Echo's read decoder, on every `echo.dpo@1.node-atom-read` step whose type the
-calculation resolves (C013 V2) to `Bytes` with `max` and no `min`. The range
+Echo's read decoder, on every `echo.dpo@1.node-atom-read` step typed through
+one of C013 V2's two named-type cases to `Bytes` with `max` and no `min`; only
+those reads are range-checked. The range
 is a validity condition of the program, not of membership (C015 rule 3 and
 Table 56e): a read maximum outside it refuses with `InvalidBound` and the
 detail `UnsupportedConstruct (OneRead)`, even for a program that is also

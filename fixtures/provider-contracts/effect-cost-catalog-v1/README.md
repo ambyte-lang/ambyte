@@ -58,9 +58,20 @@ provider artifact-schema registry refuses (`SchemaCompileFailed`), so no
 provider package carrying them could load. No consumer could depend on those
 bytes.
 
-This pair is frozen: the [catalog-v3-only publication](../catalog-v3-only-v1/README.md)
-replaced it as the current pair (issue #374), and
-`frozen_contract_packs_keep_their_bytes` pins its bytes.
+This pair is frozen at its first publication (compiler `aa8c7cbf`: CDDL
+SHA-256 `ca33e99928edf8e0eaebdd3032ca1782c07eb84fd9e733a138711d7fcb4e53b8`,
+manifest `6837fbf0b3fdc5ece9be31b5b4e1c4cb6017fa8dc002789c394691091c4ade96`),
+and `frozen_contract_packs_keep_their_bytes` pins those bytes. The
+[catalog-v3-only publication](../catalog-v3-only-v1/README.md) replaced it as
+the current pair (issue #374).
+
+Provenance of two in-place rewrites, made before the publication convention
+was written down: the semantic-bound emission (compiler `75f78f51`) rewrote
+this pair to CDDL `d04403e70991aa97d661e048f227452f2999bad591e0b3fe53e5dbffb598ab11`
+(adding `? semanticBound`), and an unmerged branch rewrote it again to
+`d77455470e0c5546b466bf0f646944e614c385fbe9472ef71694113ba315f0b7` (a comment).
+Each is reachable at its commit; their content is carried forward only by
+`catalog-v3-only-v1`.
 The typed-failures pair and every earlier pair remain byte-identical; tests
 reproduce the typed-failures pair from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl` and show that it

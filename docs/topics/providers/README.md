@@ -131,8 +131,19 @@ written out level by level to a depth limit of level 10, which effect-cost
 admission also enforces, so that the provider artifact-schema registry can load the root
 (see the [pack README](../../../fixtures/provider-contracts/effect-cost-catalog-v1/README.md)).
 Tests bind every root of the current pack through the registry, not only
-through direct CDDL validation, and `frozen_contract_packs_keep_their_bytes`
-pins every file of every frozen pair by SHA-256. The typed-failure pair
+through direct CDDL validation.
+
+**Publication convention.** Regenerate a pack in place only before
+publication, or when regeneration reproduces the published bytes exactly.
+Publication under a consumer-addressable identity freezes the payload and its
+digest-bearing manifest; any byte change, including a CDDL comment, requires a
+new identity. `frozen_contract_packs_keep_their_bytes` enforces this: it pins
+every CDDL and manifest file of every frozen pack by the SHA-256 of its first
+publication. `effect-cost-catalog-v1` is frozen at its first publication
+(compiler `aa8c7cbf`, CDDL `ca33e999…`, manifest `6837fbf0…`). It had been
+rewritten in place twice, to `d04403e7…` (compiler `75f78f51`) and
+`d7745547…` (an unmerged branch); those bytes stay reachable at their
+commits, and every later change lives in `catalog-v3-only-v1`. The typed-failure pair
 is frozen and reproduced from
 `fixtures/target-profile/pre-effect-cost-target-profile.cddl`. The prior
 [function-free v1 publication](../../../fixtures/provider-contracts/v1/),

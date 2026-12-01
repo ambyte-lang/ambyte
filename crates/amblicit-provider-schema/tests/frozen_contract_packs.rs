@@ -1,10 +1,18 @@
-//! Every frozen provider contract pack keeps its published bytes.
+//! Every frozen provider contract pack keeps its first published bytes.
 //!
-//! A frozen pack's CDDL and manifest are pinned by consumers by digest, so its
-//! bytes never change. The expected SHA-256 of each file is that of the file
-//! at compiler commit `75f78f51`, the base before the `/v3`-only publication
-//! (`git show 75f78f51:<path> | shasum -a 256`); none is a value this code
-//! produced. `effect-cost-catalog-v1` is frozen by that publication.
+//! The convention: regenerate a pack in place only before publication, or when
+//! regeneration reproduces the published bytes exactly. Publication under a
+//! consumer-addressable identity freezes the payload and its digest-bearing
+//! manifest; any byte change, including a CDDL comment, requires a new
+//! identity.
+//!
+//! The expected SHA-256 of each file is that of its first publication
+//! (`git show <commit>:<path> | shasum -a 256`), never a value this code
+//! produced. For every pack but one that is its bytes at compiler commit
+//! `75f78f51`. `effect-cost-catalog-v1` was first published at `aa8c7cbf`
+//! (CDDL `ca33e999…`, which Echo pins) and was then rewritten in place twice
+//! (`d04403e7…` at `75f78f51`, `d7745547…` on an unmerged branch); it is
+//! frozen at its first publication.
 #![allow(clippy::unwrap_used, reason = "test code fails loudly")]
 
 use std::fmt::Write as _;
@@ -25,12 +33,12 @@ const FROZEN: &[(&str, &[u8], &str)] = &[
     (
         "fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl",
         include_bytes!("../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"),
-        "d04403e70991aa97d661e048f227452f2999bad591e0b3fe53e5dbffb598ab11",
+        "ca33e99928edf8e0eaebdd3032ca1782c07eb84fd9e733a138711d7fcb4e53b8",
     ),
     (
         "fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json",
         include_bytes!("../../../fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json"),
-        "f38f4dfd322999ba35dd39c2faa662f6b1fe2d23910da722814e83781b9f3a95",
+        "6837fbf0b3fdc5ece9be31b5b4e1c4cb6017fa8dc002789c394691091c4ade96",
     ),
     (
         "fixtures/provider-contracts/function-preconditions-v1/edict-provider-contracts.cddl",
