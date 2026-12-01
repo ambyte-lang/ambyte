@@ -187,7 +187,7 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 | Part | Lines |
 | --- | --- |
 | Library (`src/*.rs`, `src/evaluator/`, `src/harness/`, `src/package/`) | 4,559 |
-| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,467, of which the review witnesses are 1,822 and the typed-atom tests 3,584 |
+| Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,534, of which the review witnesses are 1,822 and the typed-atom tests 3,651 |
 | Fixtures | 31 (corpus exporter), 98 and 56 (digest vectors), one 153 KB JSON line and the 21 KB retained package |
 
 _Table 6. Line counts after `cargo fmt`, with comments and doc comments, at the rule-P7 settlement change (flyingrobots/amblicit#396). Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
