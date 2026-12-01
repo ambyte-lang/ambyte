@@ -370,6 +370,7 @@ fn oversize_failure_settles_as_a_failure_and_does_not_abort_another_candidate() 
         context: admit(&read, published()),
         plan: read,
         keys: |_| BTreeSet::new(),
+        atom_reads: crate::harness::no_atom_reads,
     };
     let constant = program(
         "constant",
@@ -380,6 +381,7 @@ fn oversize_failure_settles_as_a_failure_and_does_not_abort_another_candidate() 
         context: admit(&constant, published()),
         plan: constant,
         keys: |_| BTreeSet::new(),
+        atom_reads: crate::harness::no_atom_reads,
     };
     let ingress = [
         Intent {
@@ -414,7 +416,8 @@ fn oversize_failure_settles_as_a_failure_and_does_not_abort_another_candidate() 
         8,
         CompletionOrder::Ingress,
         &mut with_atoms,
-    );
+    )
+    .expect("distinct ingress sequences");
     let decisions: BTreeMap<u64, Decision> =
         [(0, Decision::Failed), (1, Decision::Committed)].into();
     let statuses: BTreeMap<u64, Status> = [(0, Status::Failed), (1, Status::Committed)].into();

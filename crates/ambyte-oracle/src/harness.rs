@@ -14,19 +14,23 @@
 //! The D1 freeze is enforced by `run_tick`'s signature: it borrows the candidates as `&[Intent]` for the whole
 //! call and takes the store as `&mut MemoryStore`, so nothing can add a candidate or move the parent while
 //! the tick evaluates.
+//!
+//! Under the typed-atom profile an operation's atom-read declarations cover its atom dependencies (rule P7):
+//! they are checked at settlement only and reserve nothing, and the uncovered atom dependencies of every
+//! complete observation are reported beside the decisions.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 mod atoms;
 mod settle;
 
-use settle::settle;
+use settle::{settle, uncovered_atoms};
 
-use crate::atom::TypedAddress;
+use crate::atom::{NodeId, TypedAddress, WarpId};
 use crate::context::{AdmittedContext, Invocation};
 use crate::fault::{self, Fault};
 use crate::ir::{ArithOp, CmpOp, IntTy, Program, Ty, Value};
-use crate::observation::{Observation, Outcome};
+use crate::observation::{Observation, Outcome, ReadDep};
 use crate::ports::{AtomRead, Basis, BasisId, Intrinsic, IntrinsicFailure, Intrinsics, SlotRead};
 use crate::profile::Profile;
 use crate::schedule::Standard;
@@ -169,9 +173,25 @@ fn checked<T>(
 }
 
 /// Conflict keys computed from an invocation's arguments: ownership domains.
+///
+/// Contract: deterministic and side-effect-free, a function of the arguments alone. The tick calls it only
+/// for a fresh candidate (the stale check comes first, Table 8, D2) and may call it more than once; a key
+/// function that is not pure can make results depend on those calls.
 pub type KeyFn = fn(&BTreeMap<String, Value>) -> BTreeSet<String>;
 
-/// An admitted operation with its compiled key function.
+/// Atom-read declarations computed from an invocation's arguments: the (warp, node) pairs its atom
+/// dependencies may fall under (specification rule P7). They are checked by coverage only and reserve nothing.
+///
+/// Contract: as for [`KeyFn`], deterministic and side-effect-free.
+pub type AtomReadsFn = fn(&BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)>;
+
+/// The declaration function of an operation that declares no atom reads.
+#[must_use]
+pub fn no_atom_reads(_args: &BTreeMap<String, Value>) -> BTreeSet<(WarpId, NodeId)> {
+    BTreeSet::new()
+}
+
+/// An admitted operation with its compiled key function and its atom-read declarations.
 #[derive(Clone, Debug)]
 pub struct Operation {
     /// The plan.
@@ -180,6 +200,8 @@ pub struct Operation {
     pub context: AdmittedContext,
     /// The key function.
     pub keys: KeyFn,
+    /// The atom-read declarations (typed-atom profile, rule P7); [`no_atom_reads`] for none.
+    pub atom_reads: AtomReadsFn,
 }
 
 /// An invocation recorded at ingress.
@@ -258,6 +280,10 @@ pub struct TickReport {
     pub decisions: BTreeMap<u64, Decision>,
     /// Observations by ingress sequence. An evaluation performed keeps its observation (W3).
     pub observations: BTreeMap<u64, Observation>,
+    /// Coverage evidence by ingress sequence (typed-atom profile, rule P7): the atom dependencies of a
+    /// complete observation that no atom-read declaration covers, in the observation's order. Host evidence
+    /// beside the decision, outside the observation and its digest; a candidate with none has no entry.
+    pub uncovered: BTreeMap<u64, Vec<ReadDep>>,
 }
 
 /// An evaluator the tick calls for each selected intent.
@@ -283,7 +309,26 @@ pub fn default_evaluate(
     ))
 }
 
+/// A tick the reference harness refuses before evaluating anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickError {
+    /// Two candidates share this ingress sequence number and at least one candidate of the tick is a
+    /// typed-atom operation. The report is keyed by sequence number, and rule P7 binds a declaration to the
+    /// candidate that produced the observation, so the harness requires distinct sequences for such a tick.
+    /// A precondition of this harness, not a rule of the language.
+    DuplicateSequence {
+        /// The repeated sequence number.
+        sequence: u64,
+    },
+}
+
 /// Run one tick over the recorded ingress. `status` is updated in place.
+///
+/// # Errors
+///
+/// [`TickError::DuplicateSequence`] when two candidates share a sequence number and at least one candidate
+/// is a typed-atom operation; nothing is evaluated and `status` is not changed. An all-first-profile tick
+/// keeps the documented duplicate-sequence behaviour (specification Table 11).
 pub fn run_tick(
     store: &mut MemoryStore,
     ingress: &[Intent<'_>],
@@ -291,82 +336,65 @@ pub fn run_tick(
     capacity: u64,
     order: CompletionOrder,
     evaluator: &mut EvaluateFn<'_>,
-) -> TickReport {
-    let basis = store.basis();
-    let mut decisions = BTreeMap::new();
-    let mut held = BTreeSet::new();
-    let mut selected = Vec::new();
-    for intent in ingress {
-        if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
-            continue;
-        }
-        // N2: exact-basis validity is checked before the candidate reserves keys or competes for capacity.
-        // Every candidate is checked against the one frozen parent; nothing settles until the tick ends (N1).
-        let keys = (intent.op.keys)(&intent.invocation.args);
-        if intent.invocation.basis != store.parent {
-            status.insert(intent.seq, Status::RefusedStale);
-            decisions.insert(intent.seq, Decision::RefusedStale);
-        } else if any_overlap(&held, &keys) {
-            decisions.insert(intent.seq, Decision::DeferredKeys);
-        } else {
-            held.extend(keys);
-            selected.push(intent);
+) -> Result<TickReport, TickError> {
+    if ingress.iter().any(|i| typed_atoms(i.op)) {
+        let mut seen = BTreeSet::new();
+        if let Some(dup) = ingress.iter().find(|i| !seen.insert(i.seq)) {
+            return Err(TickError::DuplicateSequence { sequence: dup.seq });
         }
     }
+    let basis = store.basis();
+    let mut decisions = BTreeMap::new();
+    let selected = select(store.parent, ingress, status, &mut decisions);
     let mut finishing = selected.clone();
     if order == CompletionOrder::Reversed {
         finishing.reverse();
     }
-    let mut observations = BTreeMap::new();
+    let mut evaluated = Vec::new();
     for intent in &finishing {
         match evaluator(intent, &basis) {
-            Ok(obs) => {
-                observations.insert(intent.seq, obs);
-            }
+            Ok(obs) => evaluated.push((*intent, obs)),
             Err(InfrastructureFault) => {
                 decisions.insert(intent.seq, Decision::Void);
             }
         }
     }
+    let report = Reported::of(evaluated);
     let settle_order = if fault::active(Fault::CapacityByCompletion) {
         &finishing
     } else {
         &selected
     };
+    let candidates: Vec<Candidate<'_>> = settle_order
+        .iter()
+        .map(|i| Candidate::new(i, &report.observations))
+        .collect();
     // O10: an invariant violation aborts the whole settlement. Each violating intent is refused terminally;
     // every other evaluated candidate settles nothing and stays pending, keeping its observation.
-    if settle_order.iter().any(|i| {
-        observations
-            .get(&i.seq)
-            .is_some_and(|o| matches!(o.outcome(), Outcome::Violation(_)))
-    }) {
-        for intent in settle_order {
-            let Some(obs) = observations.get(&intent.seq) else {
-                continue;
-            };
-            if matches!(obs.outcome(), Outcome::Violation(_)) {
-                status.insert(intent.seq, Status::RefusedViolation);
-                decisions.insert(intent.seq, Decision::RefusedViolation);
+    let violates = |o: &Observation| matches!(o.outcome(), Outcome::Violation(_));
+    if candidates
+        .iter()
+        .any(|c| c.observation.is_some_and(violates))
+    {
+        for c in &candidates {
+            let Some(obs) = c.observation else { continue };
+            if violates(obs) {
+                status.insert(c.seq, Status::RefusedViolation);
+                decisions.insert(c.seq, Decision::RefusedViolation);
             } else {
-                decisions.insert(intent.seq, Decision::Aborted);
+                decisions.insert(c.seq, Decision::Aborted);
             }
         }
-        return TickReport {
-            decisions,
-            observations,
-        };
+        return Ok(report.with(decisions));
     }
     let mut remaining = capacity;
     let mut writes = Vec::new();
     let mut committed = Vec::new();
-    for intent in settle_order {
-        let Some(obs) = observations.get(&intent.seq) else {
-            continue;
-        };
-        let keys = (intent.op.keys)(&intent.invocation.args);
-        let (decision, terminal) = settle(obs, &keys, &mut remaining);
+    for c in &candidates {
+        let Some(obs) = c.observation else { continue };
+        let (decision, terminal) = settle(obs, &c.keys, c.declared.as_ref(), &mut remaining);
         if decision == Decision::Committed {
-            committed.push(intent.seq);
+            committed.push(c.seq);
             writes.extend(
                 obs.proposal()
                     .iter()
@@ -374,9 +402,9 @@ pub fn run_tick(
             );
         }
         if let Some(t) = terminal {
-            status.insert(intent.seq, t);
+            status.insert(c.seq, t);
         }
-        decisions.insert(intent.seq, decision);
+        decisions.insert(c.seq, decision);
     }
     // O11: every commit is receipt-bearing and advances the parent, with or without effects. The parent
     // identity never wraps or saturates: at the last identity no commit is possible, so the settlement is
@@ -392,10 +420,105 @@ pub fn run_tick(
             }
         }
     }
-    TickReport {
-        decisions,
-        observations,
+    Ok(report.with(decisions))
+}
+
+/// The selection phase (D2, D3, D7): considers the pending intents in ingress order, refusing a stale one
+/// before its keys are derived, deferring one whose keys overlap a held key, and selecting the rest.
+fn select<'i, 'o>(
+    parent: BasisId,
+    ingress: &'i [Intent<'o>],
+    status: &mut BTreeMap<u64, Status>,
+    decisions: &mut BTreeMap<u64, Decision>,
+) -> Vec<&'i Intent<'o>> {
+    let mut held = BTreeSet::new();
+    let mut selected = Vec::new();
+    for intent in ingress {
+        if *status.entry(intent.seq).or_insert(Status::Pending) != Status::Pending {
+            continue;
+        }
+        // N2 (D2, D7): the basis is checked before keys are derived; nothing settles until the tick ends (N1).
+        if intent.invocation.basis != parent {
+            status.insert(intent.seq, Status::RefusedStale);
+            decisions.insert(intent.seq, Decision::RefusedStale);
+            continue;
+        }
+        let keys = (intent.op.keys)(&intent.invocation.args);
+        if any_overlap(&held, &keys) {
+            decisions.insert(intent.seq, Decision::DeferredKeys);
+        } else {
+            held.extend(keys);
+            selected.push(intent);
+        }
     }
+    selected
+}
+
+/// What settlement uses about one candidate: its sequence number, slot keys, atom-read declarations (a
+/// typed-atom candidate only) and the observation recorded under its sequence number. A tick with a
+/// typed-atom candidate has distinct sequences (`TickError::DuplicateSequence`), so a typed-atom candidate's
+/// observation is its own. For an all-first-profile tick that repeats a sequence number, a candidate is
+/// settled against the surviving observation with its own keys (the documented gap, Table 11).
+struct Candidate<'r> {
+    seq: u64,
+    keys: BTreeSet<String>,
+    declared: Option<BTreeSet<(WarpId, NodeId)>>,
+    observation: Option<&'r Observation>,
+}
+
+impl<'r> Candidate<'r> {
+    fn new(intent: &Intent<'_>, observations: &'r BTreeMap<u64, Observation>) -> Self {
+        Candidate {
+            seq: intent.seq,
+            keys: (intent.op.keys)(&intent.invocation.args),
+            declared: typed_atoms(intent.op)
+                .then(|| (intent.op.atom_reads)(&intent.invocation.args)),
+            observation: observations.get(&intent.seq),
+        }
+    }
+}
+
+/// The report's observations and coverage evidence, by sequence number. In an all-first-profile tick a later
+/// evaluation under a repeated sequence number replaces an earlier one (Table 11).
+struct Reported {
+    observations: BTreeMap<u64, Observation>,
+    uncovered: BTreeMap<u64, Vec<ReadDep>>,
+}
+
+impl Reported {
+    /// Record each evaluation in completion order. Coverage evidence (rule P7) is computed for each complete
+    /// observation of a typed-atom candidate, against its declarations.
+    fn of(evaluated: Vec<(&Intent<'_>, Observation)>) -> Self {
+        let mut observations = BTreeMap::new();
+        let mut uncovered = BTreeMap::new();
+        for (intent, obs) in evaluated {
+            if typed_atoms(intent.op) {
+                let declared = (intent.op.atom_reads)(&intent.invocation.args);
+                let missing = uncovered_atoms(&obs, Some(&declared));
+                if !missing.is_empty() {
+                    uncovered.insert(intent.seq, missing);
+                }
+            }
+            observations.insert(intent.seq, obs);
+        }
+        Reported {
+            observations,
+            uncovered,
+        }
+    }
+
+    fn with(self, decisions: BTreeMap<u64, Decision>) -> TickReport {
+        TickReport {
+            decisions,
+            observations: self.observations,
+            uncovered: self.uncovered,
+        }
+    }
+}
+
+/// Whether an operation's context pins the typed-atom profile, whose host rules include rule P7.
+fn typed_atoms(op: &Operation) -> bool {
+    Profile::of(op.context.semantic_versions()) == Ok(Profile::TypedAtoms)
 }
 
 /// A defect in a pair of key functions (Listing 3, Table 11).
@@ -435,9 +558,31 @@ pub fn overlaps(a: &str, b: &str) -> bool {
     covers(a, b) || covers(b, a)
 }
 
-/// Check key soundness on one witness pair by evaluating both against one basis.
-#[must_use]
-pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec<KeyDefect> {
+/// A pair given to [`key_soundness`] holds an operation that is not of the first profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotFirstProfile {
+    /// `'A'` or `'B'`: the first side whose context does not pin the first profile.
+    pub side: char,
+}
+
+/// Check key soundness (L3) on one witness pair by evaluating both against one basis.
+///
+/// L3 is stated for the first profile only; the typed-atom profile claims no conflict-key property
+/// (specification Table 1b, rule P7).
+///
+/// # Errors
+///
+/// [`NotFirstProfile`] when either side's context does not pin the first profile; nothing is evaluated.
+pub fn key_soundness(
+    a: &Intent<'_>,
+    b: &Intent<'_>,
+    basis: &MemoryBasis,
+) -> Result<Vec<KeyDefect>, NotFirstProfile> {
+    for (side, intent) in [('A', a), ('B', b)] {
+        if Profile::of(intent.op.context.semantic_versions()) != Ok(Profile::First) {
+            return Err(NotFirstProfile { side });
+        }
+    }
     let mut defects = Vec::new();
     let mut sides = Vec::new();
     for (side, intent) in [('A', a), ('B', b)] {
@@ -451,20 +596,13 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
                 0,
             )
         });
+        // A first-profile observation has slot dependencies only.
         let reads: BTreeSet<String> = obs.reads().iter().map(atoms::key_text).collect();
         let writes: BTreeSet<String> = obs.proposal().iter().map(|e| e.target.clone()).collect();
-        let atom_reads = obs
-            .reads()
-            .iter()
-            .filter(|d| d.slot().is_none())
-            .map(atoms::key_text);
         let outside: Vec<String> = reads
             .union(&writes)
             .filter(|s| !keys.iter().any(|k| covers(k, s)))
             .cloned()
-            .chain(atom_reads)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
             .collect();
         if !outside.is_empty() {
             defects.push(KeyDefect::OutsideKeys {
@@ -480,5 +618,5 @@ pub fn key_soundness(a: &Intent<'_>, b: &Intent<'_>, basis: &MemoryBasis) -> Vec
             defects.push(KeyDefect::DisjointKeysInterfere);
         }
     }
-    defects
+    Ok(defects)
 }

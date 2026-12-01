@@ -85,6 +85,7 @@ pub(super) fn operation(plan: Program, keys: KeyFn) -> Operation {
         plan,
         context,
         keys,
+        atom_reads: crate::harness::no_atom_reads,
     }
 }
 
@@ -105,6 +106,7 @@ pub(super) fn tick(
         CompletionOrder::Ingress,
         &mut default_evaluate,
     )
+    .expect("distinct ingress sequences")
     .decisions
 }
 

@@ -11,6 +11,7 @@
 //! mutant test can require that one named assertion, and no other, catches it.
 
 mod capability;
+mod coverage;
 mod mutants;
 mod pricing;
 mod representation;

@@ -35,6 +35,7 @@ fn op(plan: Program, keys: crate::harness::KeyFn) -> Operation {
         plan,
         context,
         keys,
+        atom_reads: crate::harness::no_atom_reads,
     }
 }
 
@@ -115,7 +116,8 @@ pub(crate) fn w6_write_only_keys_are_rejected() -> Result<(), String> {
         &intent(0, &a, &[], 0),
         &intent(1, &b, &[], 0),
         &xy_store().basis(),
-    );
+    )
+    .map_err(|e| format!("{e:?}"))?;
     let expected = vec![
         KeyDefect::OutsideKeys {
             side: 'A',
@@ -142,7 +144,8 @@ pub(crate) fn w6_covering_keys_are_accepted() -> Result<(), String> {
         &intent(0, &a, &[], 0),
         &intent(1, &b, &[], 0),
         &xy_store().basis(),
-    );
+    )
+    .map_err(|e| format!("{e:?}"))?;
     ensure(
         defects.is_empty(),
         &format!("covering keys: got {defects:?}"),
@@ -164,7 +167,8 @@ pub(crate) fn w6_covering_keys_serialise_and_the_retry_fails_its_guard() -> Resu
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t1.decisions == decisions(&[(0, Decision::Committed), (1, Decision::DeferredKeys)]),
         &format!("tick 1: {:?}", t1.decisions),
@@ -176,7 +180,8 @@ pub(crate) fn w6_covering_keys_serialise_and_the_retry_fails_its_guard() -> Resu
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t2.decisions == decisions(&[(1, Decision::RefusedStale)]),
         &format!("tick 2: {:?}", t2.decisions),
@@ -189,7 +194,8 @@ pub(crate) fn w6_covering_keys_serialise_and_the_retry_fails_its_guard() -> Resu
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t3.decisions == decisions(&[(2, Decision::Failed)]),
         &format!("tick 3: {:?}", t3.decisions),
@@ -255,7 +261,8 @@ fn w7_three_events(order: CompletionOrder) -> Result<(), String> {
         CAPACITY,
         order,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t1.observations.len() == 2,
         &format!("(i) {order:?}: both evaluated: {}", t1.observations.len()),
@@ -273,7 +280,8 @@ fn w7_three_events(order: CompletionOrder) -> Result<(), String> {
         CAPACITY,
         order,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t2.decisions == decisions(&[(1, Decision::RefusedStale)])
             && status.get(&1) == Some(&Status::RefusedStale),
@@ -288,7 +296,8 @@ fn w7_three_events(order: CompletionOrder) -> Result<(), String> {
         CAPACITY,
         order,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t3.decisions == decisions(&[(2, Decision::Committed)]),
         &format!("(iii) {order:?}: {:?}", t3.decisions),
@@ -358,6 +367,7 @@ pub(crate) fn w8_second_edit_is_refused_stale_when_next_considered() -> Result<(
             CompletionOrder::Ingress,
             &mut default_evaluate,
         )
+        .expect("distinct ingress sequences")
         .decisions
     };
     let ticks = [tick(), tick(), tick()];
@@ -404,7 +414,8 @@ pub(crate) fn duplicate_target_is_refused_at_settlement() -> Result<(), String> 
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == decisions(&[(0, Decision::RefusedDuplicateTarget("X".to_owned()))]),
         &format!("{:?}", r.decisions),
@@ -432,7 +443,8 @@ pub(crate) fn infrastructure_fault_voids_the_attempt() -> Result<(), String> {
         CAPACITY,
         CompletionOrder::Ingress,
         &mut crash,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == decisions(&[(0, Decision::Void)]) && r.observations.is_empty(),
         &format!("{r:?}"),
@@ -458,7 +470,8 @@ pub(crate) fn capacity_deferral_keeps_the_observation() -> Result<(), String> {
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     let kept = r.observations.get(&1).map(crate::Observation::charge);
     ensure(
         kept == Some(640),
@@ -479,7 +492,8 @@ fn n1_both_fit(order: CompletionOrder) -> Result<(), String> {
         CAPACITY,
         order,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     // both evaluated against S, both commit (40 + 40 <= 128), neither refused stale by the other's acceptance
     ensure(
         t1.observations.len() == 2,
@@ -520,7 +534,8 @@ pub(crate) fn n2_stale_candidate_is_refused_before_key_contention() -> Result<()
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     let second = vec![
         intent(2, &edit, &t("three"), 1),
         intent(1, &edit, &t("two"), 0),
@@ -532,7 +547,8 @@ pub(crate) fn n2_stale_candidate_is_refused_before_key_contention() -> Result<()
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == decisions(&[(1, Decision::RefusedStale), (2, Decision::Committed)]),
         &format!("N2: {:?}", r.decisions),
@@ -552,7 +568,8 @@ pub(crate) fn n3_separate_writes_to_one_target_are_a_key_conflict() -> Result<()
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == decisions(&[(0, Decision::Committed), (1, Decision::DeferredKeys)]),
         &format!("N3: {:?}", r.decisions),
@@ -597,7 +614,8 @@ pub(crate) fn ancestor_and_descendant_keys_conflict_either_way() -> Result<(), S
             CAPACITY,
             CompletionOrder::Ingress,
             &mut default_evaluate,
-        );
+        )
+        .expect("distinct ingress sequences");
         ensure(
             r.decisions.get(&1) == Some(&Decision::DeferredKeys),
             &format!("ancestor/descendant: {:?}", r.decisions),
@@ -619,7 +637,8 @@ pub(crate) fn n2_stale_candidate_before_fresh_does_not_block_key() -> Result<(),
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     let second = vec![
         intent(1, &edit, &t("two"), 0),
         intent(2, &edit, &t("three"), 1),
@@ -631,7 +650,8 @@ pub(crate) fn n2_stale_candidate_before_fresh_does_not_block_key() -> Result<(),
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r.decisions == decisions(&[(1, Decision::RefusedStale), (2, Decision::Committed)]),
         &format!("N2 [stale, fresh]: {:?}", r.decisions),
@@ -654,7 +674,8 @@ pub(crate) fn l4_refused_and_void_ticks_leave_store_unchanged() -> Result<(), St
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r1.decisions == decisions(&[(0, Decision::RefusedDuplicateTarget("X".to_owned()))])
             && store == before,
@@ -668,7 +689,8 @@ pub(crate) fn l4_refused_and_void_ticks_leave_store_unchanged() -> Result<(), St
         CAPACITY,
         CompletionOrder::Ingress,
         &mut crash,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         r2.decisions == decisions(&[(1, Decision::Void)]) && store == before,
         "void tick must leave store unchanged",
@@ -691,7 +713,8 @@ pub(crate) fn w3_resubmitted_intent_against_new_basis_succeeds() -> Result<(), S
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     run_tick(
         &mut store,
         &first,
@@ -699,7 +722,8 @@ pub(crate) fn w3_resubmitted_intent_against_new_basis_succeeds() -> Result<(), S
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     // Re-include terminally refused intent 1 alongside a new intent 2 against the new basis 1.
     let retry = vec![
         intent(1, &edit, &t("two"), 0),
@@ -712,7 +736,8 @@ pub(crate) fn w3_resubmitted_intent_against_new_basis_succeeds() -> Result<(), S
         CAPACITY,
         CompletionOrder::Ingress,
         &mut default_evaluate,
-    );
+    )
+    .expect("distinct ingress sequences");
     ensure(
         t3.decisions == decisions(&[(2, Decision::Committed)])
             && status.get(&1) == Some(&Status::RefusedStale)
