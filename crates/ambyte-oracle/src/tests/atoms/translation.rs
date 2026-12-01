@@ -1,9 +1,11 @@
 //! The narrow translator, run on the real retained package.
 //!
-//! The fixture `fixtures/node-atom-read/single-executable-operation-package.hex` is Echo's retained file,
-//! copied unchanged from `crates/warp-core/tests/fixtures/edict-node-read/` at Echo `d35b68a2` (the file is
-//! the same at Echo `089c849f`). Echo's fixture README records that the package was produced by the public
-//! compiler at [`COMPILER_COMMIT`] with Echo's ordered publication at [`ECHO_PUBLICATION_COMMIT`].
+//! The fixture `fixtures/node-atom-read/single-executable-operation-package.hex` is Echo's retained
+//! eleven-field file, copied unchanged from `crates/warp-core/tests/fixtures/edict-node-read/` at Echo
+//! `dd8e2af1` (flyingrobots/echo#1052). Echo's fixture README records that its sources were produced by the
+//! public compiler at [`COMPILER_COMMIT`] with Echo's ordered publication at [`ECHO_PUBLICATION_COMMIT`],
+//! and that Echo's lowerer and verifier rebuilt the package with the target IR of compiler commit
+//! `fe87531d`. `ten-field-package.hex` is the superseded package, kept only to show it is refused.
 //!
 //! Oracle: the expected plan and metadata were read by hand from an independent dump of the package (a
 //! separate CBOR reader), not from the translator's output. The package pin is Echo's own recorded pin.
@@ -18,19 +20,20 @@ use crate::context::{AdmissionError, AdmittedContext};
 use crate::ir::{CmpOp, Op, Site, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::package::{
-    package_digest, translate, ArtifactVersions, CborError, DeclaredCeilings, Event, GuardSite,
-    Origin, Parameter, ReadSite, TranslateError, Translation,
+    decode, encode, package_digest, translate, ArtifactVersions, BoundField, CarriedBound, Cbor,
+    CborError, ClaimedBound, DeclaredCeilings, Event, GuardSite, Origin, Parameter, ReadSite,
+    Refusal, TranslateError, Translation,
 };
 use crate::tariff::Tariff;
 use crate::tests::{invocation, n, occ, program, region, step};
 
 const PACKAGE_HEX: &str =
     include_str!("../fixtures/node-atom-read/single-executable-operation-package.hex");
-/// SHA-256 of the 10,473 package bytes. (The hex file itself, 20,947 bytes with its newline, has SHA-256
-/// `9887939fea829a9188b36759f114eec4dfe089d9bf8c085988a7ef29770f6d1c`.)
-const PACKAGE_SHA256: &str = "afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284";
+/// SHA-256 of the 10,572 package bytes. (The hex file itself, 21,145 bytes with its newline, has SHA-256
+/// `48bbbb2b8b5336e806866b64fbac6e3cf237fe1343844bca1e7c33786544529a`.)
+const PACKAGE_SHA256: &str = "a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84";
 /// Echo's pin for this package: its `echo.operation-package/v1` domain-framed digest.
-const PACKAGE_PIN: &str = "a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109";
+const PACKAGE_PIN: &str = "8daf204e17c3dfd695043d009f15222aea2b3063164f867b9b5a22003ad7e4ed";
 /// The compiler commit that produced the package, from Echo's fixture README.
 pub(crate) const COMPILER_COMMIT: &str = "2405a550e93e1e97fff640caa44bbd0f65ffff3c";
 /// The Echo commit of the ordered publication the package was built with, from the same README.
@@ -93,7 +96,7 @@ fn fixture_is_the_pinned_package() {
             hex(sha).as_str(),
             hex(package_digest(&bytes)).as_str()
         ),
-        (10_473, PACKAGE_SHA256, PACKAGE_PIN)
+        (10_572, PACKAGE_SHA256, PACKAGE_PIN)
     );
     assert_eq!(
         (COMPILER_COMMIT.len(), ECHO_PUBLICATION_COMMIT.len()),
@@ -367,7 +370,7 @@ fn refuses_bytes_that_are_not_the_package() {
     );
 }
 
-/// Sweep over a single-byte change at every seventh offset of the package (1,497 offsets; every offset
+/// Sweep over a single-byte change at every seventh offset of the package (1,511 offsets; every offset
 /// takes ten seconds in a debug build). Under the retained pin each change is refused: the pin binds every
 /// byte. Pinned again under its own digest, a change is refused or translated and never panics; changes in
 /// the parts the translator does not read are translated, which is what the pin is for.
@@ -385,7 +388,7 @@ fn single_byte_changes_are_refused_under_the_retained_pin() {
     }
     assert_eq!(
         (swept, stale),
-        (1_497, 1_497),
+        (1_511, 1_511),
         "a changed package passed the retained pin"
     );
     assert!(
@@ -407,5 +410,324 @@ fn no_prefix_of_the_package_translates() {
             )
         })
         .count();
-    assert_eq!((prefixes.len(), refused), (1_497, 1_497));
+    assert_eq!((prefixes.len(), refused), (1_511, 1_511));
+}
+
+// The bound fields of the eleven-field package (Echo rulings C008 and C015, amendment A1).
+
+const TEN_FIELD_HEX: &str = include_str!("../fixtures/node-atom-read/ten-field-package.hex");
+/// The bound the retained package carries in both fields: `units` 1,048,584 under `ambyte-tariff/2`.
+const CLAIMED_U: u64 = 1_048_584;
+
+fn from_hex(digits: &str) -> Vec<u8> {
+    digits
+        .trim()
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).expect("hex"), 16).expect("hex"))
+        .collect()
+}
+
+fn map_mut(item: &mut Cbor) -> &mut Vec<(String, Cbor)> {
+    match item {
+        Cbor::Map(entries) => entries,
+        other => panic!("not a map: {other:?}"),
+    }
+}
+
+fn field_mut<'a>(item: &'a mut Cbor, key: &str) -> &'a mut Cbor {
+    map_mut(item)
+        .iter_mut()
+        .find_map(|(k, v)| (k == key).then_some(v))
+        .unwrap_or_else(|| panic!("no field {key}"))
+}
+
+/// Decode the CBOR embedded in the byte-string field `key`, edit it, and embed it again.
+fn edit_embedded(item: &mut Cbor, key: &str, edit: impl FnOnce(&mut Cbor)) {
+    let Cbor::Bytes(bytes) = field_mut(item, key) else {
+        panic!("{key} is not embedded");
+    };
+    let mut inner = decode(bytes).expect("embedded CBOR");
+    edit(&mut inner);
+    *bytes = encode(&inner);
+}
+
+/// The one target IR intent of a decoded package.
+fn edit_intent(package: &mut Cbor, edit: impl FnOnce(&mut Cbor)) {
+    edit_embedded(package, "program", |program| {
+        edit_embedded(program, "target_ir_artifact", |target| {
+            let intents = map_mut(field_mut(target, "intents"));
+            assert_eq!(intents.len(), 1, "one intent");
+            edit(&mut intents[0].1);
+        });
+    });
+}
+
+/// The retained package, decoded, edited and encoded again canonically.
+fn rebuilt(edit: impl FnOnce(&mut Cbor)) -> Vec<u8> {
+    let mut root = decode(&package()).expect("the package decodes");
+    edit(&mut root);
+    encode(&root)
+}
+
+fn bound_item(units: u64, tariff: &str) -> Cbor {
+    Cbor::Map(vec![
+        ("units".to_owned(), Cbor::Uint(units)),
+        ("tariff".to_owned(), Cbor::Text(tariff.to_owned())),
+    ])
+}
+
+fn carried(units: u64) -> CarriedBound {
+    CarriedBound {
+        units,
+        tariff: "ambyte-tariff/2".to_owned(),
+    }
+}
+
+/// Translate under the bytes' own digest, so a refusal is the construct's and not a stale pin's.
+fn repinned(bytes: &[u8]) -> Result<Translation, TranslateError> {
+    translate(bytes, package_digest(bytes))
+}
+
+#[test]
+fn the_test_encoder_reproduces_the_retained_bytes() {
+    assert_eq!(rebuilt(|_| {}), package());
+}
+
+#[test]
+fn retained_package_carries_the_bound_the_oracle_computes() {
+    let translation = retained();
+    assert_eq!(
+        translation.claimed_bound,
+        ClaimedBound {
+            package: carried(CLAIMED_U),
+            target_ir: carried(CLAIMED_U),
+        }
+    );
+    let report = translation.bound_report(&published()).expect("bounded");
+    assert_eq!(
+        (report.computed, report.differences,),
+        (carried(1_048_584), vec![])
+    );
+}
+
+/// A package whose claimed bound differs from the oracle's: the oracle keeps its own `U` and reports each
+/// differing field. Calibrated against a mutant that copies the claim (see the pull request).
+#[test]
+fn supplied_bound_cannot_change_the_calculated_bound() {
+    let report = |bytes: &[u8]| {
+        repinned(bytes)
+            .expect("translates")
+            .bound_report(&published())
+            .expect("bounded")
+    };
+    let package_only = |units| {
+        rebuilt(|root| *field_mut(root, "semantic_bound") = bound_item(units, "ambyte-tariff/2"))
+    };
+    let target_only = rebuilt(|root| {
+        edit_intent(root, |intent| {
+            *field_mut(intent, "semanticBound") = bound_item(CLAIMED_U - 1, "ambyte-tariff/2");
+        });
+    });
+    let cases = [
+        (package_only(CLAIMED_U + 1), vec![BoundField::Package]),
+        (package_only(0), vec![BoundField::Package]),
+        (package_only(u64::MAX), vec![BoundField::Package]),
+        (target_only, vec![BoundField::TargetIr]),
+    ];
+    for (bytes, differs) in cases {
+        let report = report(&bytes);
+        assert_eq!(
+            (report.agrees(), report.computed, report.differences),
+            (false, carried(1_048_584), differs)
+        );
+    }
+}
+
+fn names(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn refused(refusal: Refusal) -> Result<Translation, TranslateError> {
+    Err(TranslateError::Refused(refusal))
+}
+
+fn field_set(
+    map: &str,
+    missing: &[&str],
+    extra: &[&str],
+    found: usize,
+    expected: usize,
+) -> Refusal {
+    Refusal::FieldSet {
+        map: map.to_owned(),
+        missing: names(missing),
+        extra: names(extra),
+        found,
+        expected,
+    }
+}
+
+#[test]
+fn the_superseded_ten_field_package_is_refused() {
+    assert_eq!(
+        repinned(&from_hex(TEN_FIELD_HEX)),
+        refused(field_set("package", &["semantic_bound"], &[], 10, 11))
+    );
+}
+
+#[test]
+fn a_package_carrying_only_one_bound_field_is_refused() {
+    let without_package = rebuilt(|root| map_mut(root).retain(|(k, _)| k != "semantic_bound"));
+    let without_target = rebuilt(|root| {
+        edit_intent(root, |intent| {
+            map_mut(intent).retain(|(k, _)| k != "semanticBound");
+        });
+    });
+    let with_extra = rebuilt(|root| map_mut(root).push((n("unknown_field"), Cbor::Uint(0))));
+    assert_eq!(
+        [
+            repinned(&without_package),
+            repinned(&without_target),
+            repinned(&with_extra)
+        ],
+        [
+            refused(field_set("package", &["semantic_bound"], &[], 10, 11)),
+            refused(field_set("target intent", &["semanticBound"], &[], 8, 9)),
+            refused(field_set("package", &[], &["unknown_field"], 12, 11)),
+        ]
+    );
+}
+
+#[test]
+fn a_bound_field_with_another_tariff_or_shape_is_refused() {
+    let in_package = |bound: Cbor| rebuilt(|root| *field_mut(root, "semantic_bound") = bound);
+    let in_target = |bound: Cbor| {
+        rebuilt(|root| edit_intent(root, |intent| *field_mut(intent, "semanticBound") = bound))
+    };
+    let text_units = || {
+        Cbor::Map(vec![
+            (n("units"), Cbor::Text(n("1048584"))),
+            (n("tariff"), Cbor::Text(n("ambyte-tariff/2"))),
+        ])
+    };
+    let units_only = || Cbor::Map(vec![(n("units"), Cbor::Uint(CLAIMED_U))]);
+    assert_eq!(
+        [
+            repinned(&in_package(bound_item(CLAIMED_U, "ambyte-tariff/3"))),
+            repinned(&in_target(bound_item(CLAIMED_U, "ambyte-tariff/3"))),
+            repinned(&in_package(text_units())),
+            repinned(&in_target(text_units())),
+            repinned(&in_package(units_only())),
+            repinned(&in_target(units_only())),
+        ],
+        [
+            refused(Refusal::UnsupportedTariff {
+                field: BoundField::Package,
+                found: n("ambyte-tariff/3")
+            }),
+            refused(Refusal::UnsupportedTariff {
+                field: BoundField::TargetIr,
+                found: n("ambyte-tariff/3")
+            }),
+            refused(Refusal::MalformedBound {
+                field: BoundField::Package,
+                part: n("units")
+            }),
+            refused(Refusal::MalformedBound {
+                field: BoundField::TargetIr,
+                part: n("units")
+            }),
+            refused(field_set("semantic_bound", &["tariff"], &[], 1, 2)),
+            refused(field_set("semanticBound", &["tariff"], &[], 1, 2)),
+        ]
+    );
+}
+
+/// The retained package with its configuration declaring `graphReads` as `declaration`, and with the bound
+/// fields named in `keep` kept.
+fn graph_package(declaration: Cbor, keep: &[BoundField]) -> Vec<u8> {
+    rebuilt(|root| {
+        edit_embedded(root, "program", |program| {
+            edit_embedded(program, "target_configuration_artifact", |configuration| {
+                map_mut(configuration).push((n("graphReads"), declaration));
+            });
+        });
+        if !keep.contains(&BoundField::Package) {
+            map_mut(root).retain(|(k, _)| k != "semantic_bound");
+        }
+        if !keep.contains(&BoundField::TargetIr) {
+            edit_intent(root, |intent| {
+                map_mut(intent).retain(|(k, _)| k != "semanticBound");
+            });
+        }
+    })
+}
+
+/// A well-formed `graphReads` declaration record, as Echo's decoder requires it.
+fn graph_declaration() -> Cbor {
+    Cbor::Map(vec![
+        (n("maxEdgeScans"), Cbor::Uint(1)),
+        (n("maxClosureNodes"), Cbor::Uint(1)),
+        (n("maxClosureDepth"), Cbor::Uint(1)),
+    ])
+}
+
+/// Amendment A1: a package whose configuration declares `graphReads` carries no bound. The declaration's
+/// shape is checked before the graph rule, so a malformed declaration is never reported as a graph read.
+#[test]
+fn a_graph_read_package_with_a_bound_is_refused() {
+    use BoundField::{Package, TargetIr};
+    let carries = |fields: &[BoundField]| {
+        refused(Refusal::GraphReadCarriesBound {
+            fields: fields.to_vec(),
+        })
+    };
+    assert_eq!(
+        [
+            repinned(&graph_package(graph_declaration(), &[Package, TargetIr])),
+            repinned(&graph_package(graph_declaration(), &[TargetIr])),
+            repinned(&graph_package(graph_declaration(), &[Package])),
+            repinned(&graph_package(graph_declaration(), &[])),
+            repinned(&graph_package(Cbor::Array(vec![]), &[])),
+            repinned(&graph_package(Cbor::Array(vec![]), &[Package, TargetIr])),
+        ],
+        [
+            carries(&[Package, TargetIr]),
+            carries(&[TargetIr]),
+            carries(&[Package]),
+            refused(Refusal::GraphReads),
+            refused(Refusal::MalformedGraphReads),
+            refused(Refusal::MalformedGraphReads),
+        ]
+    );
+}
+
+/// The envelope and kinds are checked before the graph rule.
+#[test]
+fn a_graph_read_package_with_a_wrong_kind_is_refused_for_its_kind() {
+    let bytes = {
+        let graph = graph_package(graph_declaration(), &[]);
+        let mut root = decode(&graph).expect("decodes");
+        *field_mut(&mut root, "package_kind") = Cbor::Text(n("compiler-produced-bounded-read/v2"));
+        encode(&root)
+    };
+    // The kind refusal is the translator's existing unsupported-construct error, not a graph refusal.
+    assert!(matches!(
+        repinned(&bytes),
+        Err(TranslateError::Unsupported(_))
+    ));
+}
+
+#[test]
+fn a_package_with_a_nonempty_input_constraint_is_still_refused() {
+    let bytes = rebuilt(|root| {
+        edit_intent(root, |intent| {
+            *field_mut(intent, "inputConstraints") = Cbor::Array(vec![Cbor::Uint(0)]);
+        });
+    });
+    assert_eq!(
+        repinned(&bytes),
+        Err(TranslateError::Unsupported(n("input constraints")))
+    );
 }

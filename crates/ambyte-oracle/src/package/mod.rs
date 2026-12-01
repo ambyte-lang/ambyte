@@ -16,8 +16,12 @@ mod cbor;
 mod translate;
 
 use crate::ir::{Program, Site};
+use crate::static_bound::{program_bound, BoundError};
+use crate::tariff::Tariff;
 
 pub use cbor::CborError;
+#[cfg(test)]
+pub(crate) use cbor::{decode, encode, Cbor};
 pub use translate::{package_digest, translate};
 
 /// Why a package was not translated.
@@ -31,6 +35,49 @@ pub enum TranslateError {
     Malformed(String),
     /// The package is well shaped but uses a construct outside the one translated program; the text names it.
     Unsupported(String),
+    /// A refusal with a stable, structured reason.
+    Refused(Refusal),
+}
+
+/// A structured refusal reason, for callers and tests that must not depend on diagnostic text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// A map does not have exactly the expected fields. `found` and `expected` are the field counts.
+    FieldSet {
+        /// The map, named as the translator names it (`package`, `target intent`, `semantic_bound`, ...).
+        map: String,
+        /// Expected fields that are absent, in expected order.
+        missing: Vec<String>,
+        /// Fields that are not expected, in encoded order.
+        extra: Vec<String>,
+        /// The number of fields found.
+        found: usize,
+        /// The number of fields expected.
+        expected: usize,
+    },
+    /// A carried bound names a tariff other than `ambyte-tariff/2`.
+    UnsupportedTariff {
+        /// The field.
+        field: BoundField,
+        /// The tariff text found.
+        found: String,
+    },
+    /// A carried bound's part has the wrong kind of value.
+    MalformedBound {
+        /// The field.
+        field: BoundField,
+        /// The part: `units` or `tariff`.
+        part: String,
+    },
+    /// A package whose configuration declares `graphReads` carries these bound fields (Echo amendment A1).
+    GraphReadCarriesBound {
+        /// The bound fields present, in field order.
+        fields: Vec<BoundField>,
+    },
+    /// The configuration's `graphReads` declaration is not the declaration record.
+    MalformedGraphReads,
+    /// A valid graph-read package with no bound: outside the one translated program.
+    GraphReads,
 }
 
 /// The semantic event a plan site stands for.
@@ -142,4 +189,80 @@ pub struct Translation {
     pub ceilings: DeclaredCeilings,
     /// The version identifiers.
     pub versions: ArtifactVersions,
+    /// The bound the package claims, as found. The oracle never reads it to compute its own bound.
+    pub claimed_bound: ClaimedBound,
+}
+
+/// One carried bound field: `{ units, tariff }` (Echo ruling C008).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CarriedBound {
+    /// The claimed bound `U`, in tariff units.
+    pub units: u64,
+    /// The tariff the claim is priced under.
+    pub tariff: String,
+}
+
+/// The two bound fields a bounded-read package carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimedBound {
+    /// The package's top-level `semantic_bound`.
+    pub package: CarriedBound,
+    /// The target IR intent's `semanticBound`.
+    pub target_ir: CarriedBound,
+}
+
+/// Which carried bound field a difference concerns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoundField {
+    /// The package's top-level `semantic_bound`.
+    Package,
+    /// The target IR intent's `semanticBound`.
+    TargetIr,
+}
+
+/// The package's claimed bound beside the oracle's own `U`, computed from the plan alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoundReport {
+    /// The oracle's `U` for the translated plan under the tariff.
+    pub computed: CarriedBound,
+    /// What the package claims.
+    pub claimed: ClaimedBound,
+    /// Each carried field whose units or tariff differ from the oracle's, in field order.
+    pub differences: Vec<BoundField>,
+}
+
+impl BoundReport {
+    /// Whether both carried fields equal the oracle's `U`.
+    #[must_use]
+    pub fn agrees(&self) -> bool {
+        self.differences.is_empty()
+    }
+}
+
+impl Translation {
+    /// Compute the oracle's own `U` for the plan under `tariff` and report it beside the package's claim.
+    /// The claim is never an input to the computation: a difference is reported, not resolved.
+    ///
+    /// # Errors
+    ///
+    /// [`BoundError`] if the oracle cannot bound the plan under `tariff`.
+    pub fn bound_report(&self, tariff: &Tariff) -> Result<BoundReport, BoundError> {
+        let computed = CarriedBound {
+            units: program_bound(&self.plan, tariff)?.charge,
+            tariff: tariff.version().to_owned(),
+        };
+        let differences = [
+            (BoundField::Package, &self.claimed_bound.package),
+            (BoundField::TargetIr, &self.claimed_bound.target_ir),
+        ]
+        .into_iter()
+        .filter(|(_, claim)| **claim != computed)
+        .map(|(field, _)| field)
+        .collect();
+        Ok(BoundReport {
+            computed,
+            claimed: self.claimed_bound.clone(),
+            differences,
+        })
+    }
 }

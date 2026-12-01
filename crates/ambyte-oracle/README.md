@@ -147,7 +147,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 151 tests pass (2026-11-30, after the typed-atom vectors of the specification's Table 15; 150 earlier on 2026-11-30 after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
+All 221 tests pass (2026-12-01, after the translator read the eleven-field package with its bound fields, flyingrobots/amblicit#376; 151 on 2026-11-30 after the typed-atom vectors of the specification's Table 15; 150 earlier on 2026-11-30 after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -155,10 +155,10 @@ All 151 tests pass (2026-11-30, after the typed-atom vectors of the specificatio
 | W6 to W8, rulings N1 to N3 and #14, duplicates, result layers | 22 | Pass |
 | Python corpus | 1 | Pass |
 | Defect detection and the no-fault baseline | 7 | Pass |
-| Everything under `src/tests/review/`, which includes the 24 review witnesses of 2026-11-29 described in [Review witnesses](#review-witnesses) | 38 | Pass |
-| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 69 | Pass |
+| Everything under `src/tests/review/`, which includes the 24 review witnesses of 2026-11-29 described in [Review witnesses](#review-witnesses) | 43 | Pass |
+| Typed atoms, read pricing under `ambyte-tariff/2` and the package translator | 134 | Pass |
 
-_Table 4. Test results from `cargo test -p ambyte-oracle` (2026-11-30). Each test is assigned by its module path, so every test is in exactly one row: `tests::witnesses`, `tests::composition`, `tests::corpus`, `tests::faults`, `tests::review`, and `tests::atoms` plus `package::cbor`. Count with `cargo test -p ambyte-oracle -- --list`, keeping the lines that end in `: test`._
+_Table 4. Test results from `cargo test -p ambyte-oracle` (2026-12-01). Each test is assigned by its module path, so every test is in exactly one row: `tests::witnesses`, `tests::composition`, `tests::corpus`, `tests::faults`, `tests::review`, and `tests::atoms` plus `package::cbor`. Count with `cargo test -p ambyte-oracle -- --list`, keeping the lines that end in `: test`._
 
 The corpus is the Python prototype's own: `src/tests/fixtures/export_corpus.py` ran its generator once (seed 20261127) into `python-corpus-20261127.json`, with the Python strict observation beside each plan. Rust runs exactly those 300 plans under 14 schedules: every plan gave one observation, 171 a value and 129 failures, no charge exceeded its bound, the failure count never exceeded the F4 bound, and the outcome kind, failure occurrences and charge equalled the Python oracle's for all 300. The worst charge-to-bound ratio was 1.000. Successful values, reads and proposals were not compared with Python: the exported fixture carries no values, and Python's proposal is a set. Comparing values needs the fixture regenerated from the Python prototype, which is not in this repository.
 
@@ -322,17 +322,20 @@ Three test-only faults calibrate them, and each is caught by a named assertion. 
 
 | Item | Value |
 | --- | --- |
-| Fixture | `src/tests/fixtures/node-atom-read/single-executable-operation-package.hex`, copied unchanged from Echo `crates/warp-core/tests/fixtures/edict-node-read/` at Echo `d35b68a2` |
-| Package digest (`echo.operation-package/v1`, Echo's pin) | `a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109` |
-| SHA-256 of the 10,473 package bytes | `afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284` |
-| SHA-256 of the hex file | `9887939fea829a9188b36759f114eec4dfe089d9bf8c085988a7ef29770f6d1c` |
+| Fixture | `src/tests/fixtures/node-atom-read/single-executable-operation-package.hex`, the eleven-field package copied unchanged from Echo `crates/warp-core/tests/fixtures/edict-node-read/` at Echo `dd8e2af1` (flyingrobots/echo#1052), built by Echo's lowerer and verifier with the target IR of compiler commit `fe87531d` |
+| Package digest (`echo.operation-package/v1`, Echo's pin) | `8daf204e17c3dfd695043d009f15222aea2b3063164f867b9b5a22003ad7e4ed` |
+| SHA-256 of the 10,572 package bytes | `a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84` |
+| SHA-256 of the hex file | `48bbbb2b8b5336e806866b64fbac6e3cf237fe1343844bca1e7c33786544529a` |
+| Superseded ten-field package, kept only as a refusal fixture | `src/tests/fixtures/node-atom-read/ten-field-package.hex` (SHA-256 of the bytes `afd93170…`, the file Echo keeps as `ten-field-package.hex`) |
 | Compiler commit that produced it, from Echo's fixture README | `2405a550e93e1e97fff640caa44bbd0f65ffff3c` |
 | Echo ordered-publication commit, from the same README | `2b76c5deb4fe2ebb8c354f5de9ff98f6f41dccf7` |
 | Oracle baseline | `68d1eac0` |
 
 _Table 13. The retained package and its pins. The test `fixture_is_the_pinned_package` recomputes both digests of the bytes._
 
-The translated plan has three sites, each tied to the artifact's own occurrence: the read `replaceRange.step.0` with declared maximum 1,048,576, and the comparison and the guard of `replaceRange.require.0`. Under `ambyte-tariff/2` its bound is `(5 + 1,048,576) + 2 + 1 = 1,048,584`; a five-byte value equal to the expected value costs 13, a one-byte value 9, an empty value 8, and a read that delivers nothing 5. The package's `max_steps` is the author's ceiling on Echo's step meter, not the delegated budget `B`. The translation also keeps what the oracle has no event for: the two field projections of the input, which become parameters, the application basis expression, the authored failure coordinates, and the declared ceilings (`max_steps` 1,048,576). Those ceilings are limits the author declared; the package contains no computed bound.
+The translated plan has three sites, each tied to the artifact's own occurrence: the read `replaceRange.step.0` with declared maximum 1,048,576, and the comparison and the guard of `replaceRange.require.0`. Under `ambyte-tariff/2` its bound is `(5 + 1,048,576) + 2 + 1 = 1,048,584`; a five-byte value equal to the expected value costs 13, a one-byte value 9, an empty value 8, and a read that delivers nothing 5. The package's `max_steps` is the author's ceiling on Echo's step meter, not the delegated budget `B`. The translation also keeps what the oracle has no event for: the two field projections of the input, which become parameters, the application basis expression, the authored failure coordinates, and the declared ceilings (`max_steps` 1,048,576). Those ceilings are limits the author declared.
+
+**The carried bound is data.** The package carries a claimed bound twice, as the top-level `semantic_bound` and as the target IR intent's `semanticBound` (Echo rulings C008 and C015). The translator checks each field's structure (exactly `units`, an unsigned integer, and `tariff`, which must be `ambyte-tariff/2`) and keeps both in `Translation::claimed_bound`; it never reads them to translate or to bound the plan. `Translation::bound_report` computes the oracle's own `U` from the plan under a tariff and lists each carried field that differs from it, without adopting the claim. The retained package claims 1,048,584 in both fields and the oracle computes 1,048,584. Refusals carry a structured `Refusal`: a package without both fields, such as the superseded ten-field package, is `FieldSet` with the missing and extra fields and both counts; a bound under another tariff is `UnsupportedTariff`; a bound part of the wrong kind is `MalformedBound`. The envelope, the package and program kinds and the configuration's shape, including the `graphReads` declaration record, are checked before the graph rule: a malformed declaration (`graphReads: []`, for one) is `MalformedGraphReads`; a valid graph-read package that carries either field is `GraphReadCarriesBound` with the fields (amendment A1, C015 rule 4 step 2); one that carries neither is `GraphReads`, outside the one translated program.
 
 ### Open decisions
 

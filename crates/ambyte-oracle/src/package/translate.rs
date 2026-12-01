@@ -7,8 +7,8 @@ use super::artifact::{
 };
 use super::cbor::{decode, Cbor};
 use super::{
-    ArtifactVersions, DeclaredCeilings, Event, GuardSite, Origin, Parameter, ReadSite,
-    TranslateError, Translation,
+    ArtifactVersions, BoundField, CarriedBound, ClaimedBound, DeclaredCeilings, Event, GuardSite,
+    Origin, Parameter, ReadSite, Refusal, TranslateError, Translation,
 };
 use crate::ir::{CmpOp, Op, Program, Region, Site, Step};
 
@@ -24,11 +24,22 @@ const ARMS: [&str; 4] = [
     "echo.atom-byte-bound-exceeded/v1",
 ];
 
-const ENVELOPE: [&str; 10] = [
+/// The one tariff a carried bound may name (Echo ruling C015 rule 4, step 5).
+const BOUND_TARIFF: &str = "ambyte-tariff/2";
+/// The carried bound's fields, in the package and in the target IR intent (Echo ruling C008).
+const BOUND: [&str; 2] = ["units", "tariff"];
+/// The top-level bound key and the target IR intent's bound key.
+const PACKAGE_BOUND: &str = "semantic_bound";
+const TARGET_IR_BOUND: &str = "semanticBound";
+/// The configuration key of a graph-read program, which carries no bound (Echo amendment A1).
+const GRAPH_READS: &str = "graphReads";
+
+const ENVELOPE: [&str; 11] = [
     "schema",
     "program",
     "package_kind",
     "budget_ceiling",
+    "semantic_bound",
     "semantic_closure",
     "operation_coordinate",
     "target_profile_identity",
@@ -36,7 +47,8 @@ const ENVELOPE: [&str; 10] = [
     "footprint_contract_identity",
     "interpreter_profile_identity",
 ];
-const INTENT: [&str; 8] = [
+const INTENT: [&str; 9] = [
+    "semanticBound",
     "basis",
     "steps",
     "result",
@@ -84,22 +96,29 @@ pub fn translate(package: &[u8], pin: [u8; 32]) -> Translated<Translation> {
     let Cbor::Map(_) = &root else {
         return Err(malformed("package is not a map"));
     };
-    let envelope = record(&root, "package", &ENVELOPE)?;
-    expect(envelope, "schema", PACKAGE_SCHEMA)?;
-    expect(envelope, "package_kind", KIND)?;
-    let program_item = embedded(envelope, "program")?;
+    // Ruling C015 rule 4, step 1: the envelope, the kinds and the configuration's shape, then step 2.
+    let package = entries(&root, "package")?;
+    expect(package, "schema", PACKAGE_SCHEMA)?;
+    expect(package, "package_kind", KIND)?;
+    let program_item = embedded(package, "program")?;
     let program = entries(&program_item, "program")?;
     expect(program, "kind", KIND)?;
     expect(program, "schema", "echo.compiler-produced-read-program/v1")?;
-    let core_item = embedded(program, "core_artifact")?;
     let target_item = embedded(program, "target_ir_artifact")?;
-    let configuration = embedded(program, "target_configuration_artifact")?;
-    let core = entries(&core_item, "core")?;
     let target = entries(&target_item, "target IR")?;
+    let configuration = embedded(program, "target_configuration_artifact")?;
+    refuse_graph_reads(package, target, &configuration)?;
+    let envelope = record(&root, "package", &ENVELOPE)?;
+    let core_item = embedded(program, "core_artifact")?;
+    let core = entries(&core_item, "core")?;
     expect(core, "apiVersion", "edict.core/v1")?;
     expect(target, "domain", "echo.span-ir/v2")?;
     expect(target, "kind", "orderedTargetIrArtifact")?;
     let intent = target_intent(target, text(program, "intent")?)?;
+    let claimed_bound = ClaimedBound {
+        package: carried_bound(get(envelope, PACKAGE_BOUND)?, BoundField::Package)?,
+        target_ir: carried_bound(get(intent, TARGET_IR_BOUND)?, BoundField::TargetIr)?,
+    };
     let mut body = Body {
         types: entries(get(core, "types")?, "core types")?,
         plan_steps: Vec::new(),
@@ -126,6 +145,7 @@ pub fn translate(package: &[u8], pin: [u8; 32]) -> Translated<Translation> {
         guards: parts.guards,
         application_basis,
         ceilings: ceilings(envelope, intent, &configuration)?,
+        claimed_bound,
         versions: ArtifactVersions {
             package: PACKAGE_SCHEMA.to_owned(),
             kind: KIND.to_owned(),
@@ -133,6 +153,104 @@ pub fn translate(package: &[u8], pin: [u8; 32]) -> Translated<Translation> {
             target_ir: text(target, "domain")?.to_owned(),
             read_intrinsic: READ_INTRINSIC.to_owned(),
         },
+    })
+}
+
+/// Check the configuration's shape and refuse a graph-read package. A configuration that declares
+/// `graphReads` must carry a well-formed declaration record (Echo `edict_read/decode.rs`, `graph_reads`);
+/// such a package carries no bound (Echo amendment A1; ruling C015 rule 4, step 2), and one that carries
+/// either bound field is refused whatever the value. One that carries neither is still outside the one
+/// translated program.
+fn refuse_graph_reads(package: &Entries, target: &Entries, configuration: &Cbor) -> Translated<()> {
+    let names = ["apiVersion", "programKind", "maxReads", "maxReadBytes"];
+    let fields = entries(configuration, "target configuration")?;
+    let Some(declared) = fields
+        .iter()
+        .find_map(|(key, value)| (key == GRAPH_READS).then_some(value))
+    else {
+        record(configuration, "target configuration", &names)?;
+        return Ok(());
+    };
+    let mut graph_names = names.to_vec();
+    graph_names.push(GRAPH_READS);
+    let configuration = record(configuration, "target configuration", &graph_names)?;
+    expect(configuration, "programKind", KIND)?;
+    graph_declaration(declared)?;
+    let has = |map: &Entries, key: &str| map.iter().any(|(k, _)| k == key);
+    let mut carried = Vec::new();
+    if has(package, PACKAGE_BOUND) {
+        carried.push(BoundField::Package);
+    }
+    for (_, intent) in entries(get(target, "intents")?, "target intents")? {
+        if has(entries(intent, "target intent")?, TARGET_IR_BOUND) {
+            carried.push(BoundField::TargetIr);
+            break;
+        }
+    }
+    Err(TranslateError::Refused(if carried.is_empty() {
+        Refusal::GraphReads
+    } else {
+        Refusal::GraphReadCarriesBound { fields: carried }
+    }))
+}
+
+/// The `graphReads` record: the three unsigned ceilings and an optional nonempty selector name of at most
+/// 1,024 bytes, as Echo's decoder requires.
+fn graph_declaration(declared: &Cbor) -> Translated<()> {
+    let malformed_graph = || TranslateError::Refused(Refusal::MalformedGraphReads);
+    let Cbor::Map(fields) = declared else {
+        return Err(malformed_graph());
+    };
+    let ceilings = ["maxEdgeScans", "maxClosureNodes", "maxClosureDepth"];
+    for (key, value) in fields {
+        let valid = match (key.as_str(), value) {
+            ("closureSelector", Cbor::Text(name)) => !name.is_empty() && name.len() <= 1024,
+            (key, Cbor::Uint(_)) => ceilings.contains(&key),
+            _ => false,
+        };
+        if !valid {
+            return Err(malformed_graph());
+        }
+    }
+    if ceilings
+        .iter()
+        .all(|c| fields.iter().any(|(key, _)| key == c))
+    {
+        Ok(())
+    } else {
+        Err(malformed_graph())
+    }
+}
+
+/// A carried bound field, checked for structure and tariff only; its units are data, never an input to the
+/// oracle's own bound.
+fn carried_bound(value: &Cbor, field: BoundField) -> Translated<CarriedBound> {
+    let what = match field {
+        BoundField::Package => PACKAGE_BOUND,
+        BoundField::TargetIr => TARGET_IR_BOUND,
+    };
+    let bound = record(value, what, &BOUND)?;
+    let part = |part: &str| {
+        TranslateError::Refused(Refusal::MalformedBound {
+            field,
+            part: part.to_owned(),
+        })
+    };
+    let Ok(tariff) = text(bound, "tariff") else {
+        return Err(part("tariff"));
+    };
+    if tariff != BOUND_TARIFF {
+        return Err(TranslateError::Refused(Refusal::UnsupportedTariff {
+            field,
+            found: tariff.to_owned(),
+        }));
+    }
+    let Ok(units) = uint(bound, "units") else {
+        return Err(part("units"));
+    };
+    Ok(CarriedBound {
+        units,
+        tariff: tariff.to_owned(),
     })
 }
 
