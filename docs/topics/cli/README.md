@@ -135,8 +135,8 @@ fail before output publication. A declared v1 catalog is refused; it is never
 silently treated as absent. Omitting the declaration loads no catalog and grants
 no intrinsic facts. [CLI-REQ-020]
 
-Under the shared-read schedule (`edict.core-cost/v2`) a build whose lawpack
-lowers any effect must declare the catalog: each effect is charged the cost
+Under the shared-read schedule (`edict.core-cost/v2`) a build whose program
+invokes an effect must declare the catalog: each effect is charged the cost
 template of the catalog the profile pins, and the compiler never searches the
 provider package for it. Without the declaration the build is refused with
 `TargetIntrinsicCatalogUndeclared`, which names the pinned catalog, instead of

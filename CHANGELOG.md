@@ -15,7 +15,7 @@ versions still track specification maturity rather than a released product.
   effect-only program could reach the templates only by requiring an
   intrinsic it never called. `target.pureIntrinsics.required` may now be
   omitted or empty (the catalog then grants no pure fact), and a shared-read
-  build whose lawpack lowers an effect without declaring the catalog is
+  build whose program invokes an effect without declaring the catalog is
   refused with `TargetIntrinsicCatalogUndeclared`, naming the pinned catalog.
   A declaration with an uncalled requirement gives the same minimum as the
   catalog-only form. Copying-schedule output, `/v1` and `/v2` catalogs, Core

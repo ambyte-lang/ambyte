@@ -59,6 +59,8 @@ enum CatalogDeclaration {
     Undeclared,
     /// `target.pureIntrinsics` with the catalog location and no requirement.
     CatalogOnly,
+    /// `target.pureIntrinsics` with the catalog location and `required: []`.
+    CatalogWithEmptyRequired,
     /// The catalog location and one pure intrinsic the program never calls,
     /// the form Echo's `effect_v2_admission` example uses.
     WithUncalledRequirement,
@@ -207,6 +209,18 @@ fn write_application(
     declaration: CatalogDeclaration,
     effect_steps: u64,
 ) {
+    write_application_with(root, schedule, declaration, effect_steps, false);
+}
+
+/// `pure_program` drops the effect call, so the program invokes no effect
+/// although its lawpack still exports one.
+fn write_application_with(
+    root: &Path,
+    schedule: Option<&str>,
+    declaration: CatalogDeclaration,
+    effect_steps: u64,
+    pure_program: bool,
+) {
     let (catalog_bytes, catalog_digest) = catalog(effect_steps);
     let (profile_bytes, profile_digest) = echo_dpo_2_profile(&catalog_digest);
     fs::create_dir_all(root.join("provider/generated/resources")).expect("catalog directory");
@@ -222,11 +236,15 @@ fn write_application(
     assert_eq!(authored.status.code(), Some(0), "{authored:?}");
     let lawpack_digest =
         fs::read_to_string(root.join("vendor/cell/manifest.sha256")).expect("lawpack digest");
-    fs::write(
-        root.join("src/create.amblicit"),
-        source(lawpack_digest.trim()),
-    )
-    .expect("write source");
+    let mut program = source(lawpack_digest.trim());
+    if pure_program {
+        let call = "  let receipt: cell.CreateReceipt = cell.createIfAbsent(input)\n    else { alreadyExists(existing) => cell.AlreadyExists };\n";
+        assert!(program.contains(call), "effect call in source");
+        program = program
+            .replacen(call, "", 1)
+            .replace("key: receipt.key", "key: \"k\"");
+    }
+    fs::write(root.join("src/create.amblicit"), program).expect("write source");
     fs::write(
         root.join("provider/generated/primary/target-profile.echo-dpo-2.cbor"),
         profile_bytes,
@@ -268,6 +286,10 @@ fn write_application(
         CatalogDeclaration::Undeclared => {}
         CatalogDeclaration::CatalogOnly => {
             application["target"]["pureIntrinsics"] = json!({"catalog": CATALOG_PATH});
+        }
+        CatalogDeclaration::CatalogWithEmptyRequired => {
+            application["target"]["pureIntrinsics"] =
+                json!({"catalog": CATALOG_PATH, "required": []});
         }
         CatalogDeclaration::WithUncalledRequirement => {
             application["target"]["pureIntrinsics"] = json!({
@@ -337,6 +359,10 @@ fn failures(
         })
         .collect()
 }
+
+/// `OPERATION_STEPS` less 13,915 steps for the rest of this program (observed
+/// boundary, pinned so any change to the template charge moves it).
+const EXPECTED_LARGEST_ADMITTED_TEMPLATE_STEPS: u64 = 386_085;
 
 /// A template this large exceeds the declared budget on its own.
 const OVER_BUDGET_TEMPLATE_STEPS: u64 = OPERATION_STEPS + 1;
@@ -411,4 +437,70 @@ fn the_same_application_exceeds_its_budget_under_the_copying_schedule() {
         "{kinds:?}"
     );
     assert!(kinds.iter().any(|kind| kind == "InvalidBound"), "{kinds:?}");
+}
+
+#[test]
+fn a_shared_read_build_that_invokes_no_effect_needs_no_catalog_declaration() {
+    // The guard exists to stop the generic effect charge; a program with no
+    // effect call has none, so an unrelated exported effect must not refuse it.
+    let directory = tempfile::Builder::new()
+        .prefix("amblicit-cost-schedule-")
+        .tempdir()
+        .expect("owned temp directory");
+    let root = directory.path();
+    write_application_with(
+        root,
+        Some("edict.core-cost/v2"),
+        CatalogDeclaration::Undeclared,
+        1,
+        true,
+    );
+    let built = run_public_build(root, "application", "edict.application.json");
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert!(
+        !stderr.contains("TargetIntrinsicCatalogUndeclared"),
+        "{stderr}"
+    );
+}
+
+/// The largest template step charge the declared budget still admits: a
+/// build with that charge passes compilation, and one more step is refused as
+/// `InvalidBound`. Found by bisection over the template's own charge.
+fn largest_admitted_template_steps(declaration: CatalogDeclaration) -> u64 {
+    let refused = |steps: u64| {
+        failures(Some("edict.core-cost/v2"), declaration, steps)
+            .iter()
+            .any(|(kind, _)| kind == "InvalidBound")
+    };
+    assert!(!refused(0), "a zero-step template must fit the budget");
+    assert!(refused(OVER_BUDGET_TEMPLATE_STEPS));
+    let (mut admitted, mut refused_at) = (0, OVER_BUDGET_TEMPLATE_STEPS);
+    while refused_at - admitted > 1 {
+        let middle = admitted + (refused_at - admitted) / 2;
+        if refused(middle) {
+            refused_at = middle;
+        } else {
+            admitted = middle;
+        }
+    }
+    admitted
+}
+
+#[test]
+fn the_template_is_charged_exactly_once_at_the_declared_budget_boundary() {
+    // Oracle: the budget is fixed, so the largest admitted template charge
+    // is the budget minus the rest of the program's minimum. It is the same
+    // for every way of declaring the catalog, and one step more is refused;
+    // an inflated or doubled template charge would move it.
+    let catalog_only = largest_admitted_template_steps(CatalogDeclaration::CatalogOnly);
+    assert_eq!(
+        catalog_only, EXPECTED_LARGEST_ADMITTED_TEMPLATE_STEPS,
+        "catalog-only boundary"
+    );
+    for declaration in [
+        CatalogDeclaration::CatalogWithEmptyRequired,
+        CatalogDeclaration::WithUncalledRequirement,
+    ] {
+        assert_eq!(largest_admitted_template_steps(declaration), catalog_only);
+    }
 }

@@ -223,7 +223,7 @@ build does this whenever `target.pureIntrinsics` names a catalog, with or
 without pure requirements (`required` may be omitted or empty). The catalog's
 location comes only from that declaration: the profile pins the catalog's
 identity and digest, and the compiler does not search the provider package.
-So under the shared-read schedule a build whose lawpack lowers any effect and
+So under the shared-read schedule a build whose program invokes an effect and
 that declares no catalog is refused with `TargetIntrinsicCatalogUndeclared`;
 it is never charged the generic effect step in place of the pinned templates.
 The copying schedule keeps its behaviour: without a declaration it charges no

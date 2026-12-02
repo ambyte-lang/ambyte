@@ -316,14 +316,6 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
                 format!("source and lawpack closure do not corroborate: {failures:?}"),
             )
         })?;
-    if config.core_cost_schedule == ApplicationCostSchedule::SharedReads
-        && config.target.pure_intrinsics.is_none()
-        && !preparation.target_ir_facts().effect_lowerings.is_empty()
-    {
-        return Err(target_intrinsics::undeclared_catalog_failure(
-            &target_profile,
-        ));
-    }
     let intrinsics = config
         .target
         .pure_intrinsics
@@ -392,6 +384,16 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
                 "application config coordinate `{}` does not match source coordinate `{}`",
                 config.coordinate, core.coordinate
             ),
+        ));
+    }
+    // Refuse before the generic effect charge can reach an artifact: only a
+    // program that invokes an effect is charged by the catalog's templates.
+    if config.core_cost_schedule == ApplicationCostSchedule::SharedReads
+        && config.target.pure_intrinsics.is_none()
+        && !semantic_effects_required_by_core(&core).is_empty()
+    {
+        return Err(target_intrinsics::undeclared_catalog_failure(
+            &target_profile,
         ));
     }
     let configuration =
