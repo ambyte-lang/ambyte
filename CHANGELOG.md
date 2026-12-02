@@ -20,7 +20,8 @@ versions still track specification maturity rather than a released product.
   A declaration with an uncalled requirement gives the same minimum as the
   catalog-only form. Copying-schedule output, `/v1` and `/v2` catalogs, Core
   and Target IR goldens and the provider contract packs are unchanged.
-  Closes #341.
+  Closes #341 on the Amblicit side; the run against Echo's lowerer at the
+  exact minimum (echo#1029) is tracked in #409.
 
 - Fixed: under the shared-read schedule with a `/v3` intrinsics catalog, an
   effect with a provider cost template whose input was written as a record
