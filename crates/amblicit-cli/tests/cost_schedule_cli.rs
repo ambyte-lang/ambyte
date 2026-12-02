@@ -461,6 +461,9 @@ fn a_shared_read_build_that_invokes_no_effect_needs_no_catalog_declaration() {
         !stderr.contains("TargetIntrinsicCatalogUndeclared"),
         "{stderr}"
     );
+    // The guard and Target lowering pass; the build then stops at the result
+    // projection, which cannot project this fixture's literal result.
+    assert!(stderr.contains("ResultProjectionUnavailable"), "{stderr}");
 }
 
 /// The largest template step charge the declared budget still admits: a
