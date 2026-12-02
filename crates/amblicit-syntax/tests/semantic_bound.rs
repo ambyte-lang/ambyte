@@ -312,13 +312,15 @@ fn bound_follows_m_and_not_the_ceilings() {
 }
 
 #[test]
-fn a_second_read_is_unsupported() {
+fn a_second_read_nothing_compares_is_unsupported() {
+    // The domain is N reads each compared once (and of distinct atoms); a
+    // second read of the same address with no requirement of its own is not.
     let mut intent = retained();
     intent.steps.push(read_step("replaceRange.step.1"));
     intent.execution_order = Some(order(&[STEP_ID, "replaceRange.step.1", REQUIRE_ID]));
     assert_eq!(
         bound(&intent, RETAINED_M),
-        unsupported(BoundDomainRule::OneRead)
+        unsupported(BoundDomainRule::OneEqualityRequirement)
     );
 }
 
@@ -1241,4 +1243,145 @@ fn the_consuming_prefix_is_refused_before_imported_qualifiers() {
         })
         .collect::<Vec<_>>();
     assert!(mismatches.is_empty(), "{mismatches:#?}");
+}
+
+// ---------------------------------------------------------------------------
+// N typed reads (W9 beyond one read). Oracle: `ambyte-tariff/2`, summed by
+// hand as `U = sum(5 + M_i) + N * (2 + 1)`: every read is followed by its own
+// comparison and guard.
+// ---------------------------------------------------------------------------
+
+/// The retained intent widened to `count` reads. Read `i` has binding
+/// `local.i`, reads `input.atom<i>` and is compared with `input.expected<i>`.
+/// The order is read 0, requirement 0, read 1, requirement 1, and so on; the
+/// result is the last read.
+fn reads(count: usize) -> TargetIrIntent {
+    let mut intent = retained();
+    intent.steps.clear();
+    intent.requirements.clear();
+    let mut ids: Vec<String> = Vec::new();
+    for at in 0..count {
+        let mut step = read_step(&format!("replaceRange.step.{at}"));
+        step.binding = local(&format!("local.{at}"), &format!("$local{at}"), READ_TYPE);
+        step.input = input_field(&format!("atom{at}"));
+        let mut requirement = requirement(equality(
+            CoreExpr::Local {
+                reference: step.binding.clone(),
+            },
+            input_field(&format!("expected{at}")),
+        ));
+        requirement.id = format!("replaceRange.require.{at}");
+        ids.push(step.id.clone());
+        ids.push(requirement.id.clone());
+        intent.steps.push(step);
+        intent.requirements.push(requirement);
+    }
+    intent.execution_order = Some(
+        ids.iter()
+            .map(|id| TargetIrOrderEntry::Instruction(id.clone()))
+            .collect(),
+    );
+    intent.result = CoreExpr::Local {
+        reference: intent.steps[count - 1].binding.clone(),
+    };
+    intent
+}
+
+#[test]
+fn one_read_through_the_sequence_is_the_retained_bound() {
+    assert_eq!(bound(&reads(1), RETAINED_M), Ok(1_048_584));
+}
+
+#[test]
+fn two_reads_sum_each_reads_worst_case_and_both_fixed_charges() {
+    // Two reads, M = 1,048,576 on both: 2 * (5 + 1,048,576) + 2 * (2 + 1).
+    let expected = 2 * (READ_LOOKUP + READ_PER_BYTE * RETAINED_M) + 2 * (CMP + REQUIRE);
+    assert_eq!(expected, 2_097_168);
+    assert_eq!(bound(&reads(2), RETAINED_M), Ok(expected));
+}
+
+#[test]
+fn three_reads_follow_the_same_formula() {
+    // 3 * (5 + 8) + 3 * 3 = 39 + 9 = 48.
+    assert_eq!(bound(&reads(3), 8), Ok(48));
+}
+
+#[test]
+fn the_sum_overflows_at_the_event_that_leaves_u64() {
+    // One read of M = 2^64 - 9 gives exactly 2^64 - 1 (Table 53); a second
+    // read cannot fit, and its read event is where the sum leaves `u64`.
+    assert_eq!(bound(&reads(1), u64::MAX - 8), Ok(u64::MAX));
+    assert_eq!(
+        bound(&reads(2), u64::MAX - 8),
+        Err(SemanticBoundError::Overflow {
+            event: ChargedEvent::TypedAtomRead
+        })
+    );
+}
+
+#[test]
+fn a_read_without_its_own_requirement_is_outside_the_domain() {
+    let mut intent = reads(2);
+    intent.requirements.pop();
+    intent.execution_order = Some(order(&[
+        "replaceRange.step.0",
+        "replaceRange.require.0",
+        "replaceRange.step.1",
+    ]));
+    assert_eq!(
+        bound(&intent, 8),
+        unsupported(BoundDomainRule::OneEqualityRequirement)
+    );
+}
+
+#[test]
+fn two_reads_of_one_declared_atom_are_outside_the_domain() {
+    let mut intent = reads(2);
+    intent.steps[1].input = input_field("atom0");
+    assert_eq!(bound(&intent, 8), unsupported(BoundDomainRule::OneRead));
+}
+
+#[test]
+fn a_read_after_both_requirements_is_not_straight_line_pairs() {
+    let mut intent = reads(2);
+    intent.execution_order = Some(order(&[
+        "replaceRange.step.0",
+        "replaceRange.step.1",
+        "replaceRange.require.0",
+        "replaceRange.require.1",
+    ]));
+    assert_eq!(bound(&intent, 8), unsupported(BoundDomainRule::Order));
+}
+
+#[test]
+fn a_requirement_that_compares_another_read_is_outside_the_domain() {
+    let mut intent = reads(2);
+    intent.requirements[1] = {
+        let mut requirement = requirement(equality(
+            CoreExpr::Local {
+                reference: intent.steps[0].binding.clone(),
+            },
+            input_field("expected1"),
+        ));
+        requirement.id = "replaceRange.require.1".to_owned();
+        requirement
+    };
+    assert_eq!(bound(&intent, 8), unsupported(BoundDomainRule::Operands));
+}
+
+#[test]
+fn a_second_read_that_is_not_a_typed_read_is_outside_the_domain() {
+    let mut intent = reads(2);
+    "echo.dpo@1.other".clone_into(&mut intent.steps[1].target_intrinsic);
+    assert_eq!(bound(&intent, 8), unsupported(BoundDomainRule::OneRead));
+}
+
+#[test]
+fn a_result_that_is_no_read_is_outside_the_domain() {
+    let mut intent = reads(2);
+    intent.result = input_field("expected0");
+    assert_eq!(
+        bound(&intent, 8),
+        unsupported(BoundDomainRule::ResultAndBasis)
+    );
 }

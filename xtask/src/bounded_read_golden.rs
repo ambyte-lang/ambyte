@@ -14,10 +14,23 @@ use amblicit_syntax::{
 
 const SOURCE: &str = include_str!("../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
 const LAWPACK_BUILD: &str = include_str!("../../fixtures/lang/bounded-read/edict.lawpack.json");
+const TWO_READS_SOURCE: &str =
+    include_str!("../../fixtures/lang/bounded-two-reads/ReplaceTwoRanges.amblicit");
+const TWO_READS_LAWPACK_BUILD: &str =
+    include_str!("../../fixtures/lang/bounded-two-reads/edict.lawpack.json");
 
 /// Compile the retained typed-read program and lower it to Target IR.
 pub(crate) fn bounded_read_target_ir() -> Result<TargetIrArtifact, String> {
-    let build: serde_json::Value = serde_json::from_str(LAWPACK_BUILD)
+    typed_read_target_ir(SOURCE, LAWPACK_BUILD)
+}
+
+/// Compile the retained two-read program and lower it to Target IR.
+pub(crate) fn bounded_two_reads_target_ir() -> Result<TargetIrArtifact, String> {
+    typed_read_target_ir(TWO_READS_SOURCE, TWO_READS_LAWPACK_BUILD)
+}
+
+fn typed_read_target_ir(source: &str, lawpack_build: &str) -> Result<TargetIrArtifact, String> {
+    let build: serde_json::Value = serde_json::from_str(lawpack_build)
         .map_err(|error| format!("parse the bounded-read lawpack build: {error}"))?;
     let definition: LawpackAuthoringDefinition =
         serde_json::from_value(build["lawpack"].clone())
@@ -41,7 +54,7 @@ pub(crate) fn bounded_read_target_ir() -> Result<TargetIrArtifact, String> {
     )
     .map_err(|error| format!("decode the bounded-read adapter: {error:?}"))?;
     let module =
-        parse_module(SOURCE).map_err(|error| format!("parse the bounded-read source: {error}"))?;
+        parse_module(source).map_err(|error| format!("parse the bounded-read source: {error}"))?;
     let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter)
         .map_err(|error| format!("prepare the bounded-read compilation: {error:?}"))?;
     let core = compile_to_core(&module, preparation.compiler_context())

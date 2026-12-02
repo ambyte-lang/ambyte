@@ -19,12 +19,14 @@ at this boundary. Provider and runtime support remain separate. [TIR-REQ-056]
 
 The compiler computes the semantic bound `U` of a bounded typed read with
 `typed_read_semantic_bound`, under `ambyte-tariff/2` and over Echo ruling
-C008's domain checks D1 to D7: one `echo.dpo@1.node-atom-read` step bound to
-a `Bytes` type of maximum `M`, whose obstruction arms are argument-free
-calls; one terminal `==` requirement
-whose operands are the read binding or one input field; the read ordered
-before the requirement; no input constraints, pure bindings or external action
-requests. `U` is `(5 + M) + 2 + 1`, added event by event with checked `u64`
+C008's domain checks D1 to D7, widened from one read to a straight-line
+sequence of N >= 1 reads: `echo.dpo@1.node-atom-read` steps of distinct input
+fields, each bound to a `Bytes` type of maximum `M_i` whose obstruction arms
+are argument-free calls, each followed by its own terminal `==` requirement
+whose operands are that read binding and one input field, in the order read,
+requirement, read, requirement; no reads in branches, loops or calls; no input
+constraints, pure bindings or external action requests. `U` is
+`sum(5 + M_i) + 3N` (for N = 1, `(5 + M) + 2 + 1`), added event by event with checked `u64`
 arithmetic; any other intent refuses with `UnsupportedConstruct`, and overflow
 refuses with `Overflow`. The module documentation classifies every field and
 variant an intent can carry. The helper cannot see D8 (`graphReads`) or the

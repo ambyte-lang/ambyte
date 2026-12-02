@@ -2,7 +2,7 @@
 //! of a Target IR intent (Echo's ruling C008, "The two fields", Table 55), and
 //! the decision, by Echo's ruling C012, of which intents carry it.
 //!
-//! The value is computed by `typed_read_semantic_bound` and is never an input
+//! The value (for N >= 1 typed reads, `sum(5 + M_i) + 3N`) is computed by `typed_read_semantic_bound` and is never an input
 //! to that calculation. It is tagged with the one tariff the calculation
 //! prices, [`SemanticBoundTariff::AmbyteTariff2`]; no compiler input selects a
 //! tariff.
@@ -46,7 +46,8 @@ use crate::core_ir::CoreModule;
 use crate::ECHO_DPO_TARGET_PROFILE;
 
 use super::semantic_bound::{
-    node_atom_read_maxima, price_typed_read, typed_read_domain, BoundDomainRule, SemanticBoundError,
+    node_atom_read_maxima, price_typed_reads, typed_read_domain, BoundDomainRule,
+    SemanticBoundError,
 };
 use super::TargetIrIntent;
 
@@ -271,12 +272,12 @@ pub(super) fn intent_semantic_bound(
     // Membership (C015 rule 2) is the domain check alone (D1, D2, D3's type
     // shape as narrowed by C013 V2, D4 to D8), and it never reads the
     // intent's `semanticBound`.
-    let max = match typed_read_domain(core, intent) {
-        Ok(max) => max,
+    let maxima = match typed_read_domain(core, intent) {
+        Ok(maxima) => maxima,
         Err(SemanticBoundError::UnsupportedConstruct { .. }) => return Ok(None),
         Err(error) => return Err(error),
     };
-    let units = price_typed_read(max)?;
+    let units = price_typed_reads(&maxima)?;
     Ok(Some(SemanticBound {
         tariff: SemanticBoundTariff::AmbyteTariff2,
         units,
@@ -386,7 +387,7 @@ mod tests {
 
     /// Ruling C015: an intent outside the domain carries no field whatever it
     /// was given. A valid two-read program (`M` = 1,048,576 on both reads,
-    /// inside D3's range, outside the domain by the read count) gives
+    /// inside D3's range, outside the domain: the second read is compared by no requirement) gives
     /// `Ok(None)` with and without a supplied `semanticBound`.
     #[test]
     fn a_valid_program_outside_the_domain_never_keeps_a_supplied_bound() {
