@@ -471,6 +471,29 @@ fn selected_native_effect_lowerings(report: &LowerabilityReport) -> Vec<TargetEf
     lowerings
 }
 
+/// Write a typed read's `semanticBound` (rulings C012, C015), or record why the calculation refused it.
+fn attach_semantic_bound(
+    core: &CoreModule,
+    kind: ProgramKindFact,
+    intent_name: &str,
+    lowered: &mut TargetIrIntent,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    match emitted_bound::intent_semantic_bound(core, lowered, kind) {
+        Ok(bound) => lowered.semantic_bound = bound,
+        Err(error) => failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::InvalidBound,
+            intent: Some(intent_name.to_owned()),
+            node_index: None,
+            // The calculation's own `InvalidBound` wording, which names
+            // the subreason; Core carries no source span, so none is kept.
+            detail: error
+                .to_compiler_error(crate::token::Span::new(0, 0))
+                .message,
+        }),
+    }
+}
+
 /// Write an effect intent's `effectBound` and `effectKeys` (Echo ruling C022), or record why it has
 /// none when it must.
 fn attach_effect_profile(
@@ -779,19 +802,7 @@ pub fn lower_to_target_ir_for_program_kind(
             &context,
             &mut failures,
         );
-        match emitted_bound::intent_semantic_bound(core, &lowered, kind) {
-            Ok(bound) => lowered.semantic_bound = bound,
-            Err(error) => failures.push(TargetLoweringFailure {
-                kind: TargetLoweringFailureKind::InvalidBound,
-                intent: Some(intent_name.clone()),
-                node_index: None,
-                // The calculation's own `InvalidBound` wording, which names
-                // the subreason; Core carries no source span, so none is kept.
-                detail: error
-                    .to_compiler_error(crate::token::Span::new(0, 0))
-                    .message,
-            }),
-        }
+        attach_semantic_bound(core, kind, intent_name, &mut lowered, &mut failures);
         attach_effect_profile(
             core,
             facts,
