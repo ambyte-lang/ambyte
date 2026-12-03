@@ -484,9 +484,10 @@ impl<'a> Meter<'a> {
             if !super::is_unsigned_arithmetic(callee) {
                 steps = steps.checked_add(self.value(expr, available, depth + 1)?.bytes)?;
                 for (position, arg) in args.iter().enumerate() {
-                    // Under the shared-read schedule `len` and `at` read a
-                    // stored length or one octet, never the operand's bytes:
-                    // its byte operand is charged one cell (#423).
+                    // Under the shared-read schedule `len`, `at` and `slice`
+                    // never scan their byte operand (a stored length, one
+                    // octet, or only the result's bytes): it is charged one
+                    // cell (#423, #430).
                     let bytes = if position == 0 && self.shared && Self::reads_in_place(callee) {
                         Value::CELL.bytes
                     } else {
