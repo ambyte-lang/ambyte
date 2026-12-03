@@ -1,8 +1,10 @@
-//! Fuel ceiling sized from the input cap (issue #326).
+//! Fuel ceiling sized from the input cap (issues #326 and #417).
 //!
 //! `fixture.fuel-burn` runs a fixed loop and then returns a conforming result.
 //! Its fuel need lies above the former 50,000,000 ceiling and far below the
 //! input-scaled ceiling, so it separates the two policies.
+//! `fixture.replace-range-fuel` runs a longer loop whose need lies above the
+//! fuel Echo's lowerer used on the revised `ReplaceRange` request.
 
 use amblicit_provider_host_wasmtime::{
     ProviderHostFailureKind, ProviderHostLimits, ProviderHostPhase, ProviderReplayObservation,
@@ -13,9 +15,9 @@ use super::lower_harness;
 /// Oracle: the fixed ceiling the application build used before issue #326.
 const PREVIOUS_FUEL_CEILING: u64 = 50_000_000;
 
-/// Oracle: issue #326 sizes fuel as the 1 MiB input cap times 4,096 fuel per
-/// input byte, which is 2^32.
-const INPUT_SCALED_FUEL_CEILING: u64 = 1 << 32;
+/// Oracle: issue #417 sizes fuel as the 1 MiB input cap times 16,384 fuel
+/// per input byte, which is 2^34 (issue #326 had set 4,096, 2^32).
+const INPUT_SCALED_FUEL_CEILING: u64 = 1 << 34;
 
 const APPLICATION_BUILD: ProviderHostLimits = ProviderHostLimits::APPLICATION_BUILD;
 
@@ -109,7 +111,7 @@ fn non_terminating_guest_exhausts_the_input_scaled_ceiling_deterministically() {
 }
 
 /// Oracle: the fuel Echo's `echo.dpo@2` lowerer component (Echo `fc3fae38`)
-/// used on the revised ReplaceRange lowering request (jedit `67a85dc4`,
+/// used on the revised `ReplaceRange` lowering request (jedit `67a85dc4`,
 /// 778,115 request bytes), measured for issue #417 by running the build with
 /// an unbounded fuel store.
 const REPLACE_RANGE_LOWERER_FUEL: u64 = 6_570_330_187;

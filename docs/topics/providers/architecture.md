@@ -101,16 +101,17 @@ bound the earlier phases.
 
 `ProviderHostLimits::APPLICATION_BUILD` is the policy the application build
 applies to every lowerer and verifier call. Its fuel ceiling is derived from
-its input cap, because provider work grows with the request:
+its input cap:
 
 ```text
 max_wasm_fuel = max_input_bytes × WASM_FUEL_PER_INPUT_BYTE
-              = 1,048,576 × 4,096
-              = 4,294,967,296
+              = 1,048,576 × 16,384
+              = 17,179,869,184
 ```
 
-The rate comes from Echo's `echo.dpo@2` lowerer and verifier, measured in
-issue #326 as fuel used per WIT logical input byte:
+The rate comes from Echo's `echo.dpo@2` lowerer and verifier, measured as
+fuel used per WIT logical input byte in issue #326 and, for the revised
+ReplaceRange, in issue #417:
 
 | Request | Input bytes | Fuel used | Fuel per byte |
 | --- | ---: | ---: | ---: |
@@ -120,20 +121,24 @@ issue #326 as fuel used per WIT logical input byte:
 | Mutation fixture, lower / verify | 18,263 / 37,090 | 37,379,698 / 45,240,394 | 2,047 / 1,220 |
 | Identity fixture (echo#972), lower / verify | 29,930 / 59,969 | 69,752,721 / 83,485,303 | 2,330 / 1,392 |
 | Largest lowerer request that fit the pre-#333 16 MiB guest memory | 546,592 | 1,393,523,207 | 2,549 |
+| Revised ReplaceRange (jedit `67a85dc4`, Echo `fc3fae38`), lower | 778,115 | 6,570,330,187 | 8,444 |
 
-The per-byte rate rises slowly with size and is highest for the largest
-request. When fuel was sized, a larger request exhausted the then 16 MiB
-guest memory before it exhausted fuel, so no 1 MiB request could be
-measured. The ceiling
-gives 4,096 per byte, at least 1.6 times the highest measured rate at every
-admitted size. The old fixed ceiling, 50,000,000, refused the identity
+Fuel is not linear in request size. Issue #326 saw the per-byte rate rise
+slowly with size across its fixtures and set 4,096 per byte, at least 1.6
+times the highest rate it measured. The revised ReplaceRange request then
+needed about 8,444 per byte, because its helpers make the lowerer do more
+work per byte, and the build stopped with `FuelExhausted`. Issue #417 set
+16,384 per byte, about 2.6 times that need. The rate is a way to state the
+ceiling, not a model of provider work: a different program shape can need
+more per byte. The old fixed ceiling, 50,000,000, refused the identity
 fixture.
 
 The ceiling is one fixed constant, not a per-request or per-profile budget.
 Fuel exhaustion is part of the build verdict, so the same request must
 succeed or fail with `FuelExhausted` on every host. A guest that never stops
-still fails with `FuelExhausted`; at this ceiling that takes a few seconds of
-guest execution. No other application-build limit changed.
+still fails with `FuelExhausted`; at this ceiling that takes several seconds
+of guest execution (the ReplaceRange lowering, at about 38% of it, takes
+about 2 seconds). No other application-build limit changed.
 
 ## Application-Build Guest Memory
 

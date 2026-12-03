@@ -8,6 +8,17 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the application build gives each provider lowerer and verifier
+  call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
+  input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs
+  6,570,330,187 fuel for the revised ReplaceRange request (jedit `67a85dc4`,
+  778,115 request bytes), about 8,444 per byte, so the build stopped with
+  `FuelExhausted during Lower`. The new ceiling is about 2.6 times that need.
+  It is still one fixed constant, and every other host limit is unchanged.
+  The build now reaches the lowerer's verdict; the package then makes the
+  verification request larger than the 1 MiB verifier input cap, which is a
+  separate limit (issue #417).
+
 - Changed: the source linker keeps the root module's functions under their
   authored names in the linked Core; imported functions stay mangled
   (`EdictLink_<n>_<digest>_G_<name>`). A lawpack configuration pinned by digest

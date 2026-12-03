@@ -32,16 +32,17 @@ pub struct ProviderHostLimits {
 /// provider invocation.
 const APPLICATION_BUILD_MAX_INPUT_BYTES: u64 = 1024 * 1024;
 
-/// Wasm fuel the application build grants per admitted input byte.
+/// Wasm fuel the application build grants per byte of its input cap.
 ///
-/// Provider work grows with the request, so the fuel ceiling is sized from
-/// the input cap instead of from today's programs. Measured on Echo's
-/// `echo.dpo@2` lowerer and verifier (issue #326), the highest rate was about
-/// 2,550 fuel per input byte: the lowerer on a 546,592-byte request, the
-/// largest that fit the then 16 MiB memory limit, used 1,393,523,207 fuel. The
-/// verifier's highest rate was about 1,440 per byte. 4,096 leaves at least
-/// 1.6 times headroom over the measured rate at every admitted input size.
-pub const WASM_FUEL_PER_INPUT_BYTE: u64 = 4096;
+/// The fuel ceiling is the input cap times this rate. Provider work is not
+/// linear in request size: it depends on the program's shape as well as its
+/// size. Issue #326 measured Echo's `echo.dpo@2` lowerer at up to about 2,550
+/// fuel per input byte (1,393,523,207 fuel on a 546,592-byte request) and set
+/// 4,096. Issue #417 then measured the lowerer on the revised `ReplaceRange`
+/// request: 6,570,330,187 fuel on 778,115 bytes, about 8,444 per byte, above
+/// the 4,294,967,296 ceiling. 16,384 gives a ceiling of 17,179,869,184, about
+/// 2.6 times that need.
+pub const WASM_FUEL_PER_INPUT_BYTE: u64 = 16_384;
 
 /// Guest linear-memory bytes the application build grants per admitted
 /// input byte.
@@ -66,7 +67,7 @@ impl ProviderHostLimits {
     /// lowerer and verifier invocation.
     ///
     /// `max_wasm_fuel` is `max_input_bytes * WASM_FUEL_PER_INPUT_BYTE`,
-    /// 4,294,967,296. It is one fixed constant because fuel exhaustion is
+    /// 17,179,869,184. It is one fixed constant because fuel exhaustion is
     /// part of the build verdict: the same request must succeed or fail with
     /// `FuelExhausted` on every host.
     ///
