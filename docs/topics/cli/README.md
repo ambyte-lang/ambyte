@@ -129,7 +129,9 @@ profile encodes the reference as `{id, digest: ["sha256", <32 bytes>]}`.
 The declaration takes 0..=64 non-empty
 coordinate/version pairs; `required` may be omitted or empty, which loads the
 catalog only for its effect cost templates and grants no pure intrinsic fact.
-The catalog has the existing 1 MiB artifact limit.
+The catalog has the application-artifact read limit of 4 MiB (was 1 MiB),
+shared with configs, lawpack files, provider manifests and provider
+components; a larger file is refused with `ApplicationArtifactTooLarge`.
 Duplicate requirements, invalid catalogs, wrong versions and substituted bytes
 fail before output publication. A declared v1 catalog is refused; it is never
 silently treated as absent. Omitting the declaration loads no catalog and grants
