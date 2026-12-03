@@ -71,6 +71,13 @@ For `link` (Echo's `FollowLink.edict`), the scan's bound is `a + b*(L*E)` for th
 
 Applied to source helpers (flyingrobots/amblicit#439, ruled 2026-12-03 without counsel; codex re-review queued): a call to a source helper is a call-overhead event plus the helper's body, priced at its parameter types' maxima; a fold is its initial value plus, per round, a loop-round event, a call-overhead event and the step's body; a match is a selection event touching the scrutinee plus its costliest arm; a variant is a value built; any other call is one event over its operands and result. A key template's path is followed through a helper's result to the call's arguments; a key whose value the program computes (a fresh content address) is declared by a prefix template instead, as rule 4 says for graph data.
 
+Charged events where the tables above are silent (flyingrobots/echo#1268, review round 3, ruled 2026-12-03 without counsel; codex re-review queued). The Ambyte oracle on `design/ambyte-language` is the reference for the specified charge `C`; where this decision is silent, the oracle's behaviour is the rule:
+
+- **Absent `checked*` result (R3-F5).** Arithmetic that delivers nothing touches its two operands only, as the oracle charges failed arithmetic (`touched_bytes`, `Op::Arith`). A `checked*` result is an option, so an absent one has size 0 (Table 1) and its event touches `2w`; a present one touches `3w`. `U` keeps `3w`.
+- **Fold rounds (R3-F6).** A fold round is one loop-round event plus the step's body. The oracle instantiates the body in each round without a call instance, so a round has no call-overhead event. `U` above still adds one per round; that over-approximates `C` by `a` per round and remains a valid bound.
+- **Reason payloads and `attempt` (R3-F7).** A failed `require` is its guard event, touching its Bool (`a + b`). A failed `attempt` is the events of its call, which keeps its call overhead when the body fails; it has no guard event of its own. The terminal reason a run ends with, and its payload, is no event: the oracle admits only an empty payload and charges nothing for it. `U` above still adds a guard event per `attempt`; that over-approximates `C` by `a + b` and remains a valid bound.
+- **Blocked steps.** A guard that is false, or depends on a failed event, blocks every later step of its region and the region's result; a blocked step costs 0 (rule 2). A branch whose condition or scrutinee depends on a failed event selects nothing; one whose taken arm depends on it charges its selection only.
+
 ## Work this ruling creates
 
 - The oracle charges `ambyte-tariff/3` (flyingrobots/amblicit#426).
