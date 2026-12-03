@@ -102,6 +102,8 @@ The published `ambyte-tariff/2` of the typed-atom profile carries these twelve p
 
 The prices are arbitrary but fixed and live in the versioned table, so a test can state a charge without calling the tariff.
 
+`ambyte-tariff/3` (`Tariff::ambyte_v3`, [decision](../../docs/design/ambyte-tariff-3-decision.md)) has no table: every event costs `5 + t` for the `t` logical bytes it touches, its value operands plus its value result. A read touches what it delivers (a missing read costs 5), a guard and a branch selection their Bool condition (6), a round and a call overhead nothing (5), and a write the payload it stages. Its static bound takes each binding's maximum size from the step that binds it. A parameter, or text read from a slot, has no maximum, so admission refuses such a plan with `BoundError::Unsized` instead of pricing it. A fold whose accumulator could grow is refused the same way. `src/tests/tariff3.rs` checks each event's charge and bound against hand sums.
+
 ## Witnesses
 
 Each witness runs under eight schedules (source, reverse, middle, alternating, three seeded, and one that asks to stop after the first failure); the test requires one observation, equal to a literal expectation. Table 2 lists them; occurrences are written (call path, site, iterations, code).
