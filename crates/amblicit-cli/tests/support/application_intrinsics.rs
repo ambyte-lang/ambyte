@@ -388,8 +388,11 @@ fn public_application_requires_well_formed_profile_owned_catalog_reference() {
 fn public_application_bounds_catalog_bytes() {
     let root = temp_tree("oversized-catalog");
     let config = fixture(&root);
-    fs::write(root.join("provider/intrinsics.cbor"), vec![0; 1_048_577])
-        .expect("oversized fixture");
+    fs::write(
+        root.join("provider/intrinsics.cbor"),
+        vec![0; 4 * 1024 * 1024 + 1],
+    )
+    .expect("oversized fixture");
     refusal(&root, &config, "ApplicationArtifactTooLarge");
 }
 
