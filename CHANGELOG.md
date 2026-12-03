@@ -79,6 +79,13 @@ versions still track specification maturity rather than a released product.
   graph intrinsic's operand paths to Echo C019 key templates, from which the
   compiler builds an effect intent's key declaration (flyingrobots/echo#1259).
 
+- Changed: `amblicit build` reads application artifacts (configs, lawpack
+  files, provider manifests and provider components) up to 4 MiB, was 1 MiB.
+  Echo's provider components grew to 1,180,486 bytes (lowerer) and 1,234,483
+  bytes (verifier) when they began to emit and check a typing certificate, and
+  were refused with `ApplicationArtifactTooLarge`. The limit guards the read
+  before allocation; the provider host's 1 MiB input cap, response limit and
+  guest memory limit are unchanged.
 - Changed: under the shared-read schedule `edict.core-cost/v2`, `slice`
   charges its byte operand one cell, not its bytes, and a comparison is
   charged its shorter operand's full size instead of its longer one's.

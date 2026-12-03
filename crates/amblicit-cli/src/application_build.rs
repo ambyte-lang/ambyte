@@ -47,7 +47,12 @@ const PACKAGE_DOMAIN: &str = "echo.operation-package/v1";
 const VERIFICATION_REPORT_ROLE: &str = "verifier-report.echo-operation";
 const VERIFICATION_REPORT_DOMAIN: &str = "echo.operation-package-verifier-report/v1";
 const RESULT_PROJECTION_ROLE: &str = "07-result-projection";
-const MAX_APPLICATION_ARTIFACT_BYTES: u64 = 1024 * 1024;
+/// Largest file `amblicit build` reads as an application artifact: configs,
+/// lawpack files, provider manifests and provider components. It guards the
+/// read before allocation and is not a semantic ceiling; the provider host's
+/// own input, response and memory limits still bound each invocation. 4 MiB
+/// admits Echo's certificate-carrying provider components (about 1.2 MB each).
+const MAX_APPLICATION_ARTIFACT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_EXTERNAL_ACTION_RESOURCES: usize = 192;
 
 #[derive(Debug)]
@@ -5580,7 +5585,7 @@ mod tests {
         let path = root.join("oversized.cbor");
         let file = test_ok(fs::File::create(&path), "create oversized artifact");
         test_ok(
-            file.set_len(1024 * 1024 + 1),
+            file.set_len(4 * 1024 * 1024 + 1),
             "size oversized artifact without allocating it",
         );
 
@@ -5591,6 +5596,24 @@ mod tests {
 
         assert_eq!(failure.kind, "ApplicationArtifactTooLarge");
         test_ok(fs::remove_dir_all(root), "remove bounded read temp tree");
+    }
+
+    #[test]
+    fn application_artifact_reads_admit_a_component_of_four_mebibytes() {
+        // Echo's certificate-carrying lowerer (1,180,486 bytes) and verifier
+        // (1,234,483 bytes) exceed the former 1 MiB limit; 4 MiB is admitted.
+        let root = temp_tree("bounded-read-limit");
+        let path = root.join("component.wasm");
+        let file = test_ok(fs::File::create(&path), "create limit-sized artifact");
+        test_ok(file.set_len(4 * 1024 * 1024), "size limit-sized artifact");
+
+        let bytes = test_ok(
+            read(&path, "ArtifactReadFailed", "test artifact"),
+            "an artifact of exactly 4 MiB must be read",
+        );
+
+        assert_eq!(bytes.len(), 4 * 1024 * 1024);
+        test_ok(fs::remove_dir_all(root), "remove limit read temp tree");
     }
 
     #[cfg(unix)]
