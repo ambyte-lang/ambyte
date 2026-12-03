@@ -2446,7 +2446,7 @@ const fn host_limits() -> ProviderHostLimits {
 }
 
 const fn verifier_host_limits() -> ProviderHostLimits {
-    ProviderHostLimits::APPLICATION_BUILD
+    ProviderHostLimits::APPLICATION_BUILD_VERIFICATION
 }
 
 fn read(
