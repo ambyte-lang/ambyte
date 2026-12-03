@@ -8,7 +8,6 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 - Added: a lawpack adapter effect may declare `keyTemplates`, Echo C019 key
   templates over the effect's input paths (`effect_keys` module;
   `LawpackAdapterEffect::key_templates`). Authoring JSON names the mode
@@ -18,11 +17,6 @@ versions still track specification maturity rather than a released product.
   as the `effect-key-templates-v1` provider contract pack; `catalog-v3-only-v1`
   stays frozen. An adapter without the field keeps its bytes and digest (#427).
 
-||||||| e3924c98
-||||||| merged common ancestors
-<<<<<<<<< Temporary merge branch 1
-=======
->>>>>>> origin/feat/oracle-tariff-3
 - Added: the oracle charges `ambyte-tariff/3` (`Tariff::ambyte_v3`): every
   event costs `5 + t` for the logical bytes it touches, and the static bound
   counts each event at the most bytes it can touch. A plan with an operand of
@@ -33,15 +27,6 @@ versions still track specification maturity rather than a released product.
   projections, list length and index, edge scans and record writes, so Echo's
   `link` runs in the oracle (bound 2,674; 2,247 with one edge) (#426).
 
-<<<<<<< HEAD
-||||||| 79cb55f0
-||||||| e3924c98
-||||||| merged common ancestors
-||||||||| e3924c98
-=========
-=======
-||||||| e3924c98
->>>>>>> origin/feat/oracle-tariff-3
 - Added: the `ambyte-tariff/3` decision
   (`docs/design/ambyte-tariff-3-decision.md`). Every charged event costs
   `a + b*t` for the `t` logical bytes it touches (`a = 5`, `b = 1`), so edge
@@ -1060,7 +1045,6 @@ versions still track specification maturity rather than a released product.
 
 - Correct the retained study validation helper to remove staged deletions and old rename paths from copied validation snapshots.
 
-
 - Signature mismatch spans identify exactly the effect call, excluding its enclosing binding and failure handler.
 
 - Add typed first-difference detail to explicit effect signature `TypeMismatch` diagnostics, retaining the kind and call span. Build diagnostics expose optional `signatureMismatch` metadata; strict schema consumers must update their schema. `edict-syntax::CompilerError` struct-literal users must initialize its new optional field.
@@ -1097,7 +1081,6 @@ versions still track specification maturity rather than a released product.
   regenerated their dependent digest closures. Old producer locks remain
   frozen; new compiler/old lawpack combinations can reject impossible results.
   No runtime input-validation or complete allocation claim is added.
-
 
 - Application builds emit individual structured parser and compiler diagnostics
   with byte spans and separate source file/line/scalar-column locations. Existing
