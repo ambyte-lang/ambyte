@@ -36,7 +36,7 @@ fn source(count: u64, temporary: bool) -> String {
     let body = if temporary {
         "let t = a + a;\n  return len(t);"
     } else {
-        "return len(a);"
+        "let t = a;\n  return len(t);"
     };
     format!(
         "package cost.cumulative@1;
@@ -94,8 +94,9 @@ fn minimum_bytes(schedule: CoreCostSchedule, count: u64, temporary: bool) -> u64
 
 fn each_extra_dead_temporary_adds_its_size(schedule: CoreCostSchedule) {
     let (few, many) = (2, 10);
-    // The same calls without the temporary isolate its charge from the
-    // calls' own argument and result charges.
+    // The same calls binding `a` instead of `a + a` leave one fewer operand
+    // read (under 576 bytes) and no concatenation result, so the difference
+    // cannot be met by read charges alone.
     let growth = |temporary| {
         minimum_bytes(schedule, many, temporary) - minimum_bytes(schedule, few, temporary)
     };
