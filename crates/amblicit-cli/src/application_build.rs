@@ -350,8 +350,9 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
         })
         .transpose()?
         .unwrap_or_default();
-    // A linked closure renames root-module functions; a configured helper is
-    // a bare name of the root (application) module and follows that rename.
+    // A linked closure keeps root-module function names authored; a configured
+    // helper is a bare name of the root (application) module and is looked up
+    // through the linker's root-function table.
     let effect_costs = match &linked {
         Some(linked) => linked
             .link_effect_costs(&effect_costs)

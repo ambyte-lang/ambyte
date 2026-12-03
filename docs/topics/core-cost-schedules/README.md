@@ -257,10 +257,11 @@ helper in the module, is refused with `InvalidBound`.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module
-source-closure build the linker gives every root-module function a fresh
-linked name; `LinkedSourceClosure::link_effect_costs` rebinds each configured
-helper through the linker's own record of root-module names, and the
-application build calls it before compiling. A name that is not a root-module
+source-closure build the linker keeps every root-module function under its
+authored name and gives imported functions fresh linked names;
+`LinkedSourceClosure::link_effect_costs` resolves each configured helper
+through the linker's own record of root-module names, and the application
+build calls it before compiling. A name that is not a root-module
 function (a function of an imported module, a qualified name, or no function)
 refuses admission with `InvalidParameter`
 (`TargetIntrinsicInvalidParameter`). The application build reports every effect

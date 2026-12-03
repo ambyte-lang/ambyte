@@ -1645,8 +1645,9 @@ Source imports expose a dependency's own type and pure-function declarations
 through its explicit alias, without implicit transitive re-exports. Every
 linked definition is checked, including unused definitions. Library functions
 and types resolve only in their own lexical module. Compiler names are fresh
-and deterministic; root intent entry names and runtime record/member labels
-remain authored. Imported intent entries refuse as `ImportedIntent`. Built-in
+and deterministic; root intent entry names, the root module's function names
+and runtime record/member labels remain authored (an imported function is
+renamed, so a root and an imported function may share a name). Imported intent entries refuse as `ImportedIntent`. Built-in
 `ExternalActionRequest` constructors and capability request callees remain
 supported. Authored namespace calls, including `core.*`, require an import
 owned by the same source module.

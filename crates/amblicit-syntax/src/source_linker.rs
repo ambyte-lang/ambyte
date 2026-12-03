@@ -230,8 +230,9 @@ struct UnitNames {
 
 /// Link aliases and lexical names within an authenticated source closure.
 ///
-/// Root intent names remain public. Other declarations, imports and local
-/// bindings receive fresh deterministic names. Imported intent entries refuse.
+/// Root intent names and the root module's function names remain authored.
+/// Other declarations, imports and local bindings receive fresh deterministic
+/// names. Imported intent entries refuse.
 ///
 /// # Errors
 /// Returns a source-local refusal for unknown names/exports, imported entries,
@@ -459,7 +460,12 @@ fn collect_names(
                     (&definition.name, DefinitionKind::Intent, definition.span)
                 }
             };
-            let linked = if kind == DefinitionKind::Intent {
+            // Intents and the root module's functions keep their authored names:
+            // a lawpack configuration, pinned by digest, names a function (a
+            // closure selector) by that name. Imported definitions stay mangled.
+            let linked = if kind == DefinitionKind::Intent
+                || (kind == DefinitionKind::Function && coordinate == closure.root_coordinate())
+            {
                 name.clone()
             } else {
                 format!("{}G_{name}", names.prefix)
