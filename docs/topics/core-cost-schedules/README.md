@@ -52,6 +52,12 @@ Values are immutable and shared by reference.
   `Option` constructors and readers) is charged that value's full size as
   steps and allocated bytes, plus its copying-schedule call work. Effects and
   target intrinsics keep their own rules below.
+- `len(b)` and `at(b, i)` read a stored length or one octet, so their call
+  work charges the byte operand `b` one cell (65 steps) instead of its bytes.
+  `len` costs 129 call steps (`b`'s cell and the result's 64 bytes) and `at`
+  194 (`b`'s cell, the index cell and the result's 64 bytes), each plus the
+  integer it builds, whatever `b`'s bound or length. Echo charges the same
+  constants at runtime (issue #423).
 
 A new list shell (`listAppend`, `listConcat`) is sized by the largest length
 the list can provably have, when one is known, instead of its declared

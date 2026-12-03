@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: under the shared-read schedule `edict.core-cost/v2`, `len` and
+  `at` on bytes cost a constant: 129 and 194 call steps plus the integer they
+  build, independent of the operand's byte bound. They were charged the
+  operand's full bytes, about 4,500 steps on a 4,352-byte atom, although
+  neither reads those bytes. Echo's evaluator, lowerer and verifier charge
+  the same constants. The copying schedule is unchanged (issue #423).
 - Changed: the application build gives each provider lowerer and verifier
   call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
   input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs
