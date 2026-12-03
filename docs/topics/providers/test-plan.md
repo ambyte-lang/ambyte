@@ -297,16 +297,16 @@ CLI-TP-058.
 
 ## Intrinsic catalog v3 contract publication (#341)
 
-The `current_pack_*` catalog tests below validate each catalog twice, by
-direct CDDL validation against the pack assembled from the current ABI sources (catalog root `/v2` or `/v3`, the current Target IR schema; not itself a publication) and
-through the provider artifact-schema registry against the frozen
-`effect-cost-catalog-v1` CDDL; the two must agree. The current publication,
-`typed-failures-bound-v1`, admits only `/v2` catalogs (PROVIDERS-TP-087) and
-publishes no `/v3` rule.
-`fixtures/provider-contracts/effect-cost-catalog-v1/` (frozen at `aa8c7cbf`)
-is the typed-failures publication with the `intrinsics-document` root also admitting
-`edict.target-profile.intrinsics/v3`. The typed-failures pair is frozen and
-reproduced from `fixtures/target-profile/pre-effect-cost-target-profile.cddl`.
+The `current_docs_pack_*` catalog tests below validate each catalog twice, by
+direct CDDL validation against the pack assembled from the current ABI sources
+(catalog root `/v3` only, the current Target IR schema) and through the provider
+artifact-schema registry against the current publication,
+`fixtures/provider-contracts/catalog-v3-only-v1/`; the two must agree
+(PROVIDERS-TP-083, PROVIDERS-TP-090). Two earlier publications stay frozen:
+`typed-failures-bound-v1` (the typed-failures pack plus `semanticBound`; its
+root admits only `/v2`, PROVIDERS-TP-087) and `effect-cost-catalog-v1` (frozen at
+`aa8c7cbf`; its root admits `/v2` and `/v3`). The typed-failures pair is frozen
+and reproduced from `fixtures/target-profile/pre-effect-cost-target-profile.cddl`.
 Oracle: the format in issue #341 and the compiler decoder
 (`crates/amblicit-syntax/src/target_ir/effect_costs.rs`,
 `effect_parameters.rs`); Echo's vendored `/v3` catalog passes the compiler's

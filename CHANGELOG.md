@@ -8,8 +8,9 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
-- Added: the contract pack `typed-failures-bound-v1`
-  (`fixtures/provider-contracts/typed-failures-bound-v1/`), the current pack.
+- Added (historical; the `catalog-v3-only-v1` entry below makes a newer pack
+  current): the contract pack `typed-failures-bound-v1`
+  (`fixtures/provider-contracts/typed-failures-bound-v1/`).
   It is the pack Echo pins today, `typed-failures-v1`, plus the Target IR's
   `? semanticBound` arm and its `semantic-bound` rule (16 CDDL lines) and
   nothing else: its catalog root still admits only
@@ -37,12 +38,14 @@ versions still track specification maturity rather than a released product.
   Only after the pack is checked or published does it rewrite the ABI
   source's effect-cost block, and only when the bytes differ, through a
   temporary file (a fresh random name, created exclusively) renamed over the
-  source. The command builds this pair
+  source. At that publication the command built this pair
   from the retained typed-failures target-profile schema
   (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
   current Target IR schema; it still checks the generated effect-cost block of
-  `docs/abi/edict-target-profile.cddl`. (At that publication the compiler still
-  admitted `/v2` and `/v3` catalogs; the next entry supersedes that.)
+  `docs/abi/edict-target-profile.cddl`. The command now embeds the live
+  `docs/abi/edict-target-profile.cddl` instead (the `catalog-v3-only-v1` entry
+  below), and the compiler, which then admitted `/v2` and `/v3` catalogs,
+  admits only `/v3`.
 - Fixed: `effect-cost-catalog-v1` is restored byte for byte to its selected
   frozen revision at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins;
   the pack already existed at `a21de8c2` with other bytes, a change that
