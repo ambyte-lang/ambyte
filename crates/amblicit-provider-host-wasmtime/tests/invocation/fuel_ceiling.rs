@@ -107,3 +107,40 @@ fn non_terminating_guest_exhausts_the_input_scaled_ceiling_deterministically() {
             if failure.kind() == ProviderHostFailureKind::FuelExhausted
     ));
 }
+
+/// Oracle: the fuel Echo's `echo.dpo@2` lowerer component (Echo `fc3fae38`)
+/// used on the revised ReplaceRange lowering request (jedit `67a85dc4`,
+/// 778,115 request bytes), measured for issue #417 by running the build with
+/// an unbounded fuel store.
+const REPLACE_RANGE_LOWERER_FUEL: u64 = 6_570_330_187;
+
+#[test]
+fn application_build_fuel_admits_the_revised_replace_range_lowering() {
+    let burn = lower_harness("fixture.replace-range-fuel");
+    let mut measured = APPLICATION_BUILD;
+    measured.max_wasm_fuel = REPLACE_RANGE_LOWERER_FUEL;
+    let failure = burn
+        .host
+        .invoke_lowerer(&burn.prepared, &burn.request, burn.schema, measured)
+        .expect_err("the calibrated work needs at least the measured ReplaceRange fuel");
+    assert_eq!(failure.kind(), ProviderHostFailureKind::FuelExhausted);
+    assert_eq!(failure.phase(), ProviderHostPhase::Lower);
+
+    let outcome = burn
+        .host
+        .invoke_lowerer(
+            &burn.prepared,
+            &burn.request,
+            burn.schema,
+            APPLICATION_BUILD,
+        )
+        .expect("the same work completes within the application-build ceiling");
+    assert_eq!(
+        outcome
+            .manifest()
+            .expect("success manifest")
+            .outputs()
+            .len(),
+        1
+    );
+}

@@ -25,7 +25,11 @@ impl Guest for Fixture {
                 core::hint::spin_loop();
             },
             "fixture.fuel-burn" => {
-                burn_fuel();
+                burn_fuel(FUEL_BURN_STEPS);
+                valid(request)
+            }
+            "fixture.replace-range-fuel" => {
+                burn_fuel(REPLACE_RANGE_FUEL_STEPS);
                 valid(request)
             }
             "fixture.trap" => panic!("explicit provider fixture trap"),
@@ -77,9 +81,14 @@ impl Guest for Fixture {
 /// below the input-scaled ceiling.
 const FUEL_BURN_STEPS: u64 = 20_000_000;
 
-fn burn_fuel() {
+/// Loop iterations for `fixture.replace-range-fuel`. The host tests calibrate
+/// the resulting fuel need to lie at or above the 6,570,330,187 fuel Echo's
+/// lowerer used on the revised ReplaceRange request (issue #417).
+const REPLACE_RANGE_FUEL_STEPS: u64 = 400_000_000;
+
+fn burn_fuel(steps: u64) {
     let mut accumulator = 0_u64;
-    for step in 0..FUEL_BURN_STEPS {
+    for step in 0..steps {
         accumulator = core::hint::black_box(accumulator.wrapping_add(step));
     }
     core::hint::black_box(accumulator);
