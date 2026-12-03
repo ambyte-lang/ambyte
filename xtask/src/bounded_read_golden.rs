@@ -20,6 +20,10 @@ const PAIR_SOURCE: &str =
     include_str!("../../fixtures/lang/bounded-pair-reads/ReplaceRange.amblicit");
 const SAME_ATOM_SOURCE: &str =
     include_str!("../../fixtures/lang/bounded-same-atom-reads/ReplaceRange.amblicit");
+pub(crate) const TWO_READS_SOURCE_PATH: &str =
+    "fixtures/lang/bounded-two-reads/ReplaceTwoRanges.amblicit";
+pub(crate) const TWO_READS_LAWPACK_PATH: &str =
+    "fixtures/lang/bounded-two-reads/edict.lawpack.json";
 const TWO_READS_LAWPACK_BUILD: &str =
     include_str!("../../fixtures/lang/bounded-two-reads/edict.lawpack.json");
 
@@ -114,38 +118,56 @@ fn typed_read_compilation(
     })
 }
 
+/// The Core of the retained one-read program.
+#[cfg(test)]
+pub(crate) fn one_read_core() -> Result<CoreModule, String> {
+    Ok(typed_read_compilation(SOURCE, LAWPACK_BUILD)?.core)
+}
+
+/// The Core of the two-read program.
+#[cfg(test)]
+pub(crate) fn two_reads_core() -> Result<CoreModule, String> {
+    Ok(typed_read_compilation(TWO_READS_SOURCE, TWO_READS_LAWPACK_BUILD)?.core)
+}
+
 /// A program whose lowering inputs are kept as goldens: the directory, the
 /// source and its lawpack build, and which artifacts differ from the retained
 /// single-read capture's (the rest are byte for byte its own).
 struct CaptureCase {
     directory: &'static str,
-    source: &'static str,
-    lawpack_build: &'static str,
+    source: String,
+    lawpack_build: String,
     all_artifacts: bool,
 }
 
 /// The two-read program (inside the bound's domain), the same two reads under
 /// other names (inside), and two reads of one atom (outside: no bound).
-const CAPTURE_CASES: [CaptureCase; 3] = [
-    CaptureCase {
-        directory: "fixtures/lowering/bounded-two-reads",
-        source: TWO_READS_SOURCE,
-        lawpack_build: TWO_READS_LAWPACK_BUILD,
-        all_artifacts: true,
-    },
-    CaptureCase {
-        directory: "fixtures/lowering/bounded-pair-reads",
-        source: PAIR_SOURCE,
-        lawpack_build: LAWPACK_BUILD,
-        all_artifacts: false,
-    },
-    CaptureCase {
-        directory: "fixtures/lowering/bounded-same-atom-reads",
-        source: SAME_ATOM_SOURCE,
-        lawpack_build: LAWPACK_BUILD,
-        all_artifacts: false,
-    },
-];
+fn capture_cases(root: &std::path::Path) -> Result<[CaptureCase; 3], String> {
+    let read = |relative: &str| {
+        std::fs::read_to_string(root.join(relative))
+            .map_err(|error| format!("read {relative}: {error}"))
+    };
+    Ok([
+        CaptureCase {
+            directory: "fixtures/lowering/bounded-two-reads",
+            source: read(TWO_READS_SOURCE_PATH)?,
+            lawpack_build: read(TWO_READS_LAWPACK_PATH)?,
+            all_artifacts: true,
+        },
+        CaptureCase {
+            directory: "fixtures/lowering/bounded-pair-reads",
+            source: PAIR_SOURCE.to_owned(),
+            lawpack_build: LAWPACK_BUILD.to_owned(),
+            all_artifacts: false,
+        },
+        CaptureCase {
+            directory: "fixtures/lowering/bounded-same-atom-reads",
+            source: SAME_ATOM_SOURCE.to_owned(),
+            lawpack_build: LAWPACK_BUILD.to_owned(),
+            all_artifacts: false,
+        },
+    ])
+}
 
 /// The compiler-produced inputs of Echo's lowerer for one program, as
 /// `(file stem, canonical bytes)`. Nothing is written by hand: the source
@@ -153,7 +175,7 @@ const CAPTURE_CASES: [CaptureCase; 3] = [
 /// other artifact is the compiler's own output.
 fn capture(case: &CaptureCase) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
     use amblicit_syntax::{encode_core_module, encode_target_ir_artifact};
-    let compiled = typed_read_compilation(case.source, case.lawpack_build)?;
+    let compiled = typed_read_compilation(&case.source, &case.lawpack_build)?;
     let source = amblicit_syntax::encode_canonical_cbor(&amblicit_syntax::CanonicalValue::Bytes(
         case.source.as_bytes().to_vec(),
     ))
@@ -184,7 +206,8 @@ pub(crate) fn bounded_two_reads_capture_goldens(
     root: &std::path::Path,
     write: bool,
 ) -> Result<(), String> {
-    for case in &CAPTURE_CASES {
+    two_reads_ceilings(root, write)?;
+    for case in &capture_cases(root)? {
         for (stem, bytes) in capture(case)? {
             let relative = format!("{}/{stem}.hex", case.directory);
             let mut text = bytes.iter().fold(String::new(), |mut text, byte| {
@@ -203,6 +226,76 @@ pub(crate) fn bounded_two_reads_capture_goldens(
                     "cargo xtask lowering-capture-goldens --write",
                 )?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// The declared ceilings of the two-read lawpack, from the program itself:
+/// each ceiling is the larger of what the lawpack declares and what the
+/// program needs (`typed_read_ceilings::requirement`), the read-byte and
+/// allocation ceilings being the ones the one-read lawpack's values fall
+/// short of. The source pins the lawpack's digest, so it is rewritten to the
+/// authored lawpack's. `write` stores both files; otherwise they are checked.
+fn two_reads_ceilings(root: &std::path::Path, write: bool) -> Result<(), String> {
+    use regex::Regex;
+    let read = |relative: &str| {
+        std::fs::read_to_string(root.join(relative))
+            .map_err(|error| format!("read {relative}: {error}"))
+    };
+    let (source, build) = (read(TWO_READS_SOURCE_PATH)?, read(TWO_READS_LAWPACK_PATH)?);
+    let compiled = typed_read_compilation(&source, &build)?;
+    let needs = crate::typed_read_ceilings::requirement(&compiled.core, "replaceRange")
+        .ok_or("the two-read program is not a straight-line typed-read program")?;
+    let mut expected = build;
+    for (key, need) in [
+        ("maxSteps", needs.steps),
+        ("maxAllocatedBytes", needs.allocated_bytes),
+        ("maxOutputBytes", needs.output_bytes),
+        ("maxReadBytes", needs.read_bytes),
+        ("maxReads", needs.reads),
+    ] {
+        let pattern = Regex::new(&format!("(\"{key}\":\\s*)(\\d+)")).map_err(|e| e.to_string())?;
+        let declared: Vec<u64> = pattern
+            .captures_iter(&expected)
+            .filter_map(|c| c[2].parse().ok())
+            .collect();
+        let [declared] = declared.as_slice() else {
+            return Err(format!(
+                "the two-read lawpack declares `{key}` {} times",
+                declared.len()
+            ));
+        };
+        let value = (*declared).max(need);
+        expected = pattern
+            .replace(&expected, format!("${{1}}{value}"))
+            .into_owned();
+    }
+    let definition: serde_json::Value =
+        serde_json::from_str(&expected).map_err(|e| e.to_string())?;
+    let definition: LawpackAuthoringDefinition =
+        serde_json::from_value(definition["lawpack"].clone()).map_err(|e| e.to_string())?;
+    let authored = author_lawpack(&definition, &[])
+        .map_err(|e| format!("author the two-read lawpack: {e:?}"))?;
+    let digest = Regex::new("digest \"sha256:[0-9a-f]{64}\"").map_err(|e| e.to_string())?;
+    let manifest = authored
+        .artifact(LawpackArtifactKind::Manifest)
+        .ok_or("the authored two-read lawpack has no manifest")?;
+    let pinned = format!("digest \"{}\"", manifest.digest());
+    let expected_source = digest.replace(&source, pinned.as_str()).into_owned();
+    for (relative, text) in [
+        (TWO_READS_LAWPACK_PATH, &expected),
+        (TWO_READS_SOURCE_PATH, &expected_source),
+    ] {
+        if write {
+            crate::goldens::write_golden_file(&root.join(relative), text.as_bytes())?;
+        } else {
+            crate::goldens::check_golden_file_with_command(
+                root,
+                relative,
+                text.as_bytes(),
+                "cargo xtask lowering-capture-goldens --write",
+            )?;
         }
     }
     Ok(())

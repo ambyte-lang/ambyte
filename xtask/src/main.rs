@@ -11,6 +11,7 @@ mod provider_contract_pack;
 mod provider_dependencies;
 mod release_dates;
 mod release_prep;
+mod typed_read_ceilings;
 mod util;
 
 #[cfg(test)]
