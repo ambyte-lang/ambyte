@@ -1385,3 +1385,31 @@ fn a_result_that_is_no_read_is_outside_the_domain() {
         unsupported(BoundDomainRule::ResultAndBasis)
     );
 }
+
+#[test]
+fn a_read_compared_with_itself_is_outside_the_domain() {
+    for count in [1, 2] {
+        let mut intent = reads(count);
+        let own = CoreExpr::Local {
+            reference: intent.steps[0].binding.clone(),
+        };
+        intent.requirements[0] = requirement(equality(own.clone(), own));
+        assert_eq!(
+            bound(&intent, 8),
+            unsupported(BoundDomainRule::Operands),
+            "{count} reads"
+        );
+    }
+}
+
+#[test]
+fn the_table_storage_order_does_not_change_membership() {
+    let expected = bound(&reads(2), RETAINED_M);
+    assert_eq!(expected, Ok(2_097_168));
+    let mut steps_swapped = reads(2);
+    steps_swapped.steps.swap(0, 1);
+    assert_eq!(bound(&steps_swapped, RETAINED_M), expected);
+    let mut requirements_swapped = reads(2);
+    requirements_swapped.requirements.swap(0, 1);
+    assert_eq!(bound(&requirements_swapped, RETAINED_M), expected);
+}

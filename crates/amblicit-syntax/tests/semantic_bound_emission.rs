@@ -995,9 +995,10 @@ fn oracle_plan(intent: &amblicit_syntax::TargetIrIntent) -> ambyte_oracle::ir::P
                 .iter()
                 .find(|requirement| requirement.id == *id)
                 .expect("an instruction names a step or a requirement");
-            let CorePredicate::Compare { left, right, .. } = &requirement.predicate else {
+            let CorePredicate::Compare { op, left, right } = &requirement.predicate else {
                 panic!("an equality requirement");
             };
+            assert_eq!(*op, amblicit_syntax::CompareOp::Eq, "an equality");
             let (left, right) = (operand(left, &bindings), operand(right, &bindings));
             let compared = format!("{id}/predicate");
             steps.push(Step {
@@ -1017,7 +1018,13 @@ fn oracle_plan(intent: &amblicit_syntax::TargetIrIntent) -> ambyte_oracle::ir::P
         params,
         body: Region {
             steps,
-            result: bindings.last().cloned(),
+            // The emitted result, not an assumed one; the declared maximum
+            // is pinned by the test's equality of the oracle's bound with the
+            // compiler's emitted units.
+            result: match &intent.result {
+                CoreExpr::Local { reference } => Some(reference.id.clone()),
+                other => panic!("the result is a read binding: {other:?}"),
+            },
         },
     }
 }

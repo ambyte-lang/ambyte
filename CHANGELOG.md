@@ -13,7 +13,9 @@ versions still track specification maturity rather than a released product.
   3N`, unscaled). The two-read fixture `fixtures/lang/bounded-two-reads/` has
   `U = 2,097,168` and a compiler-produced Target IR golden; the single-read
   golden is byte-identical. The oracle gains the two-read vectors. Echo's
-  lowerer, verifier and installation still price one read.
+  lowerer, verifier and installation still price one read. Membership
+  resolves each read and requirement pair by id along `executionOrder`, and a
+  read compared with itself is outside the domain.
 
 - Added: the contract pack `typed-failures-bound-v1`
   (`fixtures/provider-contracts/typed-failures-bound-v1/`), the current pack.
