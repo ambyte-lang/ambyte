@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ir::IntTy;
+use crate::ir::{IntTy, Value};
 
 /// A priced primitive. The vocabulary is fixed (C2). A price depends only on the primitive, the static facts
 /// of its site and the logical measures the tariff names (C1): `ambyte-oracle-tariff/1` names none, and
@@ -80,7 +80,7 @@ impl ReadCoefficients {
     }
 
     /// `a + b * bytes`, checked.
-    fn price(self, bytes: u64) -> Result<u64, AtomPriceError> {
+    pub(crate) fn price(self, bytes: u64) -> Result<u64, AtomPriceError> {
         self.per_byte
             .checked_mul(bytes)
             .and_then(|payload| self.lookup.checked_add(payload))
@@ -103,6 +103,7 @@ pub struct Tariff {
     version: String,
     prices: BTreeMap<Primitive, u64>,
     atom_read: Option<AtomReadPrice>,
+    touched: Option<ReadCoefficients>,
 }
 
 impl Tariff {
@@ -127,6 +128,7 @@ impl Tariff {
             version: "ambyte-oracle-tariff/1".to_owned(),
             prices: prices.into_iter().collect(),
             atom_read: None,
+            touched: None,
         }
     }
 
@@ -160,6 +162,31 @@ impl Tariff {
             })),
             ..Self::oracle_v1()
         }
+    }
+
+    /// The published tariff `ambyte-tariff/3` (`docs/design/ambyte-tariff-3-decision.md`): every charged
+    /// event costs `a + b*t` for the `t` logical bytes it touches, with `a = 5` and `b = 1`. It has no
+    /// per-primitive table: [`Tariff::price`] returns `None` for every primitive, and callers price events
+    /// through [`Tariff::touched`]. A typed atom read is `5 + n`, as under `ambyte-tariff/2`.
+    #[must_use]
+    pub fn ambyte_v3() -> Self {
+        let coefficients = ReadCoefficients {
+            lookup: 5,
+            per_byte: 1,
+        };
+        Self {
+            version: "ambyte-tariff/3".to_owned(),
+            prices: BTreeMap::new(),
+            atom_read: Some(AtomReadPrice::LookupAndPayload(coefficients)),
+            touched: Some(coefficients),
+        }
+    }
+
+    /// The coefficients of a tariff that prices every event by the logical bytes it touches
+    /// (`ambyte-tariff/3`); `None` for a table tariff.
+    #[must_use]
+    pub fn touched(&self) -> Option<ReadCoefficients> {
+        self.touched
     }
 
     /// NOT the published tariff: the structure of `ambyte-tariff/2` under the caller's coefficients, for
@@ -229,5 +256,34 @@ impl Tariff {
             AtomReadPrice::Flat(price) => Ok(price),
             AtomReadPrice::LookupAndPayload(read) => read.price(max_bytes),
         }
+    }
+}
+
+/// The logical size of a value in bytes (Table 1 of `docs/design/ambyte-tariff-3-decision.md`): Unit 0, Bool
+/// 1, an integer its width, bytes and text their length, a typed address 32 (a fixed identifier), a list the
+/// sum of its elements. Encodings and framing never count.
+#[must_use]
+pub fn logical_size(value: &Value) -> u64 {
+    let len = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+    match value {
+        Value::Unit => 0,
+        Value::Bool(_) | Value::I8(_) => 1,
+        Value::U64(_) => 8,
+        Value::Str(s) => len(s.len()),
+        Value::Bytes(b) => len(b.len()),
+        Value::Address(_) => 32,
+        Value::List(items) => items
+            .iter()
+            .map(logical_size)
+            .fold(0, u64::saturating_add),
+    }
+}
+
+/// The logical size of a value of integer type `ty`.
+#[must_use]
+pub fn int_size(ty: IntTy) -> u64 {
+    match ty {
+        IntTy::I8 => 1,
+        IntTy::U64 => 8,
     }
 }

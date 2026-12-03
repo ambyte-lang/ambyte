@@ -7,6 +7,7 @@ mod corpus;
 mod faults;
 mod programs;
 mod review;
+mod tariff3;
 mod witnesses;
 
 use std::collections::{BTreeMap, BTreeSet};

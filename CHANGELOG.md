@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the oracle charges `ambyte-tariff/3` (`Tariff::ambyte_v3`): every
+  event costs `5 + t` for the logical bytes it touches, and the static bound
+  counts each event at the most bytes it can touch. A plan with an operand of
+  no static maximum size (a parameter, text read from a slot) is refused with
+  the new `BoundError::Unsized`; `BoundError` is no longer `Copy`.
+  `ambyte-tariff/2` and `ambyte-oracle-tariff/1` charge as before (#426).
+
 - Changed: the application build gives each provider lowerer and verifier
   call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
   input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs

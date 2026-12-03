@@ -6,6 +6,8 @@ use crate::context::Capability;
 use crate::ir::{Op, Program, Region, Step};
 use crate::tariff::{AtomPriceError, Primitive, Tariff};
 
+mod touched;
+
 /// A static bound: the most charge and the most failure occurrences any basis and invocation can give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bound {
@@ -16,12 +18,15 @@ pub struct Bound {
 }
 
 /// Why a bound could not be computed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BoundError {
     /// The tariff has no price for a primitive the plan uses.
     Unpriced(Primitive),
     /// The bound overflowed `u64`.
     Overflow,
+    /// Under `ambyte-tariff/3`, the named binding has no static maximum size (a parameter, or text read
+    /// from a slot), so the events that touch it have no bound.
+    Unsized(String),
 }
 
 /// The primitive a non-structured step, a branch, a loop round or a call is priced as.
@@ -48,7 +53,10 @@ pub(crate) fn primitive(op: &Op) -> Primitive {
 ///
 /// [`BoundError`] if a primitive is unpriced or the sum overflows.
 pub fn program_bound(plan: &Program, tariff: &Tariff) -> Result<Bound, BoundError> {
-    region_bound(&plan.body, tariff)
+    match tariff.touched() {
+        Some(price) => touched::region(&plan.body, &touched::Sizes::new(), price).map(|(b, _)| b),
+        None => region_bound(&plan.body, tariff),
+    }
 }
 
 fn region_bound(region: &Region, tariff: &Tariff) -> Result<Bound, BoundError> {

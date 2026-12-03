@@ -314,6 +314,18 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         // charge depends on what it delivers.
         let cost = if !inst.round && matches!(step.op, Op::Loop { .. } | Op::ReadAtom { .. }) {
             0
+        } else if let Some(touched) = self.tariff.touched() {
+            // `ambyte-tariff/3`: a round and a call touch no value, a branch selection touches its Bool
+            // condition. Every other event depends on its result, so `execute` charges it.
+            let bytes = match (&step.op, inst.round) {
+                (_, true) | (Op::Call(..), false) => Some(0),
+                (Op::If(..), false) => Some(1),
+                _ => None,
+            };
+            match bytes {
+                Some(t) => touched.price(t).map_err(|_| Violation::ChargeOverflow)?,
+                None => 0,
+            }
         } else {
             let kind = primitive(&step.op);
             self.tariff.price(kind).ok_or(Violation::Unpriced(kind))?
@@ -380,10 +392,41 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             Op::Read(..) | Op::Has(_) | Op::Write { .. } => self.slot_op(i, step, args)?,
             Op::ReadAtom { .. } => self.atom_read(step, args)?,
         };
+        if let Some(touched) = self.tariff.touched() {
+            if !matches!(step.op, Op::ReadAtom { .. }) {
+                let t = touched_bytes(step, args, &result);
+                let cost = touched.price(t).map_err(|_| Violation::ChargeOverflow)?;
+                self.charge = self
+                    .charge
+                    .checked_add(cost)
+                    .ok_or(Violation::ChargeOverflow)?;
+            }
+        }
         match result {
             Ok(v) => self.set(i, State::Done(v)),
             Err(code) => self.fail(i, code),
         }
         Ok(())
+    }
+}
+
+/// The logical bytes a non-structured event touches under `ambyte-tariff/3` (Table 2 of
+/// `docs/design/ambyte-tariff-3-decision.md`): value operands plus the value result. A slot key only locates
+/// a slot, so a read touches what it delivers, and a read that fails touches nothing. A guard touches its
+/// condition; a write the payload it stages.
+fn touched_bytes(step: &Step, args: &[Value], result: &Result<Value, FailureCode>) -> u64 {
+    use crate::tariff::logical_size;
+    let size = |k: usize| args.get(k).map_or(0, logical_size);
+    let delivered = || result.as_ref().map_or(0, logical_size);
+    match &step.op {
+        Op::Arith(..) | Op::Cmp(..) => size(0).saturating_add(size(1)).saturating_add(delivered()),
+        Op::Require(_) => size(0),
+        Op::Write { key, .. } => size(
+            key.iter()
+                .filter(|p| matches!(p, crate::ir::KeyPart::Ref(_)))
+                .count(),
+        ),
+        Op::Const(_) | Op::Read(..) | Op::Has(_) => delivered(),
+        Op::Fail(_) | Op::If(..) | Op::Loop { .. } | Op::Call(..) | Op::ReadAtom { .. } => 0,
     }
 }
