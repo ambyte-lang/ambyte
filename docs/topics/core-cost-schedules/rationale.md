@@ -127,8 +127,7 @@ arena still starts from the closure read, which has no proven length.
 
 Level 3, an
 amortised bound across nested folds, needs a source construct and will be
-proposed separately before any implementation. Neither is started until level
-1 is measured.
+proposed separately before any implementation.
 
 ### Level 1 result
 
