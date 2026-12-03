@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: `ambyte-tariff/3` oracle characterization cases. After a missing
+  slot read, an independent read, branch and three-round loop are still run
+  and charged at `5 + t` each, and a read keyed by the failed read is inactive
+  and costs 0. Integer constants, arithmetic and comparisons are charged at
+  the integer width (an `i8` add or compare totals 20, the `u64` ones 55 and
+  48), and their static bounds match.
 - Added: the compiler emits `effectBound` (`{tariff: "ambyte-tariff/3", form:
   "constant", units}`) and `effectKeys` (the canonical bytes of the intent's
   Echo C019 key declaration) on an effect intent whose every effect has adapter
