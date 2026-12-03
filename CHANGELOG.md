@@ -18,7 +18,6 @@ versions still track specification maturity rather than a released product.
   projections, list length and index, edge scans and record writes, so Echo's
   `link` runs in the oracle (bound 2,674; 2,247 with one edge) (#426).
 
-||||||| e3924c98
 - Added: the `ambyte-tariff/3` decision
   (`docs/design/ambyte-tariff-3-decision.md`). Every charged event costs
   `a + b*t` for the `t` logical bytes it touches (`a = 5`, `b = 1`), so edge
