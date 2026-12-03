@@ -77,6 +77,7 @@ pub mod compiler;
 pub mod contract_bundle;
 pub mod core_ir;
 mod cost_schedule;
+pub mod effect_keys;
 pub mod highlight;
 pub mod lawpack;
 pub mod lawpack_adapter;

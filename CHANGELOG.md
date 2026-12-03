@@ -8,6 +8,14 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: a lawpack adapter effect may declare `keyTemplates`, Echo C019 key
+  templates over the effect's input paths (`effect_keys` module;
+  `LawpackAdapterEffect::key_templates`). Authoring JSON names the mode
+  (`read`/`write`) and class (`node`, `edge`, `nodeAttachment`,
+  `edgeAttachment`, `outgoingRange`); the adapter encodes C019's integers. A
+  read effect may declare read keys only. The adapter schema change is published
+  as the `effect-key-templates-v1` provider contract pack; `catalog-v3-only-v1`
+  stays frozen. An adapter without the field keeps its bytes and digest (#427).
 - Added: the oracle charges `ambyte-tariff/3` (`Tariff::ambyte_v3`): every
   event costs `5 + t` for the logical bytes it touches, and the static bound
   counts each event at the most bytes it can touch. A plan with an operand of

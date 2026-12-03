@@ -52,7 +52,10 @@ const PRE_TYPED_FAILURE_TARGET_IR_CDDL: &[u8] =
 const PRE_PRECONDITION_CORE_CDDL: &[u8] =
     include_bytes!("../../../fixtures/core/pre-precondition-core.cddl");
 const LAWPACK_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-lawpack.cddl");
-const LAWPACK_ADAPTER_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+/// The adapter schema before `keyTemplates` (#427), which every frozen pack
+/// assembled here embeds.
+const LAWPACK_ADAPTER_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/lawpack/pre-key-templates-lawpack-adapter.cddl");
 const TARGET_PROFILE_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-target-profile.cddl");
 const PRE_CATALOG_V2_TARGET_PROFILE_CDDL: &[u8] =
     include_bytes!("../../../fixtures/target-profile/pre-catalog-v2-target-profile.cddl");
@@ -665,16 +668,17 @@ fn structured_iterable_schema_refuses_empty_aggregates() {
 #[test]
 fn published_target_ir_binding_constructs_the_production_registry_and_validates_v3() {
     const PUBLISHED_CDDL: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
+        "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
     );
-    const PUBLISHED_MANIFEST: &[u8] =
-        include_bytes!("../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json");
+    const PUBLISHED_MANIFEST: &[u8] = include_bytes!(
+        "../../../fixtures/provider-contracts/effect-key-templates-v1/manifest.json"
+    );
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
-    let pack =
-        assemble_provider_contract_pack(input(canonical_target_profile_contract_resources()))
-            .expect("current pack assembles");
+    let mut current = input(canonical_target_profile_contract_resources());
+    current.lawpack_adapter_cddl = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+    let pack = assemble_provider_contract_pack(current).expect("current pack assembles");
     assert_eq!(pack.cddl_bytes(), PUBLISHED_CDDL);
     assert_eq!(pack.manifest_bytes(), PUBLISHED_MANIFEST);
     let binding = pack
