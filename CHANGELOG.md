@@ -17,6 +17,15 @@ versions still track specification maturity rather than a released product.
   as the `effect-key-templates-v1` provider contract pack; `catalog-v3-only-v1`
   stays frozen. An adapter without the field keeps its bytes and digest (#427).
 
+||||||| e3924c98
+- Added: the `ambyte-tariff/3` decision
+  (`docs/design/ambyte-tariff-3-decision.md`). Every charged event costs
+  `a + b*t` for the `t` logical bytes it touches (`a = 5`, `b = 1`), so edge
+  scans, list operations, projections, record literals and graph writes are
+  priced; `ambyte-tariff/2` stays as published. The lawpack adapter maps each
+  graph intrinsic's operand paths to Echo C019 key templates, from which the
+  compiler builds an effect intent's key declaration (flyingrobots/echo#1259).
+
 - Changed: the application build gives each provider lowerer and verifier
   call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
   input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs
