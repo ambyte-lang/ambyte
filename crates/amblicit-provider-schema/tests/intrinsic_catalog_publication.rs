@@ -1044,7 +1044,7 @@ fn registry_loads_every_root_of_the_current_pack() {
         .iter()
         .filter_map(|root| {
             registry_binding(
-                BOUND_PACK_CDDL,
+                CURRENT_PACK_CDDL,
                 &[(format!("runtime.pack-root.{root}/v1"), (*root).to_owned())],
             )
             .err()
