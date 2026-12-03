@@ -48,6 +48,12 @@ pub trait Basis {
     /// [`AtomRead::Exceeds`] without materialising a longer payload. The core checks the delivered length
     /// again: an adapter that delivers more is the violation `AdapterExceededBound`, never a read.
     fn read_atom(&self, address: &TypedAddress, max_bytes: u64) -> AtomRead;
+    /// Scan the outgoing edges of the source a value names (effect profile): `None` when the source is
+    /// absent, otherwise the delivered items in order. An adapter that holds no graph answers `None`.
+    fn scan_edges(&self, source: &Value) -> Option<Vec<Value>> {
+        let _ = source;
+        None
+    }
 }
 
 /// A precisely identified intrinsic operation. The core charges it; the adapter only computes it.
