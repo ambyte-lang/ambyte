@@ -92,17 +92,21 @@ fn minimum_bytes(schedule: CoreCostSchedule, count: u64, temporary: bool) -> u64
     high
 }
 
-fn each_extra_dead_temporary_adds_its_size(schedule: CoreCostSchedule) {
+/// `copying_reads` is what the copying schedule additionally charges per call
+/// for the operand read (320 bytes) and the read of the temporary (256 bytes)
+/// that the control does not make; the shared-read schedule charges reads
+/// nothing. Requiring them on top of the temporary's own size means a meter
+/// that dropped the temporary's charge cannot pass on read charges alone.
+fn each_extra_dead_temporary_adds_its_size(schedule: CoreCostSchedule, copying_reads: u64) {
     let (few, many) = (2, 10);
-    // The same calls binding `a` instead of `a + a` leave one fewer operand
-    // read (under 576 bytes) and no concatenation result, so the difference
-    // cannot be met by read charges alone.
+    // The same calls binding `a` instead of `a + a` make one fewer operand
+    // read and build no concatenation result.
     let growth = |temporary| {
         minimum_bytes(schedule, many, temporary) - minimum_bytes(schedule, few, temporary)
     };
     let (with, without) = (growth(true), growth(false));
     assert!(
-        with >= without + (many - few) * ONE_TEMPORARY,
+        with >= without + (many - few) * (ONE_TEMPORARY + copying_reads),
         "{schedule:?}: {} extra dead temporaries added {with} bytes, against {without} without them",
         many - few
     );
@@ -110,10 +114,10 @@ fn each_extra_dead_temporary_adds_its_size(schedule: CoreCostSchedule) {
 
 #[test]
 fn dead_temporaries_are_charged_cumulatively_under_the_copying_schedule() {
-    each_extra_dead_temporary_adds_its_size(CoreCostSchedule::Copying);
+    each_extra_dead_temporary_adds_its_size(CoreCostSchedule::Copying, 320 + 256);
 }
 
 #[test]
 fn dead_temporaries_are_charged_cumulatively_under_the_shared_read_schedule() {
-    each_extra_dead_temporary_adds_its_size(CoreCostSchedule::SharedReads);
+    each_extra_dead_temporary_adds_its_size(CoreCostSchedule::SharedReads, 0);
 }
