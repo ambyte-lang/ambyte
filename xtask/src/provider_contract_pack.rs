@@ -47,7 +47,10 @@ pub(crate) fn provider_contract_pack(
     // In `Write` mode the source is rewritten only after the pack is checked
     // or published, so a refused publication writes nothing.
     let target_profile_source = generated_target_profile_cddl(root, mode)?;
-    let target_profile_cddl = target_profile_source.clone();
+    let target_profile_cddl = match &target_profile_source {
+        Some(generated) => generated.clone(),
+        None => read(root, TARGET_PROFILE_CDDL)?,
+    };
     let authority_facts_cddl = read(root, AUTHORITY_FACTS_CDDL)?;
     let result_projection_cddl = read(root, RESULT_PROJECTION_CDDL)?;
     let target_ir_cddl = read(root, TARGET_IR_CDDL)?;

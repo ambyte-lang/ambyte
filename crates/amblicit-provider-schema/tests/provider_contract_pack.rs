@@ -672,8 +672,9 @@ fn published_target_ir_binding_constructs_the_production_registry_and_validates_
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
-    let pack = assemble_provider_contract_pack(input(canonical_target_profile_contract_resources()))
-        .expect("current pack assembles");
+    let pack =
+        assemble_provider_contract_pack(input(canonical_target_profile_contract_resources()))
+            .expect("current pack assembles");
     assert_eq!(pack.cddl_bytes(), PUBLISHED_CDDL);
     assert_eq!(pack.manifest_bytes(), PUBLISHED_MANIFEST);
     let binding = pack
