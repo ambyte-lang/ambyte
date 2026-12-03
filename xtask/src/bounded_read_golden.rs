@@ -6,11 +6,10 @@
 //! lowering configuration establishes (Echo ruling C012, rule 3).
 
 use amblicit_syntax::{
-    CoreModule,
     author_lawpack, classify_lowering_configuration, compile_to_core, decode_lawpack_adapter,
     decode_lawpack_bundle, lower_to_target_ir_for_program_kind, parse_module,
-    prepare_lawpack_compilation, LawpackArtifactKind, LawpackAuthoringDefinition, TargetIrArtifact,
-    ECHO_DPO_TARGET_PROFILE,
+    prepare_lawpack_compilation, CoreModule, LawpackArtifactKind, LawpackAuthoringDefinition,
+    TargetIrArtifact, ECHO_DPO_TARGET_PROFILE,
 };
 
 const SOURCE: &str = include_str!("../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
@@ -159,8 +158,8 @@ fn capture(case: &CaptureCase) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
         case.source.as_bytes().to_vec(),
     ))
     .map_err(|error| format!("encode the source artifact: {error}"))?;
-    let core = encode_core_module(&compiled.core)
-        .map_err(|error| format!("encode the Core: {error}"))?;
+    let core =
+        encode_core_module(&compiled.core).map_err(|error| format!("encode the Core: {error}"))?;
     let target_ir = encode_target_ir_artifact(&compiled.target_ir)
         .map_err(|error| format!("encode the Target IR: {error}"))?;
     let mut files = vec![
