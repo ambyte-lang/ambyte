@@ -305,3 +305,86 @@ fn loop_and_helper_intrinsic_calls_stay_within_budget() {
         metered.bytes
     );
 }
+
+/// A foreign call over a list a fold grows from empty (#335, level 2): round
+/// `i` copies at most `i` items in, and the result is one integer. The
+/// guarded append happens on every round, so the reachable length is exact.
+const GROWN: &str = "package app.totals@1;
+use target echo.dpo@1 digest \"sha256:1111111111111111111111111111111111111111111111111111111111111111\" as echo;
+type State = { xs: List<U64, max=16>, sum: U64 };
+fn step(s: State) -> State {
+  return if listLen(s.xs) < 16u64
+    then { xs: listAppend(s.xs, 7u64), sum: echo.total(s.xs) }
+    else s;
+}
+type In = { xs: List<U64, max=1> };
+type Out = { sum: U64 };
+intent run(input: In) returns Out profile p.read basis none budget <= p.b {
+  let initial: State = { xs: [], sum: 0u64 };
+  let final = fold(initial, step, 6u64);
+  return { sum: final.sum };
+}";
+
+fn total_foreign() -> BTreeMap<String, Foreign> {
+    BTreeMap::from([(
+        TOTAL.to_owned(),
+        Foreign {
+            result: |args| match &args[0] {
+                V::List(items) => V::Int(
+                    items
+                        .iter()
+                        .map(|item| match item {
+                            V::Int(value) => *value,
+                            other => panic!("integer item, got {other:?}"),
+                        })
+                        .sum(),
+                ),
+                other => panic!("list argument, got {other:?}"),
+            },
+            work: |args| match &args[0] {
+                V::List(items) => BASE + PER_ITEM * items.len() as u64,
+                other => panic!("list argument, got {other:?}"),
+            },
+        },
+    )])
+}
+
+/// Oracle: the reference evaluator meters the actual copied sizes. The
+/// intrinsic's template charges its declared argument maximum, so the only
+/// slack left in this straight-line fold is the else arm's larger shell.
+#[test]
+fn foreign_copy_of_a_fold_grown_list_is_charged_by_reachable_length() {
+    if let Err(e) = compile_source(GROWN, budget(CEILING, CEILING)) {
+        panic!("{e:#?}");
+    }
+    let steps = minimum(|v| compile_source(GROWN, budget(v, CEILING)).is_ok());
+    let bytes = minimum(|v| compile_source(GROWN, budget(CEILING, v)).is_ok());
+    let core = compile_source(GROWN, budget(steps, bytes)).expect("accepted at its minimums");
+    let mut evaluator = Evaluator {
+        core: &core,
+        meter: reference::Meter::default(),
+        foreign: total_foreign(),
+    };
+    let input = V::Rec(BTreeMap::from([("xs".to_owned(), V::List(Vec::new()))]));
+    let outcome = evaluator.intent("run", input, Clone::clone);
+    let metered = evaluator.meter;
+    println!("grown: static steps={steps} bytes={bytes}; metered {metered:?}");
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert!(
+        metered.steps <= steps && metered.bytes <= bytes,
+        "unsound: {metered:?}"
+    );
+    // Copying the declared 16 items on each of six rounds leaves 6,208 bytes
+    // and 361 steps of slack; the reachable lengths leave 1,024 and 280. The
+    // remaining step slack is the template's declared-maximum argument.
+    assert!(
+        bytes - metered.bytes < 2_048,
+        "byte slack {}",
+        bytes - metered.bytes
+    );
+    assert!(
+        steps - metered.steps < 300,
+        "step slack {}",
+        steps - metered.steps
+    );
+}
