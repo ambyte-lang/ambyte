@@ -152,6 +152,9 @@ pub enum Violation {
     },
     /// The charge overflowed `u64`.
     ChargeOverflow,
+    /// An argument lies outside the shape the plan was admitted with (effect profile): the admitted
+    /// bound does not cover it.
+    InputOutsideShape(String),
     /// The plan needs a capability the admitted grant lacks.
     CapabilityNotGranted(Capability),
     /// The basis handed to the evaluator is not the one the invocation names.

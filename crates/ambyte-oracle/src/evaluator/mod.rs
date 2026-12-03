@@ -121,6 +121,9 @@ pub fn evaluate(
         let Some(v) = invocation.args.get(p) else {
             return violation(Violation::MalformedPlan(format!("missing argument {p}")));
         };
+        if context.input_shapes().get(p).is_some_and(|s| !s.fits(v)) {
+            return violation(Violation::InputOutsideShape(p.clone()));
+        }
         env.insert(p.clone(), Binding::Bound(v.clone()));
     }
     let mut core = Core {
@@ -421,11 +424,10 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             } => match self.basis.scan_edges(arg(0)?) {
                 None => Err(FailureCode::Missing),
                 Some(items) => {
-                    let most = item.bytes().unwrap_or(u64::MAX);
+                    // Each item must fit its shape field by field, so a projection of it stays within
+                    // the part the bound assumed.
                     let within = u64::try_from(items.len()).is_ok_and(|n| n <= *max_items)
-                        && items
-                            .iter()
-                            .all(|it| crate::tariff::logical_size(it) <= most);
+                        && items.iter().all(|it| item.fits(it));
                     if within {
                         Ok(Value::List(items))
                     } else {

@@ -27,6 +27,7 @@ pub struct AdmittedContext {
     semantic_versions: BTreeMap<String, String>,
     tariff: Tariff,
     static_bound: u64,
+    input_shapes: BTreeMap<String, crate::ir::Shape>,
 }
 
 /// Why a plan could not be admitted.
@@ -193,12 +194,10 @@ impl AdmittedContext {
         {
             return Err(AdmissionError::CapabilityNotGranted(*missing));
         }
-        Ok(Self::with_bound_unchecked(
-            grant,
-            semantic_versions,
-            tariff,
-            bound.charge,
-        ))
+        let mut context =
+            Self::with_bound_unchecked(grant, semantic_versions, tariff, bound.charge);
+        context.input_shapes = input_sizes.clone();
+        Ok(context)
     }
 
     /// Build a context with an explicit bound, for hosts that received the bound from elsewhere. This is an
@@ -226,7 +225,14 @@ impl AdmittedContext {
             semantic_versions,
             tariff,
             static_bound,
+            input_shapes: BTreeMap::new(),
         }
+    }
+
+    /// The parameter shapes the bound was computed with; the evaluator refuses an argument outside them.
+    #[must_use]
+    pub fn input_shapes(&self) -> &BTreeMap<String, crate::ir::Shape> {
+        &self.input_shapes
     }
 
     /// The granted capabilities.

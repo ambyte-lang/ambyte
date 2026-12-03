@@ -162,6 +162,39 @@ impl Shape {
         }
     }
 
+    /// Whether a value lies within this shape: a leaf by its logical size, a record field by field with
+    /// the same fields, a list by its length and each item.
+    #[must_use]
+    pub fn fits(&self, value: &Value) -> bool {
+        match (self, value) {
+            (Shape::Leaf(n), v) => crate::tariff::logical_size(v) <= *n,
+            (Shape::Record(shape), Value::Record(fields)) => {
+                shape.keys().eq(fields.keys())
+                    && shape.values().zip(fields.values()).all(|(s, v)| s.fits(v))
+            }
+            (Shape::List { max, item }, Value::List(items)) => {
+                u64::try_from(items.len()).is_ok_and(|n| n <= *max)
+                    && items.iter().all(|v| item.fits(v))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether every value of `other` lies within this shape.
+    #[must_use]
+    pub fn covers(&self, other: &Shape) -> bool {
+        match (self, other) {
+            (Shape::Leaf(n), o) => o.bytes().is_some_and(|b| b <= *n),
+            (Shape::Record(a), Shape::Record(b)) => {
+                a.keys().eq(b.keys()) && a.values().zip(b.values()).all(|(x, y)| x.covers(y))
+            }
+            (Shape::List { max: m, item: x }, Shape::List { max: n, item: y }) => {
+                n <= m && x.covers(y)
+            }
+            _ => false,
+        }
+    }
+
     /// The least shape that covers both: fieldwise for records with the same fields, otherwise a leaf of
     /// the larger size. `None` on overflow.
     #[must_use]
