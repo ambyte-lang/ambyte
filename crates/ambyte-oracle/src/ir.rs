@@ -32,6 +32,8 @@ pub enum Ty {
     /// A byte string (typed-atom profile only). It is not a slot type: `Bytes` values come from arguments
     /// and typed atom reads.
     Bytes,
+    /// A record (effect profile only): the type of a graph write's value.
+    Record,
 }
 
 /// A run-time value.
@@ -54,6 +56,8 @@ pub enum Value {
     /// A typed address (typed-atom profile only). It is not a scalar: it can only be the operand of a typed
     /// atom read, an argument or a result.
     Address(TypedAddress),
+    /// A record of named fields (effect profile only).
+    Record(std::collections::BTreeMap<String, Value>),
 }
 
 impl Value {
@@ -66,6 +70,7 @@ impl Value {
             Value::Bool(_) => Some(Ty::Bool),
             Value::Str(_) => Some(Ty::Str),
             Value::Bytes(_) => Some(Ty::Bytes),
+            Value::Record(_) => Some(Ty::Record),
             Value::Unit | Value::List(_) | Value::Address(_) => None,
         }
     }
@@ -111,6 +116,72 @@ pub struct Fold {
     pub acc: String,
     /// The binding the accumulator starts from.
     pub init: String,
+}
+
+/// The static maximum of a value (effect profile): its logical bytes, kept per field for a record and per
+/// item for a list so that a projection or an index is bounded by the part it delivers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// A value of at most this many logical bytes, with no known structure.
+    Leaf(u64),
+    /// A record with these fields.
+    Record(std::collections::BTreeMap<String, Shape>),
+    /// A list of at most `max` items of the item shape.
+    List {
+        /// The most items.
+        max: u64,
+        /// One item's shape.
+        item: Box<Shape>,
+    },
+}
+
+impl Shape {
+    /// The most logical bytes a value of this shape has; `None` on overflow.
+    #[must_use]
+    pub fn bytes(&self) -> Option<u64> {
+        match self {
+            Shape::Leaf(n) => Some(*n),
+            Shape::Record(fields) => fields
+                .values()
+                .try_fold(0u64, |acc, f| acc.checked_add(f.bytes()?)),
+            Shape::List { max, item } => max.checked_mul(item.bytes()?),
+        }
+    }
+
+    /// The shape of a known value.
+    #[must_use]
+    pub fn of(value: &Value) -> Shape {
+        match value {
+            Value::Record(fields) => Shape::Record(
+                fields
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Shape::of(v)))
+                    .collect(),
+            ),
+            other => Shape::Leaf(crate::tariff::logical_size(other)),
+        }
+    }
+
+    /// The least shape that covers both: fieldwise for records with the same fields, otherwise a leaf of
+    /// the larger size. `None` on overflow.
+    #[must_use]
+    pub fn join(&self, other: &Shape) -> Option<Shape> {
+        match (self, other) {
+            (Shape::Record(a), Shape::Record(b)) if a.keys().eq(b.keys()) => a
+                .iter()
+                .zip(b.values())
+                .map(|((k, x), y)| Some((k.clone(), x.join(y)?)))
+                .collect::<Option<_>>()
+                .map(Shape::Record),
+            (Shape::List { max: m, item: x }, Shape::List { max: n, item: y }) => {
+                Some(Shape::List {
+                    max: (*m).max(*n),
+                    item: Box::new(x.join(y)?),
+                })
+            }
+            (a, b) => Some(Shape::Leaf(a.bytes()?.max(b.bytes()?))),
+        }
+    }
 }
 
 /// A step's operation.
@@ -163,6 +234,24 @@ pub enum Op {
         ty: Ty,
         /// Effect edges: earlier writes this one follows.
         after: Vec<String>,
+    },
+    /// A record literal of named fields, each from a binding (effect profile only).
+    RecordLit(Vec<(String, String)>),
+    /// The named field of a record binding (effect profile only).
+    Project(String, String),
+    /// The length of a list binding, a `U64` (effect profile only).
+    ListLen(String),
+    /// The element of a list binding at a `U64` index binding (effect profile only).
+    ListAt(String, String),
+    /// An outgoing-edge scan from the source the binding names (effect profile only). It delivers a list of
+    /// at most `max_items` items, each within the `item` shape.
+    ScanEdges {
+        /// The binding that names the scan's source.
+        source: String,
+        /// The most items the scan delivers.
+        max_items: u64,
+        /// The static shape of one item.
+        item: Shape,
     },
 }
 
@@ -218,6 +307,10 @@ impl Op {
     pub(crate) fn inputs(&self) -> Vec<&str> {
         match self {
             Op::Const(_) | Op::Fail(_) | Op::Loop { fold: None, .. } => Vec::new(),
+            Op::RecordLit(fields) => fields.iter().map(|(_, b)| b.as_str()).collect(),
+            Op::Project(r, _) | Op::ListLen(r) => vec![r.as_str()],
+            Op::ListAt(l, i) => vec![l.as_str(), i.as_str()],
+            Op::ScanEdges { source, .. } => vec![source.as_str()],
             Op::Arith(_, _, a, b) | Op::Cmp(_, a, b) => vec![a.as_str(), b.as_str()],
             Op::Require(c) | Op::If(c, _, _) | Op::ReadAtom { address: c, .. } => vec![c.as_str()],
             Op::Loop { fold: Some(f), .. } => vec![f.init.as_str()],
@@ -258,7 +351,11 @@ pub(crate) fn render_key(key: &[KeyPart], args: &[Value]) -> Option<String> {
                 Value::I8(v) => out.push_str(&v.to_string()),
                 Value::Bool(b) => out.push_str(&b.to_string()),
                 Value::Str(s) => out.push_str(s),
-                Value::Unit | Value::List(_) | Value::Bytes(_) | Value::Address(_) => return None,
+                Value::Unit
+                | Value::List(_)
+                | Value::Bytes(_)
+                | Value::Address(_)
+                | Value::Record(_) => return None,
             },
         }
     }

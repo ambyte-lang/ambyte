@@ -95,7 +95,12 @@ fn evident(op: &Op) -> Option<Kind> {
         | Op::If(..)
         | Op::Loop { .. }
         | Op::Call(..)
-        | Op::Write { .. } => None,
+        | Op::Write { .. }
+        | Op::RecordLit(_)
+        | Op::Project(..)
+        | Op::ListLen(_)
+        | Op::ListAt(..)
+        | Op::ScanEdges { .. } => None,
     }
 }
 
@@ -108,7 +113,9 @@ fn value_kind(v: &Value) -> Kind {
         | Value::U64(_)
         | Value::Bool(_)
         | Value::Str(_)
-        | Value::List(_) => Kind::FirstProfile,
+        | Value::List(_)
+        // The typed-atom profile refuses records at admission, before the role checks run.
+        | Value::Record(_) => Kind::FirstProfile,
     }
 }
 
@@ -213,6 +220,15 @@ fn step(s: &Step, scope: &Scope) -> Result<(), RoleRefusal> {
             let params = function.params.iter().map(|p| (p.clone(), None)).collect();
             region(&function.body, params).map(|_| ())
         }
-        Op::Const(_) | Op::Arith(..) | Op::Fail(_) | Op::Require(_) => Ok(()),
+        // Effect-profile steps: the typed-atom profile refuses them at admission, before these checks.
+        Op::Const(_)
+        | Op::Arith(..)
+        | Op::Fail(_)
+        | Op::Require(_)
+        | Op::RecordLit(_)
+        | Op::Project(..)
+        | Op::ListLen(_)
+        | Op::ListAt(..)
+        | Op::ScanEdges { .. } => Ok(()),
     }
 }

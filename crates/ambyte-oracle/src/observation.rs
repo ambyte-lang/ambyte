@@ -213,9 +213,16 @@ impl Observation {
         reads.sort();
         reads.dedup();
         let mut enc = Encoder(Vec::new());
-        if profile == Profile::TypedAtoms {
-            enc.tag(0xFF);
-            enc.u64(1);
+        match profile {
+            Profile::First => {}
+            Profile::TypedAtoms => {
+                enc.tag(0xFF);
+                enc.u64(1);
+            }
+            Profile::Effects => {
+                enc.tag(0xFF);
+                enc.u64(2);
+            }
         }
         enc.outcome(&outcome);
         enc.seq(&proposal, Encoder::effect);
@@ -319,6 +326,7 @@ impl Encoder {
             Ty::Bool => 2,
             Ty::Str => 3,
             Ty::Bytes => 4,
+            Ty::Record => 5,
         });
     }
     fn value(&mut self, v: &Value) {
@@ -352,6 +360,14 @@ impl Encoder {
             Value::Address(address) => {
                 self.tag(7);
                 self.address(address);
+            }
+            Value::Record(fields) => {
+                self.tag(8);
+                self.len(fields.len());
+                for (name, value) in fields {
+                    self.str(name);
+                    self.value(value);
+                }
             }
         }
     }

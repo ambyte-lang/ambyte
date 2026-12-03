@@ -1415,6 +1415,51 @@ fn operation_profile_value(profile: &LawpackAuthoringOperationProfile) -> Canoni
     ])
 }
 
+fn adapter_effect_value(
+    coordinate: &str,
+    effect: &LawpackAuthoringAdapterEffect,
+    resources: &BTreeMap<String, BuiltResource>,
+    index: usize,
+) -> Result<(CanonicalValue, CanonicalValue), Vec<LawpackAuthoringFailure>> {
+    let key_path =
+        format!("targetAdapters.{index}.effectImplementations.{coordinate}.keyTemplates");
+    let key_templates = effect
+        .key_templates
+        .as_ref()
+        .map(|templates| authored_key_templates(templates, &key_path))
+        .transpose()?;
+    let mut fields = vec![
+        ("targetIntrinsic", text(&effect.target_intrinsic)),
+        (
+            "targetConfiguration",
+            resolve_resource_value(
+                &effect.target_configuration,
+                resources,
+                &format!(
+                    "targetAdapters.{index}.effectImplementations.{coordinate}.targetConfiguration"
+                ),
+            )?,
+        ),
+        ("writeClass", text(&effect.write_class)),
+        ("footprintObligation", text(&effect.footprint_obligation)),
+        ("costObligation", text(&effect.cost_obligation)),
+        (
+            "failureMappings",
+            CanonicalValue::Map(
+                effect
+                    .failure_mappings
+                    .iter()
+                    .map(|(name, mapped)| (text(name), text(mapped)))
+                    .collect(),
+            ),
+        ),
+    ];
+    if let Some(templates) = key_templates {
+        fields.push(("keyTemplates", templates));
+    }
+    Ok((text(coordinate), map(fields)))
+}
+
 fn adapter_value(
     adapter: &LawpackAuthoringAdapter,
     resources: &BTreeMap<String, BuiltResource>,
@@ -1452,49 +1497,7 @@ fn adapter_value(
     let effects = adapter
         .effect_implementations
         .iter()
-        .map(|(coordinate, effect)| {
-            let key_path = format!(
-                "targetAdapters.{index}.effectImplementations.{coordinate}.keyTemplates"
-            );
-            let key_templates = effect
-                .key_templates
-                .as_ref()
-                .map(|templates| authored_key_templates(templates, &key_path))
-                .transpose()?;
-            let mut fields = vec![
-                    ("targetIntrinsic", text(&effect.target_intrinsic)),
-                    (
-                        "targetConfiguration",
-                        resolve_resource_value(
-                            &effect.target_configuration,
-                            resources,
-                            &format!(
-                                "targetAdapters.{index}.effectImplementations.{coordinate}.targetConfiguration"
-                            ),
-                        )?,
-                    ),
-                    ("writeClass", text(&effect.write_class)),
-                    (
-                        "footprintObligation",
-                        text(&effect.footprint_obligation),
-                    ),
-                    ("costObligation", text(&effect.cost_obligation)),
-                    (
-                        "failureMappings",
-                        CanonicalValue::Map(
-                            effect
-                                .failure_mappings
-                                .iter()
-                                .map(|(name, mapped)| (text(name), text(mapped)))
-                                .collect(),
-                        ),
-                    ),
-                ];
-            if let Some(templates) = key_templates {
-                fields.push(("keyTemplates", templates));
-            }
-            Ok((text(coordinate), map(fields)))
-        })
+        .map(|(coordinate, effect)| adapter_effect_value(coordinate, effect, resources, index))
         .collect::<Result<Vec<_>, Vec<LawpackAuthoringFailure>>>()?;
     let budgets = CanonicalValue::Map(
         adapter
@@ -2080,17 +2083,6 @@ fn wrap_adapter_failures(
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::portable_output_path_grammar;
-
-    #[test]
-    fn portable_output_path_grammar_rejects_windows_separators() {
-        assert!(portable_output_path_grammar("resources/item.cbor"));
-        assert!(!portable_output_path_grammar("resources\\item.cbor"));
-    }
-}
-
 fn authored_key_templates(
     templates: &[LawpackAuthoringKeyTemplate],
     path: &str,
@@ -2157,4 +2149,15 @@ fn authored_key_templates(
             .map(EffectKeyTemplate::to_canonical)
             .collect(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::portable_output_path_grammar;
+
+    #[test]
+    fn portable_output_path_grammar_rejects_windows_separators() {
+        assert!(portable_output_path_grammar("resources/item.cbor"));
+        assert!(!portable_output_path_grammar("resources\\item.cbor"));
+    }
 }

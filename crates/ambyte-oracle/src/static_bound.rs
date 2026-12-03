@@ -1,6 +1,6 @@
 //! This module owns the structural static bound on charge (C4) and on failure occurrences (F4).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::context::Capability;
 use crate::ir::{Op, Program, Region, Step};
@@ -44,6 +44,11 @@ pub(crate) fn primitive(op: &Op) -> Primitive {
         Op::Has(_) => Primitive::Has,
         Op::ReadAtom { .. } => Primitive::ReadAtom,
         Op::Write { .. } => Primitive::Write,
+        Op::RecordLit(_) => Primitive::Record,
+        Op::Project(..) => Primitive::Project,
+        Op::ListLen(_) => Primitive::ListLen,
+        Op::ListAt(..) => Primitive::ListAt,
+        Op::ScanEdges { .. } => Primitive::ScanEdges,
     }
 }
 
@@ -53,8 +58,22 @@ pub(crate) fn primitive(op: &Op) -> Primitive {
 ///
 /// [`BoundError`] if a primitive is unpriced or the sum overflows.
 pub fn program_bound(plan: &Program, tariff: &Tariff) -> Result<Bound, BoundError> {
+    program_bound_with_inputs(plan, tariff, &BTreeMap::new())
+}
+
+/// [`program_bound`] with the maximum logical size of each invocation parameter, which
+/// `ambyte-tariff/3` needs for any event that touches a parameter (table tariffs ignore it).
+///
+/// # Errors
+///
+/// [`BoundError`] if a primitive is unpriced, a touched value has no static size, or the sum overflows.
+pub fn program_bound_with_inputs(
+    plan: &Program,
+    tariff: &Tariff,
+    inputs: &BTreeMap<String, crate::ir::Shape>,
+) -> Result<Bound, BoundError> {
     match tariff.touched() {
-        Some(price) => touched::region(&plan.body, &touched::Sizes::new(), price).map(|(b, _)| b),
+        Some(price) => touched::region(&plan.body, inputs, price).map(|(b, _)| b),
         None => region_bound(&plan.body, tariff),
     }
 }
@@ -136,11 +155,19 @@ fn step_bound(step: &Step, tariff: &Tariff) -> Result<Bound, BoundError> {
         | Op::Fail(_)
         | Op::Require(_)
         | Op::Read(..)
-        | Op::ReadAtom { .. } => Ok(Bound {
+        | Op::ReadAtom { .. }
+        // Only `ambyte-tariff/3` prices these, so a table tariff refuses them above as unpriced.
+        | Op::ListAt(..)
+        | Op::ScanEdges { .. } => Ok(Bound {
             charge: price,
             failures: 1,
         }),
-        Op::Const(_) | Op::Has(_) | Op::Write { .. } => Ok(Bound {
+        Op::Const(_)
+        | Op::Has(_)
+        | Op::Write { .. }
+        | Op::RecordLit(_)
+        | Op::Project(..)
+        | Op::ListLen(_) => Ok(Bound {
             charge: price,
             failures: 0,
         }),
@@ -157,7 +184,7 @@ pub(crate) fn needed_capabilities(plan: &Program) -> BTreeSet<Capability> {
 fn collect_capabilities(region: &Region, out: &mut BTreeSet<Capability>) {
     for step in &region.steps {
         match &step.op {
-            Op::Read(..) | Op::Has(_) => {
+            Op::Read(..) | Op::Has(_) | Op::ScanEdges { .. } => {
                 out.insert(Capability::ReadSlots);
             }
             Op::Write { .. } => {
@@ -172,7 +199,15 @@ fn collect_capabilities(region: &Region, out: &mut BTreeSet<Capability>) {
             }
             Op::Loop { body, .. } => collect_capabilities(body, out),
             Op::Call(f, _) => collect_capabilities(&f.body, out),
-            Op::Const(_) | Op::Arith(..) | Op::Cmp(..) | Op::Fail(_) | Op::Require(_) => {}
+            Op::Const(_)
+            | Op::Arith(..)
+            | Op::Cmp(..)
+            | Op::Fail(_)
+            | Op::Require(_)
+            | Op::RecordLit(_)
+            | Op::Project(..)
+            | Op::ListLen(_)
+            | Op::ListAt(..) => {}
         }
     }
 }

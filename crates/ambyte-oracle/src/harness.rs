@@ -79,6 +79,7 @@ impl MemoryStore {
             id: self.parent,
             slots: self.slots.clone(),
             atoms: BTreeMap::new(),
+            edges: BTreeMap::new(),
         }
     }
 }
@@ -89,6 +90,7 @@ pub struct MemoryBasis {
     id: BasisId,
     slots: BTreeMap<String, (Ty, Value)>,
     atoms: atoms::Stored,
+    edges: BTreeMap<Value, Vec<Value>>,
 }
 
 impl MemoryBasis {
@@ -99,7 +101,15 @@ impl MemoryBasis {
             id,
             slots,
             atoms: BTreeMap::new(),
+            edges: BTreeMap::new(),
         }
+    }
+
+    /// This snapshot with the outgoing edges of one source (effect profile).
+    #[must_use]
+    pub fn with_edges(mut self, source: Value, items: Vec<Value>) -> Self {
+        self.edges.insert(source, items);
+        self
     }
 }
 
@@ -114,6 +124,9 @@ impl Basis for MemoryBasis {
     }
     fn read_atom(&self, address: &TypedAddress, max_bytes: u64) -> AtomRead {
         self.atom(address, max_bytes)
+    }
+    fn scan_edges(&self, source: &Value) -> Option<Vec<Value>> {
+        self.edges.get(source).cloned()
     }
 }
 

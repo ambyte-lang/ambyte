@@ -266,7 +266,10 @@ adapter:
 
 An adapter effect may also carry `keyTemplates`: Echo ruling C019 key templates
 whose `input` components are paths into the effect's input value. A read effect
-declares read keys only; at most 256 templates, none duplicated. The compiler
+declares read keys only; at most 256 templates, none duplicated; an attachment
+template's `sub` is a constant naming the alpha or beta plane, as Echo's C019
+decoder requires. The adapter schema checks the template's shape; the decoder
+checks these rules. The compiler
 builds an effect intent's key declaration from them (the
 [`ambyte-tariff/3` decision](./design/ambyte-tariff-3-decision.md), rule 4).
 

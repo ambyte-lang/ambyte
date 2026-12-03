@@ -110,7 +110,7 @@ fn refused(edit: impl FnOnce(&mut serde_json::Value)) -> String {
     let definition = definition(edit);
     format!(
         "{:?}",
-        author_lawpack(&definition, &[]).err().expect("refused")
+        author_lawpack(&definition, &[]).expect_err("refused")
     )
 }
 
@@ -140,4 +140,31 @@ fn malformed_templates_are_refused() {
         templates.push(templates[0].clone());
     });
     assert!(duplicate.contains("duplicate"), "{duplicate}");
+    // C019: an attachment `sub` is a constant plane, never an input path.
+    let input_plane = refused(|effects| {
+        effects["consumer.links@1.outgoing"]["keyTemplates"][0]["class"] = "nodeAttachment".into();
+        effects["consumer.links@1.outgoing"]["keyTemplates"][0]["sub"] =
+            serde_json::json!({"input": ["edgeType"]});
+    });
+    assert!(input_plane.contains("plane"), "{input_plane}");
+}
+
+#[test]
+fn an_attachment_template_names_a_plane() {
+    let beta = format!("01{}", "00".repeat(31));
+    let effects = effects(&definition(|effects| {
+        effects["consumer.links@1.outgoing"]["keyTemplates"][0]["class"] = "nodeAttachment".into();
+        effects["consumer.links@1.outgoing"]["keyTemplates"][0]["sub"] =
+            serde_json::json!({"const": beta});
+    }));
+    let mut plane = [0; 32];
+    plane[0] = 1;
+    assert_eq!(
+        effects["consumer.links@1.outgoing"]
+            .key_templates
+            .as_ref()
+            .unwrap()[0]
+            .sub,
+        Some(EffectKeyComponent::Constant(plane))
+    );
 }

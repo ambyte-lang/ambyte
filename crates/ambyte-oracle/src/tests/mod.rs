@@ -8,6 +8,7 @@ mod faults;
 mod programs;
 mod review;
 mod tariff3;
+mod tariff3_link;
 mod witnesses;
 
 use std::collections::{BTreeMap, BTreeSet};

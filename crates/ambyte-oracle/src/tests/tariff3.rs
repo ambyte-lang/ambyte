@@ -3,7 +3,9 @@
 //!
 //! Oracle: Tables 1 and 2 of the decision, summed by hand in each comment. A `u64` is 8 bytes, a Bool 1.
 
-use super::{all_capabilities, check, invocation, memory, n, occ, program, region, slot, step, text};
+use super::{
+    all_capabilities, check, invocation, memory, n, occ, program, region, slot, step, text,
+};
 use super::{effect, versions, Expected};
 use crate::context::{AdmissionError, AdmittedContext};
 use crate::ir::{ArithOp, CmpOp, IntTy, Op, Program, Ty, Value};
@@ -57,7 +59,13 @@ fn arithmetic_charges_its_operands_and_result() {
         charge: 55,
     };
     assert_eq!(
-        check(&plan, &admit(&plan), &memory(0, &[]), &invocation(&[], 0), &want),
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
         Ok(())
     );
     assert_eq!(bound(&plan), Ok(55));
@@ -103,7 +111,13 @@ fn a_missing_read_costs_the_lookup_only() {
         charge: 5,
     };
     assert_eq!(
-        check(&plan, &admit(&plan), &memory(0, &[]), &invocation(&[], 0), &want),
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
         Ok(())
     );
 }
@@ -121,7 +135,10 @@ fn branch_plan() -> Program {
                     Op::If(
                         n("h"),
                         region(vec![u64c(3, "one", 1)], Some("one")),
-                        region(vec![step(4, "no", Op::Const(Value::Bool(false)))], Some("no")),
+                        region(
+                            vec![step(4, "no", Op::Const(Value::Bool(false)))],
+                            Some("no"),
+                        ),
                     ),
                 ),
             ],
@@ -152,7 +169,13 @@ fn a_branch_charges_its_condition_and_only_the_arm_taken() {
         charge: 18,
     };
     assert_eq!(
-        check(&plan, &admit(&plan), &memory(0, &[]), &invocation(&[], 0), &other),
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &other
+        ),
         Ok(())
     );
     // bound: 6 + 6 + max(13, 6) = 25
@@ -189,7 +212,13 @@ fn a_write_charges_the_payload_written() {
         charge: 26,
     };
     assert_eq!(
-        check(&plan, &admit(&plan), &memory(0, &[]), &invocation(&[], 0), &want),
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
         Ok(())
     );
     assert_eq!(bound(&plan), Ok(26));
@@ -222,7 +251,13 @@ fn a_loop_charges_each_entered_round() {
         charge: 33,
     };
     assert_eq!(
-        check(&plan, &admit(&plan), &memory(0, &[]), &invocation(&[], 0), &want),
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
         Ok(())
     );
     assert_eq!(bound(&plan), Ok(33));
@@ -251,7 +286,13 @@ fn a_comparison_and_guard_charge_operands_and_condition() {
         charge: 54,
     };
     assert_eq!(
-        check(&plan, &admit(&plan), &memory(0, &[]), &invocation(&[], 0), &want),
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
         Ok(())
     );
     assert_eq!(bound(&plan), Ok(54));
@@ -275,4 +316,87 @@ fn an_operand_without_a_static_size_has_no_bound() {
         AdmittedContext::admit(&plan, all_capabilities(), versions(), Tariff::ambyte_v3()).err(),
         Some(AdmissionError::Bound(BoundError::Unsized(n("p"))))
     );
+}
+
+fn run_charge(plan: &Program) -> u64 {
+    crate::evaluate(
+        plan,
+        &invocation(&[], 0),
+        &admit(plan),
+        &memory(0, &[]),
+        &crate::harness::MemoryIntrinsics,
+        &mut crate::schedule::Standard::Source,
+    )
+    .charge()
+}
+
+#[test]
+fn failed_arithmetic_charges_its_operands_only() {
+    let plan = program(
+        "overflow",
+        &[],
+        region(
+            vec![
+                u64c(1, "x", u64::MAX),
+                u64c(2, "y", 1),
+                step(3, "z", Op::Arith(ArithOp::Add, IntTy::U64, n("x"), n("y"))),
+            ],
+            Some("z"),
+        ),
+    );
+    // consts 13 + 13, the failed add 5 + 8 + 8 = 21: 47; the bound counts the result too (55)
+    assert_eq!(run_charge(&plan), 47);
+    assert_eq!(bound(&plan), Ok(55));
+}
+
+#[test]
+fn a_zero_round_loop_and_a_failure_and_a_call() {
+    let zero = program(
+        "zero",
+        &[],
+        region(
+            vec![step(
+                1,
+                "l",
+                Op::Loop {
+                    rounds: 0,
+                    index: n("i"),
+                    body: region(vec![step(2, "b", Op::Const(Value::Bool(true)))], None),
+                    fold: None,
+                },
+            )],
+            None,
+        ),
+    );
+    assert_eq!((run_charge(&zero), bound(&zero)), (0, Ok(0)));
+    let fail = program(
+        "fail",
+        &[],
+        region(vec![step(1, "f", Op::Fail(n("nope")))], None),
+    );
+    assert_eq!((run_charge(&fail), bound(&fail)), (5, Ok(5)));
+    let callee = std::rc::Rc::new(crate::ir::Function {
+        params: vec![],
+        body: region(vec![step(1, "b", Op::Const(Value::Bool(true)))], Some("b")),
+    });
+    let call = program(
+        "call",
+        &[],
+        region(vec![step(1, "c", Op::Call(callee, vec![]))], Some("c")),
+    );
+    // call overhead 5 + the callee's const Bool 6
+    assert_eq!((run_charge(&call), bound(&call)), (11, Ok(11)));
+}
+
+#[test]
+fn text_read_from_a_slot_has_no_bound() {
+    let plan = program(
+        "text",
+        &[],
+        region(
+            vec![step(1, "s", Op::Read(vec![text("a")], Ty::Str))],
+            Some("s"),
+        ),
+    );
+    assert!(matches!(bound(&plan), Err(BoundError::Unsized(_))));
 }

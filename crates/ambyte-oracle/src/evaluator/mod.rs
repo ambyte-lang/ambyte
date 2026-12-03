@@ -391,6 +391,48 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             Op::Call(..) => return self.call(i, step, args),
             Op::Read(..) | Op::Has(_) | Op::Write { .. } => self.slot_op(i, step, args)?,
             Op::ReadAtom { .. } => self.atom_read(step, args)?,
+            Op::RecordLit(fields) => Ok(Value::Record(
+                fields
+                    .iter()
+                    .zip(args)
+                    .map(|((name, _), v)| (name.clone(), v.clone()))
+                    .collect(),
+            )),
+            Op::Project(_, field) => match arg(0)? {
+                Value::Record(fields) => Ok(fields.get(field).cloned().ok_or_else(malformed)?),
+                _ => return Err(malformed()),
+            },
+            Op::ListLen(_) => match arg(0)? {
+                Value::List(items) => Ok(Value::U64(
+                    u64::try_from(items.len()).map_err(|_| malformed())?,
+                )),
+                _ => return Err(malformed()),
+            },
+            // An index past the end is a failure of the step, as a missing slot is.
+            Op::ListAt(..) => match (arg(0)?, arg(1)?) {
+                (Value::List(items), Value::U64(i)) => usize::try_from(*i)
+                    .ok()
+                    .and_then(|i| items.get(i).cloned())
+                    .ok_or(FailureCode::Missing),
+                _ => return Err(malformed()),
+            },
+            Op::ScanEdges {
+                max_items, item, ..
+            } => match self.basis.scan_edges(arg(0)?) {
+                None => Err(FailureCode::Missing),
+                Some(items) => {
+                    let most = item.bytes().unwrap_or(u64::MAX);
+                    let within = u64::try_from(items.len()).is_ok_and(|n| n <= *max_items)
+                        && items
+                            .iter()
+                            .all(|it| crate::tariff::logical_size(it) <= most);
+                    if within {
+                        Ok(Value::List(items))
+                    } else {
+                        Err(FailureCode::TooLarge)
+                    }
+                }
+            },
         };
         if let Some(touched) = self.tariff.touched() {
             if !matches!(step.op, Op::ReadAtom { .. }) {
@@ -426,7 +468,14 @@ fn touched_bytes(step: &Step, args: &[Value], result: &Result<Value, FailureCode
                 .filter(|p| matches!(p, crate::ir::KeyPart::Ref(_)))
                 .count(),
         ),
-        Op::Const(_) | Op::Read(..) | Op::Has(_) => delivered(),
+        Op::Project(..) => size(0).saturating_add(delivered()),
+        Op::ListAt(..) => size(1).saturating_add(delivered()),
+        Op::Const(_)
+        | Op::Read(..)
+        | Op::Has(_)
+        | Op::RecordLit(_)
+        | Op::ListLen(_)
+        | Op::ScanEdges { .. } => delivered(),
         Op::Fail(_) | Op::If(..) | Op::Loop { .. } | Op::Call(..) | Op::ReadAtom { .. } => 0,
     }
 }
