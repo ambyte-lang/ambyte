@@ -509,7 +509,7 @@ fn attach_effect_profile(
         .iter()
         .map(|s| (s.source_coordinate.clone(), s.keys.clone()))
         .collect();
-    match effect_bound::effect_profile(core, intent, &effect_keys) {
+    match effect_bound::effect_profile(core, &facts.pure_functions, intent, &effect_keys) {
         Ok(Some((bound, keys))) => {
             lowered.effect_bound = Some(bound);
             lowered.effect_keys = Some(keys);

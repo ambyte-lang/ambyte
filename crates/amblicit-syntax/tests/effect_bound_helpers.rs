@@ -1,0 +1,203 @@
+//! An effect intent whose effect inputs are built by source helpers, and whose body calls helpers and
+//! folds, still carries `effectBound` and `effectKeys` (flyingrobots/amblicit#439, for Jim's
+//! `ReplaceRange`; Echo ruling C022; the `ambyte-tariff/3` decision).
+//!
+//! The programs are `link` (`fixtures/lang/effect-link`) with one change each, so every figure below is
+//! the hand sum of `effect_bound_emission.rs` (2,674) plus the events the change adds, under Table 2 of
+//! the decision: one event per Core node, `5 + t`. The declaration must still equal Echo's hand-written
+//! `link_declaration()`, rebuilt from raw CBOR.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test code fails loudly"
+)]
+
+use amblicit_syntax::canonical::{encode_canonical_cbor, CanonicalValue as V};
+use amblicit_syntax::{
+    author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
+    lower_to_target_ir, parse_module, prepare_lawpack_compilation, LawpackArtifactKind,
+    LawpackAuthoringDefinition, TargetLoweringReport, TargetLoweringStatus,
+};
+
+const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
+const SOURCE: &str = include_str!("../../../fixtures/lang/effect-link/FollowLink.edict");
+
+/// Lower `link` after `edit` rewrites its source.
+fn lower(edit: impl FnOnce(String) -> String) -> TargetLoweringReport {
+    let build: serde_json::Value = serde_json::from_str(LAWPACK).unwrap();
+    let definition: LawpackAuthoringDefinition =
+        serde_json::from_value(build["lawpack"].clone()).unwrap();
+    let authored = author_lawpack(&definition, &[]).unwrap();
+    let artifact = |kind| authored.artifact(kind).unwrap();
+    let manifest = artifact(LawpackArtifactKind::Manifest);
+    let bundle = decode_lawpack_bundle(
+        manifest.bytes(),
+        artifact(LawpackArtifactKind::Exports).bytes(),
+    )
+    .unwrap();
+    let adapter = decode_lawpack_adapter(
+        &bundle,
+        "echo.dpo@2",
+        artifact(LawpackArtifactKind::Adapter).bytes(),
+    )
+    .unwrap();
+    let start = SOURCE.find("digest \"").unwrap() + "digest \"".len();
+    let end = start + SOURCE[start..].find('"').unwrap();
+    let source = edit(format!(
+        "{}{}{}",
+        &SOURCE[..start],
+        manifest.digest(),
+        &SOURCE[end..]
+    ));
+    let module = parse_module(&source).unwrap();
+    let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter).unwrap();
+    let core = compile_to_core(&module, preparation.compiler_context()).unwrap();
+    lower_to_target_ir(&core, preparation.target_ir_facts())
+}
+
+fn replace(source: &str, from: &str, to: &str) -> String {
+    assert_eq!(source.matches(from).count(), 1, "{from}");
+    source.replace(from, to)
+}
+
+fn text(s: &str) -> V {
+    V::Text(s.to_owned())
+}
+
+fn map(fields: Vec<(&str, V)>) -> V {
+    V::Map(fields.into_iter().map(|(k, v)| (text(k), v)).collect())
+}
+
+fn input(path: &[&str]) -> V {
+    map(vec![(
+        "input",
+        V::Array(path.iter().map(|p| text(p)).collect()),
+    )])
+}
+
+fn key(mode: i128, class: i128, local: Option<V>, sub: Option<V>) -> V {
+    let mut fields = vec![
+        ("mode", V::Integer(mode)),
+        ("warp", input(&["read", "warpId"])),
+        ("class", V::Integer(class)),
+    ];
+    if let Some(local) = local {
+        fields.push(("local", local));
+    }
+    if let Some(sub) = sub {
+        fields.push(("sub", sub));
+    }
+    map(fields)
+}
+
+/// Echo's `link_declaration()` (Echo `crates/warp-core/src/edict_effects/keys_tests.rs`).
+fn echo_link_declaration() -> Vec<u8> {
+    encode_canonical_cbor(&map(vec![(
+        "keys",
+        V::Array(vec![
+            key(0, 0, Some(input(&["read", "nodeId"])), None),
+            key(0, 0, None, None),
+            key(
+                0,
+                4,
+                Some(input(&["read", "nodeId"])),
+                Some(input(&["read", "edgeType"])),
+            ),
+            key(1, 1, Some(input(&["edgeId"])), None),
+            key(
+                1,
+                4,
+                Some(input(&["fromId"])),
+                Some(input(&["read", "edgeType"])),
+            ),
+        ]),
+    )]))
+    .unwrap()
+}
+
+fn profile(report: &TargetLoweringReport) -> (u64, Vec<u8>) {
+    assert_eq!(
+        report.status,
+        TargetLoweringStatus::Lowered,
+        "{:?}",
+        report.failures
+    );
+    let intent = &report.artifact.as_ref().unwrap().intents["link"];
+    let bound = intent.effect_bound.as_ref().expect("effectBound");
+    assert_eq!(bound.tariff, "ambyte-tariff/3");
+    (bound.units, intent.effect_keys.clone().expect("effectKeys"))
+}
+
+/// The `EdgeWrite` is built by a helper, as Jim's `proposal.childWrite` builds it. Each key component
+/// traces through the helper's result to its parameter, then to the call's argument, then to the input.
+///
+/// `U`: the record literal moves into the helper's body (still 5 + 160 = 165), and the call adds one
+/// call-overhead event (5 + 0). The five arguments are the old record's fields (1,310). 2,674 + 5 = 2,679.
+#[test]
+fn a_write_built_by_a_helper_keeps_its_keys_and_adds_one_call() {
+    let report = lower(|source| {
+        let source = replace(
+            &source,
+            "intent link(",
+            "fn edgeWrite(w: Bytes<exact=32>, e: Bytes<exact=32>, f: Bytes<exact=32>, t: Bytes<exact=32>, ty: Bytes<exact=32>) -> fx.EdgeWrite {\n  return { warpId: w, edgeId: e, fromId: f, toId: t, edgeType: ty };\n}\nintent link(",
+        );
+        replace(
+            &source,
+            "{ warpId: input.read.warpId, edgeId: input.edgeId, fromId: input.fromId, toId: target, edgeType: input.read.edgeType }",
+            "edgeWrite(input.read.warpId, input.edgeId, input.fromId, target, input.read.edgeType)",
+        )
+    });
+    assert_eq!(profile(&report), (2679, echo_link_declaration()));
+}
+
+/// A key component the helper computes from graph data is still refused: `toId` reaches the scan.
+#[test]
+fn a_key_through_a_helper_over_graph_data_is_refused() {
+    let report = lower(|source| {
+        let source = replace(
+            &source,
+            "intent link(",
+            "fn edgeWrite(w: Bytes<exact=32>, e: Bytes<exact=32>, f: Bytes<exact=32>, t: Bytes<exact=32>, ty: Bytes<exact=32>) -> fx.EdgeWrite {\n  return { warpId: w, edgeId: t, fromId: f, toId: t, edgeType: ty };\n}\nintent link(",
+        );
+        replace(
+            &source,
+            "{ warpId: input.read.warpId, edgeId: input.edgeId, fromId: input.fromId, toId: target, edgeType: input.read.edgeType }",
+            "edgeWrite(input.read.warpId, input.edgeId, input.fromId, target, input.read.edgeType)",
+        )
+    });
+    assert_eq!(report.status, TargetLoweringStatus::Unsupported);
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|f| f.detail.contains("input path edgeId does not trace")),
+        "{:?}",
+        report.failures
+    );
+}
+
+/// A fold over a helper, then a `require`, are priced instead of refused.
+///
+/// - `step(n)`'s body: `n < 9u64` is the constant 5 + 8 = 13 and a comparison 5 + (8 + 8 + 1) = 22; the
+///   selection 5 + 1 = 6; the costlier arm, `0u64`, 13. 54.
+/// - `fold(0u64, step, 3u64)`: the initial `0u64` 13, then three rounds of a loop round 5, a call 5 and
+///   the body 54: 13 + 3 * 64 = 205.
+/// - `require n < 9u64`: the comparison 13 + 22 = 35 and the guard 5 + 1 = 6: 41.
+///
+/// 2,674 + 205 + 41 = 2,920.
+#[test]
+fn a_fold_over_a_helper_is_priced_round_by_round() {
+    let report = lower(|source| {
+        let source = replace(
+            &source,
+            "intent link(",
+            "fn step(n: U64) -> U64 {\n  return if n < 9u64 then n else 0u64;\n}\nintent link(",
+        );
+        replace(
+            &source,
+            "  return observed;",
+            "  let n: U64 = fold(0u64, step, 3u64);\n  require n < 9u64 else fx.SourceMissing;\n  return observed;",
+        )
+    });
+    assert_eq!(profile(&report), (2920, echo_link_declaration()));
+}
