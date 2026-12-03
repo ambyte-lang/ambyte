@@ -231,6 +231,26 @@ pub(crate) fn bounded_two_reads_capture_goldens(
     Ok(())
 }
 
+/// `source` with the lawpack digest its `use lawpack` pins replaced by the
+/// manifest digest of the lawpack `build` authors.
+fn repin_source(source: &str, build: &str) -> Result<String, String> {
+    use regex::Regex;
+    let definition: serde_json::Value = serde_json::from_str(build).map_err(|e| e.to_string())?;
+    let definition: LawpackAuthoringDefinition =
+        serde_json::from_value(definition["lawpack"].clone()).map_err(|e| e.to_string())?;
+    let authored = author_lawpack(&definition, &[])
+        .map_err(|e| format!("author the two-read lawpack: {e:?}"))?;
+    let manifest = authored
+        .artifact(LawpackArtifactKind::Manifest)
+        .ok_or("the authored two-read lawpack has no manifest")?;
+    let digest = Regex::new("digest\\s+\"sha256:[0-9a-f]{64}\"").map_err(|e| e.to_string())?;
+    if digest.find_iter(source).count() != 1 {
+        return Err("the two-read source must pin exactly one lawpack digest".to_owned());
+    }
+    let pinned = format!("digest \"{}\"", manifest.digest());
+    Ok(digest.replace(source, pinned.as_str()).into_owned())
+}
+
 /// The declared ceilings of the two-read lawpack, from the program itself:
 /// each ceiling is the larger of what the lawpack declares and what the
 /// program needs (`typed_read_ceilings::requirement`), the read-byte and
@@ -244,7 +264,11 @@ fn two_reads_ceilings(root: &std::path::Path, write: bool) -> Result<(), String>
             .map_err(|error| format!("read {relative}: {error}"))
     };
     let (source, build) = (read(TWO_READS_SOURCE_PATH)?, read(TWO_READS_LAWPACK_PATH)?);
-    let compiled = typed_read_compilation(&source, &build)?;
+    // The source pins the lawpack's manifest digest, and an edited lawpack has
+    // another one: repin the working source to the lawpack as it stands before
+    // compiling, so the compilation reaches the derivation.
+    let working = repin_source(&source, &build)?;
+    let compiled = typed_read_compilation(&working, &build)?;
     let needs = crate::typed_read_ceilings::requirement(&compiled.core, "replaceRange")
         .ok_or("the two-read program is not a straight-line typed-read program")?;
     let mut expected = build;
@@ -272,21 +296,7 @@ fn two_reads_ceilings(root: &std::path::Path, write: bool) -> Result<(), String>
             .replace(&expected, format!("${{1}}{value}"))
             .into_owned();
     }
-    let definition: serde_json::Value =
-        serde_json::from_str(&expected).map_err(|e| e.to_string())?;
-    let definition: LawpackAuthoringDefinition =
-        serde_json::from_value(definition["lawpack"].clone()).map_err(|e| e.to_string())?;
-    let authored = author_lawpack(&definition, &[])
-        .map_err(|e| format!("author the two-read lawpack: {e:?}"))?;
-    let digest = Regex::new("digest\\s+\"sha256:[0-9a-f]{64}\"").map_err(|e| e.to_string())?;
-    let manifest = authored
-        .artifact(LawpackArtifactKind::Manifest)
-        .ok_or("the authored two-read lawpack has no manifest")?;
-    let pinned = format!("digest \"{}\"", manifest.digest());
-    if digest.find_iter(&source).count() != 1 {
-        return Err("the two-read source must pin exactly one lawpack digest".to_owned());
-    }
-    let expected_source = digest.replace(&source, pinned.as_str()).into_owned();
+    let expected_source = repin_source(&source, &expected)?;
     for (relative, text) in [
         (TWO_READS_LAWPACK_PATH, &expected),
         (TWO_READS_SOURCE_PATH, &expected_source),
@@ -303,4 +313,36 @@ fn two_reads_ceilings(root: &std::path::Path, write: bool) -> Result<(), String>
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Editing a ceiling of the two-read lawpack changes its manifest digest,
+    /// which the source pins. `--write` must repin the working source before
+    /// compiling, not stop at the stale pin, and land on the committed files.
+    #[test]
+    fn write_repins_the_source_after_a_ceiling_is_edited() {
+        let root = crate::util::repo_root().expect("root");
+        let scratch =
+            std::env::temp_dir().join(format!("amblicit-ceilings-{}", std::process::id()));
+        for relative in [TWO_READS_SOURCE_PATH, TWO_READS_LAWPACK_PATH] {
+            let text = std::fs::read_to_string(root.join(relative)).expect("fixture");
+            let text = text.replace(
+                "\"maxAllocatedBytes\": 18884412",
+                "\"maxAllocatedBytes\": 16777216",
+            );
+            crate::goldens::write_golden_file(&scratch.join(relative), text.as_bytes())
+                .expect("copy");
+        }
+        two_reads_ceilings(&scratch, true).expect("write repins and succeeds");
+        for relative in [TWO_READS_SOURCE_PATH, TWO_READS_LAWPACK_PATH] {
+            assert_eq!(
+                std::fs::read_to_string(scratch.join(relative)).expect("written"),
+                std::fs::read_to_string(root.join(relative)).expect("committed"),
+                "{relative}"
+            );
+        }
+    }
 }
