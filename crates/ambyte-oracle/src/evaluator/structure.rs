@@ -142,6 +142,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         // the first profile every non-scalar argument stays a violation, as it always has been.
         let refused = |a: &Value| match self.profile {
             Profile::TypedAtoms => matches!(a, Value::Unit | Value::List(_)),
+            Profile::Effects => matches!(a, Value::Unit),
             Profile::First => a.ty().is_none(),
         };
         if args.iter().any(refused) {

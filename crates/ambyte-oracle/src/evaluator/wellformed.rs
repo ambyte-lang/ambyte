@@ -59,6 +59,11 @@ fn step(s: &Step) -> Result<(), Violation> {
         ))),
         Op::Read(key, _) | Op::Has(key) | Op::Write { key, .. } => literal_key(s, key),
         Op::Const(_)
+        | Op::RecordLit(_)
+        | Op::Project(..)
+        | Op::ListLen(_)
+        | Op::ListAt(..)
+        | Op::ScanEdges { .. }
         | Op::Arith(..)
         | Op::Cmp(..)
         | Op::Fail(_)

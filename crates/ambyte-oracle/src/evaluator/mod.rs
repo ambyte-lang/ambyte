@@ -121,6 +121,9 @@ pub fn evaluate(
         let Some(v) = invocation.args.get(p) else {
             return violation(Violation::MalformedPlan(format!("missing argument {p}")));
         };
+        if context.input_shapes().get(p).is_some_and(|s| !s.fits(v)) {
+            return violation(Violation::InputOutsideShape(p.clone()));
+        }
         env.insert(p.clone(), Binding::Bound(v.clone()));
     }
     let mut core = Core {
@@ -314,6 +317,18 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         // charge depends on what it delivers.
         let cost = if !inst.round && matches!(step.op, Op::Loop { .. } | Op::ReadAtom { .. }) {
             0
+        } else if let Some(touched) = self.tariff.touched() {
+            // `ambyte-tariff/3`: a round and a call touch no value, a branch selection touches its Bool
+            // condition. Every other event depends on its result, so `execute` charges it.
+            let bytes = match (&step.op, inst.round) {
+                (_, true) | (Op::Call(..), false) => Some(0),
+                (Op::If(..), false) => Some(1),
+                _ => None,
+            };
+            match bytes {
+                Some(t) => touched.price(t).map_err(|_| Violation::ChargeOverflow)?,
+                None => 0,
+            }
         } else {
             let kind = primitive(&step.op);
             self.tariff.price(kind).ok_or(Violation::Unpriced(kind))?
@@ -379,11 +394,90 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             Op::Call(..) => return self.call(i, step, args),
             Op::Read(..) | Op::Has(_) | Op::Write { .. } => self.slot_op(i, step, args)?,
             Op::ReadAtom { .. } => self.atom_read(step, args)?,
+            Op::RecordLit(fields) => Ok(Value::Record(
+                fields
+                    .iter()
+                    .zip(args)
+                    .map(|((name, _), v)| (name.clone(), v.clone()))
+                    .collect(),
+            )),
+            Op::Project(_, field) => match arg(0)? {
+                Value::Record(fields) => Ok(fields.get(field).cloned().ok_or_else(malformed)?),
+                _ => return Err(malformed()),
+            },
+            Op::ListLen(_) => match arg(0)? {
+                Value::List(items) => Ok(Value::U64(
+                    u64::try_from(items.len()).map_err(|_| malformed())?,
+                )),
+                _ => return Err(malformed()),
+            },
+            // An index past the end is a failure of the step, as a missing slot is.
+            Op::ListAt(..) => match (arg(0)?, arg(1)?) {
+                (Value::List(items), Value::U64(i)) => usize::try_from(*i)
+                    .ok()
+                    .and_then(|i| items.get(i).cloned())
+                    .ok_or(FailureCode::Missing),
+                _ => return Err(malformed()),
+            },
+            Op::ScanEdges {
+                max_items, item, ..
+            } => match self.basis.scan_edges(arg(0)?) {
+                None => Err(FailureCode::Missing),
+                Some(items) => {
+                    // Each item must fit its shape field by field, so a projection of it stays within
+                    // the part the bound assumed.
+                    let within = u64::try_from(items.len()).is_ok_and(|n| n <= *max_items)
+                        && items.iter().all(|it| item.fits(it));
+                    if within {
+                        Ok(Value::List(items))
+                    } else {
+                        Err(FailureCode::TooLarge)
+                    }
+                }
+            },
         };
+        if let Some(touched) = self.tariff.touched() {
+            if !matches!(step.op, Op::ReadAtom { .. }) {
+                let t = touched_bytes(step, args, &result);
+                let cost = touched.price(t).map_err(|_| Violation::ChargeOverflow)?;
+                self.charge = self
+                    .charge
+                    .checked_add(cost)
+                    .ok_or(Violation::ChargeOverflow)?;
+            }
+        }
         match result {
             Ok(v) => self.set(i, State::Done(v)),
             Err(code) => self.fail(i, code),
         }
         Ok(())
+    }
+}
+
+/// The logical bytes a non-structured event touches under `ambyte-tariff/3` (Table 2 of
+/// `docs/design/ambyte-tariff-3-decision.md`): value operands plus the value result. A slot key only locates
+/// a slot, so a read touches what it delivers, and a read that fails touches nothing. A guard touches its
+/// condition; a write the payload it stages.
+fn touched_bytes(step: &Step, args: &[Value], result: &Result<Value, FailureCode>) -> u64 {
+    use crate::tariff::logical_size;
+    let size = |k: usize| args.get(k).map_or(0, logical_size);
+    let delivered = || result.as_ref().map_or(0, logical_size);
+    match &step.op {
+        Op::Arith(..) | Op::Cmp(..) => size(0).saturating_add(size(1)).saturating_add(delivered()),
+        Op::Require(_) => size(0),
+        Op::Write { key, .. } => size(
+            key.iter()
+                .filter(|p| matches!(p, crate::ir::KeyPart::Ref(_)))
+                .count(),
+        ),
+        Op::Project(..) => size(0).saturating_add(delivered()),
+        Op::ListAt(..) => size(1).saturating_add(delivered()),
+        Op::Const(_)
+        | Op::Read(..)
+        | Op::Has(_)
+        | Op::RecordLit(_)
+        | Op::ListLen(_)
+        | Op::ScanEdges { .. } => delivered(),
+        Op::Fail(_) | Op::If(..) | Op::Loop { .. } | Op::Call(..) | Op::ReadAtom { .. } => 0,
     }
 }
