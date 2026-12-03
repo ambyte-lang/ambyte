@@ -10,6 +10,17 @@ of two schedules.
 | Copying, `edict.core-cost/v1` | Default | None |
 | Shared-read, `edict.core-cost/v2` | `"coreCostSchedule": "edict.core-cost/v2"` in `edict.application/v1`, or `CompilerContext::with_core_cost_schedule(CoreCostSchedule::SharedReads)` | Required capability `core.cost.shared-reads/v1` |
 
+## What `maxAllocatedBytes` counts
+
+Under both schedules `maxAllocatedBytes` is cumulative logical allocation: the
+sum of the size of every value built, charged when it is built and never
+refunded when it dies. Three quantities stay distinct. The static bound is
+what the admitter computes before running. The runtime charge is what a meter
+records while running, and a runtime reports exactly the charge the schedule
+specifies; the static bound never falls below it. Peak live capacity and peak
+process memory (RSS) are not charges: RSS is performance evidence only, and no
+deterministic peak-live logical limit exists yet.
+
 ## Copying schedule
 
 Every evaluated value is charged at its full type size, in 64-byte cells.

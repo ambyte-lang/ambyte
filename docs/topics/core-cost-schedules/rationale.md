@@ -52,7 +52,8 @@ maximum size of its result type. That is at least the actual size, because
 the type's cell and byte formula dominates any value of the type. Branches
 take the maximum, folds multiply by the full bound and loops by their declared
 bound, so the estimate dominates every path. Allocation is charged as the sum
-of everything built, which bounds peak live bytes from above.
+of everything built, which is the cumulative logical allocation that
+`maxAllocatedBytes` means and also bounds peak live bytes from above.
 
 The executable check is a test-only reference evaluator that implements the v2
 metering rules from this page directly, not from the static meter. Adversarial

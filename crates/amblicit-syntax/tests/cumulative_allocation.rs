@@ -1,0 +1,97 @@
+//! `maxAllocatedBytes` is cumulative logical allocation (#328).
+//!
+//! Oracle: every value an evaluation builds counts, whether or not it is still
+//! live when the next one is built. A program that builds `n` temporaries one
+//! after another, each dead as soon as its length is read, therefore needs at
+//! least `n` times one temporary's size, under both cost schedules. A peak-live
+//! meter would charge a single temporary and make the minimum independent of
+//! `n`.
+use amblicit_syntax::{
+    compile_to_core, parse_module, CompilerContext, CoreBudget, CoreCostSchedule,
+};
+
+use std::fmt::Write as _;
+
+const CEILING: u64 = u64::MAX / 4;
+/// One concatenation of two 256-byte values: one cell (64 bytes) plus the
+/// 512-byte payload.
+const ONE_TEMPORARY: u64 = 64 + 512;
+
+fn budget(steps: u64, bytes: u64) -> CoreBudget {
+    CoreBudget {
+        max_steps: steps,
+        max_allocated_bytes: bytes,
+        max_output_bytes: CEILING,
+    }
+}
+
+/// `count` sequential calls; each builds one temporary that is dead once its
+/// length is read. The helper makes the copying-schedule source checker meter
+/// the intent.
+fn source(count: u64) -> String {
+    let mut lets = String::new();
+    for i in 0..count {
+        writeln!(lets, "  let n{i} = measure(input.a);").expect("string write");
+    }
+    format!(
+        "package cost.cumulative@1;
+fn measure(a: Bytes<max=256>) -> U64 {{
+  let t = a + a;
+  return len(t);
+}}
+type In = {{ a: Bytes<max=256> }};
+type Out = {{ n: U64 }};
+intent run(input: In) returns Out profile p.read basis none budget <= p.b {{
+{lets}  return {{ n: n0 }};
+}}"
+    )
+}
+
+fn compiles(schedule: CoreCostSchedule, count: u64, steps: u64, bytes: u64) -> bool {
+    compile_to_core(
+        &parse_module(&source(count)).expect("fixture parses"),
+        &CompilerContext::new()
+            .with_core_cost_schedule(schedule)
+            .with_operation_profile("p.read", "continuum.profile.read-only/v1")
+            .with_budget("p.b", budget(steps, bytes)),
+    )
+    .is_ok()
+}
+
+/// Least `maxAllocatedBytes` the source checker admits.
+fn minimum_bytes(schedule: CoreCostSchedule, count: u64) -> u64 {
+    assert!(
+        compiles(schedule, count, CEILING, CEILING),
+        "generous-budget control"
+    );
+    let (mut low, mut high) = (0, CEILING);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if compiles(schedule, count, CEILING, middle) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    high
+}
+
+fn each_extra_dead_temporary_adds_its_size(schedule: CoreCostSchedule) {
+    let (few, many) = (2, 10);
+    let added = minimum_bytes(schedule, many) - minimum_bytes(schedule, few);
+    assert!(
+        added >= (many - few) * ONE_TEMPORARY,
+        "{schedule:?}: {} extra dead temporaries added only {added} bytes",
+        many - few
+    );
+}
+
+#[test]
+fn dead_temporaries_are_charged_cumulatively_under_the_copying_schedule() {
+    each_extra_dead_temporary_adds_its_size(CoreCostSchedule::Copying);
+}
+
+#[test]
+fn dead_temporaries_are_charged_cumulatively_under_the_shared_read_schedule() {
+    each_extra_dead_temporary_adds_its_size(CoreCostSchedule::SharedReads);
+}
