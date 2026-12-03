@@ -8,6 +8,14 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: oracle cases for a call, branch or fold result sized by its type
+  under `ambyte-tariff/3` (25 / 32 / 42), and the `ambyte-tariff/3` decision
+  now states the charges it was silent on, from the oracle's behaviour
+  (echo#1268): an absent `checked*` result touches only its operands; a fold
+  round has no call-overhead event; a failed `attempt` keeps its call
+  overhead and has no guard event; a terminal reason's payload is no event;
+  and a false or blocked guard blocks the rest of its region. `U` is
+  unchanged and still bounds every such charge.
 - Changed: `effectBound` and `effectKeys` now cover an effect intent built
   from source helpers, such as Jim's `ReplaceRange` (#439). `U` prices a helper
   call as one call-overhead event plus the helper's body, priced once at its
