@@ -4282,10 +4282,10 @@ mod tests {
             ),
             TestSchemaPack::Current => (
                 include_bytes!(
-                    "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
+                    "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
                 ),
                 include_str!(
-                    "../../../fixtures/provider-contracts/effect-key-templates-v1/manifest.json"
+                    "../../../fixtures/provider-contracts/effect-bound-v1/manifest.json"
                 ),
             ),
         };

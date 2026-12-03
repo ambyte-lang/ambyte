@@ -1018,7 +1018,7 @@ fn current_catalog_registry() -> &'static ProviderArtifactSchemaRegistry {
 /// first publication), as a provider package vendors it. Its catalog root is
 /// the one the target-profile ABI source states: `/v2` or `/v3`.
 const CURRENT_PACK_CDDL: &[u8] = include_bytes!(
-    "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
+    "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
 );
 
 /// What the current pack decides for `catalog`. Direct CDDL validation and
@@ -1184,7 +1184,9 @@ const BOUND_PACK_CDDL: &[u8] = include_bytes!(
 const BOUND_PACK_MANIFEST: &[u8] =
     include_bytes!("../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json");
 /// The current Target IR schema, which carries `? semanticBound`.
-const TARGET_IR_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-target-ir.cddl");
+/// The Target IR schema before `effectBound` and `effectKeys` (#428), which every frozen pack embeds.
+const TARGET_IR_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/target-ir/pre-effect-bound-target-ir.cddl");
 /// The Target IR schema as published before `semanticBound`.
 const PRE_SEMANTIC_BOUND_TARGET_IR_CDDL: &[u8] =
     include_bytes!("../../../fixtures/target-ir/pre-semantic-bound-target-ir.cddl");
@@ -1356,7 +1358,7 @@ fn catalog_v3_only_publication_is_reproduced_from_frozen_adapter_inputs() {
     let pack = pack_with(
         CORE_CDDL,
         include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
-        include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        TARGET_IR_CDDL,
     );
     assert_eq!(
         pack.cddl_bytes(),
@@ -1369,5 +1371,33 @@ fn catalog_v3_only_publication_is_reproduced_from_frozen_adapter_inputs() {
         pack.manifest_bytes(),
         include_bytes!("../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json")
             .as_slice()
+    );
+}
+
+/// The `effect-key-templates-v1` publication stays an exact frozen pair after
+/// `effect-bound-v1` adds `effectBound` and `effectKeys` to the Target IR
+/// schema (#428): today's adapter schema with the Target IR schema before
+/// those fields.
+#[test]
+fn effect_key_templates_publication_is_reproduced_from_frozen_target_ir() {
+    let pack = pack_with_adapter(
+        CORE_CDDL,
+        include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
+        TARGET_IR_CDDL,
+        include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-key-templates-v1/manifest.json"
+        )
+        .as_slice()
     );
 }

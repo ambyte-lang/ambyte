@@ -215,6 +215,8 @@ fn retained() -> TargetIrIntent {
         external_action_requests: Vec::new(),
         result: read_binding(),
         semantic_bound: None,
+        effect_bound: None,
+        effect_keys: None,
     }
 }
 

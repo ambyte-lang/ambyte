@@ -668,11 +668,10 @@ fn structured_iterable_schema_refuses_empty_aggregates() {
 #[test]
 fn published_target_ir_binding_constructs_the_production_registry_and_validates_v3() {
     const PUBLISHED_CDDL: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
+        "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
     );
-    const PUBLISHED_MANIFEST: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/effect-key-templates-v1/manifest.json"
-    );
+    const PUBLISHED_MANIFEST: &[u8] =
+        include_bytes!("../../../fixtures/provider-contracts/effect-bound-v1/manifest.json");
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
@@ -1568,6 +1567,8 @@ fn representative_target_ir(coordinate: &str) -> TargetIrArtifact {
                 external_action_requests: Vec::new(),
                 result: CoreExpr::Const(CoreValue::Null),
                 semantic_bound: None,
+                effect_bound: None,
+                effect_keys: None,
             },
         )]),
     }
