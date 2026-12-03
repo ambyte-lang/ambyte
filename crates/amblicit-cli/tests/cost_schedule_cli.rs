@@ -68,7 +68,7 @@ enum CatalogDeclaration {
 
 /// Echo's `/v3` catalog plus a template for the causal cell's effect, whose
 /// steps are `effect_steps`, and its canonical bytes and digest.
-fn catalog(effect_steps: u64) -> (Vec<u8>, Vec<u8>) {
+fn catalog(effect_steps: u64, effect_bytes: u64) -> (Vec<u8>, Vec<u8>) {
     let mut document = decode_canonical_cbor(ECHO_V3_CATALOG).expect("vendored catalog");
     let CanonicalValue::Map(fields) = &mut document else {
         panic!("catalog map")
@@ -98,7 +98,7 @@ fn catalog(effect_steps: u64) -> (Vec<u8>, Vec<u8>) {
     for (key, value) in entry_fields.iter_mut() {
         if key == &CanonicalValue::Text("effectCostRule".into()) {
             *value = CanonicalValue::Map(vec![
-                (CanonicalValue::Text("bytes".into()), constant(1)),
+                (CanonicalValue::Text("bytes".into()), constant(effect_bytes)),
                 (CanonicalValue::Text("steps".into()), constant(effect_steps)),
             ]);
         }
@@ -155,7 +155,7 @@ fn echo_dpo_2_profile(catalog_digest: &[u8]) -> (Vec<u8>, String) {
 
 /// The causal-cell lawpack on `echo.dpo@2`, with an authored constant helper
 /// and a larger operation budget.
-fn lawpack_document(profile_digest: &str) -> Value {
+fn lawpack_document(profile_digest: &str, steps: u64, bytes: u64) -> Value {
     let mut document = document::document(LIMITS).expect("example document");
     document["lawpack"]["exports"]["pureFunctions"] = json!([{
         "source": "edict",
@@ -174,8 +174,8 @@ fn lawpack_document(profile_digest: &str) -> Value {
         json!({"id": "echo.span-ir/v3", "digest": format!("sha256:{}", "2f".repeat(32))});
     adapter["effectImplementations"]["example.cell@1.createIfAbsent"]["targetIntrinsic"] =
         json!("echo.dpo@2.anchored-node-attachment-create-if-absent");
-    adapter["budgets"]["example.cell@1.createBudget"]["maxSteps"] = json!(OPERATION_STEPS);
-    adapter["budgets"]["example.cell@1.createBudget"]["maxAllocatedBytes"] = json!(OPERATION_BYTES);
+    adapter["budgets"]["example.cell@1.createBudget"]["maxSteps"] = json!(steps);
+    adapter["budgets"]["example.cell@1.createBudget"]["maxAllocatedBytes"] = json!(bytes);
     adapter["budgets"]["example.cell@1.createBudget"]["maxOutputBytes"] = json!(65_536);
     adapter["budgets"]["example.cell@1.weightBudget"] =
         json!({"maxSteps": 1, "maxAllocatedBytes": 0, "maxOutputBytes": 0});
@@ -203,25 +203,41 @@ intent create";
     with_fold
 }
 
-fn write_application(
-    root: &Path,
-    schedule: Option<&str>,
+/// One application build: the declared budget, the template's published
+/// charge, and whether the program invokes the lawpack's effect.
+#[derive(Clone, Copy)]
+struct Scenario {
     declaration: CatalogDeclaration,
-    effect_steps: u64,
-) {
-    write_application_with(root, schedule, declaration, effect_steps, false);
+    steps_budget: u64,
+    bytes_budget: u64,
+    template_steps: u64,
+    template_bytes: u64,
+    pure_program: bool,
 }
 
-/// `pure_program` drops the effect call, so the program invokes no effect
-/// although its lawpack still exports one.
-fn write_application_with(
-    root: &Path,
-    schedule: Option<&str>,
-    declaration: CatalogDeclaration,
-    effect_steps: u64,
-    pure_program: bool,
-) {
-    let (catalog_bytes, catalog_digest) = catalog(effect_steps);
+impl Scenario {
+    fn new(declaration: CatalogDeclaration, template_steps: u64) -> Self {
+        Self {
+            declaration,
+            steps_budget: OPERATION_STEPS,
+            bytes_budget: OPERATION_BYTES,
+            template_steps,
+            template_bytes: 1,
+            pure_program: false,
+        }
+    }
+}
+
+fn write_application(root: &Path, schedule: Option<&str>, scenario: Scenario) {
+    let Scenario {
+        declaration,
+        steps_budget,
+        bytes_budget,
+        template_steps: effect_steps,
+        template_bytes: effect_bytes,
+        pure_program,
+    } = scenario;
+    let (catalog_bytes, catalog_digest) = catalog(effect_steps, effect_bytes);
     let (profile_bytes, profile_digest) = echo_dpo_2_profile(&catalog_digest);
     fs::create_dir_all(root.join("provider/generated/resources")).expect("catalog directory");
     fs::write(root.join("provider").join(CATALOG_PATH), catalog_bytes).expect("write catalog");
@@ -229,7 +245,12 @@ fn write_application_with(
     fs::create_dir_all(root.join("provider/generated/primary")).expect("provider directory");
     fs::write(
         root.join("edict.lawpack.json"),
-        serde_json::to_vec(&lawpack_document(&profile_digest)).expect("encode"),
+        serde_json::to_vec(&lawpack_document(
+            &profile_digest,
+            steps_budget,
+            bytes_budget,
+        ))
+        .expect("encode"),
     )
     .expect("write lawpack document");
     let authored = run_public_build(root, "lawpack", "edict.lawpack.json");
@@ -337,12 +358,16 @@ fn failures(
     declaration: CatalogDeclaration,
     effect_steps: u64,
 ) -> Vec<(String, String)> {
+    scenario_failures(schedule, Scenario::new(declaration, effect_steps))
+}
+
+fn scenario_failures(schedule: Option<&str>, scenario: Scenario) -> Vec<(String, String)> {
     let directory = tempfile::Builder::new()
         .prefix("amblicit-cost-schedule-")
         .tempdir()
         .expect("owned temp directory");
     let root = directory.path();
-    write_application(root, schedule, declaration, effect_steps);
+    write_application(root, schedule, scenario);
     let built = run_public_build(root, "application", "edict.application.json");
     assert_eq!(built.status.code(), Some(2), "{built:?}");
     assert!(!root.join(".build/application").exists());
@@ -359,10 +384,6 @@ fn failures(
         })
         .collect()
 }
-
-/// `OPERATION_STEPS` less 13,915 steps for the rest of this program (observed
-/// boundary, pinned so any change to the template charge moves it).
-const EXPECTED_LARGEST_ADMITTED_TEMPLATE_STEPS: u64 = 386_085;
 
 /// A template this large exceeds the declared budget on its own.
 const OVER_BUDGET_TEMPLATE_STEPS: u64 = OPERATION_STEPS + 1;
@@ -439,71 +460,108 @@ fn the_same_application_exceeds_its_budget_under_the_copying_schedule() {
     assert!(kinds.iter().any(|kind| kind == "InvalidBound"), "{kinds:?}");
 }
 
+const SHARED_READS: Option<&str> = Some("edict.core-cost/v2");
+
+fn kinds_of(failures: &[(String, String)]) -> Vec<&str> {
+    failures.iter().map(|(kind, _)| kind.as_str()).collect()
+}
+
+fn budget_refused(scenario: Scenario) -> bool {
+    scenario_failures(SHARED_READS, scenario)
+        .iter()
+        .any(|(kind, _)| kind == "InvalidBound")
+}
+
 #[test]
 fn a_shared_read_build_that_invokes_no_effect_needs_no_catalog_declaration() {
     // The guard exists to stop the generic effect charge; a program with no
     // effect call has none, so an unrelated exported effect must not refuse it.
-    let directory = tempfile::Builder::new()
-        .prefix("amblicit-cost-schedule-")
-        .tempdir()
-        .expect("owned temp directory");
-    let root = directory.path();
-    write_application_with(
-        root,
-        Some("edict.core-cost/v2"),
-        CatalogDeclaration::Undeclared,
-        1,
-        true,
-    );
-    let built = run_public_build(root, "application", "edict.application.json");
-    let stderr = String::from_utf8_lossy(&built.stderr);
-    assert!(
-        !stderr.contains("TargetIntrinsicCatalogUndeclared"),
-        "{stderr}"
-    );
+    let mut scenario = Scenario::new(CatalogDeclaration::Undeclared, 1);
+    scenario.pure_program = true;
+    let failures = scenario_failures(SHARED_READS, scenario);
     // The guard and Target lowering pass; the build then stops at the result
     // projection, which cannot project this fixture's literal result.
-    assert!(stderr.contains("ResultProjectionUnavailable"), "{stderr}");
+    assert_eq!(kinds_of(&failures), ["ResultProjectionUnavailable"]);
 }
 
-/// The largest template step charge the declared budget still admits: a
-/// build with that charge passes compilation, and one more step is refused as
-/// `InvalidBound`. Found by bisection over the template's own charge.
-fn largest_admitted_template_steps(declaration: CatalogDeclaration) -> u64 {
-    let refused = |steps: u64| {
-        failures(Some("edict.core-cost/v2"), declaration, steps)
-            .iter()
-            .any(|(kind, _)| kind == "InvalidBound")
-    };
-    assert!(!refused(0), "a zero-step template must fit the budget");
-    assert!(refused(OVER_BUDGET_TEMPLATE_STEPS));
-    let (mut admitted, mut refused_at) = (0, OVER_BUDGET_TEMPLATE_STEPS);
-    while refused_at - admitted > 1 {
-        let middle = admitted + (refused_at - admitted) / 2;
-        if refused(middle) {
-            refused_at = middle;
+#[test]
+fn an_undeclared_catalog_is_refused_even_when_the_generic_charge_exceeds_the_budget() {
+    // The budget is one step below the program's minimum under a zero-step
+    // template, so no template (and not the generic charge) can fit it; the
+    // missing declaration must still be reported, not `InvalidBound`.
+    let mut scenario = Scenario::new(CatalogDeclaration::Undeclared, 0);
+    scenario.steps_budget = minimum_steps_without_template() - 1;
+    let failures = scenario_failures(SHARED_READS, scenario);
+    assert_eq!(kinds_of(&failures), ["TargetIntrinsicCatalogUndeclared"]);
+}
+
+/// Smallest declared step budget the program fits when its template charges
+/// zero steps: the rest of the program's minimum, found by bisection.
+fn minimum_steps_without_template() -> u64 {
+    least_accepted(OPERATION_STEPS, |steps| {
+        let mut scenario = Scenario::new(CatalogDeclaration::CatalogOnly, 0);
+        scenario.steps_budget = steps;
+        !budget_refused(scenario)
+    })
+}
+
+/// Smallest declared allocation budget the program fits when its template
+/// charges zero bytes.
+fn minimum_bytes_without_template() -> u64 {
+    least_accepted(OPERATION_BYTES, |bytes| {
+        let mut scenario = Scenario::new(CatalogDeclaration::CatalogOnly, 0);
+        scenario.template_bytes = 0;
+        scenario.bytes_budget = bytes;
+        !budget_refused(scenario)
+    })
+}
+
+/// The least value in `0..=ceiling` that `accepts`, which must hold at the
+/// ceiling and be monotonic.
+fn least_accepted(ceiling: u64, accepts: impl Fn(u64) -> bool) -> u64 {
+    assert!(accepts(ceiling), "generous-budget control");
+    let (mut low, mut high) = (0, ceiling);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if accepts(middle) {
+            high = middle;
         } else {
-            admitted = middle;
+            low = middle + 1;
         }
     }
-    admitted
+    high
 }
 
 #[test]
 fn the_template_is_charged_exactly_once_at_the_declared_budget_boundary() {
-    // Oracle: the budget is fixed, so the largest admitted template charge
-    // is the budget minus the rest of the program's minimum. It is the same
-    // for every way of declaring the catalog, and one step more is refused;
-    // an inflated or doubled template charge would move it.
-    let catalog_only = largest_admitted_template_steps(CatalogDeclaration::CatalogOnly);
-    assert_eq!(
-        catalog_only, EXPECTED_LARGEST_ADMITTED_TEMPLATE_STEPS,
-        "catalog-only boundary"
-    );
+    // Oracle: the program's minimum with a zero template plus the published
+    // template charge. A template of `budget - rest` fits exactly and one
+    // more is refused, for steps and for allocation, whichever way the
+    // catalog is declared.
+    let rest_steps = minimum_steps_without_template();
+    let rest_bytes = minimum_bytes_without_template();
     for declaration in [
+        CatalogDeclaration::CatalogOnly,
         CatalogDeclaration::CatalogWithEmptyRequired,
         CatalogDeclaration::WithUncalledRequirement,
     ] {
-        assert_eq!(largest_admitted_template_steps(declaration), catalog_only);
+        let fits_steps = OPERATION_STEPS - rest_steps;
+        let mut scenario = Scenario::new(declaration, fits_steps);
+        assert!(!budget_refused(scenario), "steps: template of {fits_steps}");
+        scenario.template_steps = fits_steps + 1;
+        assert!(
+            budget_refused(scenario),
+            "steps: one more than {fits_steps}"
+        );
+
+        let fits_bytes = OPERATION_BYTES - rest_bytes;
+        let mut scenario = Scenario::new(declaration, 0);
+        scenario.template_bytes = fits_bytes;
+        assert!(!budget_refused(scenario), "bytes: template of {fits_bytes}");
+        scenario.template_bytes = fits_bytes + 1;
+        assert!(
+            budget_refused(scenario),
+            "bytes: one more than {fits_bytes}"
+        );
     }
 }
