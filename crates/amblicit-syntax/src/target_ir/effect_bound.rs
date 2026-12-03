@@ -599,30 +599,7 @@ impl<'a> Meter<'a> {
                 let t = add(is.bytes()?, item.bytes()?)?;
                 (add(add(lc, ic)?, event(t)?)?, *item)
             }
-            CoreExpr::Call { callee, args, .. } if self.helper(callee).is_some() => {
-                let mut charge = event(0)?;
-                for arg in args {
-                    charge = add(charge, self.expr(arg, depth + 1)?.0)?;
-                }
-                let (_, function) = self
-                    .helper(callee)
-                    .ok_or_else(|| EffectBoundError::Unsupported(format!("call {callee}")))?;
-                let shape = type_shape(self.core, &function.return_type, 0)?;
-                (add(charge, self.helper_body(callee)?)?, shape)
-            }
-            // A prelude operation or a target pure intrinsic: one event over its operands and result.
-            CoreExpr::Call { callee, args, .. } => {
-                let mut charge = 0;
-                let mut touched = 0;
-                for arg in args {
-                    let (c, s) = self.expr(arg, depth + 1)?;
-                    charge = add(charge, c)?;
-                    touched = add(touched, s.bytes()?)?;
-                }
-                let shape = self.typed_shape(expr, &format!("call {callee}"))?;
-                touched = add(touched, shape.bytes()?)?;
-                (add(charge, event(touched)?)?, shape)
-            }
+            CoreExpr::Call { callee, args, .. } => self.call(expr, callee, args, depth)?,
             CoreExpr::If {
                 predicate,
                 then_value,
@@ -637,6 +614,49 @@ impl<'a> Meter<'a> {
                 (charge, ts.join(&es)?)
             }
             CoreExpr::Fail { .. } => (event(0)?, Shape::Leaf(0)),
+            CoreExpr::Variant { .. } | CoreExpr::Fold { .. } | CoreExpr::Match { .. } => {
+                self.composite(expr, depth)?
+            }
+        })
+    }
+
+    /// A call: a source helper (call overhead plus its body) or any other call (one event).
+    fn call(
+        &self,
+        expr: &CoreExpr,
+        callee: &str,
+        args: &[CoreExpr],
+        depth: usize,
+    ) -> Result<(u64, Shape)> {
+        if self.helper(callee).is_some() {
+            let mut charge = event(0)?;
+            for arg in args {
+                charge = add(charge, self.expr(arg, depth + 1)?.0)?;
+            }
+            let (_, function) = self
+                .helper(callee)
+                .ok_or_else(|| EffectBoundError::Unsupported(format!("call {callee}")))?;
+            let shape = type_shape(self.core, &function.return_type, 0)?;
+            return Ok((add(charge, self.helper_body(callee)?)?, shape));
+        }
+        // A prelude operation or a target pure intrinsic: one event over its operands and result.
+        {
+            let mut charge = 0;
+            let mut touched = 0;
+            for arg in args {
+                let (c, s) = self.expr(arg, depth + 1)?;
+                charge = add(charge, c)?;
+                touched = add(touched, s.bytes()?)?;
+            }
+            let shape = self.typed_shape(expr, &format!("call {callee}"))?;
+            touched = add(touched, shape.bytes()?)?;
+            Ok((add(charge, event(touched)?)?, shape))
+        }
+    }
+
+    /// A variant, fold or match.
+    fn composite(&self, expr: &CoreExpr, depth: usize) -> Result<(u64, Shape)> {
+        Ok(match expr {
             // Built like a record literal: the value built.
             CoreExpr::Variant { ty, payload, .. } => {
                 let charge = match payload {
@@ -678,6 +698,7 @@ impl<'a> Meter<'a> {
                     shape.unwrap_or(Shape::Leaf(0)),
                 )
             }
+            _ => return Err(EffectBoundError::Unsupported("expression".into())),
         })
     }
 
