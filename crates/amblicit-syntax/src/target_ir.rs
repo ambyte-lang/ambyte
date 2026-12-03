@@ -10,6 +10,7 @@ mod byte_count;
 mod byte_length;
 mod byte_slice;
 mod byte_utf8;
+mod effect_bound;
 pub(crate) mod effect_costs;
 pub(crate) mod effect_parameters;
 pub(crate) mod emitted_bound;
@@ -28,6 +29,7 @@ mod unsigned_subtraction;
 mod variant_constructors;
 mod variant_matches;
 
+pub use effect_bound::{EffectBound, EffectBoundError, EffectKeyFact, EFFECT_TARIFF};
 pub use emitted_bound::{
     classify_lowering_configuration, LoweringConfigurationError, ProgramKindFact, SemanticBound,
     SemanticBoundTariff, UnsupportedTariff,
@@ -307,6 +309,8 @@ pub struct TargetEffectSignatureFact {
     type_closure: BTreeMap<String, CoreType>,
     /// The provider's cost template for the intrinsic this effect lowers to.
     cost: Option<effect_costs::TargetEffectCostFact>,
+    /// Whether the effect writes, and its adapter key templates (the `ambyte-tariff/3` decision, rule 4).
+    keys: EffectKeyFact,
 }
 
 pub(crate) struct TargetEffectSignatureShape {
@@ -334,7 +338,15 @@ impl TargetEffectSignatureFact {
             failure_payload_types: shape.failure_payload_types,
             type_closure,
             cost: None,
+            keys: EffectKeyFact::default(),
         }
+    }
+
+    /// This signature with the adapter's write class and key templates for the effect.
+    #[must_use]
+    pub(crate) fn with_keys(mut self, keys: EffectKeyFact) -> Self {
+        self.keys = keys;
+        self
     }
 }
 
@@ -459,6 +471,36 @@ fn selected_native_effect_lowerings(report: &LowerabilityReport) -> Vec<TargetEf
     lowerings
 }
 
+/// Write an effect intent's `effectBound` and `effectKeys` (Echo ruling C022), or record why it has
+/// none when it must.
+fn attach_effect_profile(
+    core: &CoreModule,
+    facts: &TargetIrLoweringFacts,
+    intent_name: &str,
+    intent: &CoreIntent,
+    lowered: &mut TargetIrIntent,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    let effect_keys = facts
+        .effect_signatures
+        .iter()
+        .map(|s| (s.source_coordinate.clone(), s.keys.clone()))
+        .collect();
+    match effect_bound::effect_profile(core, intent, &effect_keys) {
+        Ok(Some((bound, keys))) => {
+            lowered.effect_bound = Some(bound);
+            lowered.effect_keys = Some(keys);
+        }
+        Ok(None) => {}
+        Err(error) => failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::InvalidBound,
+            intent: Some(intent_name.to_owned()),
+            node_index: None,
+            detail: error.to_string(),
+        }),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetLoweringStatus {
     Lowered,
@@ -557,6 +599,11 @@ pub struct TargetIrIntent {
     /// C015); absent in every other intent. A program of such a kind whose
     /// read maximum lies outside D3's range is refused, not emitted.
     pub semantic_bound: Option<SemanticBound>,
+    /// An effect intent's static bound under `ambyte-tariff/3` (`effectBound`, Echo ruling C022):
+    /// present, with `effect_keys`, exactly when every effect the intent calls has adapter key templates.
+    pub effect_bound: Option<EffectBound>,
+    /// The canonical bytes of the intent's C019 key declaration (`effectKeys`).
+    pub effect_keys: Option<Vec<u8>>,
 }
 
 /// One entry of an ordered or structured execution order.
@@ -745,6 +792,14 @@ pub fn lower_to_target_ir_for_program_kind(
                     .message,
             }),
         }
+        attach_effect_profile(
+            core,
+            facts,
+            intent_name,
+            intent,
+            &mut lowered,
+            &mut failures,
+        );
         intents.insert(intent_name.clone(), lowered);
     }
 
@@ -3541,6 +3596,8 @@ fn lower_intent(
         external_action_requests: state.external_action_requests,
         result: intent.body.result.clone(),
         semantic_bound: None,
+        effect_bound: None,
+        effect_keys: None,
     }
 }
 
@@ -4158,6 +4215,8 @@ mod tests {
                     external_action_requests: Vec::new(),
                     result: CoreExpr::Const(CoreValue::Null),
                     semantic_bound: None,
+                    effect_bound: None,
+                    effect_keys: None,
                 },
             )]),
         }

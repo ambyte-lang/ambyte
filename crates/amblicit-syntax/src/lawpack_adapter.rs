@@ -452,18 +452,24 @@ fn project_effects(
                         .collect(),
                 },
             );
-        effect_signatures.push(TargetEffectSignatureFact::from_validated_lawpack_export(
-            lawpack.clone(),
-            local_effect.clone(),
-            TargetEffectSignatureShape {
-                coordinate: exported.coordinate.clone(),
-                type_parameters: exported.type_parameters.clone(),
-                input_type: exported.input_type.clone(),
-                output_type: exported.output_type.clone(),
-                failure_payload_types,
-            },
-            type_closure,
-        ));
+        effect_signatures.push(
+            TargetEffectSignatureFact::from_validated_lawpack_export(
+                lawpack.clone(),
+                local_effect.clone(),
+                TargetEffectSignatureShape {
+                    coordinate: exported.coordinate.clone(),
+                    type_parameters: exported.type_parameters.clone(),
+                    input_type: exported.input_type.clone(),
+                    output_type: exported.output_type.clone(),
+                    failure_payload_types,
+                },
+                type_closure,
+            )
+            .with_keys(crate::EffectKeyFact {
+                writes: !matches!(effect.write_class, WriteClass::None | WriteClass::Read),
+                key_templates: effect.key_templates.clone(),
+            }),
+        );
         obstruction_coordinates.extend(effect.failure_mappings.values().cloned());
         effect_lowerings.push(TargetEffectLowering {
             effect: local_effect,

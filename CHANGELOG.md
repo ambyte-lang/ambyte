@@ -8,6 +8,23 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the compiler emits `effectBound` (`{tariff: "ambyte-tariff/3", form:
+  "constant", units}`) and `effectKeys` (the canonical bytes of the intent's
+  Echo C019 key declaration) on an effect intent whose every effect has adapter
+  `keyTemplates` (Echo ruling C022; field names agreed on
+  flyingrobots/echo#1258). `U` counts one event per Core node at `5 + t`, reads
+  at their output type's maximum, branches at their costliest arm and loops at
+  their literal bound; source helper calls, folds, matches, variants, attempts,
+  external actions and input constraints are refused rather than priced. The
+  declaration rewrites each template's effect-input path through the effect's
+  input expression into an invocation-input path, and refuses a path that
+  reaches graph-derived data. Templates on only some of an intent's effects
+  are refused. For Echo's `link` the bound is 2,674 (the oracle's own `link`
+  plan agrees) and the declaration equals Echo's `link_declaration()`. The
+  Target IR schema change is published as the `effect-bound-v1` provider
+  contract pack; `effect-key-templates-v1` stays frozen. Intents without
+  templates keep their bytes (#428, flyingrobots/echo#1259).
+
 - Added: a lawpack adapter effect may declare `keyTemplates`, Echo C019 key
   templates over the effect's input paths (`effect_keys` module;
   `LawpackAdapterEffect::key_templates`). Authoring JSON names the mode

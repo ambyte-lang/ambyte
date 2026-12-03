@@ -895,6 +895,21 @@ fn target_ir_intent_value(intent: &TargetIrIntent) -> Result<CanonicalValue, Can
             ]),
         ));
     }
+    if let Some(bound) = &intent.effect_bound {
+        // Echo ruling C022 and the field names agreed on flyingrobots/echo#1258: the lowerer moves
+        // `tariff` to `effect_profile.tariff` and writes the rest as `effect_profile.bound`.
+        entries.push((
+            "effectBound",
+            map([
+                ("tariff", text(&bound.tariff)),
+                ("form", text("constant")),
+                ("units", uint(bound.units)),
+            ]),
+        ));
+    }
+    if let Some(keys) = &intent.effect_keys {
+        entries.push(("effectKeys", CanonicalValue::Bytes(keys.clone())));
+    }
     if !intent.pure_bindings.is_empty() {
         entries.push((
             "pureBindings",

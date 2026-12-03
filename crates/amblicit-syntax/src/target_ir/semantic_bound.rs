@@ -43,6 +43,7 @@
 //! | `TargetIrIntent.external_action_requests` | REFUSED (D1) when nonempty |
 //! | `TargetIrIntent.result` | REFUSED (D7) unless the read binding, an already priced value |
 //! | `TargetIrIntent.semantic_bound` | IRRELEVANT: this calculation's own output, written after it runs; never an input |
+//! | `TargetIrIntent.effect_bound`, `effect_keys` | IRRELEVANT: the `ambyte-tariff/3` effect profile, another calculation's output; never an input |
 //! | `TargetIrStep.id` | REFUSED (D6) unless named by the order and distinct from the requirement's id |
 //! | `TargetIrStep.binding` | its `id` names the read; its `ty` gives `M` (D3), resolved only by ruling V2 (below) |
 //! | `TargetIrStep.effect` | IRRELEVANT: the semantic effect coordinate; Echo executes `target_intrinsic`, and lowering checks the pairing against the adapter's effect lowerings |
@@ -386,6 +387,9 @@ pub(super) fn typed_read_domain(
         result,
         // The emitted bound: this calculation's output, never its input.
         semantic_bound: _,
+        // An effect intent's tariff/3 profile: another calculation's output, never this one's input.
+        effect_bound: _,
+        effect_keys: _,
     } = intent;
     // Operational ceilings: never part of `U` (named so a new field must be
     // classified here).
