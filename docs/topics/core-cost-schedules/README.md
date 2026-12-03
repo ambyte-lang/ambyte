@@ -66,6 +66,13 @@ once a round's bounds stop changing every remaining round is charged at that
 round's cost. Every round of the bound and every arm's maximum are still
 charged.
 
+The same bounds size the whole-value charges that scale with a value's size:
+the scan of a comparison and the copies a foreign call makes of each argument
+and of its result. A list with a proven bound `n` counts `n` items, never more
+than its declared maximum; a record is sized field by field, and a record
+literal sums its sized fields. A value with no proven bound keeps its declared
+size, and the result is never above that size.
+
 The source checker admits a shared-read budget with native Target's meter in
 `target_ir/fold_work/shared_reads.rs`, so source and Target minimums are equal.
 Native Target applies the schedule only when Core requires the capability.
