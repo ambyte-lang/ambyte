@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: a lawpack adapter effect may declare `keyTemplates`, Echo C019 key
+  templates over the effect's input paths (`effect_keys` module;
+  `LawpackAdapterEffect::key_templates`). Authoring JSON names the mode
+  (`read`/`write`) and class (`node`, `edge`, `nodeAttachment`,
+  `edgeAttachment`, `outgoingRange`); the adapter encodes C019's integers. A
+  read effect may declare read keys only. The adapter schema change is published
+  as the `effect-key-templates-v1` provider contract pack; `catalog-v3-only-v1`
+  stays frozen. An adapter without the field keeps its bytes and digest (#427).
+
 - Changed: the application build gives each provider lowerer and verifier
   call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
   input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs

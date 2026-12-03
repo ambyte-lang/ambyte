@@ -182,18 +182,39 @@ const PRE_PRECONDITION_CORE_CDDL: &[u8] =
 /// Current Core schema.
 const CORE_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-core.cddl");
 
-/// A contract pack assembled from the authoritative ABI sources, except for
-/// the Core and target-profile schemas, which the caller selects.
+/// The lawpack adapter schema as published before `keyTemplates`
+/// (flyingrobots/amblicit#427); every frozen pack was assembled from it.
+const PRE_KEY_TEMPLATES_ADAPTER_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/lawpack/pre-key-templates-lawpack-adapter.cddl");
+
+/// A frozen contract pack: the authoritative ABI sources, except for the
+/// Core, target-profile and Target IR schemas, which the caller selects, and
+/// the adapter schema from before `keyTemplates`.
 fn pack_with(
     core_cddl: &'static [u8],
     target_profile_cddl: &'static [u8],
     target_ir_cddl: &'static [u8],
 ) -> ProviderContractPack {
+    pack_with_adapter(
+        core_cddl,
+        target_profile_cddl,
+        target_ir_cddl,
+        PRE_KEY_TEMPLATES_ADAPTER_CDDL,
+    )
+}
+
+/// [`pack_with`] with the caller's adapter schema.
+fn pack_with_adapter(
+    core_cddl: &'static [u8],
+    target_profile_cddl: &'static [u8],
+    target_ir_cddl: &'static [u8],
+    lawpack_adapter_cddl: &'static [u8],
+) -> ProviderContractPack {
     assemble_provider_contract_pack(ProviderContractPackInput {
         common_cddl: include_bytes!("../../../docs/abi/edict-common.cddl"),
         core_cddl,
         lawpack_cddl: include_bytes!("../../../docs/abi/edict-lawpack.cddl"),
-        lawpack_adapter_cddl: include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+        lawpack_adapter_cddl,
         target_profile_cddl,
         authority_facts_cddl: include_bytes!("../../../docs/abi/edict-authority-facts.cddl"),
         result_projection_cddl: include_bytes!("../../../docs/abi/edict-result-projection.cddl"),
@@ -264,7 +285,7 @@ fn pure_intrinsic_catalog_publication_is_reproduced_from_frozen_failure_inputs()
         common_cddl: include_bytes!("../../../docs/abi/edict-common.cddl"),
         core_cddl: PRE_TYPED_FAILURE_CORE_CDDL,
         lawpack_cddl: include_bytes!("../../../docs/abi/edict-lawpack.cddl"),
-        lawpack_adapter_cddl: include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+        lawpack_adapter_cddl: PRE_KEY_TEMPLATES_ADAPTER_CDDL,
         target_profile_cddl: PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
         authority_facts_cddl: include_bytes!("../../../docs/abi/edict-authority-facts.cddl"),
         result_projection_cddl: include_bytes!("../../../docs/abi/edict-result-projection.cddl"),
@@ -333,10 +354,11 @@ fn frozen_packs_admit_the_v1_catalog_the_compiler_refuses() {
 
 /// The current publication, assembled from the authoritative ABI sources.
 fn current_docs_pack() -> ProviderContractPack {
-    pack_with(
+    pack_with_adapter(
         CORE_CDDL,
         include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
         include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
     )
 }
 
@@ -996,7 +1018,7 @@ fn current_catalog_registry() -> &'static ProviderArtifactSchemaRegistry {
 /// first publication), as a provider package vendors it. Its catalog root is
 /// the one the target-profile ABI source states: `/v2` or `/v3`.
 const CURRENT_PACK_CDDL: &[u8] = include_bytes!(
-    "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
+    "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
 );
 
 /// What the current pack decides for `catalog`. Direct CDDL validation and
@@ -1322,5 +1344,30 @@ fn bound_pack_decides_catalogs_as_typed_failures_v1() {
     assert_eq!(
         pack.validate_contract(CATALOG_CONTRACT, &catalog_v3()),
         Err(ProviderContractInstanceValidationErrorKind::SchemaMismatch)
+    );
+}
+
+/// The `catalog-v3-only-v1` publication stays an exact frozen pair after
+/// `effect-key-templates-v1` adds `keyTemplates` to the adapter schema
+/// (flyingrobots/amblicit#427): its inputs are today's sources with the
+/// adapter schema from before that field.
+#[test]
+fn catalog_v3_only_publication_is_reproduced_from_frozen_adapter_inputs() {
+    let pack = pack_with(
+        CORE_CDDL,
+        include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
+        include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        include_bytes!("../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json")
+            .as_slice()
     );
 }

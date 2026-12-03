@@ -86,6 +86,9 @@ pub struct LawpackAdapterEffect {
     pub footprint_obligation: String,
     pub cost_obligation: String,
     pub failure_mappings: BTreeMap<String, String>,
+    /// Echo C019 key templates over the effect's input paths (the `ambyte-tariff/3` decision, rule 4);
+    /// `None` when the adapter declares none.
+    pub key_templates: Option<Vec<crate::effect_keys::EffectKeyTemplate>>,
 }
 
 /// A canonical direct adapter corroborated against its owning lawpack.
@@ -679,8 +682,21 @@ fn parse_effects(
                 "footprintObligation",
                 "costObligation",
                 "failureMappings",
+                "keyTemplates",
             ],
         )?;
+        let key_templates = fields
+            .get("keyTemplates")
+            .map(|value| {
+                crate::effect_keys::templates_from_canonical(value).map_err(|error| {
+                    one(failure(
+                        LawpackAdapterFailureKind::InvalidShape,
+                        format!("{path}.keyTemplates"),
+                        error.0,
+                    ))
+                })
+            })
+            .transpose()?;
         let failure_values = text_map(
             required(&fields, "failureMappings", &path)?,
             &format!("{path}.failureMappings"),
@@ -711,6 +727,7 @@ fn parse_effects(
                 )?,
                 cost_obligation: required_nonempty_text(&fields, "costObligation", &path)?,
                 failure_mappings,
+                key_templates,
             },
         );
     }
@@ -861,6 +878,20 @@ fn validate_effect(
                 "intrinsic below `{}`",
                 intrinsic_prefix.trim_end_matches('.')
             ),
+        )));
+    }
+    // A read effect reserves no write (the `ambyte-tariff/3` decision, rule 4).
+    if effect.write_class == WriteClass::Read
+        && effect
+            .key_templates
+            .iter()
+            .flatten()
+            .any(|template| template.mode == crate::effect_keys::EffectKeyMode::Write)
+    {
+        return Err(one(failure(
+            LawpackAdapterFailureKind::InvalidShape,
+            format!("{path}.keyTemplates"),
+            "read keys only for a read effect",
         )));
     }
     if effect.footprint_obligation != exported.footprint_obligation {

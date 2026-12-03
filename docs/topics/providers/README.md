@@ -114,10 +114,14 @@ Controls whose nested rule graph is opaque through the schema dependency, such
 as `.cbor`, reject with a stable unsupported-control failure rather than being
 accepted without a complete closure proof.
 The checked Rust-neutral artifacts live under
-[`fixtures/provider-contracts/catalog-v3-only-v1/`](../../../fixtures/provider-contracts/catalog-v3-only-v1/):
+[`fixtures/provider-contracts/effect-key-templates-v1/`](../../../fixtures/provider-contracts/effect-key-templates-v1/):
 one self-contained Apache-2.0 CDDL file and one deterministic manifest mapping
 logical contracts and provider artifact domains to exact roots. The current
-catalog-v3-only publication (issue #374) is the effect-cost-catalog
+`effect-key-templates-v1` publication (issue #427) is `catalog-v3-only-v1` with
+an optional `keyTemplates` list on each adapter effect (Echo C019 key templates
+over the effect's input paths); `catalog-v3-only-v1` stays frozen and is
+reproduced from the adapter schema before that field. The catalog-v3-only
+publication (issue #374) is the effect-cost-catalog
 publication with its `intrinsics-document` root narrowed to
 `edict.target-profile.intrinsics/v3` catalogs: a `/v2` catalog is refused, and
 the compiler admits only `/v3`, so one catalog wire version exists. The

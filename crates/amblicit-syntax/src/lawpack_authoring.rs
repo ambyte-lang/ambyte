@@ -496,6 +496,35 @@ pub struct LawpackAuthoringAdapterEffect {
     /// Complete named failure mapping.
     #[serde(default)]
     pub failure_mappings: BTreeMap<String, String>,
+    /// Echo C019 key templates over the effect's input paths.
+    #[serde(default)]
+    pub key_templates: Option<Vec<LawpackAuthoringKeyTemplate>>,
+}
+
+/// One authored C019 key template: `mode` is `read` or `write`; `class` is `node`, `edge`,
+/// `nodeAttachment`, `edgeAttachment` or `outgoingRange`; each component is `{"input": [field, ..]}`
+/// over the effect's input or `{"const": "<64 hex digits>"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LawpackAuthoringKeyTemplate {
+    pub mode: String,
+    pub warp: LawpackAuthoringKeyComponent,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub local: Option<LawpackAuthoringKeyComponent>,
+    #[serde(default)]
+    pub sub: Option<LawpackAuthoringKeyComponent>,
+}
+
+/// One authored key component.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum LawpackAuthoringKeyComponent {
+    /// A path into the effect's input.
+    Input(Vec<String>),
+    /// A 32-byte constant in hexadecimal.
+    Const(String),
 }
 
 /// One exact adapter budget.
@@ -1424,9 +1453,15 @@ fn adapter_value(
         .effect_implementations
         .iter()
         .map(|(coordinate, effect)| {
-            Ok((
-                text(coordinate),
-                map([
+            let key_path = format!(
+                "targetAdapters.{index}.effectImplementations.{coordinate}.keyTemplates"
+            );
+            let key_templates = effect
+                .key_templates
+                .as_ref()
+                .map(|templates| authored_key_templates(templates, &key_path))
+                .transpose()?;
+            let mut fields = vec![
                     ("targetIntrinsic", text(&effect.target_intrinsic)),
                     (
                         "targetConfiguration",
@@ -1454,8 +1489,11 @@ fn adapter_value(
                                 .collect(),
                         ),
                     ),
-                ]),
-            ))
+                ];
+            if let Some(templates) = key_templates {
+                fields.push(("keyTemplates", templates));
+            }
+            Ok((text(coordinate), map(fields)))
         })
         .collect::<Result<Vec<_>, Vec<LawpackAuthoringFailure>>>()?;
     let budgets = CanonicalValue::Map(
@@ -2051,4 +2089,72 @@ mod tests {
         assert!(portable_output_path_grammar("resources/item.cbor"));
         assert!(!portable_output_path_grammar("resources\\item.cbor"));
     }
+}
+
+fn authored_key_templates(
+    templates: &[LawpackAuthoringKeyTemplate],
+    path: &str,
+) -> Result<CanonicalValue, Vec<LawpackAuthoringFailure>> {
+    use crate::effect_keys::{
+        check_list, EffectKeyClass, EffectKeyComponent, EffectKeyMode, EffectKeyTemplate,
+    };
+    let invalid = |why: String| {
+        vec![LawpackAuthoringFailure {
+            kind: LawpackAuthoringFailureKind::InvalidDefinition,
+            path: path.to_owned(),
+            obligation: why,
+            cause: None,
+        }]
+    };
+    let component = |authored: &LawpackAuthoringKeyComponent| -> Result<
+        EffectKeyComponent,
+        Vec<LawpackAuthoringFailure>,
+    > {
+        match authored {
+        LawpackAuthoringKeyComponent::Input(fields) => Ok(EffectKeyComponent::Input(fields.clone())),
+        LawpackAuthoringKeyComponent::Const(hex) => {
+            let bytes = (0..hex.len())
+                .step_by(2)
+                .map(|i| hex.get(i..i + 2).and_then(|d| u8::from_str_radix(d, 16).ok()))
+                .collect::<Option<Vec<u8>>>()
+                .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+                .ok_or_else(|| invalid("a `const` of 64 hex digits".to_owned()))?;
+            Ok(EffectKeyComponent::Constant(bytes))
+        }
+        }
+    };
+    let decoded = templates
+        .iter()
+        .map(|t| {
+            let mode = match t.mode.as_str() {
+                "read" => EffectKeyMode::Read,
+                "write" => EffectKeyMode::Write,
+                _ => return Err(invalid("`mode` read or write".to_owned())),
+            };
+            let class = t
+                .class
+                .as_deref()
+                .map(|name| {
+                    EffectKeyClass::from_name(name)
+                        .ok_or_else(|| invalid(format!("no key class `{name}`")))
+                })
+                .transpose()?;
+            let template = EffectKeyTemplate {
+                mode,
+                warp: component(&t.warp)?,
+                class,
+                local: t.local.as_ref().map(component).transpose()?,
+                sub: t.sub.as_ref().map(component).transpose()?,
+            };
+            template.validate().map_err(|e| invalid(e.0))?;
+            Ok(template)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    check_list(&decoded).map_err(|e| invalid(e.0))?;
+    Ok(CanonicalValue::Array(
+        decoded
+            .iter()
+            .map(EffectKeyTemplate::to_canonical)
+            .collect(),
+    ))
 }
