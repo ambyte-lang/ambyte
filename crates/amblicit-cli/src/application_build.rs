@@ -1544,7 +1544,7 @@ fn invoke_verifier(
     };
     let request = admitted_verification_request(registry, &contract, &request)?;
     let outcome = host
-        .invoke_verifier(&prepared, &request, registry, host_limits())
+        .invoke_verifier(&prepared, &request, registry, verifier_host_limits())
         .map_err(|error| {
             failure(
                 "ProviderVerifierFailed",
@@ -2445,6 +2445,10 @@ const fn host_limits() -> ProviderHostLimits {
     ProviderHostLimits::APPLICATION_BUILD
 }
 
+const fn verifier_host_limits() -> ProviderHostLimits {
+    ProviderHostLimits::APPLICATION_BUILD_VERIFICATION
+}
+
 fn read(
     path: &Path,
     kind: &'static str,
@@ -2614,7 +2618,7 @@ fn admitted_verification_request<'a>(
         })?;
     admit_verifier_input(
         provider_verification_input_bytes(&request).ok(),
-        host_limits(),
+        verifier_host_limits(),
     )?;
     Ok(request)
 }
@@ -5138,17 +5142,32 @@ mod tests {
         }
     }
 
-    use super::{admit_verifier_input, host_limits};
+    use super::{admit_verifier_input, verifier_host_limits};
+
+    /// Oracle: the verification request of the revised `ReplaceRange` build
+    /// (jedit `67a85dc4`, Echo `fc3fae38`), measured for issue #419: a
+    /// 778,115-byte lowering request plus its 778,198-byte package plus 100
+    /// envelope bytes.
+    const REPLACE_RANGE_VERIFICATION_REQUEST_BYTES: u64 = 1_556_413;
 
     #[test]
     fn verifier_input_at_the_cap_is_admitted() {
-        let limits = host_limits();
+        let limits = verifier_host_limits();
         assert!(admit_verifier_input(Some(limits.max_input_bytes), limits).is_ok());
     }
 
     #[test]
+    fn revised_replace_range_verification_request_is_admitted() {
+        let limits = verifier_host_limits();
+        assert!(
+            admit_verifier_input(Some(REPLACE_RANGE_VERIFICATION_REQUEST_BYTES), limits).is_ok(),
+            "the revised ReplaceRange verification request fits the verifier input cap"
+        );
+    }
+
+    #[test]
     fn package_that_overflows_verifier_input_is_refused_before_verification() {
-        let limits = host_limits();
+        let limits = verifier_host_limits();
         for input_bytes in [Some(limits.max_input_bytes + 1), None] {
             let refused = test_err(
                 admit_verifier_input(input_bytes, limits),
