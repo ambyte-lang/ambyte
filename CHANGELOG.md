@@ -8,6 +8,58 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the application build gives each provider lowerer and verifier
+  call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
+  input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs
+  6,570,330,187 fuel for the revised ReplaceRange request (jedit `67a85dc4`,
+  778,115 request bytes), about 8,444 per byte, so the build stopped with
+  `FuelExhausted during Lower`. The new ceiling is about 2.6 times that need.
+  It is still one fixed constant, and every other host limit is unchanged
+  (issue #417). The build now reaches the lowerer's verdict; the package then
+  makes the verification request larger than the 1 MiB verifier input cap,
+  which is a separate limit (issue #419).
+
+- Changed: the source linker keeps the root module's functions under their
+  authored names in the linked Core; imported functions stay mangled
+  (`EdictLink_<n>_<digest>_G_<name>`). A lawpack configuration pinned by digest
+  names a function, such as `graphReads.closureSelector`, by its authored name,
+  and Echo resolves it as `{coordinate}.{name}`. Root intents already kept
+  their names, and a root and an imported function could already share an
+  authored name (each module has its own prefix); the root one now keeps it in
+  Core. For a linked build that contains root functions the Core and Target IR
+  digests change, because both cover the function names. Decided in
+  flyingrobots/echo#1233.
+- Under the shared-read cost schedule, charge the scan of a comparison and the
+  copies a foreign call makes of its arguments and result by the length each
+  list can provably have reached, instead of its declared maximum, field by
+  field for records. A value without a proven bound keeps its declared size,
+  and source admission and native Target share the meter. The copying schedule
+  is unchanged (issue #335, level 2).
+
+- Fixed (specification): `maxAllocatedBytes` is defined as cumulative logical
+  allocation under the selected cost schedule, as the source checker, native
+  Target and Echo's evaluator already charge it. The Language Spec
+  (`EDICT-LANG-BUDGET-UNITS-001`) had said peak live capacity, which no
+  implementation matched. Peak process memory (RSS) is performance evidence
+  only, and no deterministic peak-live logical limit exists yet. No charge
+  changes; new tests pin the cumulative accounting under both schedules
+  (issue #328).
+
+- Fixed: under the shared-read schedule, a build that did not list the
+  target profile's catalog under `target.pureIntrinsics` was charged the
+  generic effect step instead of the catalog's effect cost templates, with no
+  diagnostic, and that list had to name at least one pure intrinsic, so an
+  effect-only program could reach the templates only by requiring an
+  intrinsic it never called. `target.pureIntrinsics.required` may now be
+  omitted or empty (the catalog then grants no pure fact), and a shared-read
+  build whose program invokes an effect without declaring the catalog is
+  refused with `TargetIntrinsicCatalogUndeclared`, naming the pinned catalog.
+  A declaration with an uncalled requirement gives the same minimum as the
+  catalog-only form. Copying-schedule output, `/v1` and `/v2` catalogs, Core
+  and Target IR goldens and the provider contract packs are unchanged.
+  Closes #341 on the Amblicit side; the run against Echo's lowerer at the
+  exact minimum (echo#1029) is tracked in #409.
+
 - Added: the two-read lawpack declares the ceilings its program needs, derived
   from the program by the evaluator's charging rule (`cargo xtask
   lowering-capture-goldens`): 2,097,152 read bytes and 18,884,412 allocation

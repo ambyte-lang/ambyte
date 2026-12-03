@@ -72,6 +72,9 @@ pub enum CompilerErrorKind {
     UnresolvedFunction,
     EffectWithoutFailureMapping,
     InvalidBound,
+    /// The program invokes an effect whose provider cost template the
+    /// build did not declare (#341).
+    UndeclaredEffectCostCatalog,
     UnknownField,
     TypeMismatch,
     ExpectedPredicate,
@@ -188,6 +191,8 @@ pub struct CompilerContext {
     helper_cost_facts: Vec<crate::TargetPureFunctionFact>,
     /// Provider effect cost templates (#341), charged under every schedule.
     effect_costs: Vec<crate::TargetEffectCostFact>,
+    /// The build pins a catalog of effect cost templates but did not declare it.
+    effect_cost_catalog_undeclared: bool,
 }
 
 impl CompilerContext {
@@ -361,6 +366,16 @@ impl CompilerContext {
         self
     }
 
+    /// Mark the pinned effect cost catalog as undeclared: under the
+    /// shared-read schedule, compilation refuses a program that invokes any
+    /// effect with `UndeclaredEffectCostCatalog` before it checks budgets, so
+    /// the generic effect charge can never stand in for the templates.
+    #[must_use]
+    pub fn with_undeclared_effect_cost_catalog(mut self) -> Self {
+        self.effect_cost_catalog_undeclared = true;
+        self
+    }
+
     #[must_use]
     pub fn with_budget(mut self, source_coordinate: impl Into<String>, budget: CoreBudget) -> Self {
         self.budgets.insert(source_coordinate.into(), budget);
@@ -488,9 +503,52 @@ pub fn compile_to_core(
     let resolved = resolve_module(module, context)?;
     let typed = type_check(&resolved)?;
     let core = lower_core(&typed)?;
+    refuse_undeclared_effect_cost_catalog(context, &core)?;
     shared_read_budgets_fit(&resolved, &core)?;
     copying_effect_templates_fit(&resolved, &core)?;
     Ok(core)
+}
+
+fn refuse_undeclared_effect_cost_catalog(
+    context: &CompilerContext,
+    core: &CoreModule,
+) -> Result<(), Vec<CompilerError>> {
+    if !context.effect_cost_catalog_undeclared
+        || context.cost_schedule != crate::CoreCostSchedule::SharedReads
+    {
+        return Ok(());
+    }
+    let mut blocks = core
+        .intents
+        .values()
+        .map(|intent| &intent.body)
+        .collect::<Vec<_>>();
+    while let Some(block) = blocks.pop() {
+        for node in &block.nodes {
+            match node {
+                crate::CoreNode::Effect { .. } => {
+                    return Err(vec![CompilerError {
+                        stage: CompilerStage::LowerCore,
+                        kind: CompilerErrorKind::UndeclaredEffectCostCatalog,
+                        message: "the program invokes an effect but the build did not declare the effect cost catalog".to_owned(),
+                        span: Span::new(0, 0),
+                        signature_mismatch: None,
+                    }]);
+                }
+                crate::CoreNode::For { body, .. } => blocks.push(body),
+                crate::CoreNode::Branch {
+                    then_block,
+                    else_block,
+                    ..
+                } => {
+                    blocks.push(else_block);
+                    blocks.push(then_block);
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Under the copying schedule, effect cost templates are charged on top of the

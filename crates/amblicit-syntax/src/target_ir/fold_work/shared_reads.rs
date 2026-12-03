@@ -98,16 +98,16 @@ impl<'a> Meter<'a> {
     /// shared heap: every argument is copied in and the result copied out in
     /// full, as under the copying schedule, on top of its declared template.
     pub(super) fn shared_foreign_copies(
-        &self,
-        args: &[CoreExpr],
-        expr: &CoreExpr,
-        available: &Scope<'_>,
+        &mut self,
+        args: &'a [CoreExpr],
+        expr: &'a CoreExpr,
+        available: &Scope<'a>,
         depth: usize,
     ) -> Option<Cost> {
-        args.iter().try_fold(
-            self.value(expr, available, depth + 1)?.evaluation()?,
-            |total, arg| total.add(self.value(arg, available, depth + 1)?.evaluation()?),
-        )
+        let result = self.sized_value(expr, available, depth + 1)?.evaluation()?;
+        args.iter().try_fold(result, |total, arg| {
+            total.add(self.sized_value(arg, available, depth + 1)?.evaluation()?)
+        })
     }
 
     /// A new list shell, sized by the proven length of the result when one

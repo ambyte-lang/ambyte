@@ -52,7 +52,8 @@ maximum size of its result type. That is at least the actual size, because
 the type's cell and byte formula dominates any value of the type. Branches
 take the maximum, folds multiply by the full bound and loops by their declared
 bound, so the estimate dominates every path. Allocation is charged as the sum
-of everything built, which bounds peak live bytes from above.
+of everything built, which is the cumulative logical allocation that
+`maxAllocatedBytes` means and also bounds peak live bytes from above.
 
 The executable check is a test-only reference evaluator that implements the v2
 metering rules from this page directly, not from the static meter. Adversarial
@@ -109,13 +110,24 @@ branch pruning is assumed.
 Native Target runs the same meter on Core alone. The source checker keeps
 admitting with that meter, so the two minimums stay equal.
 
-### Level 2 and level 3
+### Level 2: sizing whole values by the same bounds (implemented in part)
 
-Level 2 refines record sizes through constructors where level 1 still charges
-a type maximum (byte and text payloads, nested records in lists). Level 3, an
+Level 1 sized only new list shells. A comparison scan and the copies a foreign
+call makes were still charged at the operand's declared type maximum. Level 2
+sizes those values by the level-1 bounds: a list type is counted at
+`min(max, bound)` items and a record field by field, taking the componentwise
+minimum with the declared size. Both are upper bounds on the concrete value, so
+the minimum is too, and the reference evaluator, which charges actual sizes,
+checks that on runs that fill each list to its reachable length. It does not
+prove sizes for byte and text payloads or for lists inside list items; those
+keep their declared size. The effect on the rope is expected to be small: its
+arena still starts from the closure read, which has no proven length.
+
+### Level 3
+
+Level 3, an
 amortised bound across nested folds, needs a source construct and will be
-proposed separately before any implementation. Neither is started until level
-1 is measured.
+proposed separately before any implementation.
 
 ### Level 1 result
 

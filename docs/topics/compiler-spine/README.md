@@ -109,9 +109,13 @@ an application's declarations, and library parameters/local bindings cannot
 collide with unrelated application names. Imported intent entries refuse as
 `ImportedIntent`; the root owns application entry declarations. [CSPINE-REQ-051]
 
-The linker chooses deterministic fresh compiler names for declarations,
-external import aliases and lexical bindings, preserving root entry names,
-field labels and runtime member access. Source-owned record identities remain
+The linker chooses deterministic fresh compiler names for
+declarations other than root-module functions, external import aliases and
+lexical bindings, preserving root
+entry names, root-module function names, field labels and runtime member
+access. A root function and an imported function may share an authored name;
+only the imported one is renamed, so a lowering configuration's
+`closureSelector` names a root function directly. Source-owned record identities remain
 `package@version.Type`, independent of the importing application; root record
 table keys retain their original source names. Source declarations cannot use
 renaming to shadow reserved types or redeclare imported callable/type authority.
