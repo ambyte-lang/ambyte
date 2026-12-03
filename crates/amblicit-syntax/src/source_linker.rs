@@ -459,7 +459,12 @@ fn collect_names(
                     (&definition.name, DefinitionKind::Intent, definition.span)
                 }
             };
-            let linked = if kind == DefinitionKind::Intent {
+            // Intents and the root module's functions keep their authored names:
+            // a lawpack configuration, pinned by digest, names a function (a
+            // closure selector) by that name. Imported definitions stay mangled.
+            let linked = if kind == DefinitionKind::Intent
+                || (kind == DefinitionKind::Function && coordinate == closure.root_coordinate())
+            {
                 name.clone()
             } else {
                 format!("{}G_{name}", names.prefix)

@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the source linker keeps the root module's functions under their
+  authored names in the linked Core; imported functions stay mangled
+  (`EdictLink_<n>_<digest>_G_<name>`). A lawpack configuration pinned by digest
+  names a function, such as `graphReads.closureSelector`, by its authored name,
+  and Echo resolves it as `{coordinate}.{name}`. Root intents already kept
+  their names. A root function and an imported one may now share a name. Core
+  produced for a multi-module application changes: root function names (and the
+  Core and Target IR digests that cover them) are no longer mangled. Decided in
+  flyingrobots/echo#1233.
 - Under the shared-read cost schedule, charge the scan of a comparison and the
   copies a foreign call makes of its arguments and result by the length each
   list can provably have reached, instead of its declared maximum, field by
