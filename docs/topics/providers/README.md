@@ -300,8 +300,8 @@ WIT-logical input bytes, the request-authorized logical output ceiling, provider
 diagnostic bytes, Wasmtime guest-to-host lifting fuel, linear memory, tables,
 instances, memories, Wasm fuel, and bounded engine diagnostics. The
 application build uses `ProviderHostLimits::APPLICATION_BUILD`, whose fuel
-ceiling is its 1 MiB input cap times 4,096 fuel per input byte
-(4,294,967,296); the derivation is in
+ceiling is its 1 MiB input cap times 16,384 fuel per input byte
+(17,179,869,184); the derivation is in
 [architecture.md](architecture.md#application-build-fuel). Its requests cap
 each response at the 1 MiB verifier input cap, and a package that would
 overflow verifier input is refused with `ProviderPackageExceedsVerifierInput`

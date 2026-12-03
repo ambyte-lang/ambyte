@@ -3,9 +3,9 @@
   "components": {
     "instantiation-failure-lowerer": "sha256:4ca29c3c16f1c0c3c3d80d5fa877cd853d41b9a84d5f30dbb11e2387f81b6e7c",
     "instantiation-fuel-lowerer": "sha256:6511898df2801170b40323038ef642e32d57c9a9e3f0fd97b616cd2873031bdd",
-    "lowerer": "sha256:da63597c3355cd3d851fd9bb4860f5ee67f8f6df0120b4b7ca7ba84d2e48c6fb",
+    "lowerer": "sha256:fd275414d7e2bb38ca31f142ad105f5885412098ccbe75c584e1c53dc7406b78",
     "malformed-lowerer": "sha256:dfcd171918373d18b9dff16778e98b7618eeb4ac85976dd7134b9e201562f41b",
     "verifier": "sha256:9fa8e16ed7735075d559e3094685ce846d06425b4bb479be31f7498417bf87e4"
   },
-  "sourceDigest": "sha256:87795d3ab518195a57c5bce7759cae73bb7fa7e02a3ed8e29ca344cb3e449468"
+  "sourceDigest": "sha256:54c61db33d79ac333166f622f42c0285d7a2c6be3180748ba0ec0b84da6a44a2"
 }
