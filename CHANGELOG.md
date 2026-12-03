@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the emitted bound `U` covers a straight-line sequence of N >= 1 typed
+  reads of distinct declared atoms, each compared once (`U = sum(5 + M_i) +
+  3N`, unscaled). The two-read fixture `fixtures/lang/bounded-two-reads/` has
+  `U = 2,097,168` and a compiler-produced Target IR golden; the single-read
+  golden is byte-identical. The oracle gains the two-read vectors. Echo's
+  lowerer, verifier and installation still price one read. Membership
+  resolves each read and requirement pair by id along `executionOrder`, and a
+  read compared with itself is outside the domain.
+
 - Added (historical; the `catalog-v3-only-v1` entry below makes a newer pack
   current): the contract pack `typed-failures-bound-v1`
   (`fixtures/provider-contracts/typed-failures-bound-v1/`).

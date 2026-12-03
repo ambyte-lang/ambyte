@@ -273,7 +273,7 @@ fn no_target_ir_golden_but_the_typed_read_carries_semantic_bound() {
     // the compiler's output. The typed read is the positive control that shows
     // the search finds the key when it is present.
     const KEY: &[u8] = b"\x6dsemanticBound";
-    let goldens: [(&str, &[u8], usize); 8] = [
+    let goldens: [(&str, &[u8], usize); 9] = [
         (
             "echo-effectful",
             include_bytes!("../../../fixtures/target-ir/canonical/echo-effectful.target-ir.cbor"),
@@ -321,6 +321,13 @@ fn no_target_ir_golden_but_the_typed_read_carries_semantic_bound() {
             "echo-bounded-read",
             include_bytes!(
                 "../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor"
+            ),
+            1,
+        ),
+        (
+            "echo-bounded-two-reads",
+            include_bytes!(
+                "../../../fixtures/target-ir/canonical/echo-bounded-two-reads.target-ir.cbor"
             ),
             1,
         ),
@@ -851,4 +858,330 @@ fn an_unresolved_first_read_does_not_hide_an_invalid_second_read() {
         report.failures,
         invalid_bound("typed read bound U: UnsupportedConstruct (OneRead)")
     );
+}
+
+// ---------------------------------------------------------------------------
+// W9 beyond one read: a straight-line sequence of typed reads of distinct
+// declared atoms (domain D3 widened from one read to N >= 1 reads).
+//
+// Oracle: `ambyte-tariff/2` (tariff decision, Tables 1 and 4). Each read is
+// bounded by `5 + M` (lookup 5, one unit per byte of the declared maximum), each
+// `==` comparison costs 2 and each guard 1, so `N` reads that are each
+// compared and guarded have `U = sum(5 + M_i) + N * (2 + 1)`. For the retained
+// fixture, N = 2 and M = 1,048,576 on both reads:
+// `2 * (5 + 1,048,576) + 2 * 3 = 2,097,162 + 6 = 2,097,168`. That value is
+// summed here by hand, then compared with the reference oracle's own static
+// bound and worst-case charge over a plan built from the compiler's Target IR.
+// ---------------------------------------------------------------------------
+
+const TWO_READS_SOURCE: &str =
+    include_str!("../../../fixtures/lang/bounded-two-reads/ReplaceTwoRanges.amblicit");
+const TWO_READS_LAWPACK: &str =
+    include_str!("../../../fixtures/lang/bounded-two-reads/edict.lawpack.json");
+const TWO_READS_U: u64 = 2_097_168;
+const FACT_MAXIMUM: u64 = 1_048_576;
+
+fn lower_two_reads() -> TargetIrArtifact {
+    lowered(compile(&definition(), TWO_READS_SOURCE, "echo.dpo@1").expect("compiles to Core"))
+}
+
+#[test]
+fn the_two_read_fixture_uses_the_retained_lawpack_byte_for_byte() {
+    assert_eq!(TWO_READS_LAWPACK, LAWPACK_BUILD);
+}
+
+#[test]
+fn the_two_read_program_emits_its_retained_golden_bytes() {
+    let bytes = encode_target_ir_artifact(&lower_two_reads()).expect("canonical Target IR");
+    assert_eq!(
+        bytes,
+        include_bytes!(
+            "../../../fixtures/target-ir/canonical/echo-bounded-two-reads.target-ir.cbor"
+        )
+    );
+}
+
+/// The programs that stay outside the widened domain still build without the
+/// field (C015 rule 3): a second read nothing compares, and two reads of one
+/// declared atom.
+#[test]
+fn the_two_read_shapes_outside_the_domain_lower_without_the_bound() {
+    let uncompared = TWO_READS_SOURCE.replace(
+        "  require secondActual == input.secondExpected else text.BasisNotCanonical;\n",
+        "",
+    );
+    assert_ne!(uncompared, TWO_READS_SOURCE);
+    assert_lowered_without_bound_of(&uncompared);
+    let same_atom = TWO_READS_SOURCE.replace("readFact(input.second)", "readFact(input.first)");
+    assert_ne!(same_atom, TWO_READS_SOURCE);
+    assert_lowered_without_bound_of(&same_atom);
+}
+
+fn assert_lowered_without_bound_of(source: &str) {
+    assert_lowered_without_bound(compile(&definition(), source, "echo.dpo@1").expect("compiles"));
+}
+
+#[test]
+fn two_distinct_reads_emit_the_exact_bound() {
+    let artifact = lower_two_reads();
+    let intent = &artifact.intents["replaceRange"];
+    assert_eq!(intent.steps.len(), 2, "two reads");
+    assert_eq!(
+        intent.semantic_bound,
+        Some(SemanticBound {
+            tariff: SemanticBoundTariff::AmbyteTariff2,
+            units: TWO_READS_U,
+        })
+    );
+    let bytes = encode_target_ir_artifact(&artifact).expect("canonical Target IR");
+    assert_eq!(occurrences(&bytes, b"semanticBound"), 1);
+}
+
+/// The reference oracle's plan for the compiler's Target IR intent: each read
+/// is a `ReadAtom` of its input field at the declared maximum, each
+/// requirement a comparison and a guard, in `executionOrder`. Sites number the
+/// instructions in order. Parameters are the input fields the program names.
+fn oracle_plan(intent: &amblicit_syntax::TargetIrIntent) -> ambyte_oracle::ir::Program {
+    use amblicit_syntax::{CoreExpr, CorePredicate, TargetIrOrderEntry};
+    use ambyte_oracle::ir::{CmpOp, Op, Program, Region, Site, Step};
+
+    fn field_name(expr: &CoreExpr) -> String {
+        match expr {
+            CoreExpr::Field { base, field } if matches!(**base, CoreExpr::Local { .. }) => {
+                field.clone()
+            }
+            CoreExpr::Field { base, .. } => field_name(base),
+            other => panic!("not an input field: {other:?}"),
+        }
+    }
+    let mut params: Vec<String> = Vec::new();
+    let mut operand = |expr: &CoreExpr, bindings: &[String]| -> String {
+        if let CoreExpr::Local { reference } = expr {
+            if let Some(name) = bindings.iter().find(|name| **name == reference.id) {
+                return name.clone();
+            }
+        }
+        let name = field_name(expr);
+        if !params.contains(&name) {
+            params.push(name.clone());
+        }
+        name
+    };
+    let mut bindings: Vec<String> = Vec::new();
+    let mut steps: Vec<Step> = Vec::new();
+    let mut site = 0u32;
+    let mut next_site = || {
+        site += 1;
+        Site(site)
+    };
+    for entry in intent.execution_order.as_deref().expect("an order") {
+        let TargetIrOrderEntry::Instruction(id) = entry else {
+            panic!("straight-line program");
+        };
+        if let Some(read) = intent.steps.iter().find(|step| step.id == *id) {
+            let address = operand(&read.input, &bindings);
+            bindings.push(read.binding.id.clone());
+            steps.push(Step {
+                site: next_site(),
+                name: read.binding.id.clone(),
+                op: Op::ReadAtom {
+                    address,
+                    max_bytes: FACT_MAXIMUM,
+                },
+            });
+        } else {
+            let requirement = intent
+                .requirements
+                .iter()
+                .find(|requirement| requirement.id == *id)
+                .expect("an instruction names a step or a requirement");
+            let CorePredicate::Compare { op, left, right } = &requirement.predicate else {
+                panic!("an equality requirement");
+            };
+            assert_eq!(*op, amblicit_syntax::CompareOp::Eq, "an equality");
+            let (left, right) = (operand(left, &bindings), operand(right, &bindings));
+            let compared = format!("{id}/predicate");
+            steps.push(Step {
+                site: next_site(),
+                name: compared.clone(),
+                op: Op::Cmp(CmpOp::Eq, left, right),
+            });
+            steps.push(Step {
+                site: next_site(),
+                name: String::new(),
+                op: Op::Require(compared),
+            });
+        }
+    }
+    Program {
+        name: "two-reads".to_owned(),
+        params,
+        body: Region {
+            steps,
+            // The emitted result, not an assumed one; the declared maximum
+            // is pinned by the test's equality of the oracle's bound with the
+            // compiler's emitted units.
+            result: match &intent.result {
+                CoreExpr::Local { reference } => Some(reference.id.clone()),
+                other => panic!("the result is a read binding: {other:?}"),
+            },
+        },
+    }
+}
+
+#[test]
+fn the_two_read_bound_equals_the_oracles_worst_case() {
+    use ambyte_oracle::ir::Value;
+    use ambyte_oracle::observation::Outcome;
+    let artifact = lower_two_reads();
+    let intent = &artifact.intents["replaceRange"];
+    let plan = oracle_plan(intent);
+    let tariff = ambyte_oracle::tariff::Tariff::ambyte_v2();
+    // The oracle's static bound over the compiler's own program.
+    let bound = ambyte_oracle::static_bound::program_bound(&plan, &tariff).expect("priced");
+    assert_eq!(Some(bound.charge), intent.semantic_bound.map(|b| b.units));
+    assert_eq!(bound.charge, TWO_READS_U);
+
+    // Worst case: both atoms hold exactly M bytes and both comparisons pass.
+    // charge = 2 * ((5 + M) + 2 + 1) = U, so no slack remains.
+    let full = vec![7u8; usize::try_from(FACT_MAXIMUM).unwrap()];
+    let run = oracle_run(&plan, &[Some(&full), Some(&full)], [&full, &full]);
+    assert!(matches!(run.outcome(), Outcome::Value(Value::Bytes(_))));
+    assert_eq!(run.charge(), TWO_READS_U);
+}
+
+/// Run the oracle's plan against a store holding the first atom (kind and
+/// payload as given) and the second; `expected` are the two plan arguments.
+fn oracle_run(
+    plan: &ambyte_oracle::ir::Program,
+    stored: &[Option<&[u8]>; 2],
+    expected: [&[u8]; 2],
+) -> ambyte_oracle::Observation {
+    oracle_run_with_second_type(plan, stored, expected, ORACLE_DOCUMENT)
+}
+
+const ORACLE_DOCUMENT: u8 = 0xD0;
+
+fn oracle_run_with_second_type(
+    plan: &ambyte_oracle::ir::Program,
+    stored: &[Option<&[u8]>; 2],
+    expected: [&[u8]; 2],
+    stored_second_type: u8,
+) -> ambyte_oracle::Observation {
+    use ambyte_oracle::atom::{AtomTypeId, NodeId, TypedAddress, WarpId};
+    use ambyte_oracle::harness::{MemoryBasis, MemoryIntrinsics};
+    use ambyte_oracle::ir::Value;
+    use ambyte_oracle::ports::BasisId;
+    use ambyte_oracle::schedule::Standard;
+    use ambyte_oracle::{AdmittedContext, Capability, Invocation};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let address = |node: u8| TypedAddress {
+        warp: WarpId([1; 32]),
+        node: NodeId([node; 32]),
+        ty: AtomTypeId([ORACLE_DOCUMENT; 32]),
+    };
+    let (first, second) = (address(2), address(3));
+    let mut atoms = Vec::new();
+    if let Some(payload) = stored[0] {
+        atoms.push((first, payload.to_vec()));
+    }
+    if let Some(payload) = stored[1] {
+        let held = TypedAddress {
+            ty: AtomTypeId([stored_second_type; 32]),
+            ..second
+        };
+        atoms.push((held, payload.to_vec()));
+    }
+    let basis = MemoryBasis::new(BasisId(0), BTreeMap::new()).with_atoms(atoms);
+    let args: BTreeMap<String, Value> = BTreeMap::from([
+        ("first".to_owned(), Value::Address(first)),
+        (
+            "firstExpected".to_owned(),
+            Value::Bytes(expected[0].to_vec()),
+        ),
+        ("second".to_owned(), Value::Address(second)),
+        (
+            "secondExpected".to_owned(),
+            Value::Bytes(expected[1].to_vec()),
+        ),
+    ]);
+    let versions = ambyte_oracle::profile::Profile::TypedAtoms
+        .versions()
+        .into_iter()
+        .map(|(key, version)| (key.to_owned(), version.to_owned()))
+        .collect();
+    let grant: BTreeSet<Capability> = [Capability::ReadAtoms].into_iter().collect();
+    let ctx = AdmittedContext::admit(
+        plan,
+        grant,
+        versions,
+        ambyte_oracle::tariff::Tariff::ambyte_v2(),
+    )
+    .expect("typed-atom plans admit");
+    assert_eq!(ctx.static_bound(), TWO_READS_U);
+    let invocation = Invocation {
+        args,
+        basis: BasisId(0),
+    };
+    let mut observations = Standard::eight().into_iter().map(|(name, mut schedule)| {
+        (
+            name,
+            ambyte_oracle::evaluate(
+                plan,
+                &invocation,
+                &ctx,
+                &basis,
+                &MemoryIntrinsics,
+                &mut schedule,
+            ),
+        )
+    });
+    let (_, first_run) = observations.next().expect("a schedule");
+    for (name, run) in observations {
+        assert_eq!(run, first_run, "schedule {name}");
+    }
+    first_run
+}
+
+/// The oracle's vectors for the two-read program, charges summed by hand:
+/// read `5 + n`, comparison 2, guard 1.
+#[test]
+fn the_oracle_prices_each_two_read_case_for_the_compilers_program() {
+    use ambyte_oracle::ir::Value;
+    use ambyte_oracle::observation::{FailureCode, Outcome};
+    let artifact = lower_two_reads();
+    let plan = oracle_plan(&artifact.intents["replaceRange"]);
+    let codes = |run: &ambyte_oracle::Observation| match run.outcome() {
+        Outcome::Failures(found) => found.iter().map(|o| o.code.clone()).collect::<Vec<_>>(),
+        other => panic!("failures expected: {other:?}"),
+    };
+
+    // Both succeed, 5 and 3 bytes: (5+5)+2+1 + (5+3)+2+1 = 13 + 11 = 24.
+    let run = oracle_run(&plan, &[Some(b"alpha"), Some(b"abc")], [b"alpha", b"abc"]);
+    assert_eq!(
+        run.outcome(),
+        &Outcome::Value(Value::Bytes(b"abc".to_vec()))
+    );
+    assert_eq!(run.charge(), 24);
+
+    // Both empty: (5+0)+2+1 + (5+0)+2+1 = 8 + 8 = 16.
+    let run = oracle_run(&plan, &[Some(b""), Some(b"")], [b"", b""]);
+    assert_eq!(run.outcome(), &Outcome::Value(Value::Bytes(Vec::new())));
+    assert_eq!(run.charge(), 16);
+
+    // First succeeds, second missing: 13 for the first, 5 for the attempt at the second. 18.
+    let run = oracle_run(&plan, &[Some(b"alpha"), None], [b"alpha", b"abc"]);
+    assert_eq!(codes(&run), [FailureCode::Missing]);
+    assert_eq!(run.charge(), 18);
+
+    // First succeeds, second of another type: 13, then 5. 18.
+    let run = oracle_run_with_second_type(
+        &plan,
+        &[Some(b"alpha"), Some(b"abc")],
+        [b"alpha", b"abc"],
+        0xEE,
+    );
+    assert_eq!(codes(&run), [FailureCode::WrongType]);
+    assert_eq!(run.charge(), 18);
 }

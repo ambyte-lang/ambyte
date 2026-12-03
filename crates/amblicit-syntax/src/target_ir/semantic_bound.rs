@@ -4,8 +4,8 @@
 //! `ambyte-tariff/2`, computed over the compiler's own representation: one
 //! Target IR intent and the Core type table that gives the read's maximum `M`.
 //! Echo's ruling C008 fixes the domain (checks D1 to D7 below) and the
-//! recurrence: the read's `5 + 1 × M`, then the comparison's 2, then the
-//! guard's 1, each added in `executionOrder` with checked `u64` arithmetic.
+//! recurrence: for each read in order, the read's `5 + 1 × M`, then the
+//! comparison's 2, then the guard's 1, each added in `executionOrder` with checked `u64` arithmetic.
 //! Nothing here emits `U`; `emitted_bound` writes the result into the intent's
 //! `semanticBound`, which this calculation never reads.
 //!
@@ -33,13 +33,13 @@
 //! | Item | Treatment |
 //! | --- | --- |
 //! | `TargetIrIntent.operation_profile` | IRRELEVANT: a profile identifier, checked at admission; no execution |
-//! | `TargetIrIntent.execution_order` | REFUSED (D6) unless exactly `[Instruction(read), Instruction(requirement)]`; fixes the event order |
+//! | `TargetIrIntent.execution_order` | REFUSED (D6) unless `[read, requirement, read, requirement, ...]` of instruction ids, each pair resolved by id; fixes the event order |
 //! | `TargetIrIntent.basis` | REFUSED (D7) unless a nonempty chain of input field projections, which price nothing |
 //! | `TargetIrIntent.input_constraints` | REFUSED (D2) when nonempty |
 //! | `TargetIrIntent.core_evaluation_budget` | IRRELEVANT: operational ceilings, never part of `U` |
 //! | `TargetIrIntent.pure_bindings` | REFUSED (D1) when nonempty |
-//! | `TargetIrIntent.requirements` | PRICED: exactly one; `Comparison` 2 then `Guard` 1 (D4) |
-//! | `TargetIrIntent.steps` | PRICED: exactly one; `TypedAtomRead` `5 + M` (D3) |
+//! | `TargetIrIntent.requirements` | PRICED: exactly one per read; `Comparison` 2 then `Guard` 1 each (D4) |
+//! | `TargetIrIntent.steps` | PRICED: one or more, of distinct input fields; each `TypedAtomRead` `5 + M` (D3) |
 //! | `TargetIrIntent.external_action_requests` | REFUSED (D1) when nonempty |
 //! | `TargetIrIntent.result` | REFUSED (D7) unless the read binding, an already priced value |
 //! | `TargetIrIntent.semantic_bound` | IRRELEVANT: this calculation's own output, written after it runs; never an input |
@@ -208,16 +208,18 @@ pub enum BoundDomainRule {
     IntentFields,
     /// D2: `inputConstraints` is empty.
     NoInputConstraints,
-    /// D3: exactly one `echo.dpo@1.node-atom-read` step bound to a `Bytes` type.
+    /// D3: one or more `echo.dpo@1.node-atom-read` steps of distinct input
+    /// fields, each bound to a `Bytes` type (the name is the single-read
+    /// domain's, kept so refusals stay stable).
     OneRead,
     /// D3: every obstruction arm is an argument-free call naming an
     /// obstruction coordinate (the failure list is not validated, ruling V1).
     ReadObstructions,
-    /// D4: exactly one `==` requirement, terminal with an empty payload.
+    /// D4: exactly one `==` requirement per read, terminal with an empty payload.
     OneEqualityRequirement,
     /// D5: operands and the read's input are the read binding or one input field.
     Operands,
-    /// D6: `executionOrder` is exactly the read, then the requirement.
+    /// D6: `executionOrder` is exactly read 1, requirement 1, read 2, requirement 2, and so on.
     Order,
     /// D7: the result is the read binding and the basis a chain of input fields.
     ResultAndBasis,
@@ -305,30 +307,41 @@ pub fn typed_read_semantic_bound(
     core: &CoreModule,
     intent: &TargetIrIntent,
 ) -> Result<u64, SemanticBoundError> {
-    let max = typed_read_domain(core, intent)?;
-    price_typed_read(max)
+    let maxima = typed_read_domain(core, intent)?;
+    price_typed_reads(&maxima)
 }
 
-/// Sum the domain's charged events for a read of maximum `max`, in
-/// `executionOrder`, with checked `u64` arithmetic. Called only after the
-/// whole domain has been checked (C008: the domain before arithmetic).
-pub(super) fn price_typed_read(max: u64) -> Result<u64, SemanticBoundError> {
-    [
-        ChargedEvent::TypedAtomRead,
-        ChargedEvent::Comparison,
-        ChargedEvent::Guard,
-    ]
-    .into_iter()
-    .try_fold(0u64, |sum, event| {
-        let overflow = SemanticBoundError::Overflow { event };
-        let contribution = match price(event)? {
-            Price::Fixed(price) => price,
-            Price::Read { lookup, per_byte } => per_byte
-                .checked_mul(max)
-                .and_then(|bytes| lookup.checked_add(bytes))
-                .ok_or(overflow)?,
-        };
-        sum.checked_add(contribution).ok_or(overflow)
+/// Sum the domain's charged events for the reads of maxima `maxima`, in
+/// `executionOrder` (each read, then its comparison, then its guard), with
+/// checked `u64` arithmetic. Called only after the whole domain has been
+/// checked (C008: the domain before arithmetic).
+///
+/// For `N` reads of maxima `M_1 .. M_N` this is
+/// `U = sum_i (a + b * M_i) + N * (cmp + guard)` with `a = 5`, `b = 1`,
+/// `cmp = 2` and `guard = 1`, that is `sum_i (5 + M_i) + 3 * N`: the exact
+/// static recurrence, unscaled. It is attained when every read holds its
+/// maximum and every guard passes, as in the retained two-read fixture;
+/// other programs of the domain may be unable to attain it (a narrower
+/// expected field can stop the first guard from passing). For `N = 1` it is C008's `(5 + M) + 2 + 1`.
+pub(super) fn price_typed_reads(maxima: &[u64]) -> Result<u64, SemanticBoundError> {
+    maxima.iter().try_fold(0u64, |sum, max| {
+        [
+            ChargedEvent::TypedAtomRead,
+            ChargedEvent::Comparison,
+            ChargedEvent::Guard,
+        ]
+        .into_iter()
+        .try_fold(sum, |sum, event| {
+            let overflow = SemanticBoundError::Overflow { event };
+            let contribution = match price(event)? {
+                Price::Fixed(price) => price,
+                Price::Read { lookup, per_byte } => per_byte
+                    .checked_mul(*max)
+                    .and_then(|bytes| lookup.checked_add(bytes))
+                    .ok_or(overflow)?,
+            };
+            sum.checked_add(contribution).ok_or(overflow)
+        })
     })
 }
 
@@ -340,7 +353,15 @@ fn price(event: ChargedEvent) -> Result<Price, SemanticBoundError> {
         .ok_or(SemanticBoundError::MissingPrice { event })
 }
 
-/// Check D1 to D7 over every field of the intent and return the read's `M`.
+/// Check D1 to D7 over every field of the intent and return each read's `M`,
+/// in `executionOrder`.
+///
+/// The domain is a straight-line sequence of `N >= 1` typed reads of distinct
+/// declared atoms (distinct input fields), each read followed by its own
+/// `==` requirement against one input field, in the order read 1,
+/// requirement 1, read 2, requirement 2, and so on; no read lies inside a
+/// branch, loop or call. The result is one of the read bindings. With `N = 1`
+/// this is exactly C008's domain.
 ///
 /// The exhaustiveness guarantee is the one stated in the module documentation
 /// and no stronger: every accepted construct is destructured without a rest
@@ -351,7 +372,7 @@ fn price(event: ChargedEvent) -> Result<Price, SemanticBoundError> {
 pub(super) fn typed_read_domain(
     core: &CoreModule,
     intent: &TargetIrIntent,
-) -> Result<u64, SemanticBoundError> {
+) -> Result<Vec<u64>, SemanticBoundError> {
     let TargetIrIntent {
         operation_profile: _,
         execution_order,
@@ -379,65 +400,75 @@ pub(super) fn typed_read_domain(
     if !input_constraints.is_empty() {
         return refuse(BoundDomainRule::NoInputConstraints);
     }
-    let [read] = steps.as_slice() else {
+    if steps.is_empty() {
         return refuse(BoundDomainRule::OneRead);
-    };
-    let TargetIrStep {
-        id: read_id,
-        binding,
-        effect: _,
-        target_intrinsic,
-        input,
-        // Ruling V1: the failure list changes no charged event and is not
-        // validated here; only the arms' shape is.
-        obstruction_failures: _,
-        obstruction_arms,
-    } = read;
-    let LocalRef {
-        id: read_binding,
-        alpha_name: _,
-        ty: read_type,
-    } = binding;
-    let Some(max) = read_maximum(core, target_intrinsic, read_type) else {
-        return refuse(BoundDomainRule::OneRead);
-    };
-    if !obstruction_arms_are_coordinates(obstruction_arms) {
-        return refuse(BoundDomainRule::ReadObstructions);
     }
-    let [requirement] = requirements.as_slice() else {
+    // Each read is compared exactly once: one requirement per read.
+    if requirements.len() != steps.len() {
         return refuse(BoundDomainRule::OneEqualityRequirement);
-    };
-    let TargetIrRequirement {
-        id: requirement_id,
-        predicate,
-        on_failure,
-    } = requirement;
-    let Some((left, right)) = equality_operands(predicate, on_failure) else {
-        return refuse(BoundDomainRule::OneEqualityRequirement);
-    };
-    if read_binding == CORE_APPLICATION_INPUT_LOCAL_ID {
-        return refuse(BoundDomainRule::Operands);
     }
-    let is_read = |expr: &CoreExpr| local_id(expr) == Some(read_binding.as_str());
-    let operand = |expr: &CoreExpr| is_read(expr) || input_field_depth(expr) == Some(1);
-    if !(operand(left) && operand(right) && (is_read(left) || is_read(right)))
-        || input_field_depth(input) != Some(1)
-    {
-        return refuse(BoundDomainRule::Operands);
-    }
-    if read_id == requirement_id
-        || !is_read_then_requirement(execution_order.as_deref(), read_id, requirement_id)
-    {
+    // Pairs are resolved by id along `executionOrder`, as the Target IR order
+    // validator does, so table storage order is not part of membership.
+    let Some(order) = execution_order.as_deref() else {
         return refuse(BoundDomainRule::Order);
+    };
+    if order.len() != steps.len().saturating_mul(2) {
+        return refuse(BoundDomainRule::Order);
+    }
+    let mut maxima = Vec::with_capacity(steps.len());
+    let mut bindings: Vec<&str> = Vec::with_capacity(steps.len());
+    let mut atoms: Vec<&str> = Vec::with_capacity(steps.len());
+    let mut seen: Vec<&str> = Vec::with_capacity(order.len());
+    for pair in order.chunks(2) {
+        let [read_entry, requirement_entry] = pair else {
+            return refuse(BoundDomainRule::Order);
+        };
+        let (Some(read_id), Some(requirement_id)) = (
+            instruction_id(read_entry),
+            instruction_id(requirement_entry),
+        ) else {
+            return refuse(BoundDomainRule::Order);
+        };
+        if seen.contains(&read_id) || seen.contains(&requirement_id) || read_id == requirement_id {
+            return refuse(BoundDomainRule::Order);
+        }
+        seen.push(read_id);
+        seen.push(requirement_id);
+        let unique = |count: usize| count == 1;
+        if !unique(steps.iter().filter(|step| step.id == read_id).count())
+            || !unique(
+                requirements
+                    .iter()
+                    .filter(|r| r.id == requirement_id)
+                    .count(),
+            )
+        {
+            return refuse(BoundDomainRule::Order);
+        }
+        let (Some(read), Some(requirement)) = (
+            steps.iter().find(|step| step.id == read_id),
+            requirements.iter().find(|r| r.id == requirement_id),
+        ) else {
+            return refuse(BoundDomainRule::Order);
+        };
+        let (max, read_binding, atom) = typed_read_pair(core, read, requirement)?;
+        // Distinct declared atoms, distinct bindings: a repeated one is
+        // outside the domain.
+        if atoms.contains(&atom) || bindings.contains(&read_binding) {
+            return refuse(BoundDomainRule::OneRead);
+        }
+        atoms.push(atom);
+        bindings.push(read_binding);
+        maxima.push(max);
     }
     let basis_is_input_fields = basis
         .as_ref()
         .and_then(input_field_depth)
         .is_some_and(|depth| depth >= 1);
-    if !is_read(result) || !basis_is_input_fields {
+    if !local_id(result).is_some_and(|id| bindings.contains(&id)) || !basis_is_input_fields {
         return refuse(BoundDomainRule::ResultAndBasis);
     }
-    Ok(max)
+    Ok(maxima)
 }
 
 /// The read maximum of every `echo.dpo@1.node-atom-read` step of `intent`
@@ -455,6 +486,61 @@ pub(super) fn node_atom_read_maxima(core: &CoreModule, intent: &TargetIrIntent) 
         .iter()
         .filter_map(|step| read_maximum(core, &step.target_intrinsic, &step.binding.ty))
         .collect()
+}
+
+/// Check one read and its own requirement against D3 to D5; return the read's
+/// `M`, its binding id and its declared atom.
+fn typed_read_pair<'a>(
+    core: &CoreModule,
+    read: &'a TargetIrStep,
+    requirement: &'a TargetIrRequirement,
+) -> Result<(u64, &'a str, &'a str), SemanticBoundError> {
+    let TargetIrStep {
+        id: _,
+        binding:
+            LocalRef {
+                id: read_binding,
+                alpha_name: _,
+                ty: read_type,
+            },
+        effect: _,
+        target_intrinsic,
+        input: _,
+        // Ruling V1: the failure list changes no charged event and is not
+        // validated here; only the arms' shape is.
+        obstruction_failures: _,
+        obstruction_arms,
+    } = read;
+    let Some(max) = read_maximum(core, target_intrinsic, read_type) else {
+        return refuse(BoundDomainRule::OneRead);
+    };
+    if !obstruction_arms_are_coordinates(obstruction_arms) {
+        return refuse(BoundDomainRule::ReadObstructions);
+    }
+    let TargetIrRequirement {
+        id: _,
+        predicate,
+        on_failure,
+    } = requirement;
+    let Some((left, right)) = equality_operands(predicate, on_failure) else {
+        return refuse(BoundDomainRule::OneEqualityRequirement);
+    };
+    let read_binding = read_binding.as_str();
+    if read_binding == CORE_APPLICATION_INPUT_LOCAL_ID {
+        return refuse(BoundDomainRule::Operands);
+    }
+    // The read binding on exactly one side, a direct input field on the
+    // other.
+    let is_read = |expr: &CoreExpr| local_id(expr) == Some(read_binding);
+    let is_field = |expr: &CoreExpr| input_field_depth(expr) == Some(1);
+    let operands_ok = (is_read(left) && is_field(right)) || (is_field(left) && is_read(right));
+    if !operands_ok {
+        return refuse(BoundDomainRule::Operands);
+    }
+    let Some(atom) = input_field_name(&read.input) else {
+        return refuse(BoundDomainRule::Operands);
+    };
+    Ok((max, read_binding, atom))
 }
 
 fn refuse<T>(rule: BoundDomainRule) -> Result<T, SemanticBoundError> {
@@ -624,17 +710,6 @@ fn equality_operands<'a>(
     }
 }
 
-fn is_read_then_requirement(
-    order: Option<&[TargetIrOrderEntry]>,
-    read_id: &str,
-    requirement_id: &str,
-) -> bool {
-    let Some([first, second]) = order else {
-        return false;
-    };
-    instruction_id(first) == Some(read_id) && instruction_id(second) == Some(requirement_id)
-}
-
 fn instruction_id(entry: &TargetIrOrderEntry) -> Option<&str> {
     match entry {
         TargetIrOrderEntry::Instruction(id) => Some(id),
@@ -699,5 +774,27 @@ fn input_field_depth(expr: &CoreExpr) -> Option<usize> {
             | CoreExpr::If { .. }
             | CoreExpr::Fail { .. } => return None,
         }
+    }
+}
+
+/// The name of the one input field `expr` projects (`input.name`), or `None`
+/// for any other expression. Names the declared atom a read addresses.
+fn input_field_name(expr: &CoreExpr) -> Option<&str> {
+    match expr {
+        CoreExpr::Field { base, field } if input_field_depth(base) == Some(0) => {
+            Some(field.as_str())
+        }
+        CoreExpr::Field { .. }
+        | CoreExpr::Local { .. }
+        | CoreExpr::Const(_)
+        | CoreExpr::Variant { .. }
+        | CoreExpr::Fold { .. }
+        | CoreExpr::Match { .. }
+        | CoreExpr::Record { .. }
+        | CoreExpr::OrderedRecord { .. }
+        | CoreExpr::List { .. }
+        | CoreExpr::Call { .. }
+        | CoreExpr::If { .. }
+        | CoreExpr::Fail { .. } => None,
     }
 }
