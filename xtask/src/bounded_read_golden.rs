@@ -17,6 +17,10 @@ const SOURCE: &str = include_str!("../../fixtures/lang/bounded-read/ReplaceRange
 const LAWPACK_BUILD: &str = include_str!("../../fixtures/lang/bounded-read/edict.lawpack.json");
 const TWO_READS_SOURCE: &str =
     include_str!("../../fixtures/lang/bounded-two-reads/ReplaceTwoRanges.amblicit");
+const PAIR_SOURCE: &str =
+    include_str!("../../fixtures/lang/bounded-pair-reads/ReplaceRange.amblicit");
+const SAME_ATOM_SOURCE: &str =
+    include_str!("../../fixtures/lang/bounded-same-atom-reads/ReplaceRange.amblicit");
 const TWO_READS_LAWPACK_BUILD: &str =
     include_str!("../../fixtures/lang/bounded-two-reads/edict.lawpack.json");
 
@@ -111,36 +115,69 @@ fn typed_read_compilation(
     })
 }
 
-/// Where the two-read lowering inputs are kept, one lowercase-hexadecimal
-/// file per artifact (one trailing newline), named as Echo's lowerer fixtures
-/// name them.
-const TWO_READS_CAPTURE_DIR: &str = "fixtures/lowering/bounded-two-reads";
+/// A program whose lowering inputs are kept as goldens: the directory, the
+/// source and its lawpack build, and which artifacts differ from the retained
+/// single-read capture's (the rest are byte for byte its own).
+struct CaptureCase {
+    directory: &'static str,
+    source: &'static str,
+    lawpack_build: &'static str,
+    all_artifacts: bool,
+}
 
-/// The compiler-produced inputs of Echo's lowerer for the two-read program,
-/// as `(file stem, canonical bytes)`. Nothing is written by hand: the source
+/// The two-read program (inside the bound's domain), the same two reads under
+/// other names (inside), and two reads of one atom (outside: no bound).
+const CAPTURE_CASES: [CaptureCase; 3] = [
+    CaptureCase {
+        directory: "fixtures/lowering/bounded-two-reads",
+        source: TWO_READS_SOURCE,
+        lawpack_build: TWO_READS_LAWPACK_BUILD,
+        all_artifacts: true,
+    },
+    CaptureCase {
+        directory: "fixtures/lowering/bounded-pair-reads",
+        source: PAIR_SOURCE,
+        lawpack_build: LAWPACK_BUILD,
+        all_artifacts: false,
+    },
+    CaptureCase {
+        directory: "fixtures/lowering/bounded-same-atom-reads",
+        source: SAME_ATOM_SOURCE,
+        lawpack_build: LAWPACK_BUILD,
+        all_artifacts: false,
+    },
+];
+
+/// The compiler-produced inputs of Echo's lowerer for one program, as
+/// `(file stem, canonical bytes)`. Nothing is written by hand: the source
 /// artifact is the canonical byte string of the authored source, and every
 /// other artifact is the compiler's own output.
-fn bounded_two_reads_capture() -> Result<Vec<(&'static str, Vec<u8>)>, String> {
+fn capture(case: &CaptureCase) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
     use amblicit_syntax::{encode_core_module, encode_target_ir_artifact};
-    let compiled = typed_read_compilation(TWO_READS_SOURCE, TWO_READS_LAWPACK_BUILD)?;
+    let compiled = typed_read_compilation(case.source, case.lawpack_build)?;
     let source = amblicit_syntax::encode_canonical_cbor(&amblicit_syntax::CanonicalValue::Bytes(
-        TWO_READS_SOURCE.as_bytes().to_vec(),
+        case.source.as_bytes().to_vec(),
     ))
-    .map_err(|error| format!("encode the two-read source artifact: {error}"))?;
+    .map_err(|error| format!("encode the source artifact: {error}"))?;
     let core = encode_core_module(&compiled.core)
-        .map_err(|error| format!("encode the two-read Core: {error}"))?;
+        .map_err(|error| format!("encode the Core: {error}"))?;
     let target_ir = encode_target_ir_artifact(&compiled.target_ir)
-        .map_err(|error| format!("encode the two-read Target IR: {error}"))?;
-    Ok(vec![
-        ("01-lawpack-adapter", compiled.adapter),
-        ("02-lawpack-exports", compiled.exports),
-        ("03-lawpack", compiled.lawpack),
+        .map_err(|error| format!("encode the Target IR: {error}"))?;
+    let mut files = vec![
         ("04-source", source),
-        ("05-target-configuration", compiled.configuration),
         ("06-target-ir", target_ir),
         ("07-result-projection", compiled.result_projection),
         ("core", core),
-    ])
+    ];
+    if case.all_artifacts {
+        files.extend([
+            ("01-lawpack-adapter", compiled.adapter),
+            ("02-lawpack-exports", compiled.exports),
+            ("03-lawpack", compiled.lawpack),
+            ("05-target-configuration", compiled.configuration),
+        ]);
+    }
+    Ok(files)
 }
 
 /// `cargo xtask lowering-capture-goldens [--check|--write]`.
@@ -148,23 +185,25 @@ pub(crate) fn bounded_two_reads_capture_goldens(
     root: &std::path::Path,
     write: bool,
 ) -> Result<(), String> {
-    for (stem, bytes) in bounded_two_reads_capture()? {
-        let relative = format!("{TWO_READS_CAPTURE_DIR}/{stem}.hex");
-        let mut text = bytes.iter().fold(String::new(), |mut text, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(text, "{byte:02x}");
-            text
-        });
-        text.push('\n');
-        if write {
-            crate::goldens::write_golden_file(&root.join(&relative), text.as_bytes())?;
-        } else {
-            crate::goldens::check_golden_file_with_command(
-                root,
-                &relative,
-                text.as_bytes(),
-                "cargo xtask lowering-capture-goldens --write",
-            )?;
+    for case in &CAPTURE_CASES {
+        for (stem, bytes) in capture(case)? {
+            let relative = format!("{}/{stem}.hex", case.directory);
+            let mut text = bytes.iter().fold(String::new(), |mut text, byte| {
+                use std::fmt::Write as _;
+                let _ = write!(text, "{byte:02x}");
+                text
+            });
+            text.push('\n');
+            if write {
+                crate::goldens::write_golden_file(&root.join(&relative), text.as_bytes())?;
+            } else {
+                crate::goldens::check_golden_file_with_command(
+                    root,
+                    &relative,
+                    text.as_bytes(),
+                    "cargo xtask lowering-capture-goldens --write",
+                )?;
+            }
         }
     }
     Ok(())
