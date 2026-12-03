@@ -55,8 +55,9 @@ versions still track specification maturity rather than a released product.
   build whose program invokes an effect without declaring the catalog is
   refused with `TargetIntrinsicCatalogUndeclared`, naming the pinned catalog.
   A declaration with an uncalled requirement gives the same minimum as the
-  catalog-only form. Copying-schedule output, `/v1` and `/v2` catalogs, Core
-  and Target IR goldens and the provider contract packs are unchanged.
+  catalog-only form. Copying-schedule output, Core and Target IR goldens and
+  the provider contract packs are unchanged (on main, `/v1` and `/v2`
+  catalogs were too; on this branch `/v2` is refused, see the #374 entry).
   Closes #341 on the Amblicit side; the run against Echo's lowerer at the
   exact minimum (echo#1029) is tracked in #409.
 
