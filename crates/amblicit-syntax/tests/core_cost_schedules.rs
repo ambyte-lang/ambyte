@@ -399,9 +399,11 @@ fn byte_length_static_charge_is_the_same_for_every_byte_bound() {
     assert_eq!(added_steps(32, LEN), added_steps(4352, LEN));
 }
 
-/// The specified charges Echo must report too: `at` is its two operand cells
-/// (65 steps each), its result cell (64) and the U8 it builds; `len` is one
-/// operand cell, its result cell and the U64 it builds.
+/// The specified charges Echo must report too, for any byte length. `at`'s
+/// call work is 194 steps (its two operand cells, 65 each, and its 64-byte
+/// result) and `len`'s 129 (one operand cell and the result); the rest of
+/// each figure is the body around the call: the integer it builds and the
+/// `let` binding or output field (7 steps for `at`, 2 for `len`).
 #[test]
 fn byte_reads_cost_their_specified_constants() {
     assert_eq!((added_steps(57, AT), added_steps(57, LEN)), (201, 131));
