@@ -417,3 +417,65 @@ fn shapes_cover_field_by_field() {
     assert!(!rec(8, 8).covers(&rec(16, 0)), "same total, a field grew");
     assert!(Shape::Leaf(16).covers(&rec(8, 8)));
 }
+
+fn i8c(site: u32, name: &str, v: i8) -> crate::ir::Step {
+    step(site, name, Op::Const(Value::I8(v)))
+}
+
+/// A comparison of `r` with an `i8` constant, after `steps` produced `r`.
+fn compare_result(name: &str, mut steps: Vec<crate::ir::Step>) -> Program {
+    steps.push(i8c(90, "k", 1));
+    steps.push(step(91, "eq", Op::Cmp(CmpOp::Eq, n("r"), n("k"))));
+    program(name, &[], region(steps, Some("eq")))
+}
+
+#[test]
+fn a_call_branch_or_fold_result_counts_its_type_width() {
+    // A value is sized by its type wherever it was produced (Table 1): an `i8` returned by a call, a
+    // branch or a fold is 1 byte, not 8, in the events that touch it.
+    let callee = std::rc::Rc::new(crate::ir::Function {
+        params: vec![],
+        body: region(vec![i8c(1, "b", 1)], Some("b")),
+    });
+    let call = compare_result("call_i8", vec![step(2, "r", Op::Call(callee, vec![]))]);
+    // call 5, callee const 5+1 = 6, const 6, compare 5 + 1 + 1 + 1 = 8: 25
+    assert_eq!((run_charge(&call), bound(&call)), (25, Ok(25)));
+    let branch = compare_result(
+        "branch_i8",
+        vec![
+            step(1, "c", Op::Const(Value::Bool(true))),
+            step(
+                2,
+                "r",
+                Op::If(
+                    n("c"),
+                    region(vec![i8c(3, "one", 1)], Some("one")),
+                    region(vec![i8c(4, "two", 2)], Some("two")),
+                ),
+            ),
+        ],
+    );
+    // const Bool 6, selection 6, arm const 6, const 6, compare 8: 32
+    assert_eq!((run_charge(&branch), bound(&branch)), (32, Ok(32)));
+    let fold = compare_result(
+        "fold_i8",
+        vec![
+            i8c(1, "init", 1),
+            step(
+                2,
+                "r",
+                Op::Loop {
+                    rounds: 2,
+                    index: n("i"),
+                    body: region(vec![i8c(3, "next", 1)], Some("next")),
+                    fold: Some(crate::ir::Fold {
+                        acc: n("acc"),
+                        init: n("init"),
+                    }),
+                },
+            ),
+        ],
+    );
+    // const 6, two rounds of 5 + body const 6 = 22, const 6, compare 8: 42
+    assert_eq!((run_charge(&fold), bound(&fold)), (42, Ok(42)));
+}
