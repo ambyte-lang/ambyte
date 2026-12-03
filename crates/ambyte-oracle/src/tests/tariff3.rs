@@ -417,3 +417,139 @@ fn shapes_cover_field_by_field() {
     assert!(!rec(8, 8).covers(&rec(16, 0)), "same total, a field grew");
     assert!(Shape::Leaf(16).covers(&rec(8, 8)));
 }
+
+/// Run under the eight schedules, require one observation, and return its outcome and charge.
+fn run_all(plan: &Program, basis: &crate::harness::MemoryBasis) -> (Outcome, u64) {
+    let runs: Vec<_> = crate::schedule::Standard::eight()
+        .into_iter()
+        .map(|(_, mut s)| {
+            crate::evaluate(
+                plan,
+                &invocation(&[], 0),
+                &admit(plan),
+                basis,
+                &crate::harness::MemoryIntrinsics,
+                &mut s,
+            )
+        })
+        .collect();
+    let first = runs.first().expect("eight schedules");
+    assert!(runs.iter().all(|o| o == first), "schedules disagree");
+    (first.outcome().clone(), first.charge())
+}
+
+fn missing_u64(site: u32, name: &str, key: &str) -> crate::ir::Step {
+    step(site, name, Op::Read(vec![text(key)], Ty::Int(IntTy::U64)))
+}
+
+fn after_missing(rest: Vec<crate::ir::Step>) -> Program {
+    let mut steps = vec![missing_u64(1, "v", "a")];
+    steps.extend(rest);
+    program("continue", &[], region(steps, None))
+}
+
+fn missing_a_only() -> Outcome {
+    Outcome::Failures(vec![occ(&[], 1, &[], FailureCode::Missing)])
+}
+
+#[test]
+fn a_failed_read_still_charges_an_independent_read() {
+    let plan = after_missing(vec![missing_u64(2, "w", "b")]);
+    let basis = memory(0, &[("b", Ty::Int(IntTy::U64), Value::U64(9))]);
+    // missing read of a: 5 + 0 = 5; independent read of b delivers a u64: 5 + 8 = 13: 18
+    assert_eq!(run_all(&plan, &basis), (missing_a_only(), 18));
+}
+
+#[test]
+fn a_failed_read_still_charges_an_independent_branch() {
+    let plan = after_missing(vec![
+        step(2, "c", Op::Const(Value::Bool(true))),
+        step(
+            3,
+            "r",
+            Op::If(
+                n("c"),
+                region(vec![u64c(4, "one", 1)], Some("one")),
+                region(
+                    vec![step(5, "no", Op::Const(Value::Bool(false)))],
+                    Some("no"),
+                ),
+            ),
+        ),
+    ]);
+    // missing read 5; const Bool 5 + 1 = 6; selection 5 + 1 = 6; then-arm const u64 5 + 8 = 13,
+    // else-arm inactive 0: 30
+    assert_eq!(run_all(&plan, &memory(0, &[])), (missing_a_only(), 30));
+}
+
+#[test]
+fn a_failed_read_still_charges_an_independent_loop() {
+    let plan = after_missing(vec![step(
+        2,
+        "l",
+        Op::Loop {
+            rounds: 3,
+            index: n("i"),
+            body: region(vec![step(3, "b", Op::Const(Value::Bool(true)))], None),
+            fold: None,
+        },
+    )]);
+    // missing read 5; k = 3 rounds of (round 5 + 0 = 5, const Bool 5 + 1 = 6) = 33: 38
+    assert_eq!(run_all(&plan, &memory(0, &[])), (missing_a_only(), 38));
+}
+
+#[test]
+fn a_read_keyed_by_a_failed_read_is_inactive_and_free() {
+    let plan = after_missing(vec![step(
+        2,
+        "d",
+        Op::Read(vec![super::var("v")], Ty::Int(IntTy::U64)),
+    )]);
+    let basis = memory(0, &[("9", Ty::Int(IntTy::U64), Value::U64(1))]);
+    // missing read 5; the dependent read never runs (its key input failed): 0: 5
+    assert_eq!(run_all(&plan, &basis), (missing_a_only(), 5));
+}
+
+fn two_ints_then(x: Value, y: Value, op: Op) -> Program {
+    program(
+        "width",
+        &[],
+        region(
+            vec![
+                step(1, "x", Op::Const(x)),
+                step(2, "y", Op::Const(y)),
+                step(3, "z", op),
+            ],
+            Some("z"),
+        ),
+    )
+}
+
+#[test]
+fn integer_events_charge_the_integer_width() {
+    let add = |ty, x, y| two_ints_then(x, y, Op::Arith(ArithOp::Add, ty, n("x"), n("y")));
+    let i8_add = add(IntTy::I8, Value::I8(2), Value::I8(3));
+    // i8: consts 5 + 1 = 6 each; add 5 + 1 + 1 + 1 = 8: 20
+    assert_eq!(run_all(&i8_add, &memory(0, &[])).1, 20);
+    assert_eq!(bound(&i8_add), Ok(20));
+    let u64_add = add(IntTy::U64, Value::U64(2), Value::U64(3));
+    // u64: consts 5 + 8 = 13 each; add 5 + 8 + 8 + 8 = 29: 55
+    assert_eq!(run_all(&u64_add, &memory(0, &[])).1, 55);
+    assert_eq!(bound(&u64_add), Ok(55));
+
+    let cmp = |x, y| two_ints_then(x, y, Op::Cmp(CmpOp::Lt, n("x"), n("y")));
+    let i8_cmp = cmp(Value::I8(2), Value::I8(3));
+    // i8: consts 6 + 6; compare 5 + 1 + 1 + Bool 1 = 8: 20
+    assert_eq!(
+        run_all(&i8_cmp, &memory(0, &[])),
+        (Outcome::Value(Value::Bool(true)), 20)
+    );
+    assert_eq!(bound(&i8_cmp), Ok(20));
+    let u64_cmp = cmp(Value::U64(2), Value::U64(3));
+    // u64: consts 13 + 13; compare 5 + 8 + 8 + Bool 1 = 22: 48
+    assert_eq!(
+        run_all(&u64_cmp, &memory(0, &[])),
+        (Outcome::Value(Value::Bool(true)), 48)
+    );
+    assert_eq!(bound(&u64_cmp), Ok(48));
+}
