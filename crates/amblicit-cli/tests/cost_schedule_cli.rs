@@ -472,6 +472,12 @@ fn budget_refused(scenario: Scenario) -> bool {
         .any(|(kind, _)| kind == "InvalidBound")
 }
 
+/// The build passes compilation and Target lowering and stops at the
+/// provider package, the first stage this fixture cannot satisfy.
+fn passes_lowering(scenario: Scenario) -> bool {
+    kinds_of(&scenario_failures(SHARED_READS, scenario)) == ["ProviderPackageReadFailed"]
+}
+
 #[test]
 fn a_shared_read_build_that_invokes_no_effect_needs_no_catalog_declaration() {
     // The guard exists to stop the generic effect charge; a program with no
@@ -547,7 +553,7 @@ fn the_template_is_charged_exactly_once_at_the_declared_budget_boundary() {
     ] {
         let fits_steps = OPERATION_STEPS - rest_steps;
         let mut scenario = Scenario::new(declaration, fits_steps);
-        assert!(!budget_refused(scenario), "steps: template of {fits_steps}");
+        assert!(passes_lowering(scenario), "steps: template of {fits_steps}");
         scenario.template_steps = fits_steps + 1;
         assert!(
             budget_refused(scenario),
@@ -557,7 +563,7 @@ fn the_template_is_charged_exactly_once_at_the_declared_budget_boundary() {
         let fits_bytes = OPERATION_BYTES - rest_bytes;
         let mut scenario = Scenario::new(declaration, 0);
         scenario.template_bytes = fits_bytes;
-        assert!(!budget_refused(scenario), "bytes: template of {fits_bytes}");
+        assert!(passes_lowering(scenario), "bytes: template of {fits_bytes}");
         scenario.template_bytes = fits_bytes + 1;
         assert!(
             budget_refused(scenario),
