@@ -1307,6 +1307,7 @@ fn compiler_error_kind_name(kind: CompilerErrorKind) -> &'static str {
         CompilerErrorKind::UnresolvedFunction => "UnresolvedFunction",
         CompilerErrorKind::EffectWithoutFailureMapping => "EffectWithoutFailureMapping",
         CompilerErrorKind::InvalidBound => "InvalidBound",
+        CompilerErrorKind::UndeclaredEffectCostCatalog => "UndeclaredEffectCostCatalog",
         CompilerErrorKind::UnknownField => "UnknownField",
         CompilerErrorKind::TypeMismatch => "TypeMismatch",
         CompilerErrorKind::ExpectedPredicate => "ExpectedPredicate",
