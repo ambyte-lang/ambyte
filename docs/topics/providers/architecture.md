@@ -126,8 +126,7 @@ ReplaceRange, in issue #417:
 Fuel is not linear in request size. Issue #326 saw the per-byte rate rise
 slowly with size across its fixtures and set 4,096 per byte, at least 1.6
 times the highest rate it measured. The revised ReplaceRange request then
-needed about 8,444 per byte, because its helpers make the lowerer do more
-work per byte, and the build stopped with `FuelExhausted`. Issue #417 set
+needed about 8,444 per byte, and the build stopped with `FuelExhausted`. Issue #417 set
 16,384 per byte, about 2.6 times that need. The rate is a way to state the
 ceiling, not a model of provider work: a different program shape can need
 more per byte. The old fixed ceiling, 50,000,000, refused the identity
@@ -137,8 +136,8 @@ The ceiling is one fixed constant, not a per-request or per-profile budget.
 Fuel exhaustion is part of the build verdict, so the same request must
 succeed or fail with `FuelExhausted` on every host. A guest that never stops
 still fails with `FuelExhausted`; at this ceiling that takes several seconds
-of guest execution (the ReplaceRange lowering, at about 38% of it, takes
-about 2 seconds). No other application-build limit changed.
+of guest execution. The whole revised ReplaceRange build, whose lowering
+uses about 38% of the ceiling, ran in 2.4 seconds of wall time. No other application-build limit changed.
 
 ## Application-Build Guest Memory
 
