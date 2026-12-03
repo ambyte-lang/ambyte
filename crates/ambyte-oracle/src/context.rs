@@ -51,6 +51,8 @@ pub enum AdmissionError {
 
 /// The tariff the typed-atom profile's version set pins (specification Section 1.5, TA-Scope and rule P5).
 const TYPED_ATOM_TARIFF: &str = "ambyte-tariff/2";
+/// The tariff the effect profile pins.
+const EFFECT_TARIFF: &str = "ambyte-tariff/3";
 
 /// Whether admission enforces the typed-atom profile's tariff pin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +96,37 @@ impl AdmittedContext {
         semantic_versions: BTreeMap<String, String>,
         tariff: Tariff,
     ) -> Result<Self, AdmissionError> {
-        Self::admit_under(plan, grant, semantic_versions, tariff, TariffPin::Enforced)
+        Self::admit_under(
+            plan,
+            grant,
+            semantic_versions,
+            tariff,
+            TariffPin::Enforced,
+            &BTreeMap::new(),
+        )
+    }
+
+    /// [`AdmittedContext::admit`] with the maximum logical size of each invocation parameter, which the
+    /// static bound under `ambyte-tariff/3` needs for every event that touches a parameter.
+    ///
+    /// # Errors
+    ///
+    /// [`AdmissionError`] for the first check that fails.
+    pub fn admit_with_input_sizes(
+        plan: &Program,
+        grant: BTreeSet<Capability>,
+        semantic_versions: BTreeMap<String, String>,
+        tariff: Tariff,
+        input_sizes: &BTreeMap<String, crate::ir::Shape>,
+    ) -> Result<Self, AdmissionError> {
+        Self::admit_under(
+            plan,
+            grant,
+            semantic_versions,
+            tariff,
+            TariffPin::Enforced,
+            input_sizes,
+        )
     }
 
     /// TEST FIXTURES ONLY, NOT THE PUBLIC ADMISSION: [`AdmittedContext::admit`] with every check except rule
@@ -113,6 +145,7 @@ impl AdmittedContext {
             semantic_versions,
             tariff,
             TariffPin::FixtureAccepted,
+            &BTreeMap::new(),
         )
     }
 
@@ -122,6 +155,7 @@ impl AdmittedContext {
         semantic_versions: BTreeMap<String, String>,
         tariff: Tariff,
         pin: TariffPin,
+        input_sizes: &BTreeMap<String, crate::ir::Shape>,
     ) -> Result<Self, AdmissionError> {
         match Profile::of(&semantic_versions).map_err(AdmissionError::Versions)? {
             Profile::First => {
@@ -136,10 +170,23 @@ impl AdmittedContext {
                         tariff.version().to_owned(),
                     ));
                 }
+                if profile::effect_op_in_plan(plan) {
+                    return Err(AdmissionError::NotInProfile(profile::Construct::EffectOp));
+                }
                 roles::check(plan).map_err(AdmissionError::Role)?;
             }
+            // The effect profile pins `ambyte-tariff/3` (`docs/design/ambyte-tariff-3-decision.md`). The
+            // typed-atom role checks S1 to S8 are not applied: records and lists of new kinds are its point.
+            Profile::Effects => {
+                if pin == TariffPin::Enforced && tariff.version() != EFFECT_TARIFF {
+                    return Err(AdmissionError::TariffNotInProfile(
+                        tariff.version().to_owned(),
+                    ));
+                }
+            }
         }
-        let bound = static_bound::program_bound(plan, &tariff).map_err(AdmissionError::Bound)?;
+        let bound = static_bound::program_bound_with_inputs(plan, &tariff, input_sizes)
+            .map_err(AdmissionError::Bound)?;
         if let Some(missing) = static_bound::needed_capabilities(plan)
             .difference(&grant)
             .next()

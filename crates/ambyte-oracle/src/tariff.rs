@@ -40,6 +40,16 @@ pub enum Primitive {
     Write,
     /// A typed atom read (typed-atom profile). Its price is an [`AtomReadPrice`], never a table entry.
     ReadAtom,
+    /// A record literal (effect profile; priced only by `ambyte-tariff/3`).
+    Record,
+    /// A field projection (effect profile).
+    Project,
+    /// A list length (effect profile).
+    ListLen,
+    /// A list index (effect profile).
+    ListAt,
+    /// An edge scan (effect profile).
+    ScanEdges,
 }
 
 /// How a tariff prices one typed atom read.
@@ -272,8 +282,9 @@ pub fn logical_size(value: &Value) -> u64 {
         Value::Str(s) => len(s.len()),
         Value::Bytes(b) => len(b.len()),
         Value::Address(_) => 32,
-        Value::List(items) => items
-            .iter()
+        Value::List(items) => items.iter().map(logical_size).fold(0, u64::saturating_add),
+        Value::Record(fields) => fields
+            .values()
             .map(logical_size)
             .fold(0, u64::saturating_add),
     }

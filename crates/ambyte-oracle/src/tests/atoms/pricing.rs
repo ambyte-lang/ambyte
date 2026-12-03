@@ -200,6 +200,13 @@ fn every_primitive() -> Vec<Primitive> {
         | Primitive::Has
         | Primitive::Write
         | Primitive::ReadAtom => p,
+        // Effect-profile primitives: only `ambyte-tariff/3` prices them (tests/tariff3_link.rs), so they
+        // are not part of the table tariffs' vocabulary checked here.
+        Primitive::Record
+        | Primitive::Project
+        | Primitive::ListLen
+        | Primitive::ListAt
+        | Primitive::ScanEdges => unreachable!("not a table-tariff primitive"),
     };
     [
         Primitive::Const,

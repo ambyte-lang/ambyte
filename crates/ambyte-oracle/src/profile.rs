@@ -24,6 +24,10 @@ pub enum Profile {
     First,
     /// Plan 2, primitives 2, observation encoding 1: adds `Bytes`, typed addresses and typed atom reads.
     TypedAtoms,
+    /// Plan 3, primitives 3, observation encoding 2: the typed-atom constructs plus records, projections,
+    /// list length and index and edge scans, priced under `ambyte-tariff/3` (effect programs such as
+    /// Echo's `link`).
+    Effects,
 }
 
 /// Semantic versions that name no supported profile.
@@ -46,6 +50,8 @@ pub enum Construct {
     BytesType,
     /// A typed atom read.
     AtomRead,
+    /// A record, projection, list operation or edge scan (effect profile only).
+    EffectOp,
 }
 
 impl Profile {
@@ -63,6 +69,11 @@ impl Profile {
                 (PRIMITIVES_KEY, "2"),
                 (OBSERVATION_KEY, "1"),
             ],
+            Profile::Effects => [
+                (PLAN_KEY, "3"),
+                (PRIMITIVES_KEY, "3"),
+                (OBSERVATION_KEY, "2"),
+            ],
         }
     }
 
@@ -77,12 +88,14 @@ impl Profile {
     /// [`UnknownVersions`] for any other combination, including a mixture of the two profiles.
     pub fn of(versions: &BTreeMap<String, String>) -> Result<Self, UnknownVersions> {
         let found = |key: &str| versions.get(key).map(String::as_str);
-        if Profile::TypedAtoms
-            .versions()
-            .iter()
-            .all(|(key, version)| found(key) == Some(*version))
-        {
-            return Ok(Profile::TypedAtoms);
+        for profile in [Profile::TypedAtoms, Profile::Effects] {
+            if profile
+                .versions()
+                .iter()
+                .all(|(key, version)| found(key) == Some(*version))
+            {
+                return Ok(profile);
+            }
         }
         match Profile::First
             .versions()
@@ -96,6 +109,27 @@ impl Profile {
             }),
         }
     }
+}
+
+/// The first effect-profile construct in a plan, if it has one: the typed-atom profile refuses these.
+pub(crate) fn effect_op_in_plan(plan: &Program) -> bool {
+    fn region(r: &Region) -> bool {
+        r.steps.iter().any(|s| match &s.op {
+            Op::RecordLit(_)
+            | Op::Project(..)
+            | Op::ListLen(_)
+            | Op::ListAt(..)
+            | Op::ScanEdges { .. }
+            | Op::Read(_, Ty::Record)
+            | Op::Write { ty: Ty::Record, .. } => true,
+            Op::Const(v) => matches!(v, Value::Record(_)),
+            Op::If(_, a, b) => region(a) || region(b),
+            Op::Loop { body, .. } => region(body),
+            Op::Call(f, _) => region(&f.body),
+            _ => false,
+        })
+    }
+    region(&plan.body)
 }
 
 /// The first typed-atom construct in a plan, in source order, if it has one.
@@ -115,6 +149,7 @@ fn construct_in_value(value: &Value) -> Option<Construct> {
         Value::Bytes(_) => Some(Construct::BytesValue),
         Value::Address(_) => Some(Construct::AddressValue),
         Value::List(items) => construct_in_values(items),
+        Value::Record(_) => Some(Construct::EffectOp),
         Value::Unit | Value::I8(_) | Value::U64(_) | Value::Bool(_) | Value::Str(_) => None,
     }
 }
@@ -129,6 +164,13 @@ fn construct_in_region(region: &Region) -> Option<Construct> {
         }
         Op::Loop { body, .. } => construct_in_region(body),
         Op::Call(function, _) => construct_in_region(&function.body),
+        Op::Read(_, Ty::Record)
+        | Op::Write { ty: Ty::Record, .. }
+        | Op::RecordLit(_)
+        | Op::Project(..)
+        | Op::ListLen(_)
+        | Op::ListAt(..)
+        | Op::ScanEdges { .. } => Some(Construct::EffectOp),
         Op::Arith(..)
         | Op::Cmp(..)
         | Op::Fail(_)

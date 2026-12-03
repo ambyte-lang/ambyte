@@ -13,7 +13,10 @@ versions still track specification maturity rather than a released product.
   counts each event at the most bytes it can touch. A plan with an operand of
   no static maximum size (a parameter, text read from a slot) is refused with
   the new `BoundError::Unsized`; `BoundError` is no longer `Copy`.
-  `ambyte-tariff/2` and `ambyte-oracle-tariff/1` charge as before (#426).
+  `ambyte-tariff/2` and `ambyte-oracle-tariff/1` charge as before. A new
+  effect profile (`Profile::Effects`) pins tariff/3 and adds records,
+  projections, list length and index, edge scans and record writes, so Echo's
+  `link` runs in the oracle (bound 2,674; 2,247 with one edge) (#426).
 
 - Changed: the application build gives each provider lowerer and verifier
   call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
