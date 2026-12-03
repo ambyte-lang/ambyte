@@ -90,6 +90,16 @@ fn shape(types: &BTreeMap<String, CoreType>, reference: &str, into: &mut Shape) 
     Some(())
 }
 
+fn field_of_input_name(node: &CoreNode) -> Option<&str> {
+    match node {
+        CoreNode::Effect {
+            input: CoreExpr::Field { field, .. },
+            ..
+        } => Some(field.as_str()),
+        _ => None,
+    }
+}
+
 /// `R` of the intent `name`, or `None` when the intent is not a straight-line
 /// sequence of node-atom reads, each compared with one input field.
 pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> {
@@ -124,6 +134,11 @@ pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> 
             _ => None,
         }
     }
+    // The rule counts a basis of three expression steps and no input
+    // constraint; any other program has a different requirement.
+    if !intent.input_constraints.is_empty() {
+        return None;
+    }
     let nodes = &intent.body.nodes;
     if nodes.is_empty() || nodes.len() % 2 != 0 {
         return None;
@@ -157,6 +172,17 @@ pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> 
     }
     // Every input field is one read's address or its expected bytes.
     if used.len() != fields.len() {
+        return None;
+    }
+    let first_address = field_of_input_name(nodes.first()?)?;
+    let is_basis = matches!(
+        &intent.basis,
+        Some(CoreExpr::Field { base, field })
+            if field == "nodeId"
+                && matches!(&**base, CoreExpr::Field { base, field }
+                    if field == first_address && local_input(base))
+    );
+    if !is_basis {
         return None;
     }
     let CoreExpr::Local { reference } = &intent.body.result else {

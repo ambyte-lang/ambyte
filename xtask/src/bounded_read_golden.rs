@@ -255,7 +255,8 @@ fn two_reads_ceilings(root: &std::path::Path, write: bool) -> Result<(), String>
         ("maxReadBytes", needs.read_bytes),
         ("maxReads", needs.reads),
     ] {
-        let pattern = Regex::new(&format!("(\"{key}\":\\s*)(\\d+)")).map_err(|e| e.to_string())?;
+        let pattern =
+            Regex::new(&format!("(\"{key}\"\\s*:\\s*)(\\d+)")).map_err(|e| e.to_string())?;
         let declared: Vec<u64> = pattern
             .captures_iter(&expected)
             .filter_map(|c| c[2].parse().ok())
@@ -277,11 +278,14 @@ fn two_reads_ceilings(root: &std::path::Path, write: bool) -> Result<(), String>
         serde_json::from_value(definition["lawpack"].clone()).map_err(|e| e.to_string())?;
     let authored = author_lawpack(&definition, &[])
         .map_err(|e| format!("author the two-read lawpack: {e:?}"))?;
-    let digest = Regex::new("digest \"sha256:[0-9a-f]{64}\"").map_err(|e| e.to_string())?;
+    let digest = Regex::new("digest\\s+\"sha256:[0-9a-f]{64}\"").map_err(|e| e.to_string())?;
     let manifest = authored
         .artifact(LawpackArtifactKind::Manifest)
         .ok_or("the authored two-read lawpack has no manifest")?;
     let pinned = format!("digest \"{}\"", manifest.digest());
+    if digest.find_iter(&source).count() != 1 {
+        return Err("the two-read source must pin exactly one lawpack digest".to_owned());
+    }
     let expected_source = digest.replace(&source, pinned.as_str()).into_owned();
     for (relative, text) in [
         (TWO_READS_LAWPACK_PATH, &expected),
