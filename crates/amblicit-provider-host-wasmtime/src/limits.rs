@@ -58,13 +58,41 @@ const WASM_MEMORY_PER_INPUT_BYTE: usize = 64;
 /// The input cap as a host-memory quantity. 1 MiB fits every `usize`.
 const APPLICATION_BUILD_MAX_INPUT_BYTES_USIZE: usize = 1024 * 1024;
 
+/// Bytes the application build allows for a lowered package: twice the
+/// lowering input cap (issue #419).
+///
+/// A package embeds every lowering input artifact byte for byte (Core, the
+/// source closure, Target IR, the lawpack artifacts and the target profile),
+/// which is at most the lowering input cap, and adds a few kilobytes of its
+/// own fields. The revised `ReplaceRange` package is 778,198 bytes for a
+/// 778,115-byte lowering request. The second lowering-input-cap's worth
+/// covers the package's own fields and content that grows with Core, such as
+/// the typing certificate of Echo ruling C020 (echo#1240), whose size is
+/// linear in Core. For a lowering request at the full cap, those together
+/// must fit in one cap; a larger package is refused at lowering.
+const APPLICATION_BUILD_MAX_PACKAGE_BYTES: u64 = 2 * APPLICATION_BUILD_MAX_INPUT_BYTES;
+
+/// Bytes the verifier input cap allows for the verification request's own
+/// envelope (roles, coordinates, domains and length prefixes), beyond the
+/// lowering inputs and the package. Measured at 100 bytes on the revised
+/// `ReplaceRange` (issue #419) and 80 to 100 bytes in issue #329.
+const VERIFICATION_ENVELOPE_ALLOWANCE_BYTES: u64 = 4096;
+
+/// The verifier's input cap: one full lowering request, one full package and
+/// the envelope, 3,149,824 bytes.
+const APPLICATION_BUILD_VERIFIER_MAX_INPUT_BYTES: u64 = APPLICATION_BUILD_MAX_INPUT_BYTES
+    + APPLICATION_BUILD_MAX_PACKAGE_BYTES
+    + VERIFICATION_ENVELOPE_ALLOWANCE_BYTES;
+
 // The two spellings of the input cap must agree.
 const _: () =
     assert!(APPLICATION_BUILD_MAX_INPUT_BYTES_USIZE as u64 == APPLICATION_BUILD_MAX_INPUT_BYTES);
 
 impl ProviderHostLimits {
     /// The containment policy the application build applies to every
-    /// lowerer and verifier invocation.
+    /// lowerer invocation. The verifier uses
+    /// [`Self::APPLICATION_BUILD_VERIFICATION`], which differs only in its
+    /// input cap.
     ///
     /// `max_wasm_fuel` is `max_input_bytes * WASM_FUEL_PER_INPUT_BYTE`,
     /// 17,179,869,184. It is one fixed constant because fuel exhaustion is
@@ -87,29 +115,48 @@ impl ProviderHostLimits {
         max_hostcall_bytes: 4 * 1024 * 1024,
         max_host_diagnostic_bytes: 512,
     };
+
+    /// The containment policy the application build applies to every
+    /// verifier invocation: [`Self::APPLICATION_BUILD`] with an input cap
+    /// that holds a full lowering request, a full package and the envelope
+    /// (issue #419).
+    ///
+    /// Fuel and guest memory stay the fixed values sized from the lowering
+    /// input cap; they are not rescaled by the larger input. On the revised
+    /// `ReplaceRange` the verifier used 6,005,912,878 fuel (35% of the
+    /// ceiling) and 28,639,232 bytes of guest memory (43% of the limit) on a
+    /// 1,556,413-byte request.
+    pub const APPLICATION_BUILD_VERIFICATION: Self = Self {
+        max_input_bytes: APPLICATION_BUILD_VERIFIER_MAX_INPUT_BYTES,
+        ..Self::APPLICATION_BUILD
+    };
 }
+
+// The verifier request must fit the host's guest-to-host lifting fuel, and a
+// package must fit the host's output ceiling.
+const _: () = assert!(
+    APPLICATION_BUILD_VERIFIER_MAX_INPUT_BYTES
+        <= ProviderHostLimits::APPLICATION_BUILD.max_hostcall_bytes as u64
+);
+const _: () = assert!(
+    APPLICATION_BUILD_MAX_PACKAGE_BYTES <= ProviderHostLimits::APPLICATION_BUILD.max_output_bytes
+);
 
 /// The response limits the application build places in every lowerer and
 /// verifier request.
 ///
 /// `max_total_response_bytes` counts every provider-authored byte: output
-/// artifacts, diagnostics, roles and paths. It equals the 1 MiB input cap
-/// (`APPLICATION_BUILD_MAX_INPUT_BYTES`), because the lowerer's package is
-/// sent back to the verifier as input. A package larger than the input cap
-/// could pass lowering and never be verifiable. The cap is within the host's
-/// 3 MiB `max_output_bytes`, which the host requires of every request.
-///
-/// The input cap is the binding limit: the verifier request also carries
-/// Core, Target IR and the other semantic inputs, so its size is about the
-/// lowerer request plus the package (issue #329 measured 80 to 100 extra
-/// bytes). A package that fits this cap can still overflow verifier input.
-/// The application build refuses that case before invoking the verifier.
-/// Raising the input cap is a separate change, together with fuel, which
-/// scales per input byte.
+/// artifacts, diagnostics, roles and paths. It is the package bound,
+/// `APPLICATION_BUILD_MAX_PACKAGE_BYTES`, 2 MiB (issue #419; issue #329 had
+/// set it to the then shared 1 MiB input cap). The verifier's input cap is
+/// derived from it, so every package that fits this cap, sent back with a
+/// lowering request that fits the lowering input cap, fits verifier input.
+/// The cap is within the host's 3 MiB `max_output_bytes`, which the host
+/// requires of every request.
 pub const APPLICATION_BUILD_RESPONSE_LIMITS: ProviderResponseLimits = ProviderResponseLimits {
     max_output_count: 1,
     max_diagnostic_count: 8,
-    max_total_response_bytes: APPLICATION_BUILD_MAX_INPUT_BYTES,
+    max_total_response_bytes: APPLICATION_BUILD_MAX_PACKAGE_BYTES,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

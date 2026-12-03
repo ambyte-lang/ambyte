@@ -359,3 +359,52 @@ fn rope_split_on_a_deep_tree_stays_within_budget() {
         );
     }
 }
+
+// ---- Constant byte reads (#423) ----
+
+/// An intent over a `Bytes<max>` input whose body is `body`. Varying only the
+/// bound isolates what the bound adds to the static charge.
+fn byte_reads(max: u64, body: &str) -> String {
+    format!(
+        "package cost.bytes@1;
+type In = {{ bytes: Bytes<max={max}>, index: U64 }};
+type Out = {{ value: U64 }};
+intent run(input: In) returns Out profile p.read basis none budget <= p.b
+  where input.index < len(input.bytes) {{
+  {body}
+}}"
+    )
+}
+
+/// What `body` adds to the minimum static steps of the same intent with a
+/// constant body, at byte bound `max`. Input and output scans cancel out.
+fn added_steps(max: u64, body: &str) -> u64 {
+    let base = byte_reads(max, "return { value: 0u64 };");
+    let with = byte_reads(max, body);
+    source_minimums(&with, CoreCostSchedule::SharedReads).0
+        - source_minimums(&base, CoreCostSchedule::SharedReads).0
+}
+
+const AT: &str = "let value: U8 = at(input.bytes, input.index);
+  return { value: 0u64 };";
+const LEN: &str = "return { value: len(input.bytes) };";
+
+#[test]
+fn byte_at_static_charge_is_the_same_for_every_byte_bound() {
+    assert_eq!(added_steps(32, AT), added_steps(4352, AT));
+}
+
+#[test]
+fn byte_length_static_charge_is_the_same_for_every_byte_bound() {
+    assert_eq!(added_steps(32, LEN), added_steps(4352, LEN));
+}
+
+/// The specified charges Echo must report too, for any byte length. `at`'s
+/// call work is 194 steps (its two operand cells, 65 each, and its 64-byte
+/// result) and `len`'s 129 (one operand cell and the result); the rest of
+/// each figure is the body around the call: the integer it builds and the
+/// `let` binding or output field (7 steps for `at`, 2 for `len`).
+#[test]
+fn byte_reads_cost_their_specified_constants() {
+    assert_eq!((added_steps(57, AT), added_steps(57, LEN)), (201, 131));
+}
