@@ -46,12 +46,25 @@ Values are immutable and shared by reference.
   or `listLen` result is one cell. Shared children are not charged again.
 - A match payload binder costs one step; dispatch costs one step per arm plus
   one.
-- Unchanged from the copying schedule: comparisons scan both operands in full,
-  intent input and output are charged at full size, and every prelude call
-  that builds a new value (byte and text operations, integer operations,
-  `Option` constructors and readers) is charged that value's full size as
-  steps and allocated bytes, plus its copying-schedule call work. Effects and
+- Unchanged from the copying schedule: intent input and output are charged at
+  full size, and every prelude call that builds a new value (byte and text
+  operations, integer operations, `Option` constructors and readers) is
+  charged that value's full size as steps and allocated bytes, plus its
+  copying-schedule call work. Effects and
   target intrinsics keep their own rules below.
+- `len(b)` and `at(b, i)` read a stored length or one octet, so their call
+  work charges the byte operand `b` one cell (65 steps) instead of its bytes.
+  `len` costs 129 call steps (`b`'s cell and the result's 64 bytes) and `at`
+  194 (`b`'s cell, the index cell and the result's 64 bytes), each plus the
+  integer it builds, whatever `b`'s bound or length. Echo charges the same
+  constants at runtime (issue #423).
+- `slice(b, s, e)` copies only its result, so its call work also charges `b`
+  one cell instead of its bytes; its result is charged in full (issue #430).
+- A comparison is charged its smaller operand's full size, not the larger's:
+  byte operands of unequal length differ without a scan, so a scan never
+  passes the shorter one, and the same charge bounds every other comparable
+  type. Equality against a 4-byte literal therefore costs 68 steps whatever
+  the other operand's bound (issue #430).
 
 A new list shell (`listAppend`, `listConcat`) is sized by the largest length
 the list can provably have, when one is known, instead of its declared
