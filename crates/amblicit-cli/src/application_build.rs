@@ -1431,6 +1431,26 @@ fn invoke_lowerer(
         }],
         limits: response_limits(),
     };
+    // Measurement harness (echo#1124): write the exact provider lowering
+    // request so Echo's lowerer can be run on it natively.
+    if let Some(dir) = std::env::var_os("AMBLICIT_DUMP_REQUEST") {
+        let dir = std::path::PathBuf::from(dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let mut index = String::new();
+        let mut put = |name: &str, role: &str, a: &ProviderBoundArtifact| {
+            let _ = std::fs::write(dir.join(format!("{name}.cbor")), &a.artifact.bytes);
+            index.push_str(&format!(
+                "{name}\t{role}\t{}\t{}\n",
+                a.reference.coordinate, a.artifact.domain
+            ));
+        };
+        put("core", "core", &request.core);
+        put("profile", "profile", &request.target_profile);
+        for input in &request.semantic_inputs {
+            put(&input.role, &input.role, &input.artifact);
+        }
+        let _ = std::fs::write(dir.join("index.tsv"), index);
+    }
     let request =
         validate_provider_lowering_request(registry, &contract, &request).map_err(|report| {
             failure(
