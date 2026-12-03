@@ -1044,9 +1044,22 @@ Core budget units are pinned (`EDICT-LANG-BUDGET-UNITS-001`):
   schedule (the per-construct step weights); like the canonicalization profile it
   is pinned by digest and owned by the Phase 0 cost-model work, not redefined
   per operation.
-- `maxAllocatedBytes`: maximum peak live canonical-value capacity during Core
-  evaluation, excluding target-owned state, source maps, code, and host
-  allocator bookkeeping.
+- `maxAllocatedBytes`: maximum cumulative logical allocation during Core
+  evaluation: the sum of the canonical-value capacity of every value the
+  evaluation builds under the selected cost schedule, counted when the value is
+  built and never refunded when it dies, excluding target-owned state, source
+  maps, code, and host allocator bookkeeping. It is a charge, not a measurement
+  of memory in use: a runtime reports exactly the charge the schedule
+  specifies. It is distinct from peak live canonical-value capacity, for which
+  no deterministic logical limit exists yet, and from peak process memory
+  (RSS), which is performance evidence only and is not a limit of this
+  contract. The static bound an admitter computes must not fall below the
+  charge a conforming runtime records.
+
+  Correction: earlier text of this clause defined `maxAllocatedBytes` as peak
+  live capacity. That did not match any implementation: the source checker,
+  native Target and Echo's pure evaluator all charge cumulatively, so the
+  clause now states what they implement and no charge changes (issue #328).
 - `maxOutputBytes`: maximum `edict.canonical-cbor/v1` encoded output size in
   octets.
 

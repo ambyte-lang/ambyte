@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed (specification): `maxAllocatedBytes` is defined as cumulative logical
+  allocation under the selected cost schedule, as the source checker, native
+  Target and Echo's evaluator already charge it. The Language Spec
+  (`EDICT-LANG-BUDGET-UNITS-001`) had said peak live capacity, which no
+  implementation matched. Peak process memory (RSS) is performance evidence
+  only, and no deterministic peak-live logical limit exists yet. No charge
+  changes; new tests pin the cumulative accounting under both schedules
+  (issue #328).
+
 - Fixed: under the shared-read schedule, a build that did not list the
   target profile's catalog under `target.pureIntrinsics` was charged the
   generic effect step instead of the catalog's effect cost templates, with no
