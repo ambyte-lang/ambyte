@@ -408,3 +408,52 @@ fn byte_length_static_charge_is_the_same_for_every_byte_bound() {
 fn byte_reads_cost_their_specified_constants() {
     assert_eq!((added_steps(57, AT), added_steps(57, LEN)), (201, 131));
 }
+
+// ---- Slice and equality by what they touch (#430) ----
+
+const SLICE: &str = "let head = slice(input.bytes, 0u64, 4u64);
+  return { value: len(head) };";
+const SLICE_BASE: &str = "return { value: 4u64 };";
+const EQUALS: &str = "return { value: if input.bytes == b\"abcd\" then 1u64 else 0u64 };";
+const EQUALS_BASE: &str = "return { value: if true then 1u64 else 0u64 };";
+
+/// Steps `body` adds over `base` on an intent whose guard proves 4 <= len.
+fn added_over(max: u64, body: &str, base: &str) -> u64 {
+    let source = |b: &str| {
+        byte_reads(max, b).replace("input.index < len(input.bytes)", "4u64 <= len(input.bytes)")
+    };
+    source_minimums(&source(body), CoreCostSchedule::SharedReads).0
+        - source_minimums(&source(base), CoreCostSchedule::SharedReads).0
+}
+
+#[test]
+fn slice_operand_static_charge_is_the_same_for_every_byte_bound() {
+    assert_eq!(
+        added_over(32, SLICE, SLICE_BASE) - 32,
+        added_over(4352, SLICE, SLICE_BASE) - 4352,
+        "only the result's bound may count"
+    );
+}
+
+#[test]
+fn equality_with_a_short_literal_is_charged_the_literal() {
+    assert_eq!(
+        added_over(32, EQUALS, EQUALS_BASE),
+        added_over(4352, EQUALS, EQUALS_BASE)
+    );
+}
+
+/// The figures Echo must report too. Equality with the 4-byte literal scans
+/// the literal's 68 bytes (64 plus 4) whatever the other operand's bound;
+/// the rest is the literal's own charge. `slice` charges its operand one cell
+/// and its result in full, at the result's bound (57 here).
+#[test]
+fn slice_and_equality_cost_their_specified_figures() {
+    assert_eq!(
+        (
+            added_over(57, SLICE, SLICE_BASE),
+            added_over(57, EQUALS, EQUALS_BASE)
+        ),
+        (455, 72)
+    );
+}

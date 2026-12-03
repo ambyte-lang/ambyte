@@ -595,10 +595,16 @@ impl<'a> Meter<'a> {
                 })?
             }
             CorePredicate::Compare { left, right, .. } => {
-                let work = self
-                    .sized_value(left, available, depth + 1)?
-                    .bytes
-                    .max(self.sized_value(right, available, depth + 1)?.bytes);
+                let left_bytes = self.sized_value(left, available, depth + 1)?.bytes;
+                let right_bytes = self.sized_value(right, available, depth + 1)?.bytes;
+                // Under the shared-read schedule a comparison scans at most
+                // the shorter operand: unequal lengths differ without a scan
+                // (#430). The copying schedule keeps the longer one.
+                let work = if self.shared {
+                    left_bytes.min(right_bytes)
+                } else {
+                    left_bytes.max(right_bytes)
+                };
                 self.expression(left, available, depth + 1)?
                     .add(self.expression(right, available, depth + 1)?)?
                     .add(Cost::steps(work))?

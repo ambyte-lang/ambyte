@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: under the shared-read schedule `edict.core-cost/v2`, `slice`
+  charges its byte operand one cell, not its bytes, and a comparison is
+  charged its shorter operand's full size instead of its longer one's.
+  Equality against a short literal now costs the literal, not the other
+  operand's 4,352-byte bound. Echo's evaluator, lowerer and verifier charge
+  the same. The copying schedule is unchanged (issue #430).
 - Changed: under the shared-read schedule `edict.core-cost/v2`, `len` and
   `at` on bytes cost a constant: 129 and 194 call steps plus the integer they
   build, independent of the operand's byte bound. They were charged the
