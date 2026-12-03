@@ -124,6 +124,15 @@ impl EffectKeyTemplate {
             if !self.class.is_some_and(EffectKeyClass::has_sub) {
                 return refuse("`sub` on a class without a sub component");
             }
+            // An attachment sub is a plane: a constant naming alpha (`[0; 32]`) or beta (`[1, 0, ..]`).
+            if matches!(
+                self.class,
+                Some(EffectKeyClass::NodeAttachment | EffectKeyClass::EdgeAttachment)
+            ) && !matches!(&self.sub, Some(EffectKeyComponent::Constant(plane))
+                if plane[1..].iter().all(|b| *b == 0) && plane[0] <= 1)
+            {
+                return refuse("an attachment `sub` that names the alpha or beta plane");
+            }
         }
         for component in [Some(&self.warp), self.local.as_ref(), self.sub.as_ref()]
             .into_iter()
