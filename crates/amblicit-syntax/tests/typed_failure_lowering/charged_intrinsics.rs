@@ -28,7 +28,7 @@ fn text(value: &str) -> V {
 fn admitted() -> Vec<TargetPureIntrinsicFact> {
     let catalog =
         map(vec![
-            ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+            ("apiVersion", text("edict.target-profile.intrinsics/v3")),
             (
                 "intrinsics",
                 map(vec![(

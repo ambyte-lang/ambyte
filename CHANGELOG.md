@@ -17,8 +17,9 @@ versions still track specification maturity rather than a released product.
   resolves each read and requirement pair by id along `executionOrder`, and a
   read compared with itself is outside the domain.
 
-- Added: the contract pack `typed-failures-bound-v1`
-  (`fixtures/provider-contracts/typed-failures-bound-v1/`), the current pack.
+- Added (historical; the `catalog-v3-only-v1` entry below makes a newer pack
+  current): the contract pack `typed-failures-bound-v1`
+  (`fixtures/provider-contracts/typed-failures-bound-v1/`).
   It is the pack Echo pins today, `typed-failures-v1`, plus the Target IR's
   `? semanticBound` arm and its `semantic-bound` rule (16 CDDL lines) and
   nothing else: its catalog root still admits only
@@ -46,12 +47,14 @@ versions still track specification maturity rather than a released product.
   Only after the pack is checked or published does it rewrite the ABI
   source's effect-cost block, and only when the bytes differ, through a
   temporary file (a fresh random name, created exclusively) renamed over the
-  source. The command builds this pair
+  source. At that publication the command built this pair
   from the retained typed-failures target-profile schema
   (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
   current Target IR schema; it still checks the generated effect-cost block of
-  `docs/abi/edict-target-profile.cddl`. The compiler still admits `/v2` and
-  `/v3` catalogs.
+  `docs/abi/edict-target-profile.cddl`. The command now embeds the live
+  `docs/abi/edict-target-profile.cddl` instead (the `catalog-v3-only-v1` entry
+  below), and the compiler, which then admitted `/v2` and `/v3` catalogs,
+  admits only `/v3`.
 - Fixed: `effect-cost-catalog-v1` is restored byte for byte to its selected
   frozen revision at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins;
   the pack already existed at `a21de8c2` with other bytes, a change that
@@ -64,6 +67,31 @@ versions still track specification maturity rather than a released product.
   comment, needs a new identity. `frozen_contract_packs_keep_their_bytes`
   pins every file of every frozen pack directory by SHA-256, and a frozen
   directory may hold no other file.
+- Changed: one intrinsic catalog wire version (#374). The compiler admits only
+  `edict.target-profile.intrinsics/v3` catalogs: `TARGET_INTRINSICS_API_VERSION`
+  is now `/v3`, `TARGET_INTRINSICS_EFFECT_COST_API_VERSION` is removed, and pure
+  and effect-cost admission refuse a `/v2` catalog as `MalformedCatalog`. The
+  ABI root `intrinsics-document` in `docs/abi/edict-target-profile.cddl` admits
+  only `intrinsics-document-v3`; the v2 document rule and its `intrinsic` and
+  `effect-intrinsic` rules are removed. A new contract pack,
+  `fixtures/provider-contracts/catalog-v3-only-v1/`, carries that root and the
+  Target IR's `? semanticBound`; it is the current pack. The previous current
+  pack, `typed-failures-bound-v1`, and `effect-cost-catalog-v1` stay frozen at
+  their published bytes, and a test pins every file of every frozen pack by
+  SHA-256. Every positive current-version test catalog moves to `/v3`; the `/v2` catalogs that remain are negative fixtures. No
+  Target IR golden changes. A real migration does change bytes. The catalog
+  digest changes, so the target profile that embeds it is repinned. For an
+  application that uses only pure intrinsics, instructions and costs are
+  equal: only the profile pin in Core and Target IR and the Target IR's Core
+  digest differ (`catalog_migration_changes_only_the_profile_identity`,
+  against Core and Target IR produced at `75f78f51` from a `/v2` catalog). An
+  application that selects an effect intrinsic also changes cost: a `/v2`
+  catalog admitted no templates, and a `/v3` effect must carry one, which the
+  compiler charges. Under the copying schedule the required minimum may rise,
+  by exactly the template's charge: a zero template adds nothing, and a
+  nonzero one makes a budget at the old minimum fail
+  (`effect_catalog_migration_raises_the_required_minimum_by_the_template`
+  shows both).
 - Changed (amends the emission rule of the next entry): under a bounded-read configuration without `graphReads`, a program
   outside the typed read bound's domain now lowers and builds with no
   `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,

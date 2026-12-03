@@ -16,7 +16,6 @@ use amblicit_syntax::{
     CoreModule, LawpackArtifactKind, LawpackAuthoringDefinition, ResourceRef, TargetEffectCostFact,
     TargetIrLoweringFacts, TargetLoweringStatus, TargetPureIntrinsicFailureKind,
     TARGET_EFFECT_COST_MAX_DEPTH, TARGET_INTRINSICS_API_VERSION,
-    TARGET_INTRINSICS_EFFECT_COST_API_VERSION,
 };
 
 const MANIFEST: &[u8] = include_bytes!("../../../fixtures/lawpack/hello-echo/manifest.cbor");
@@ -31,7 +30,9 @@ const SCANS: u64 = 7;
 /// The scan template: steps `1000 + maxEdgeScans`, bytes `4096 + 3·maxEdgeScans`.
 const STEPS: u64 = 1000 + SCANS;
 const BYTES: u64 = 4096 + 3 * SCANS;
-const V3: &str = TARGET_INTRINSICS_EFFECT_COST_API_VERSION;
+const V3: &str = TARGET_INTRINSICS_API_VERSION;
+/// The superseded catalog version, which no consumer admits (#374).
+const SUPERSEDED_V2: &str = "edict.target-profile.intrinsics/v2";
 
 fn text(value: &str) -> C {
     C::Text(value.into())
@@ -296,17 +297,16 @@ fn native_target_admits_the_minimum_and_refuses_one_below() {
     }
 }
 
+/// One catalog wire version (#374): effect admission refuses a `/v2`
+/// catalog, which used to publish no templates and change nothing.
 #[test]
-fn a_v2_catalog_publishes_no_templates_and_changes_nothing() {
-    let plain = prepared(None, None);
-    let v2 = prepared(Some((TARGET_INTRINSICS_API_VERSION, scan_rule())), None);
-    assert_eq!(v2.costs, Vec::<TargetEffectCostFact>::new());
-    for schedule in [CoreCostSchedule::Copying, SHARED] {
-        assert_eq!(
-            minimums(&plain.context, SOURCE, schedule),
-            minimums(&v2.context, SOURCE, schedule)
-        );
-    }
+fn a_v2_catalog_is_refused_at_effect_admission() {
+    let facts = prepared(None, None).facts;
+    let failures =
+        admit(SUPERSEDED_V2, scan_rule(), &configuration(None), &facts).expect_err("v2 refused");
+    assert!(failures
+        .iter()
+        .all(|failure| failure.kind == TargetPureIntrinsicFailureKind::MalformedCatalog));
 }
 
 #[test]
@@ -456,7 +456,7 @@ fn a_v2_catalog_with_a_parameters_map_is_still_malformed() {
     let facts = prepared(None, None).facts;
     let entry = map(vec![("intrinsicClass", text("effect"))]);
     let bytes = encode_canonical_cbor(&map(vec![
-        ("apiVersion", text(TARGET_INTRINSICS_API_VERSION)),
+        ("apiVersion", text(SUPERSEDED_V2)),
         ("intrinsics", map(vec![(INTRINSIC, entry)])),
         ("parameters", declarations()),
         ("types", C::Map(Vec::new())),
@@ -1729,5 +1729,92 @@ fn other_effect_input_forms_are_costed_and_lowered_at_their_minimum() {
         for call in &forms {
             put_lowers_exactly_at_minimum(&prepared, &literal_source(&digest, &lets, call));
         }
+    }
+}
+
+/// Catalog migration for an effect application (#374). At `75f78f51` a `/v2`
+/// catalog admitted no templates, so the effect kept the compiler's generic
+/// charge: that is `prepared(None, None)`, no admitted cost facts. After
+/// migration the selected `/v3` effect must carry a template, and under the
+/// copying schedule the minimum rises by exactly the template's charge: by
+/// nothing for a zero template, and for the nonzero scan template (`STEPS`,
+/// `BYTES`) enough that the old minimum is refused. With the profile pin held
+/// fixed and each lowered at its own minimum, the scan template's Target IR
+/// differs in exactly two places: the intent's evaluation budget and the
+/// semantic closure's source-Core digest.
+#[test]
+fn effect_catalog_migration_raises_the_required_minimum_by_the_template() {
+    let v2_era = prepared(None, None);
+    let schedule = CoreCostSchedule::Copying;
+    let old = minimums(&v2_era.context, SOURCE, schedule);
+    let zero = prepared(Some((V3, zero_rule())), None);
+    assert_eq!(
+        minimums(&zero.context, SOURCE, schedule),
+        old,
+        "a zero template adds nothing"
+    );
+    let migrated = prepared(Some((V3, scan_rule())), None);
+    let new = minimums(&migrated.context, SOURCE, schedule);
+    assert_eq!(new, (old.0 + STEPS, old.1 + BYTES));
+    // The old minimum is refused by the template-budget check: the budget
+    // left after the generic work cannot pay the template.
+    let refused = compile(&migrated.context, SOURCE, schedule, budget(old.0, old.1))
+        .expect_err("the old minimum is refused after migration");
+    assert_eq!(
+        refused
+            .iter()
+            .map(|error| (error.stage, error.kind))
+            .collect::<Vec<_>>(),
+        [(
+            amblicit_syntax::CompilerStage::TypeCheck,
+            CompilerErrorKind::InvalidBound
+        )]
+    );
+    let lowered = |prepared: &Prepared, (steps, bytes): (u64, u64)| {
+        let core = compile(&prepared.context, SOURCE, schedule, budget(steps, bytes)).unwrap();
+        let report = lower_to_target_ir(&core, &prepared.facts);
+        amblicit_syntax::encode_target_ir_artifact(&report.artifact.expect("lowered")).unwrap()
+    };
+    let before = amblicit_syntax::decode_canonical_cbor(&lowered(&v2_era, old)).unwrap();
+    let after = amblicit_syntax::decode_canonical_cbor(&lowered(&migrated, new)).unwrap();
+    let mut paths = Vec::new();
+    differing_paths(&before, &after, "", &mut paths);
+    // Every instruction is equal. The budget the source declares at its
+    // minimum differs, and so does the Core digest the semantic closure takes.
+    // Under a real migration the profile pin also changes, as
+    // `catalog_migration_changes_only_the_profile_identity` shows.
+    assert_eq!(
+        paths,
+        [
+            "/intents/createGreeting/coreEvaluationBudget/maxSteps",
+            "/intents/createGreeting/coreEvaluationBudget/maxAllocatedBytes",
+            "/semanticClosure/sourceCore/digest/1",
+        ]
+    );
+}
+
+/// The paths at which two decoded canonical values differ.
+fn differing_paths(left: &C, right: &C, path: &str, out: &mut Vec<String>) {
+    match (left, right) {
+        (C::Map(a), C::Map(b)) if a.len() == b.len() => {
+            for ((ka, va), (kb, vb)) in a.iter().zip(b) {
+                if ka == kb {
+                    let key = match ka {
+                        C::Text(text) => text.clone(),
+                        other => format!("{other:?}"),
+                    };
+                    differing_paths(va, vb, &format!("{path}/{key}"), out);
+                } else {
+                    out.push(format!("{path}/<key {ka:?}>"));
+                }
+            }
+        }
+        (C::Array(a), C::Array(b)) if a.len() == b.len() => {
+            for (index, (va, vb)) in a.iter().zip(b).enumerate() {
+                differing_paths(va, vb, &format!("{path}/{index}"), out);
+            }
+        }
+        _ if left == right => {}
+        _ => out.push(path.to_owned()),
     }
 }

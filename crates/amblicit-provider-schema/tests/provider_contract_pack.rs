@@ -665,23 +665,16 @@ fn structured_iterable_schema_refuses_empty_aggregates() {
 #[test]
 fn published_target_ir_binding_constructs_the_production_registry_and_validates_v3() {
     const PUBLISHED_CDDL: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl"
+        "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
     );
-    const PUBLISHED_MANIFEST: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json"
-    );
-    /// The current pack embeds the target-profile schema of
-    /// `typed-failures-v1`, retained byte for byte.
-    const RETAINED_TARGET_PROFILE_CDDL: &[u8] =
-        include_bytes!("../../../fixtures/target-profile/pre-effect-cost-target-profile.cddl");
+    const PUBLISHED_MANIFEST: &[u8] =
+        include_bytes!("../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json");
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
-    let pack = assemble_provider_contract_pack(ProviderContractPackInput {
-        target_profile_cddl: RETAINED_TARGET_PROFILE_CDDL,
-        ..input(canonical_target_profile_contract_resources())
-    })
-    .expect("current pack assembles");
+    let pack =
+        assemble_provider_contract_pack(input(canonical_target_profile_contract_resources()))
+            .expect("current pack assembles");
     assert_eq!(pack.cddl_bytes(), PUBLISHED_CDDL);
     assert_eq!(pack.manifest_bytes(), PUBLISHED_MANIFEST);
     let binding = pack
@@ -1664,7 +1657,7 @@ fn target_profile_manifest() -> CanonicalValue {
 
 fn intrinsics_document() -> CanonicalValue {
     map(vec![
-        ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+        ("apiVersion", text("edict.target-profile.intrinsics/v3")),
         ("intrinsics", map(vec![])),
     ])
 }

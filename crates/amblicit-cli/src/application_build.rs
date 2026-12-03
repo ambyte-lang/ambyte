@@ -4266,10 +4266,10 @@ mod tests {
             ),
             TestSchemaPack::Current => (
                 include_bytes!(
-                    "../../../fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl"
+                    "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
                 ),
                 include_str!(
-                    "../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json"
+                    "../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json"
                 ),
             ),
         };

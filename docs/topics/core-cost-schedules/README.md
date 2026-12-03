@@ -215,7 +215,7 @@ the catalog with `InvalidParameter` (`TargetIntrinsicInvalidParameter` in the
 application build). Pure-intrinsic admission, which the build runs first on the
 same file, accepts the `parameters` key in a `/v3` catalog only; a `/v2`
 catalog with it is still `MalformedCatalog`.
-A `/v2` catalog publishes no templates and charges effects as before.
+A `/v2` catalog is refused at admission as `MalformedCatalog` (#374): `/v3` is the one catalog version.
 
 `admit_target_effect_costs` admits the templates of the effects a lowering
 selects from the same pinned catalog as the pure intrinsics; the application
