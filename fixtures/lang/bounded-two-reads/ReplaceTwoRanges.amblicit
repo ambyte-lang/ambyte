@@ -1,5 +1,5 @@
 package jedit.text.replace_two_ranges@1;
-use lawpack jedit.text@1 digest "sha256:2ea164293719d2b03231c4904eb75ddcdf55fd29cc31f4fc5a5319d9ae5e60e7" as text;
+use lawpack jedit.text@1 digest "sha256:5f946eabbeb811de697f6dfe55b6e4f73cbc306737b96482e13d85904ba1bcf1" as text;
 type Input = {
   first: text.FactAddress,
   firstExpected: text.FactBytes,

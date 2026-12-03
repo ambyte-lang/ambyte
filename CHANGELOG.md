@@ -8,6 +8,11 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the two-read lawpack declares the ceilings its program needs, derived
+  from the program by the evaluator's charging rule (`cargo xtask
+  lowering-capture-goldens`): 2,097,152 read bytes and 18,884,412 allocation
+  bytes, so Echo admits the package (its operational requirement fits). The
+  one-read lawpack and its goldens are byte-identical.
 - Added: the emitted bound `U` covers a straight-line sequence of N >= 1 typed
   reads of distinct declared atoms, each compared once (`U = sum(5 + M_i) +
   3N`, unscaled). The two-read fixture `fixtures/lang/bounded-two-reads/` has

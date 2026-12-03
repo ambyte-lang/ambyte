@@ -99,6 +99,17 @@ enum Configuration {
     Absent,
 }
 
+/// The source with the digest its `use lawpack` names replaced by `digest`.
+fn repin_lawpack_digest(source: &str, digest: &str) -> String {
+    let marker = "digest \"sha256:";
+    let start = source
+        .find(marker)
+        .expect("the source pins a lawpack digest")
+        + "digest \"".len();
+    let end = start + "sha256:".len() + 64;
+    format!("{}{digest}{}", &source[..start], &source[end..])
+}
+
 fn compile_as(
     definition: &LawpackAuthoringDefinition,
     source: &str,
@@ -114,10 +125,7 @@ fn compile_as(
         decode_lawpack_adapter(&bundle, target_profile, adapter.bytes()).expect("adapter");
     // The source names the lawpack by its manifest digest; a changed
     // definition authors a different manifest, so the import follows it.
-    let source = source.replace(
-        "sha256:2ea164293719d2b03231c4904eb75ddcdf55fd29cc31f4fc5a5319d9ae5e60e7",
-        manifest.digest(),
-    );
+    let source = repin_lawpack_digest(source, manifest.digest());
     let module = parse_module(&source).expect("the source parses");
     let preparation =
         prepare_lawpack_compilation(&module, &bundle, &adapter).expect("exact closure");
@@ -882,12 +890,29 @@ const TWO_READS_U: u64 = 2_097_168;
 const FACT_MAXIMUM: u64 = 1_048_576;
 
 fn lower_two_reads() -> TargetIrArtifact {
-    lowered(compile(&definition(), TWO_READS_SOURCE, "echo.dpo@1").expect("compiles to Core"))
+    let build: serde_json::Value =
+        serde_json::from_str(TWO_READS_LAWPACK).expect("two-read lawpack build JSON");
+    let definition: LawpackAuthoringDefinition =
+        serde_json::from_value(build["lawpack"].clone()).expect("typed authoring definition");
+    lowered(compile(&definition, TWO_READS_SOURCE, "echo.dpo@1").expect("compiles to Core"))
 }
 
+/// The two-read lawpack is the retained one with the ceilings the two-read
+/// program needs (`cargo xtask lowering-capture-goldens`, which derives them
+/// from the program): 2 MiB of read bytes and 18,884,412 allocation bytes,
+/// up from the retained 1 MiB and 16 MiB. Nothing else differs.
 #[test]
-fn the_two_read_fixture_uses_the_retained_lawpack_byte_for_byte() {
-    assert_eq!(TWO_READS_LAWPACK, LAWPACK_BUILD);
+fn the_two_read_fixture_differs_from_the_retained_lawpack_only_in_its_ceilings() {
+    assert_ne!(TWO_READS_LAWPACK, LAWPACK_BUILD);
+    assert_eq!(
+        TWO_READS_LAWPACK
+            .replace(
+                "\"maxAllocatedBytes\": 18884412",
+                "\"maxAllocatedBytes\": 16777216"
+            )
+            .replace("\"maxReadBytes\": 2097152", "\"maxReadBytes\": 1048576"),
+        LAWPACK_BUILD
+    );
 }
 
 #[test]

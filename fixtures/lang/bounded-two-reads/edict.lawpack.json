@@ -136,7 +136,7 @@
         "budgets": {
           "jedit.text@1.replaceRangeBudget": {
             "maxSteps": 1048576,
-            "maxAllocatedBytes": 16777216,
+            "maxAllocatedBytes": 18884412,
             "maxOutputBytes": 8388608
           }
         }
@@ -164,7 +164,7 @@
         "value": {
           "apiVersion": "echo.operation-lowering-configuration/v1",
           "programKind": "compiler-produced-bounded-read/v1",
-          "maxReadBytes": 1048576,
+          "maxReadBytes": 2097152,
           "maxReads": 64
         }
       },

@@ -128,6 +128,17 @@ Echo's published provider fails the schema check that runs before its lowerer.
 `U` measures tariff units; it is not Core work, and the Core step and
 allocation checks stay as they are. [TIR-REQ-083]
 
+Echo admits a bounded read only when its operational requirement `R` fits the
+ceilings the package declares, so a lawpack for a typed-read program must
+declare ceilings at least `R`. The compiler derives `R` from the compiled
+program by the evaluator's charging rule (`xtask/src/typed_read_ceilings.rs`),
+not from a hand-set number: for the retained one-read program it gives Echo's
+Table 31g (67 steps, `3,588 + 4M + 4E` allocation bytes), and for the two-read
+program 164 steps, 18,884,412 allocation bytes and 2,097,152 read bytes.
+`cargo xtask lowering-capture-goldens` raises the two-read lawpack's declared
+ceilings to that and pins the authored lawpack's digest in the source; the
+one-read lawpack is unchanged. [TIR-REQ-085]
+
 The current target IR implementation is deliberately narrow:
 
 - selected target profile: `echo.dpo@1`, `echo.dpo@2`, or
