@@ -278,3 +278,52 @@ fn the_typed_atom_profile_refuses_effect_steps() {
         ))
     );
 }
+
+/// An argument outside the admitted input shape is a violation before any step: the bound (2,674) was
+/// computed for 32-byte identifiers and would not cover a 4,000-byte `edgeId`.
+#[test]
+fn an_argument_outside_its_shape_is_refused() {
+    let plan = link();
+    let mut big = input();
+    if let Value::Record(fields) = &mut big {
+        fields.insert(n("edgeId"), Value::Bytes(vec![0x66; 4000]));
+    }
+    let obs = crate::evaluate(
+        &plan,
+        &invocation(&[("input", big)], 0),
+        &admit(&plan),
+        &memory(0, &[]).with_edges(query(), vec![]),
+        &crate::harness::MemoryIntrinsics,
+        &mut crate::schedule::Standard::Source,
+    );
+    assert_eq!(
+        obs.outcome(),
+        &Outcome::Violation(crate::observation::Violation::InputOutsideShape(n("input")))
+    );
+}
+
+/// A scanned item must fit its shape field by field, not only in total: an item whose `toId` holds 64
+/// bytes (and `edgeId` none) is refused as too large, so the `toId` projection never exceeds the 101 the
+/// bound assumed.
+#[test]
+fn a_scanned_item_must_fit_field_by_field() {
+    let plan = link();
+    let lopsided = rec(&[
+        ("edgeId", Value::Bytes(vec![])),
+        ("toId", Value::Bytes(vec![0x64; 64])),
+    ]);
+    let obs = crate::evaluate(
+        &plan,
+        &invocation(&[("input", input())], 0),
+        &admit(&plan),
+        &memory(0, &[]).with_edges(query(), vec![lopsided]),
+        &crate::harness::MemoryIntrinsics,
+        &mut crate::schedule::Standard::Source,
+    );
+    assert!(
+        matches!(obs.outcome(), Outcome::Failures(f) if f[0].code == FailureCode::TooLarge),
+        "{:?}",
+        obs.outcome()
+    );
+    assert!(obs.charge() <= 2674);
+}

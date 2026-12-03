@@ -400,3 +400,20 @@ fn text_read_from_a_slot_has_no_bound() {
     );
     assert!(matches!(bound(&plan), Err(BoundError::Unsized(_))));
 }
+
+/// A fold accumulator must stay within its initial shape field by field (`Shape::covers`), not only in
+/// total bytes.
+#[test]
+fn shapes_cover_field_by_field() {
+    use crate::ir::Shape;
+    let rec = |a: u64, b: u64| {
+        Shape::Record(
+            [(n("a"), Shape::Leaf(a)), (n("b"), Shape::Leaf(b))]
+                .into_iter()
+                .collect(),
+        )
+    };
+    assert!(rec(8, 8).covers(&rec(8, 1)));
+    assert!(!rec(8, 8).covers(&rec(16, 0)), "same total, a field grew");
+    assert!(Shape::Leaf(16).covers(&rec(8, 8)));
+}

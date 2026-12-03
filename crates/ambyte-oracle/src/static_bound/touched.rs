@@ -133,7 +133,7 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
             let (b, result) = region(body, &inner, price)?;
             if let (Some(f), Some(init)) = (fold, &init) {
                 // The accumulator must not outgrow its initial shape for this bound to hold.
-                if bytes(&result)? > bytes(init)? {
+                if !init.covers(&result) {
                     return Err(BoundError::Unsized(f.acc.clone()));
                 }
             }
