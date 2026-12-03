@@ -14,6 +14,19 @@ versions still track specification maturity rather than a released product.
   Equality against a short literal now costs the literal, not the other
   operand's 4,352-byte bound. Echo's evaluator, lowerer and verifier charge
   the same. The copying schedule is unchanged (issue #430).
+
+- Changed: the application build derives the provider verifier's input cap
+  instead of sharing the lowerer's 1 MiB cap. A package embeds every lowering
+  input and may add as much again (Echo's typing certificate, ruling C020, is
+  linear in Core), so the response cap is twice the lowering input cap,
+  2 MiB, and the verifier runs under the new
+  `ProviderHostLimits::APPLICATION_BUILD_VERIFICATION`, whose input cap is
+  one lowering request plus one package plus a 4,096-byte envelope
+  allowance, 3,149,824 bytes. Fuel, guest memory and every other limit are
+  unchanged. The revised ReplaceRange build (jedit `67a85dc4`) now completes:
+  its 1,556,413-byte verification request, 77% of it two copies of Core, had
+  been refused with `ProviderPackageExceedsVerifierInput` (issue #419).
+
 - Changed: under the shared-read schedule `edict.core-cost/v2`, `len` and
   `at` on bytes cost a constant: 129 and 194 call steps plus the integer they
   build, independent of the operand's byte bound. They were charged the
@@ -27,9 +40,8 @@ versions still track specification maturity rather than a released product.
   778,115 request bytes), about 8,444 per byte, so the build stopped with
   `FuelExhausted during Lower`. The new ceiling is about 2.6 times that need.
   It is still one fixed constant, and every other host limit is unchanged
-  (issue #417). The build now reaches the lowerer's verdict; the package then
-  makes the verification request larger than the 1 MiB verifier input cap,
-  which is a separate limit (issue #419).
+  (issue #417). The build then reached the lowerer's verdict and stopped at
+  the verifier input cap (issue #419, above).
 
 - Changed: the source linker keeps the root module's functions under their
   authored names in the linked Core; imported functions stay mangled

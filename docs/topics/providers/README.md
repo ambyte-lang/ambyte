@@ -303,9 +303,11 @@ application build uses `ProviderHostLimits::APPLICATION_BUILD`, whose fuel
 ceiling is its 1 MiB input cap times 16,384 fuel per input byte
 (17,179,869,184); the derivation is in
 [architecture.md](architecture.md#application-build-fuel). Its requests cap
-each response at the 1 MiB verifier input cap, and a package that would
-overflow verifier input is refused with `ProviderPackageExceedsVerifierInput`
-before verification; see
+each response at the 2 MiB package bound, and the verifier runs under
+`ProviderHostLimits::APPLICATION_BUILD_VERIFICATION`, whose input cap
+(3,149,824 bytes) holds a full lowering request, a full package and the
+request envelope. A verification request above it is refused with
+`ProviderPackageExceedsVerifierInput` before verification; see
 [architecture.md](architecture.md#application-build-response-limit). Guest
 memory is capped at the input cap times 64, 64 MiB; see
 [architecture.md](architecture.md#application-build-guest-memory). Component

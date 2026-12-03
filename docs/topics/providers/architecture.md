@@ -181,19 +181,60 @@ host.
 
 `APPLICATION_BUILD_RESPONSE_LIMITS` is the response limit the application
 build puts in every lowerer and verifier request: one output, eight
-diagnostics, and 1,048,576 provider-authored response bytes. The byte cap is
-derived from the host limits:
+diagnostics, and 2,097,152 provider-authored response bytes. The verifier
+runs under `ProviderHostLimits::APPLICATION_BUILD_VERIFICATION`, which is the
+lowerer's policy with a larger input cap. Both caps are derived from the
+lowering input cap `L` (issue #419):
 
 ```text
-max_total_response_bytes = max_input_bytes = 1,048,576
-                         ≤ max_output_bytes = 3,145,728
+L                       = 1,048,576   lowering input cap
+max_total_response_bytes = 2 × L       = 2,097,152   package bound
+verifier max_input_bytes = L + 2 × L + 4,096 = 3,149,824
+max_total_response_bytes ≤ max_output_bytes = 3,145,728
+verifier max_input_bytes ≤ max_hostcall_bytes = 4,194,304
 ```
 
-The lowerer's package is sent back to the verifier as input, so a package
-larger than the verifier input cap could pass lowering and never be
-verifiable. The host already refuses a request that authorizes more than
-`max_output_bytes`. The old 64 KiB cap was below both and refused real
-packages.
+A package embeds every lowering input artifact byte for byte: Core, the
+source closure, Target IR, the lawpack artifacts and the target profile. That
+part is at most `L`. The second `L` covers the package's own fields (a few
+kilobytes) and content that grows with Core, such as the typing certificate
+of Echo ruling C020 (echo#1240), which is linear in Core. For a request at the
+full `L`, those together must fit in one more `L`; a larger package is
+refused at lowering with `ResponseLimitExceeded`, never admitted. If the
+certificate format is ruled larger than Core, this bound must be derived
+again. The verification request carries the lowering inputs
+again plus the package plus an envelope; the envelope measured 80 to 100
+bytes (issues #329 and #419), and 4,096 are allowed. So every package that
+fits the response cap, from a request that fits `L`, fits verifier input.
+
+The revised ReplaceRange (jedit `67a85dc4`, Echo `fc3fae38`, issue #419) is
+the first request that needed this. Its verification request is 1,556,413
+bytes:
+
+| Part | Bytes | Share |
+| --- | ---: | ---: |
+| Lowering request: Core | 598,007 | 38.4% |
+| Lowering request: source closure | 121,215 | 7.8% |
+| Lowering request: Target IR, configuration, lawpack, profile, projection | 57,853 | 3.7% |
+| Lowering request: envelope | 1,040 | 0.1% |
+| Package: embedded Core | 598,012 | 38.4% |
+| Package: embedded source, Target IR, intrinsic catalog and other lowering inputs | 176,068 | 11.3% |
+| Package: its own fields (graph schema, footprint law, closure, ids) and framing | 4,118 | 0.3% |
+| Verification envelope | 100 | 0.0% |
+
+Core appears twice and makes up 77% of the request. The verifier used
+6,005,912,878 fuel (35% of the ceiling) and at most 28,639,232 bytes of guest
+memory (43% of the limit); the lowerer used at most 36,306,944 bytes. Fuel
+and memory are not rescaled by the larger verifier input. Scaled linearly to
+a verification request at the full 3,149,824-byte cap, this verifier would
+use about 71% of the fuel and about 58 MB, 87% of guest memory; scaled to a
+lowering request at the full `L`, the lowerer would use about 49 MB, 73%.
+These are projections, not measurements: provider work is not linear in
+size. Going over either is a deterministic refusal (`FuelExhausted` or
+`ResourceLimitExceeded`), not a safety problem.
+
+Before issue #419, the response cap and the verifier input cap were both the
+1 MiB input cap, so the verifier input was the binding limit.
 
 Issue #329 measured Echo's components (bytes):
 
@@ -208,13 +249,14 @@ Issue #329 measured Echo's components (bytes):
 | Synthetic 256-leaf branch tree | 359,455 | 359,915 | 719,453 | 1,003 |
 
 The verifier input is the lowerer input plus the package plus 80 to 100
-bytes, so the 1 MiB input cap is the binding limit. A package can fit the
-response cap and still make the verification request too large. The build
+bytes. Under the issue #329 caps, a package could fit the response cap and
+still make the verification request too large. The build
 checks the request's WIT logical size before it invokes the verifier, and
 refuses with `ProviderPackageExceedsVerifierInput`, naming both sizes. On
 Echo's current lowerer this case is not reachable: the 512-leaf tree
-exhausted the lowerer's former 16 MiB guest memory first. Raising the input cap is
-a separate change, together with fuel, which scales per input byte.
+exhausted the lowerer's former 16 MiB guest memory first. With the derived
+caps above, the case is not reachable for a request within `L`; the check
+stays as a guard.
 
 ## Failure Boundary
 
