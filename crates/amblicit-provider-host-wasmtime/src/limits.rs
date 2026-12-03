@@ -65,10 +65,11 @@ const APPLICATION_BUILD_MAX_INPUT_BYTES_USIZE: usize = 1024 * 1024;
 /// source closure, Target IR, the lawpack artifacts and the target profile),
 /// which is at most the lowering input cap, and adds a few kilobytes of its
 /// own fields. The revised `ReplaceRange` package is 778,198 bytes for a
-/// 778,115-byte lowering request. The second lowering-input-cap's worth is
-/// for package content that grows with Core, such as the typing certificate
-/// of Echo ruling C020 (echo#1240), whose size is linear in Core and is
-/// allowed up to Core's size.
+/// 778,115-byte lowering request. The second lowering-input-cap's worth
+/// covers the package's own fields and content that grows with Core, such as
+/// the typing certificate of Echo ruling C020 (echo#1240), whose size is
+/// linear in Core. For a lowering request at the full cap, those together
+/// must fit in one cap; a larger package is refused at lowering.
 const APPLICATION_BUILD_MAX_PACKAGE_BYTES: u64 = 2 * APPLICATION_BUILD_MAX_INPUT_BYTES;
 
 /// Bytes the verifier input cap allows for the verification request's own

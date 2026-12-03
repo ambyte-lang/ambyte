@@ -196,11 +196,13 @@ verifier max_input_bytes ≤ max_hostcall_bytes = 4,194,304
 
 A package embeds every lowering input artifact byte for byte: Core, the
 source closure, Target IR, the lawpack artifacts and the target profile. That
-part is at most `L`. The package's own fields add a few kilobytes. The second
-`L` is for package content that grows with Core: the typing certificate of
-Echo ruling C020 (echo#1240) is linear in Core, and the bound allows it up to
-Core's size. If the certificate format is ruled larger than that, this bound
-must be derived again. The verification request carries the lowering inputs
+part is at most `L`. The second `L` covers the package's own fields (a few
+kilobytes) and content that grows with Core, such as the typing certificate
+of Echo ruling C020 (echo#1240), which is linear in Core. For a request at the
+full `L`, those together must fit in one more `L`; a larger package is
+refused at lowering with `ResponseLimitExceeded`, never admitted. If the
+certificate format is ruled larger than Core, this bound must be derived
+again. The verification request carries the lowering inputs
 again plus the package plus an envelope; the envelope measured 80 to 100
 bytes (issues #329 and #419), and 4,096 are allowed. So every package that
 fits the response cap, from a request that fits `L`, fits verifier input.
@@ -223,7 +225,13 @@ bytes:
 Core appears twice and makes up 77% of the request. The verifier used
 6,005,912,878 fuel (35% of the ceiling) and at most 28,639,232 bytes of guest
 memory (43% of the limit); the lowerer used at most 36,306,944 bytes. Fuel
-and memory are not rescaled by the larger verifier input.
+and memory are not rescaled by the larger verifier input. Scaled linearly to
+a verification request at the full 3,149,824-byte cap, this verifier would
+use about 71% of the fuel and about 58 MB, 87% of guest memory; scaled to a
+lowering request at the full `L`, the lowerer would use about 49 MB, 73%.
+These are projections, not measurements: provider work is not linear in
+size. Going over either is a deterministic refusal (`FuelExhausted` or
+`ResourceLimitExceeded`), not a safety problem.
 
 Before issue #419, the response cap and the verifier input cap were both the
 1 MiB input cap, so the verifier input was the binding limit.
