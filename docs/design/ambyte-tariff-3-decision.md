@@ -30,7 +30,7 @@ Ruled on 2026-12-03 by the coordinator under the owner's direction, without coun
 
 ## Logical bytes touched
 
-`t` is the sum of the logical sizes of the event's value operands and of its value result. Addresses and keys that only locate a slot are not values, so a read's `t` is the size of what it delivers. That is why a missing read costs exactly `a`, and why a delivered atom read costs `5 + n` under both tariffs.
+`t` is the sum of the logical sizes of the event's value operands and of its value result. Addresses and keys that only locate a slot are not values, so a read's `t` is the size of what it delivers. That is why a missing read costs exactly `a`, and why a delivered atom read costs `5 + n` under both tariffs. The coordinator confirmed this reading on 2026-12-03 as part of the ruling: an address or key that only locates a slot is not counted, consistent with `ambyte-tariff/2`.
 
 | Value | Logical size |
 | --- | --- |
