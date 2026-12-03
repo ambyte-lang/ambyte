@@ -297,12 +297,12 @@ CLI-TP-058.
 
 ## Intrinsic catalog v3 contract publication (#341)
 
-The `current_docs_pack_*` catalog tests below validate each catalog twice, by
-direct CDDL validation against the pack assembled from the current ABI sources
-(catalog root `/v3` only, the current Target IR schema) and through the provider
-artifact-schema registry against the current publication,
-`fixtures/provider-contracts/catalog-v3-only-v1/`; the two must agree
-(PROVIDERS-TP-083, PROVIDERS-TP-090). Two earlier publications stay frozen:
+The `current_docs_pack_*` catalog tests below validate by direct CDDL validation
+against the pack assembled from the current ABI sources (catalog root `/v3`
+only, the current Target IR schema). Where a row says so, the catalog is also
+validated through the provider artifact-schema registry against the current
+publication, `fixtures/provider-contracts/catalog-v3-only-v1/`, and the two must
+agree (PROVIDERS-TP-083, PROVIDERS-TP-090). Two earlier publications stay frozen:
 `typed-failures-bound-v1` (the typed-failures pack plus `semanticBound`; its
 root admits only `/v2`, PROVIDERS-TP-087) and `effect-cost-catalog-v1` (frozen at
 `aa8c7cbf`; its root admits `/v2` and `/v3`). The typed-failures pair is frozen
