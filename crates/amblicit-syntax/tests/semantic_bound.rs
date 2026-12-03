@@ -1413,3 +1413,20 @@ fn the_table_storage_order_does_not_change_membership() {
     requirements_swapped.requirements.swap(0, 1);
     assert_eq!(bound(&requirements_swapped, RETAINED_M), expected);
 }
+
+#[test]
+fn each_read_contributes_its_own_maximum() {
+    // Two reads of different declared maxima: (5 + 10) + (5 + 1,000) + 2 * 3.
+    const SECOND_TYPE: &str = "jedit.text@1.OtherBytes";
+    let mut core = types(10);
+    core.types.insert(SECOND_TYPE.to_owned(), bytes(1_000));
+    let mut intent = reads(2);
+    SECOND_TYPE.clone_into(&mut intent.steps[1].binding.ty);
+    intent.result = CoreExpr::Local {
+        reference: intent.steps[1].binding.clone(),
+    };
+    assert_eq!(
+        typed_read_semantic_bound(&core, &intent),
+        Ok(15 + 1_005 + 6)
+    );
+}

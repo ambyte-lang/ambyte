@@ -241,6 +241,7 @@ fn verify(root: &Path) -> Result<(), String> {
     target_profile_resource_goldens(root, TargetProfileResourceGoldenMode::Check)?;
     core_goldens(root, CoreGoldenMode::Check)?;
     target_ir_goldens(root, TargetIrGoldenMode::Check)?;
+    bounded_read_golden::bounded_two_reads_capture_goldens(root, false)?;
     lawpack_goldens(root, LawpackGoldenMode::Check)?;
     bundle_goldens(root, BundleGoldenMode::Check)?;
     cli_goldens(root, CliGoldenMode::Check)?;
