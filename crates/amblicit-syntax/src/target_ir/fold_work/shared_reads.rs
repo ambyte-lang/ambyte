@@ -76,6 +76,13 @@ impl<'a> Meter<'a> {
         )
     }
 
+    /// Whether `callee` is a byte operation that reads its byte operand in
+    /// place, so that operand is charged one cell rather than its bytes:
+    /// `len` reads a stored length and `at` loads one octet (#423).
+    pub(super) fn reads_in_place(callee: &str) -> bool {
+        matches!(callee, "core.bytes.length" | "core.bytes.at")
+    }
+
     /// The call work of a list operation with a shared-read rule.
     pub(super) fn shared_prelude(
         &mut self,

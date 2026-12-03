@@ -483,8 +483,16 @@ impl<'a> Meter<'a> {
             // Bounded storage includes scan/copy work for byte/text primitives.
             if !super::is_unsigned_arithmetic(callee) {
                 steps = steps.checked_add(self.value(expr, available, depth + 1)?.bytes)?;
-                for arg in args {
-                    steps = steps.checked_add(self.value(arg, available, depth + 1)?.bytes)?;
+                for (position, arg) in args.iter().enumerate() {
+                    // Under the shared-read schedule `len` and `at` read a
+                    // stored length or one octet, never the operand's bytes:
+                    // its byte operand is charged one cell (#423).
+                    let bytes = if position == 0 && self.shared && Self::reads_in_place(callee) {
+                        Value::CELL.bytes
+                    } else {
+                        self.value(arg, available, depth + 1)?.bytes
+                    };
+                    steps = steps.checked_add(bytes)?;
                 }
             }
             return Some(Cost::steps(steps));
