@@ -7,7 +7,7 @@
 //! meter would charge a single temporary and make the minimum independent of
 //! `n`.
 use amblicit_syntax::{
-    compile_to_core, parse_module, CompilerContext, CoreBudget, CoreCostSchedule,
+    compile_to_core, parse_module, CompilerContext, CompilerErrorKind, CoreBudget, CoreCostSchedule,
 };
 
 use std::fmt::Write as _;
@@ -28,16 +28,20 @@ fn budget(steps: u64, bytes: u64) -> CoreBudget {
 /// `count` sequential calls; each builds one temporary that is dead once its
 /// length is read. The helper makes the copying-schedule source checker meter
 /// the intent.
-fn source(count: u64) -> String {
+fn source(count: u64, temporary: bool) -> String {
     let mut lets = String::new();
     for i in 0..count {
         writeln!(lets, "  let n{i} = measure(input.a);").expect("string write");
     }
+    let body = if temporary {
+        "let t = a + a;\n  return len(t);"
+    } else {
+        "return len(a);"
+    };
     format!(
         "package cost.cumulative@1;
 fn measure(a: Bytes<max=256>) -> U64 {{
-  let t = a + a;
-  return len(t);
+  {body}
 }}
 type In = {{ a: Bytes<max=256> }};
 type Out = {{ n: U64 }};
@@ -47,27 +51,39 @@ intent run(input: In) returns Out profile p.read basis none budget <= p.b {{
     )
 }
 
-fn compiles(schedule: CoreCostSchedule, count: u64, steps: u64, bytes: u64) -> bool {
-    compile_to_core(
-        &parse_module(&source(count)).expect("fixture parses"),
+/// Whether the budget is admitted. A refusal must be the structured
+/// `InvalidBound` kind, so an unrelated failure cannot pass for one.
+fn compiles(schedule: CoreCostSchedule, count: u64, temporary: bool, bytes: u64) -> bool {
+    match compile_to_core(
+        &parse_module(&source(count, temporary)).expect("fixture parses"),
         &CompilerContext::new()
             .with_core_cost_schedule(schedule)
             .with_operation_profile("p.read", "continuum.profile.read-only/v1")
-            .with_budget("p.b", budget(steps, bytes)),
-    )
-    .is_ok()
+            .with_budget("p.b", budget(CEILING, bytes)),
+    ) {
+        Ok(_) => true,
+        Err(errors) => {
+            assert!(
+                errors
+                    .iter()
+                    .all(|error| error.kind == CompilerErrorKind::InvalidBound),
+                "{errors:#?}"
+            );
+            false
+        }
+    }
 }
 
 /// Least `maxAllocatedBytes` the source checker admits.
-fn minimum_bytes(schedule: CoreCostSchedule, count: u64) -> u64 {
+fn minimum_bytes(schedule: CoreCostSchedule, count: u64, temporary: bool) -> u64 {
     assert!(
-        compiles(schedule, count, CEILING, CEILING),
+        compiles(schedule, count, temporary, CEILING),
         "generous-budget control"
     );
     let (mut low, mut high) = (0, CEILING);
     while low < high {
         let middle = low + (high - low) / 2;
-        if compiles(schedule, count, CEILING, middle) {
+        if compiles(schedule, count, temporary, middle) {
             high = middle;
         } else {
             low = middle + 1;
@@ -78,10 +94,15 @@ fn minimum_bytes(schedule: CoreCostSchedule, count: u64) -> u64 {
 
 fn each_extra_dead_temporary_adds_its_size(schedule: CoreCostSchedule) {
     let (few, many) = (2, 10);
-    let added = minimum_bytes(schedule, many) - minimum_bytes(schedule, few);
+    // The same calls without the temporary isolate its charge from the
+    // calls' own argument and result charges.
+    let growth = |temporary| {
+        minimum_bytes(schedule, many, temporary) - minimum_bytes(schedule, few, temporary)
+    };
+    let (with, without) = (growth(true), growth(false));
     assert!(
-        added >= (many - few) * ONE_TEMPORARY,
-        "{schedule:?}: {} extra dead temporaries added only {added} bytes",
+        with >= without + (many - few) * ONE_TEMPORARY,
+        "{schedule:?}: {} extra dead temporaries added {with} bytes, against {without} without them",
         many - few
     );
 }

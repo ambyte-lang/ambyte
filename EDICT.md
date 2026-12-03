@@ -588,7 +588,7 @@ classDiagram
   | `CoreModule` | The hashable unit; `BTreeMap` collections give deterministic iteration order for free [claim:C44, confidence:0.95] |
   | `ResourceRef` | Every external reference carries a coordinate plus an optional digest; `is_digest_locked()` demands a valid `sha256:` review digest |
   | `CoreIntent` | Carries the contract (profile, constraints, budget) alongside the body |
-  | `CoreBudget` | The portable three-axis budget: steps, peak allocated bytes, output bytes [claim:C86, confidence:0.9] |
+  | `CoreBudget` | The portable three-axis budget: steps, cumulative logical allocation bytes, output bytes [claim:C86, confidence:0.9] |
   | `CoreNode::Effect` | The semantic effect node: a binding, an effect coordinate, one input, and a `BTreeMap` obstruction map |
   | `LocalRef` | Alpha-normalized: ids are position-derived (`arg.0`, `local.3`, `obstruction.1`), so renaming a source variable cannot change the hash [claim:C45, confidence:0.95] |
 
