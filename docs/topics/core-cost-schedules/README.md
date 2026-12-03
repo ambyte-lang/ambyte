@@ -10,6 +10,17 @@ of two schedules.
 | Copying, `edict.core-cost/v1` | Default | None |
 | Shared-read, `edict.core-cost/v2` | `"coreCostSchedule": "edict.core-cost/v2"` in `edict.application/v1`, or `CompilerContext::with_core_cost_schedule(CoreCostSchedule::SharedReads)` | Required capability `core.cost.shared-reads/v1` |
 
+## What `maxAllocatedBytes` counts
+
+Under both schedules `maxAllocatedBytes` is cumulative logical allocation: the
+sum of the size of every value built, charged when it is built and never
+refunded when it dies. Three quantities stay distinct. The static bound is
+what the admitter computes before running. The runtime charge is what a meter
+records while running, and a runtime reports exactly the charge the schedule
+specifies; the static bound never falls below it. Peak live capacity and peak
+process memory (RSS) are not charges: RSS is performance evidence only, and no
+deterministic peak-live logical limit exists yet.
+
 ## Copying schedule
 
 Every evaluated value is charged at its full type size, in 64-byte cells.
@@ -54,6 +65,13 @@ charged round by round under the bounds the previous round produced, and
 once a round's bounds stop changing every remaining round is charged at that
 round's cost. Every round of the bound and every arm's maximum are still
 charged.
+
+The same bounds size the whole-value charges that scale with a value's size:
+the scan of a comparison and the copies a foreign call makes of each argument
+and of its result. A list with a proven bound `n` counts `n` items, never more
+than its declared maximum; a record is sized field by field, and a record
+literal sums its sized fields. A value with no proven bound keeps its declared
+size, and the result is never above that size.
 
 The source checker admits a shared-read budget with native Target's meter in
 `target_ir/fold_work/shared_reads.rs`, so source and Target minimums are equal.
@@ -219,7 +237,15 @@ A `/v2` catalog is refused at admission as `MalformedCatalog` (#374): `/v3` is t
 
 `admit_target_effect_costs` admits the templates of the effects a lowering
 selects from the same pinned catalog as the pure intrinsics; the application
-build does this whenever `target.pureIntrinsics` names a catalog. The
+build does this whenever `target.pureIntrinsics` names a catalog, with or
+without pure requirements (`required` may be omitted or empty). The catalog's
+location comes only from that declaration: the profile pins the catalog's
+identity and digest, and the compiler does not search the provider package.
+So under the shared-read schedule a build whose program invokes an effect and
+that declares no catalog is refused with `TargetIntrinsicCatalogUndeclared`;
+it is never charged the generic effect step in place of the pinned templates.
+The copying schedule keeps its behaviour: without a declaration it charges no
+templates. The
 templates reach the compiler with `CompilerContext::with_target_effect_costs`
 and native Target with `TargetIrLoweringFacts::with_target_effect_costs`.
 Under the copying schedule the source checker re-checks each intent with its
@@ -231,10 +257,11 @@ helper in the module, is refused with `InvalidBound`.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module
-source-closure build the linker gives every root-module function a fresh
-linked name; `LinkedSourceClosure::link_effect_costs` rebinds each configured
-helper through the linker's own record of root-module names, and the
-application build calls it before compiling. A name that is not a root-module
+source-closure build the linker keeps every root-module function under its
+authored name and gives imported functions fresh linked names;
+`LinkedSourceClosure::link_effect_costs` resolves each configured helper
+through the linker's own record of root-module names, and the application
+build calls it before compiling. A name that is not a root-module
 function (a function of an imported module, a qualified name, or no function)
 refuses admission with `InvalidParameter`
 (`TargetIntrinsicInvalidParameter`). The application build reports every effect

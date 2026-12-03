@@ -2697,6 +2697,9 @@ pub enum InputConstraintSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreBudget {
     pub max_steps: u64,
+    /// Cumulative logical allocation under the selected cost schedule: every
+    /// value built is charged when built and never refunded. Not peak live
+    /// capacity and not process memory.
     pub max_allocated_bytes: u64,
     pub max_output_bytes: u64,
 }

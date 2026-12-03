@@ -327,6 +327,11 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
         compiler_context = compiler_context
             .with_core_cost_schedule(amblicit_syntax::CoreCostSchedule::SharedReads);
     }
+    if config.core_cost_schedule == ApplicationCostSchedule::SharedReads
+        && config.target.pure_intrinsics.is_none()
+    {
+        compiler_context = compiler_context.with_undeclared_effect_cost_catalog();
+    }
     for intrinsic in &intrinsics {
         compiler_context = compiler_context.with_target_pure_intrinsic(intrinsic.clone());
     }
@@ -344,8 +349,9 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
         })
         .transpose()?
         .unwrap_or_default();
-    // A linked closure renames root-module functions; a configured helper is
-    // a bare name of the root (application) module and follows that rename.
+    // A linked closure keeps root-module function names authored; a configured
+    // helper is a bare name of the root (application) module and is looked up
+    // through the linker's root-function table.
     let effect_costs = match &linked {
         Some(linked) => linked
             .link_effect_costs(&effect_costs)
@@ -359,11 +365,21 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
         .with_target_pure_intrinsics(&intrinsics)
         .with_target_effect_costs(&effect_costs);
     let core = if let Some(linked) = &linked {
-        linked
-            .compile(&compiler_context)
-            .map_err(|errors| sources.compiler_failure(errors))?
+        linked.compile(&compiler_context).map_err(|errors| {
+            if errors.iter().any(|error| {
+                error.error.kind == amblicit_syntax::CompilerErrorKind::UndeclaredEffectCostCatalog
+            }) {
+                return target_intrinsics::undeclared_catalog_failure(&target_profile);
+            }
+            sources.compiler_failure(errors)
+        })?
     } else {
         compile_to_core(module, &compiler_context).map_err(|errors| {
+            if errors.iter().any(|error| {
+                error.kind == amblicit_syntax::CompilerErrorKind::UndeclaredEffectCostCatalog
+            }) {
+                return target_intrinsics::undeclared_catalog_failure(&target_profile);
+            }
             source_failure(
                 "ApplicationCompilationFailed",
                 "Edict application did not compile to Core",

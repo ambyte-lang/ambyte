@@ -1044,9 +1044,22 @@ Core budget units are pinned (`EDICT-LANG-BUDGET-UNITS-001`):
   schedule (the per-construct step weights); like the canonicalization profile it
   is pinned by digest and owned by the Phase 0 cost-model work, not redefined
   per operation.
-- `maxAllocatedBytes`: maximum peak live canonical-value capacity during Core
-  evaluation, excluding target-owned state, source maps, code, and host
-  allocator bookkeeping.
+- `maxAllocatedBytes`: maximum cumulative logical allocation during Core
+  evaluation: the sum of the canonical-value capacity of every value the
+  evaluation builds under the selected cost schedule, counted when the value is
+  built and never refunded when it dies, excluding target-owned state, source
+  maps, code, and host allocator bookkeeping. It is a charge, not a measurement
+  of memory in use: a runtime reports exactly the charge the schedule
+  specifies. It is distinct from peak live canonical-value capacity, for which
+  no deterministic logical limit exists yet, and from peak process memory
+  (RSS), which is performance evidence only and is not a limit of this
+  contract. The static bound an admitter computes must not fall below the
+  charge a conforming runtime records.
+
+  Correction: earlier text of this clause defined `maxAllocatedBytes` as peak
+  live capacity. That did not match any implementation: the source checker,
+  native Target and Echo's pure evaluator all charge cumulatively, so the
+  clause now states what they implement and no charge changes (issue #328).
 - `maxOutputBytes`: maximum `edict.canonical-cbor/v1` encoded output size in
   octets.
 
@@ -1632,8 +1645,9 @@ Source imports expose a dependency's own type and pure-function declarations
 through its explicit alias, without implicit transitive re-exports. Every
 linked definition is checked, including unused definitions. Library functions
 and types resolve only in their own lexical module. Compiler names are fresh
-and deterministic; root intent entry names and runtime record/member labels
-remain authored. Imported intent entries refuse as `ImportedIntent`. Built-in
+and deterministic; root intent entry names, the root module's function names
+and runtime record/member labels remain authored (an imported function is
+renamed, so a root and an imported function may share a name). Imported intent entries refuse as `ImportedIntent`. Built-in
 `ExternalActionRequest` constructors and capability request callees remain
 supported. Authored namespace calls, including `core.*`, require an import
 owned by the same source module.
