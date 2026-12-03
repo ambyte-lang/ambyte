@@ -96,6 +96,14 @@ fn run() -> Result<(), String> {
             }
             target_ir_goldens(&repo_root()?, mode)
         }
+        Some("lowering-capture-goldens") => {
+            let write = match args.next().as_deref() {
+                Some("--write") => true,
+                Some("--check") | None => false,
+                Some(flag) => return Err(format!("unknown lowering-capture-goldens flag `{flag}`")),
+            };
+            bounded_read_golden::bounded_two_reads_capture_goldens(&repo_root()?, write)
+        }
         Some("lawpack-goldens") => run_lawpack_goldens(&mut args),
         Some("release-prep") => run_release_prep(&mut args),
         Some("provider-component-fixtures") => {
@@ -128,7 +136,7 @@ fn run() -> Result<(), String> {
         Some("verify") => verify(&repo_root()?),
         Some(cmd) => Err(format!("unknown xtask command `{cmd}`")),
         None => Err(
-            "usage: cargo xtask <verify|contract-check|release-dates|authority-facts-goldens|target-profile-resource-goldens|core-goldens|bundle-goldens|cli-goldens|target-ir-goldens|lawpack-goldens|provider-component-fixtures|provider-contract-pack|provider-runtime-dependencies|release-prep [--date YYYY-MM-DD]>"
+            "usage: cargo xtask <verify|contract-check|release-dates|authority-facts-goldens|target-profile-resource-goldens|core-goldens|bundle-goldens|cli-goldens|target-ir-goldens|lowering-capture-goldens|lawpack-goldens|provider-component-fixtures|provider-contract-pack|provider-runtime-dependencies|release-prep [--date YYYY-MM-DD]>"
                 .into(),
         ),
     }

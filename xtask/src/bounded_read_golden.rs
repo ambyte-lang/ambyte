@@ -6,6 +6,7 @@
 //! lowering configuration establishes (Echo ruling C012, rule 3).
 
 use amblicit_syntax::{
+    CoreModule,
     author_lawpack, classify_lowering_configuration, compile_to_core, decode_lawpack_adapter,
     decode_lawpack_bundle, lower_to_target_ir_for_program_kind, parse_module,
     prepare_lawpack_compilation, LawpackArtifactKind, LawpackAuthoringDefinition, TargetIrArtifact,
@@ -30,6 +31,25 @@ pub(crate) fn bounded_two_reads_target_ir() -> Result<TargetIrArtifact, String> 
 }
 
 fn typed_read_target_ir(source: &str, lawpack_build: &str) -> Result<TargetIrArtifact, String> {
+    Ok(typed_read_compilation(source, lawpack_build)?.target_ir)
+}
+
+/// Everything one compilation of a typed-read program produces: the artifacts
+/// Echo's lowerer takes in its request, and the Target IR.
+struct TypedReadCompilation {
+    core: CoreModule,
+    target_ir: TargetIrArtifact,
+    result_projection: Vec<u8>,
+    adapter: Vec<u8>,
+    exports: Vec<u8>,
+    lawpack: Vec<u8>,
+    configuration: Vec<u8>,
+}
+
+fn typed_read_compilation(
+    source: &str,
+    lawpack_build: &str,
+) -> Result<TypedReadCompilation, String> {
     let build: serde_json::Value = serde_json::from_str(lawpack_build)
         .map_err(|error| format!("parse the bounded-read lawpack build: {error}"))?;
     let definition: LawpackAuthoringDefinition =
@@ -70,10 +90,82 @@ fn typed_read_target_ir(source: &str, lawpack_build: &str) -> Result<TargetIrArt
     let kind = classify_lowering_configuration(ECHO_DPO_TARGET_PROFILE, configuration.bytes())
         .map_err(|error| format!("classify the bounded-read configuration: {error}"))?;
     let report = lower_to_target_ir_for_program_kind(&core, preparation.target_ir_facts(), kind);
-    report.artifact.ok_or_else(|| {
+    let target_ir = report.artifact.ok_or_else(|| {
         format!(
             "lower the bounded-read source failed: {:?}",
             report.failures
         )
+    })?;
+    let mut projections = report.result_projections.values();
+    let (Some(projection), None) = (projections.next(), projections.next()) else {
+        return Err("the bounded-read source has no single result projection".to_owned());
+    };
+    Ok(TypedReadCompilation {
+        result_projection: projection.canonical_bytes().to_vec(),
+        adapter: artifact(LawpackArtifactKind::Adapter)?.bytes().to_vec(),
+        exports: artifact(LawpackArtifactKind::Exports)?.bytes().to_vec(),
+        lawpack: artifact(LawpackArtifactKind::Manifest)?.bytes().to_vec(),
+        configuration: configuration.bytes().to_vec(),
+        core,
+        target_ir,
     })
+}
+
+/// Where the two-read lowering inputs are kept, one lowercase-hexadecimal
+/// file per artifact (one trailing newline), named as Echo's lowerer fixtures
+/// name them.
+const TWO_READS_CAPTURE_DIR: &str = "fixtures/lowering/bounded-two-reads";
+
+/// The compiler-produced inputs of Echo's lowerer for the two-read program,
+/// as `(file stem, canonical bytes)`. Nothing is written by hand: the source
+/// artifact is the canonical byte string of the authored source, and every
+/// other artifact is the compiler's own output.
+fn bounded_two_reads_capture() -> Result<Vec<(&'static str, Vec<u8>)>, String> {
+    use amblicit_syntax::{encode_core_module, encode_target_ir_artifact};
+    let compiled = typed_read_compilation(TWO_READS_SOURCE, TWO_READS_LAWPACK_BUILD)?;
+    let source = amblicit_syntax::encode_canonical_cbor(&amblicit_syntax::CanonicalValue::Bytes(
+        TWO_READS_SOURCE.as_bytes().to_vec(),
+    ))
+    .map_err(|error| format!("encode the two-read source artifact: {error}"))?;
+    let core = encode_core_module(&compiled.core)
+        .map_err(|error| format!("encode the two-read Core: {error}"))?;
+    let target_ir = encode_target_ir_artifact(&compiled.target_ir)
+        .map_err(|error| format!("encode the two-read Target IR: {error}"))?;
+    Ok(vec![
+        ("01-lawpack-adapter", compiled.adapter),
+        ("02-lawpack-exports", compiled.exports),
+        ("03-lawpack", compiled.lawpack),
+        ("04-source", source),
+        ("05-target-configuration", compiled.configuration),
+        ("06-target-ir", target_ir),
+        ("07-result-projection", compiled.result_projection),
+        ("core", core),
+    ])
+}
+
+/// `cargo xtask lowering-capture-goldens [--check|--write]`.
+pub(crate) fn bounded_two_reads_capture_goldens(
+    root: &std::path::Path,
+    write: bool,
+) -> Result<(), String> {
+    for (stem, bytes) in bounded_two_reads_capture()? {
+        let relative = format!("{TWO_READS_CAPTURE_DIR}/{stem}.hex");
+        let mut text = bytes.iter().fold(String::new(), |mut text, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(text, "{byte:02x}");
+            text
+        });
+        text.push('\n');
+        if write {
+            crate::goldens::write_golden_file(&root.join(&relative), text.as_bytes())?;
+        } else {
+            crate::goldens::check_golden_file_with_command(
+                root,
+                &relative,
+                text.as_bytes(),
+                "cargo xtask lowering-capture-goldens --write",
+            )?;
+        }
+    }
+    Ok(())
 }

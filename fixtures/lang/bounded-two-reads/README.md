@@ -11,5 +11,10 @@ Under `echo.dpo@1` with the bounded-read configuration the compiler emits
 `fixtures/target-ir/canonical/echo-bounded-two-reads.target-ir.cbor`, written
 by `cargo xtask target-ir-goldens --write`; nothing is written by hand.
 
-There is no executable operation package yet: building one needs Echo's
-lowerer and verifier, which compute `U` for one read only.
+The inputs of Echo's lowerer for this program (Core, lawpack, exports,
+adapter, configuration, source, Target IR and result projection, as lowercase
+hexadecimal) are the goldens in `fixtures/lowering/bounded-two-reads/`, written
+by `cargo xtask lowering-capture-goldens --write` from the compiler's own
+output. The adapter, exports, lawpack and configuration equal Echo's retained
+single-read capture byte for byte. There is no executable operation package
+yet: building one needs Echo's lowerer and verifier to accept N reads.
