@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Under the shared-read cost schedule, charge the scan of a comparison and the
+  copies a foreign call makes of its arguments and result by the length each
+  list can provably have reached, instead of its declared maximum, field by
+  field for records. A value without a proven bound keeps its declared size,
+  and source admission and native Target share the meter. The copying schedule
+  is unchanged (issue #335, level 2).
+
 - Fixed (specification): `maxAllocatedBytes` is defined as cumulative logical
   allocation under the selected cost schedule, as the source checker, native
   Target and Echo's evaluator already charge it. The Language Spec

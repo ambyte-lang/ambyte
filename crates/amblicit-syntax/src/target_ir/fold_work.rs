@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 mod reachable;
 mod shared_reads;
+mod value_size;
 pub(crate) use shared_reads::SHARED_READS_CAPABILITY;
 
 #[derive(Clone, Copy, Default)]
@@ -587,9 +588,9 @@ impl<'a> Meter<'a> {
             }
             CorePredicate::Compare { left, right, .. } => {
                 let work = self
-                    .value(left, available, depth + 1)?
+                    .sized_value(left, available, depth + 1)?
                     .bytes
-                    .max(self.value(right, available, depth + 1)?.bytes);
+                    .max(self.sized_value(right, available, depth + 1)?.bytes);
                 self.expression(left, available, depth + 1)?
                     .add(self.expression(right, available, depth + 1)?)?
                     .add(Cost::steps(work))?
