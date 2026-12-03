@@ -130,6 +130,21 @@ const FROZEN: &[(&str, &[u8], &str)] = &[
         "dfb0386c233cf13c721edaa7ea33d1c8318787ad5e98d1f47dc4c72c28a952de",
     ),
     (
+        "fixtures/provider-contracts/typed-failures-bound-v1/README.md",
+        include_bytes!("../../../fixtures/provider-contracts/typed-failures-bound-v1/README.md"),
+        "ee6c17b91a8d581705caf700cad4395a0c1b5973eedc38f2840bcd839e31613c",
+    ),
+    (
+        "fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl"),
+        "3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d",
+    ),
+    (
+        "fixtures/provider-contracts/typed-failures-bound-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json"),
+        "f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2",
+    ),
+    (
         "fixtures/provider-contracts/typed-failures-v1/README.md",
         include_bytes!("../../../fixtures/provider-contracts/typed-failures-v1/README.md"),
         "9ca73147096a654620ad0cc2f3c58178ed62b869f0f1f72a89a40aa4e336ac04",
@@ -170,6 +185,7 @@ const FROZEN_DIRECTORIES: &[&str] = &[
     "fixtures/provider-contracts/source-functions-v1",
     "fixtures/provider-contracts/source-modules-v1",
     "fixtures/provider-contracts/structured-control-v1",
+    "fixtures/provider-contracts/typed-failures-bound-v1",
     "fixtures/provider-contracts/typed-failures-v1",
     "fixtures/provider-contracts/v1",
 ];
