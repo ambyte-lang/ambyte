@@ -100,6 +100,13 @@ fn field_of_input_name(node: &CoreNode) -> Option<&str> {
     }
 }
 
+fn field_of_input<'a>(expr: &'a CoreExpr, is_input: &dyn Fn(&CoreExpr) -> bool) -> Option<&'a str> {
+    match expr {
+        CoreExpr::Field { base, field } if is_input(base) => Some(field.as_str()),
+        _ => None,
+    }
+}
+
 /// `R` of the intent `name`, or `None` when the intent is not a straight-line
 /// sequence of node-atom reads, each compared with one input field.
 pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> {
@@ -125,15 +132,6 @@ pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> 
     };
     let local_input =
         |expr: &CoreExpr| matches!(expr, CoreExpr::Local { reference } if reference.id == input_id);
-    fn field_of_input<'a>(
-        expr: &'a CoreExpr,
-        is_input: &dyn Fn(&CoreExpr) -> bool,
-    ) -> Option<&'a str> {
-        match expr {
-            CoreExpr::Field { base, field } if is_input(base) => Some(field.as_str()),
-            _ => None,
-        }
-    }
     // The rule counts a basis of three expression steps and no input
     // constraint; any other program has a different requirement.
     if !intent.input_constraints.is_empty() {
@@ -145,8 +143,9 @@ pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> 
     }
     let mut reads: Vec<(u64, String)> = Vec::new();
     let mut used: Vec<&str> = Vec::new();
-    for pair in nodes.chunks_exact(2) {
-        let [CoreNode::Effect { binding, input, .. }, CoreNode::Require { predicate, .. }] = pair
+    for (first, second) in nodes.iter().zip(nodes.iter().skip(1)).step_by(2) {
+        let (CoreNode::Effect { binding, input, .. }, CoreNode::Require { predicate, .. }) =
+            (first, second)
         else {
             return None;
         };
@@ -189,6 +188,12 @@ pub(crate) fn requirement(core: &CoreModule, name: &str) -> Option<Requirement> 
         return None;
     };
     let result = reads.iter().find(|(_, id)| *id == reference.id)?.0;
+    arithmetic(&input, &reads, result)
+}
+
+/// The sums of the module's rule, for the shape of the input and the reads
+/// `(M, binding)` in order, the last read's `M` being `result`.
+fn arithmetic(input: &Shape, reads: &[(u64, String)], result: u64) -> Option<Requirement> {
     let n = u64::try_from(reads.len()).ok()?;
     let copy_steps = input.values + input.keys;
     let copy_bytes = CELL
