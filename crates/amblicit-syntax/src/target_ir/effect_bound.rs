@@ -10,18 +10,26 @@
 //! `input` path is a path into the effect's input value; it is rewritten through the input expression into
 //! a path into the invocation input, and refused when it reaches a value computed from graph data.
 //!
+//! A source helper call is a call-overhead event plus the helper's body, priced once at its parameter
+//! types' maxima (Table 2: "the callee body of a call is charged as its own events"). A fold is its initial
+//! value plus, for each of its `bound` rounds, a loop-round event, a call-overhead event and the step
+//! helper's body. A match is its scrutinee, a selection event touching the scrutinee, and its costliest
+//! arm. A variant is built like a record literal. Any other call (a prelude operation or a target pure
+//! intrinsic) is one event touching its operands and its result, each at its type's maximum. An attempt is
+//! its call plus a guard event, as a `require` is.
+//!
 //! Both fields are emitted only for an intent whose every effect has adapter key templates; an intent with
-//! no effect, or none with templates, carries neither. Constructs this calculation does not price (a
-//! source helper call, a fold, a match, a variant, an attempt, an external action, input constraints) are
-//! refused rather than priced as zero.
+//! no effect, or none with templates, carries neither. Constructs this calculation does not price (an
+//! external action, input constraints) are refused rather than priced as zero.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use super::{CoreModule, CoreType};
+use super::{expression_type_coordinate, CoreModule, CoreType, TargetPureFunctionFact};
 use crate::canonical::{encode_canonical_cbor, CanonicalValue};
 use crate::core_ir::{
     resolved_core_type, CoreBlock, CoreBound, CoreExpr, CoreIntent, CoreNode, CorePredicate,
-    CoreValue, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
+    CorePureBlock, CoreValue, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
 };
 use crate::effect_keys::{EffectKeyComponent, EffectKeyTemplate, MAX_KEY_TEMPLATES};
 
@@ -187,6 +195,7 @@ fn type_shape(core: &CoreModule, coordinate: &str, depth: usize) -> Result<Shape
 /// templates) and the bound or the declaration cannot be established.
 pub(crate) fn effect_profile(
     core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
     intent: &CoreIntent,
     effects: &BTreeMap<String, EffectKeyFact>,
 ) -> Result<Option<(EffectBound, Vec<u8>)>> {
@@ -211,9 +220,19 @@ pub(crate) fn effect_profile(
     if !intent.input_constraints.is_empty() {
         return Err(EffectBoundError::Unsupported("input constraints".into()));
     }
-    let meter = Meter { core, effects };
+    let cache = RefCell::new(BTreeMap::new());
+    let mut scope = Scope::new();
+    declare_block(&intent.body, &mut scope, 0);
+    let meter = Meter {
+        core,
+        pure_functions,
+        effects,
+        scope,
+        cache: &cache,
+        visiting: Vec::new(),
+    };
     let units = meter.block(&intent.body, 0)?;
-    let declaration = declaration(intent, effects)?;
+    let declaration = declaration(core, intent, effects)?;
     Ok(Some((
         EffectBound {
             tariff: EFFECT_TARIFF.to_owned(),
@@ -241,12 +260,171 @@ fn collect_effects<'a>(block: &'a CoreBlock, out: &mut Vec<&'a str>) {
     }
 }
 
-struct Meter<'a> {
-    core: &'a CoreModule,
-    effects: &'a BTreeMap<String, EffectKeyFact>,
+type Scope<'a> = BTreeMap<&'a str, &'a LocalRef>;
+
+/// Every local a block declares, at any depth, so a call's result type can be read off its operands.
+fn declare_block<'a>(block: &'a CoreBlock, scope: &mut Scope<'a>, depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for local in &block.locals {
+        scope.insert(&local.id, local);
+    }
+    for node in &block.nodes {
+        match node {
+            CoreNode::Let { binding, value } | CoreNode::Attempt { binding, value, .. } => {
+                scope.insert(&binding.id, binding);
+                declare_expr(value, scope, depth + 1);
+            }
+            CoreNode::Effect {
+                binding,
+                input,
+                obstruction_map,
+                ..
+            } => {
+                scope.insert(&binding.id, binding);
+                declare_expr(input, scope, depth + 1);
+                for arm in obstruction_map.values() {
+                    scope.insert(&arm.binder.id, &arm.binder);
+                }
+            }
+            CoreNode::For {
+                binder, iter, body, ..
+            } => {
+                scope.insert(&binder.id, binder);
+                declare_expr(iter, scope, depth + 1);
+                declare_block(body, scope, depth + 1);
+            }
+            CoreNode::Branch {
+                binding,
+                then_block,
+                else_block,
+                ..
+            } => {
+                if let Some(binding) = binding {
+                    scope.insert(&binding.id, binding);
+                }
+                declare_block(then_block, scope, depth + 1);
+                declare_block(else_block, scope, depth + 1);
+            }
+            CoreNode::Require { .. } | CoreNode::ExternalActionRequest { .. } => {}
+        }
+    }
+    declare_expr(&block.result, scope, depth + 1);
 }
 
-impl Meter<'_> {
+/// Match binders, which only expressions declare.
+fn declare_expr<'a>(expr: &'a CoreExpr, scope: &mut Scope<'a>, depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let mut go = |e: &'a CoreExpr| declare_expr(e, scope, depth + 1);
+    match expr {
+        CoreExpr::Match { scrutinee, arms } => {
+            go(scrutinee);
+            for arm in arms {
+                go(&arm.body);
+            }
+            for arm in arms {
+                if let Some(binder) = &arm.binder {
+                    scope.insert(&binder.id, binder);
+                }
+            }
+        }
+        CoreExpr::Variant {
+            payload: Some(p), ..
+        } => go(p),
+        CoreExpr::Fold { initial, .. } => go(initial),
+        CoreExpr::Record { fields } => fields.values().for_each(go),
+        CoreExpr::OrderedRecord { fields } => fields.iter().for_each(|(_, v)| go(v)),
+        CoreExpr::List { values } | CoreExpr::Call { args: values, .. } => {
+            values.iter().for_each(go);
+        }
+        CoreExpr::Field { base, .. } => go(base),
+        CoreExpr::If {
+            then_value,
+            else_value,
+            ..
+        } => {
+            go(then_value);
+            go(else_value);
+        }
+        CoreExpr::Local { .. }
+        | CoreExpr::Const(_)
+        | CoreExpr::Fail { .. }
+        | CoreExpr::Variant { payload: None, .. } => {}
+    }
+}
+
+struct Meter<'a> {
+    core: &'a CoreModule,
+    pure_functions: &'a [TargetPureFunctionFact],
+    effects: &'a BTreeMap<String, EffectKeyFact>,
+    /// The locals in scope of the body being priced.
+    scope: Scope<'a>,
+    /// Each source helper's body bound, priced once.
+    cache: &'a RefCell<BTreeMap<String, u64>>,
+    /// The helpers being priced, innermost last; a cycle is refused.
+    visiting: Vec<&'a str>,
+}
+
+impl<'a> Meter<'a> {
+    /// The shape of an expression's value, from its type coordinate.
+    fn typed_shape(&self, expr: &CoreExpr, what: &str) -> Result<Shape> {
+        let coordinate =
+            expression_type_coordinate(self.core, self.pure_functions, expr, &self.scope)
+                .ok_or_else(|| EffectBoundError::Unsized(what.to_owned()))?;
+        type_shape(self.core, &coordinate, 0)
+    }
+
+    /// The source helper a callee names, if any.
+    fn helper(&self, callee: &str) -> Option<(&'a str, &'a crate::core_ir::CoreFunction)> {
+        let name = callee
+            .strip_prefix(self.core.coordinate.as_str())?
+            .strip_prefix('.')?;
+        self.core
+            .functions
+            .get_key_value(name)
+            .map(|(k, v)| (k.as_str(), v))
+    }
+
+    /// The bound of one evaluation of a source helper's body, its parameters at their types' maxima.
+    fn helper_body(&self, callee: &str) -> Result<u64> {
+        let (name, function) = self
+            .helper(callee)
+            .ok_or_else(|| EffectBoundError::Unsupported(format!("call {callee}")))?;
+        if let Some(units) = self.cache.borrow().get(name) {
+            return Ok(*units);
+        }
+        if self.visiting.contains(&name) || self.visiting.len() >= MAX_DEPTH {
+            return Err(EffectBoundError::Unsupported(format!(
+                "recursive or deep call {callee}"
+            )));
+        }
+        let mut scope = Scope::new();
+        for local in function.params.iter().chain(&function.body.locals) {
+            scope.insert(&local.id, local);
+        }
+        declare_pure_block(&function.body, &mut scope);
+        let mut visiting = self.visiting.clone();
+        visiting.push(name);
+        let inner = Meter {
+            core: self.core,
+            pure_functions: self.pure_functions,
+            effects: self.effects,
+            scope,
+            cache: self.cache,
+            visiting,
+        };
+        let mut units = 0;
+        for binding in &function.body.bindings {
+            units = add(units, inner.expr(&binding.value, 0)?.0)?;
+        }
+        units = add(units, inner.expr(&function.body.result, 0)?.0)?;
+        self.cache.borrow_mut().insert(name.to_owned(), units);
+        Ok(units)
+    }
+
     fn local_shape(&self, local: &LocalRef) -> Result<Shape> {
         type_shape(self.core, &local.ty, 0)
     }
@@ -309,9 +487,8 @@ impl Meter<'_> {
                         .ok_or(EffectBoundError::Overflow)?,
                 )?
             }
-            CoreNode::Attempt { .. } => {
-                return Err(EffectBoundError::Unsupported("attempt".into()))
-            }
+            // The call, then a guard on its outcome, as a `require` is charged.
+            CoreNode::Attempt { value, .. } => add(self.expr(value, depth)?.0, event(1)?)?,
             CoreNode::ExternalActionRequest { .. } => {
                 return Err(EffectBoundError::Unsupported("external action".into()))
             }
@@ -422,9 +599,7 @@ impl Meter<'_> {
                 let t = add(is.bytes()?, item.bytes()?)?;
                 (add(add(lc, ic)?, event(t)?)?, *item)
             }
-            CoreExpr::Call { callee, .. } => {
-                return Err(EffectBoundError::Unsupported(format!("call {callee}")))
-            }
+            CoreExpr::Call { callee, args, .. } => self.call(expr, callee, args, depth)?,
             CoreExpr::If {
                 predicate,
                 then_value,
@@ -439,9 +614,91 @@ impl Meter<'_> {
                 (charge, ts.join(&es)?)
             }
             CoreExpr::Fail { .. } => (event(0)?, Shape::Leaf(0)),
-            CoreExpr::Variant { .. } => return unsupported("variant"),
-            CoreExpr::Fold { .. } => return unsupported("fold"),
-            CoreExpr::Match { .. } => return unsupported("match"),
+            CoreExpr::Variant { .. } | CoreExpr::Fold { .. } | CoreExpr::Match { .. } => {
+                self.composite(expr, depth)?
+            }
+        })
+    }
+
+    /// A call: a source helper (call overhead plus its body) or any other call (one event).
+    fn call(
+        &self,
+        expr: &CoreExpr,
+        callee: &str,
+        args: &[CoreExpr],
+        depth: usize,
+    ) -> Result<(u64, Shape)> {
+        if self.helper(callee).is_some() {
+            let mut charge = event(0)?;
+            for arg in args {
+                charge = add(charge, self.expr(arg, depth + 1)?.0)?;
+            }
+            let (_, function) = self
+                .helper(callee)
+                .ok_or_else(|| EffectBoundError::Unsupported(format!("call {callee}")))?;
+            let shape = type_shape(self.core, &function.return_type, 0)?;
+            return Ok((add(charge, self.helper_body(callee)?)?, shape));
+        }
+        // A prelude operation or a target pure intrinsic: one event over its operands and result.
+        {
+            let mut charge = 0;
+            let mut touched = 0;
+            for arg in args {
+                let (c, s) = self.expr(arg, depth + 1)?;
+                charge = add(charge, c)?;
+                touched = add(touched, s.bytes()?)?;
+            }
+            let shape = self.typed_shape(expr, &format!("call {callee}"))?;
+            touched = add(touched, shape.bytes()?)?;
+            Ok((add(charge, event(touched)?)?, shape))
+        }
+    }
+
+    /// A variant, fold or match.
+    fn composite(&self, expr: &CoreExpr, depth: usize) -> Result<(u64, Shape)> {
+        Ok(match expr {
+            // Built like a record literal: the value built.
+            CoreExpr::Variant { ty, payload, .. } => {
+                let charge = match payload {
+                    Some(p) => self.expr(p, depth + 1)?.0,
+                    None => 0,
+                };
+                let shape = type_shape(self.core, ty, 0)?;
+                (add(charge, event(shape.bytes()?)?)?, shape)
+            }
+            CoreExpr::Fold {
+                initial,
+                step,
+                bound,
+                state_type,
+            } => {
+                let (charge, _) = self.expr(initial, depth + 1)?;
+                // A loop round and a call overhead, then the step's body.
+                let round = add(event(0)?, add(event(0)?, self.helper_body(step)?)?)?;
+                let rounds = round
+                    .checked_mul(*bound)
+                    .ok_or(EffectBoundError::Overflow)?;
+                (add(charge, rounds)?, type_shape(self.core, state_type, 0)?)
+            }
+            CoreExpr::Match { scrutinee, arms } => {
+                let (charge, scrutinee_shape) = self.expr(scrutinee, depth + 1)?;
+                let mut costliest = 0;
+                let mut shape: Option<Shape> = None;
+                for arm in arms {
+                    let (c, s) = self.expr(&arm.body, depth + 1)?;
+                    costliest = costliest.max(c);
+                    shape = Some(match shape {
+                        Some(previous) => previous.join(&s)?,
+                        None => s,
+                    });
+                }
+                let selection = event(scrutinee_shape.bytes()?)?;
+                (
+                    add(add(charge, selection)?, costliest)?,
+                    shape.unwrap_or(Shape::Leaf(0)),
+                )
+            }
+            _ => return Err(EffectBoundError::Unsupported("expression".into())),
         })
     }
 
@@ -463,10 +720,14 @@ impl Meter<'_> {
 }
 
 /// The intent's C019 declaration `{"keys": [template, ..]}`, in effect order, duplicates dropped.
-fn declaration(intent: &CoreIntent, effects: &BTreeMap<String, EffectKeyFact>) -> Result<Vec<u8>> {
+fn declaration(
+    core: &CoreModule,
+    intent: &CoreIntent,
+    effects: &BTreeMap<String, EffectKeyFact>,
+) -> Result<Vec<u8>> {
     let mut lets = BTreeMap::new();
     let mut templates: Vec<EffectKeyTemplate> = Vec::new();
-    walk_keys(&intent.body, effects, &mut lets, &mut templates)?;
+    walk_keys(core, &intent.body, effects, &mut lets, &mut templates)?;
     if templates.len() > MAX_KEY_TEMPLATES {
         return Err(EffectBoundError::DeclarationTooLarge);
     }
@@ -487,6 +748,7 @@ fn declaration(intent: &CoreIntent, effects: &BTreeMap<String, EffectKeyFact>) -
 }
 
 fn walk_keys<'a>(
+    core: &CoreModule,
     block: &'a CoreBlock,
     effects: &BTreeMap<String, EffectKeyFact>,
     lets: &mut BTreeMap<&'a str, &'a CoreExpr>,
@@ -503,7 +765,7 @@ fn walk_keys<'a>(
                     .and_then(|f| f.key_templates.as_ref())
                     .ok_or_else(|| EffectBoundError::PartialKeyTemplates(effect.clone()))?;
                 for template in templates {
-                    let rewritten = rewrite(template, input, lets)?;
+                    let rewritten = rewrite(core, template, input, lets)?;
                     if !out.contains(&rewritten) {
                         out.push(rewritten);
                     }
@@ -514,10 +776,10 @@ fn walk_keys<'a>(
                 else_block,
                 ..
             } => {
-                walk_keys(then_block, effects, &mut lets.clone(), out)?;
-                walk_keys(else_block, effects, &mut lets.clone(), out)?;
+                walk_keys(core, then_block, effects, &mut lets.clone(), out)?;
+                walk_keys(core, else_block, effects, &mut lets.clone(), out)?;
             }
-            CoreNode::For { body, .. } => walk_keys(body, effects, &mut lets.clone(), out)?,
+            CoreNode::For { body, .. } => walk_keys(core, body, effects, &mut lets.clone(), out)?,
             _ => {}
         }
     }
@@ -525,16 +787,21 @@ fn walk_keys<'a>(
 }
 
 fn rewrite(
+    core: &CoreModule,
     template: &EffectKeyTemplate,
     input: &CoreExpr,
     lets: &BTreeMap<&str, &CoreExpr>,
 ) -> Result<EffectKeyTemplate> {
+    let env = Env {
+        lets: lets.clone(),
+        call: None,
+    };
     let component = |c: &EffectKeyComponent| -> Result<EffectKeyComponent> {
         match c {
             EffectKeyComponent::Constant(_) => Ok(c.clone()),
-            EffectKeyComponent::Input(path) => {
-                trace(input, path, lets, 0).map(EffectKeyComponent::Input)
-            }
+            EffectKeyComponent::Input(path) => trace(core, input, path, &env, 0)
+                .map(EffectKeyComponent::Input)
+                .map_err(|_| EffectBoundError::KeyPath(format!("input path {}", path.join(".")))),
         }
     };
     let rewritten = EffectKeyTemplate {
@@ -550,11 +817,20 @@ fn rewrite(
     Ok(rewritten)
 }
 
-/// The invocation-input path that `path` into the value of `expr` reaches.
-fn trace(
-    expr: &CoreExpr,
+/// The bindings visible where a traced expression sits: the intent's lets, or a source helper's bindings
+/// and its parameters, which resolve to the caller's arguments in the caller's environment.
+struct Env<'e> {
+    lets: BTreeMap<&'e str, &'e CoreExpr>,
+    call: Option<(&'e [LocalRef], &'e [CoreExpr], &'e Env<'e>)>,
+}
+
+/// The invocation-input path that `path` into the value of `expr` reaches. A source helper call is
+/// followed into the helper's result, its parameters resolving to the call's arguments.
+fn trace<'e>(
+    core: &'e CoreModule,
+    expr: &'e CoreExpr,
     path: &[String],
-    lets: &BTreeMap<&str, &CoreExpr>,
+    env: &Env<'e>,
     depth: usize,
 ) -> Result<Vec<String>> {
     let refused = || EffectBoundError::KeyPath(format!("input path {}", path.join(".")));
@@ -565,9 +841,10 @@ fn trace(
         CoreExpr::Record { fields } => {
             let (first, rest) = path.split_first().ok_or_else(refused)?;
             trace(
+                core,
                 fields.get(first).ok_or_else(refused)?,
                 rest,
-                lets,
+                env,
                 depth + 1,
             )
         }
@@ -578,20 +855,63 @@ fn trace(
                 .find(|(name, _)| name == first)
                 .map(|(_, v)| v)
                 .ok_or_else(refused)?;
-            trace(value, rest, lets, depth + 1)
+            trace(core, value, rest, env, depth + 1)
         }
-        CoreExpr::Local { reference } if reference.id == CORE_APPLICATION_INPUT_LOCAL_ID => {
+        CoreExpr::Local { reference }
+            if env.call.is_none() && reference.id == CORE_APPLICATION_INPUT_LOCAL_ID =>
+        {
             Ok(path.to_vec())
         }
         CoreExpr::Local { reference } => {
-            let value = lets.get(reference.id.as_str()).ok_or_else(refused)?;
-            trace(value, path, lets, depth + 1)
+            if let Some(value) = env.lets.get(reference.id.as_str()) {
+                return trace(core, value, path, env, depth + 1);
+            }
+            let (params, args, caller) = env.call.ok_or_else(refused)?;
+            let index = params
+                .iter()
+                .position(|p| p == reference)
+                .ok_or_else(refused)?;
+            trace(
+                core,
+                args.get(index).ok_or_else(refused)?,
+                path,
+                caller,
+                depth + 1,
+            )
         }
         CoreExpr::Field { base, field } => {
             let mut longer = vec![field.clone()];
             longer.extend_from_slice(path);
-            trace(base, &longer, lets, depth + 1)
+            trace(core, base, &longer, env, depth + 1)
+        }
+        CoreExpr::Call { callee, args, .. } => {
+            let function = callee
+                .strip_prefix(core.coordinate.as_str())
+                .and_then(|name| name.strip_prefix('.'))
+                .and_then(|name| core.functions.get(name))
+                .ok_or_else(refused)?;
+            if function.params.len() != args.len() {
+                return Err(refused());
+            }
+            let inner = Env {
+                lets: function
+                    .body
+                    .bindings
+                    .iter()
+                    .map(|b| (b.binding.id.as_str(), &b.value))
+                    .collect(),
+                call: Some((&function.params, args, env)),
+            };
+            trace(core, &function.body.result, path, &inner, depth + 1)
         }
         _ => Err(refused()),
     }
+}
+
+fn declare_pure_block<'a>(block: &'a CorePureBlock, scope: &mut Scope<'a>) {
+    for binding in &block.bindings {
+        scope.insert(&binding.binding.id, &binding.binding);
+        declare_expr(&binding.value, scope, 0);
+    }
+    declare_expr(&block.result, scope, 0);
 }

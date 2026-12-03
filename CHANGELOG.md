@@ -8,6 +8,25 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: `effectBound` and `effectKeys` now cover an effect intent built
+  from source helpers, such as Jim's `ReplaceRange` (#439). `U` prices a helper
+  call as one call-overhead event plus the helper's body, priced once at its
+  parameter types' maxima; a fold as its initial value plus, per round, a
+  loop-round event, a call-overhead event and the step's body; a match as its
+  scrutinee, a selection event touching the scrutinee and its costliest arm; a
+  variant as the value built; an attempt as its call plus a guard; and any
+  other call (prelude operation or target pure intrinsic) as one event touching
+  its operands and its result at their types' maxima. External actions and
+  input constraints are still refused. A key template's path is now followed
+  into a helper's result, its parameters resolving to the call's arguments, so
+  a write built by a helper keeps an input-derived key; a path that reaches
+  graph data or anything other than records, lets, projections and helper
+  results is still refused. `link` is unchanged (2,674). Jim's `ReplaceRange`
+  (jedit `cb32456`, with the `jedit.text@2` key templates recorded on #439)
+  lowers with `U` = 50,516,401,070 `ambyte-tariff/3` units; its step-meter
+  bound stays 62,392,118 steps and 139,937,694 allocated bytes, a separate
+  quantity.
+
 - Added: the compiler emits `effectBound` (`{tariff: "ambyte-tariff/3", form:
   "constant", units}`) and `effectKeys` (the canonical bytes of the intent's
   Echo C019 key declaration) on an effect intent whose every effect has adapter

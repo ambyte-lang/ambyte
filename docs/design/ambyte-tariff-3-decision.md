@@ -69,6 +69,8 @@ The compiler's `U` counts the same events at their admitted maxima: each value a
 
 For `link` (Echo's `FollowLink.edict`), the scan's bound is `a + b*(L*E)` for the list bound `L` and element maximum `E` of `fx.Edges`, and `ensureEdge` is `a + b*160` for the five 32-byte identifiers of `fx.EdgeWrite`.
 
+Applied to source helpers (flyingrobots/amblicit#439, ruled 2026-12-03 without counsel; codex re-review queued): a call to a source helper is a call-overhead event plus the helper's body, priced at its parameter types' maxima; a fold is its initial value plus, per round, a loop-round event, a call-overhead event and the step's body; a match is a selection event touching the scrutinee plus its costliest arm; a variant is a value built; any other call is one event over its operands and result. A key template's path is followed through a helper's result to the call's arguments; a key whose value the program computes (a fresh content address) is declared by a prefix template instead, as rule 4 says for graph data.
+
 ## Work this ruling creates
 
 - The oracle charges `ambyte-tariff/3` (flyingrobots/amblicit#426).
