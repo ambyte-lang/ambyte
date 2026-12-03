@@ -230,8 +230,9 @@ struct UnitNames {
 
 /// Link aliases and lexical names within an authenticated source closure.
 ///
-/// Root intent names remain public. Other declarations, imports and local
-/// bindings receive fresh deterministic names. Imported intent entries refuse.
+/// Root intent names and the root module's function names remain authored.
+/// Other declarations, imports and local bindings receive fresh deterministic
+/// names. Imported intent entries refuse.
 ///
 /// # Errors
 /// Returns a source-local refusal for unknown names/exports, imported entries,
