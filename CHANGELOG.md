@@ -17,7 +17,6 @@ versions still track specification maturity rather than a released product.
   as the `effect-key-templates-v1` provider contract pack; `catalog-v3-only-v1`
   stays frozen. An adapter without the field keeps its bytes and digest (#427).
 
-||||||| e3924c98
 - Added: the `ambyte-tariff/3` decision
   (`docs/design/ambyte-tariff-3-decision.md`). Every charged event costs
   `a + b*t` for the `t` logical bytes it touches (`a = 5`, `b = 1`), so edge
