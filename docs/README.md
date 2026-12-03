@@ -29,6 +29,10 @@ The current specification set is:
   accepted decision, not yet implemented. A typed atom read costs `5 + n`
   tariff units; an oversized stored value is a language failure. It completes
   Stage B of the [W9 Read Pricing Decision](./design/ambyte-w9-read-pricing-decision.md).
+- [The `ambyte-tariff/3` Decision and Effect Key Derivation](./design/ambyte-tariff-3-decision.md):
+  accepted decision, not yet implemented. Every event costs `5 + t` for the
+  `t` logical bytes it touches; `ambyte-tariff/2` stays as published; the
+  adapter maps graph intrinsics' operand paths to C019 key templates.
 - [Ambyte Evaluation-Contract Oracle](../crates/ambyte-oracle/README.md): a Rust
   reference evaluator for the draft evaluation contract, its witnesses, results
   and ambiguity log; not the Ambyte implementation.
