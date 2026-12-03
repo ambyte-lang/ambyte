@@ -375,7 +375,7 @@ impl Evaluator<'_> {
             CorePredicate::Compare { op, left, right } => {
                 let left = self.expr(left, env)?;
                 let right = self.expr(right, env)?;
-                self.step(full(&left).1.max(full(&right).1));
+                self.step(full(&left).1.min(full(&right).1));
                 match (op, &left, &right) {
                     (CompareOp::Eq, l, r) => l == r,
                     (CompareOp::Ne, l, r) => l != r,

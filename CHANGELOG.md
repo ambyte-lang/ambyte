@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: under the shared-read schedule `edict.core-cost/v2`, `slice`
+  charges its byte operand one cell, not its bytes, and a comparison is
+  charged its shorter operand's full size instead of its longer one's.
+  Equality against a short literal now costs the literal, not the other
+  operand's 4,352-byte bound. Echo's evaluator, lowerer and verifier charge
+  the same. The copying schedule is unchanged (issue #430).
+
 - Changed: the application build derives the provider verifier's input cap
   instead of sharing the lowerer's 1 MiB cap. A package embeds every lowering
   input and may add as much again (Echo's typing certificate, ruling C020, is

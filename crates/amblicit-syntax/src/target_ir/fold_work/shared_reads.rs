@@ -76,11 +76,15 @@ impl<'a> Meter<'a> {
         )
     }
 
-    /// Whether `callee` is a byte operation that reads its byte operand in
-    /// place, so that operand is charged one cell rather than its bytes:
-    /// `len` reads a stored length and `at` loads one octet (#423).
+    /// Whether `callee` is a byte operation that does not scan its byte
+    /// operand, so that operand is charged one cell rather than its bytes:
+    /// `len` reads a stored length, `at` loads one octet (#423) and `slice`
+    /// copies only the bytes of its result, which is charged in full (#430).
     pub(super) fn reads_in_place(callee: &str) -> bool {
-        matches!(callee, "core.bytes.length" | "core.bytes.at")
+        matches!(
+            callee,
+            "core.bytes.length" | "core.bytes.at" | "core.bytes.slice"
+        )
     }
 
     /// The call work of a list operation with a shared-read rule.
