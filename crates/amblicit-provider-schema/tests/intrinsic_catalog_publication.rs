@@ -179,6 +179,10 @@ fn compiler_admission(
 /// Core schema as published before function `preconditions`.
 const PRE_PRECONDITION_CORE_CDDL: &[u8] =
     include_bytes!("../../../fixtures/core/pre-precondition-core.cddl");
+/// Core schema as published before the obstruction arm's `payload`
+/// (flyingrobots/amblicit#452); every pack before `arm-payloads-v1` embeds it.
+const PRE_ARM_PAYLOAD_CORE_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/core/pre-arm-payload-core.cddl");
 /// Current Core schema.
 const CORE_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-core.cddl");
 
@@ -678,7 +682,7 @@ fn echo_v3_catalog() -> V {
 /// Target IR schema is the one before `semanticBound`.
 fn typed_failures_pack() -> ProviderContractPack {
     let pack = pack_with(
-        CORE_CDDL,
+        PRE_ARM_PAYLOAD_CORE_CDDL,
         PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
         include_bytes!("../../../fixtures/target-ir/pre-semantic-bound-target-ir.cddl"),
     );
@@ -1018,7 +1022,7 @@ fn current_catalog_registry() -> &'static ProviderArtifactSchemaRegistry {
 /// first publication), as a provider package vendors it. Its catalog root is
 /// the one the target-profile ABI source states: `/v2` or `/v3`.
 const CURRENT_PACK_CDDL: &[u8] = include_bytes!(
-    "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
+    "../../../fixtures/provider-contracts/arm-payloads-v1/edict-provider-contracts.cddl"
 );
 
 /// What the current pack decides for `catalog`. Direct CDDL validation and
@@ -1196,7 +1200,7 @@ const PRE_SEMANTIC_BOUND_TARGET_IR_CDDL: &[u8] =
 /// against its published bytes.
 fn bound_pack() -> ProviderContractPack {
     let pack = pack_with(
-        CORE_CDDL,
+        PRE_ARM_PAYLOAD_CORE_CDDL,
         PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
         TARGET_IR_CDDL,
     );
@@ -1356,7 +1360,7 @@ fn bound_pack_decides_catalogs_as_typed_failures_v1() {
 #[test]
 fn catalog_v3_only_publication_is_reproduced_from_frozen_adapter_inputs() {
     let pack = pack_with(
-        CORE_CDDL,
+        PRE_ARM_PAYLOAD_CORE_CDDL,
         include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
         TARGET_IR_CDDL,
     );
@@ -1381,7 +1385,7 @@ fn catalog_v3_only_publication_is_reproduced_from_frozen_adapter_inputs() {
 #[test]
 fn effect_key_templates_publication_is_reproduced_from_frozen_target_ir() {
     let pack = pack_with_adapter(
-        CORE_CDDL,
+        PRE_ARM_PAYLOAD_CORE_CDDL,
         include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
         TARGET_IR_CDDL,
         include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
@@ -1399,5 +1403,31 @@ fn effect_key_templates_publication_is_reproduced_from_frozen_target_ir() {
             "../../../fixtures/provider-contracts/effect-key-templates-v1/manifest.json"
         )
         .as_slice()
+    );
+}
+
+/// The `effect-bound-v1` publication stays an exact frozen pair after
+/// `arm-payloads-v1` adds the obstruction arm's `payload` to the Core schema
+/// (#452): today's adapter and Target IR schemas with the Core schema before
+/// that field.
+#[test]
+fn effect_bound_publication_is_reproduced_from_frozen_core() {
+    let pack = pack_with_adapter(
+        PRE_ARM_PAYLOAD_CORE_CDDL,
+        include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
+        include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        include_bytes!("../../../fixtures/provider-contracts/effect-bound-v1/manifest.json")
+            .as_slice()
     );
 }

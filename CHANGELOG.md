@@ -8,6 +8,17 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: `docs/abi/edict-core.cddl` admits the optional `payload` map on
+  `obstruction-arm` (`? payload: { + tstr => core-expr }`), which Core and
+  Target IR carry since #448, so a schema validator no longer refuses an arm
+  that builds a payload (#452). Published as the new contract pack
+  `arm-payloads-v1` (CDDL `642f6cde…`, manifest `0e7fa6b1…`); it is `effect-bound-v1`
+  plus that one field. `effect-bound-v1` is frozen (pinned in
+  `frozen_contract_packs`) and, with every earlier pack, is reproduced from
+  the retained Core schema `fixtures/core/pre-arm-payload-core.cddl`. Goldens
+  of `link` with paid arms (`fixtures/lang/effect-link-arm-payload/`) are
+  validated against both packs.
+
 - Added: an effect's failure-mapping arm can build a typed obstruction payload,
   `missing(query) => text.FactMissing({ check: b"buffer-presence" })`, reading
   the arm binder and values bound before the effect (#448). Core and Target IR
