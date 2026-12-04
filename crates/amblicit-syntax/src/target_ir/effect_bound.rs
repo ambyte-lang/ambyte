@@ -915,3 +915,95 @@ fn declare_pure_block<'a>(block: &'a CorePureBlock, scope: &mut Scope<'a>) {
     }
     declare_expr(&block.result, scope, 0);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn int(width: &str, value: &str) -> CoreExpr {
+        CoreExpr::Const(CoreValue::Int {
+            width: width.to_owned(),
+            value: value.to_owned(),
+        })
+    }
+
+    fn priced(expr: &CoreExpr) -> Result<(u64, Shape)> {
+        let core = CoreModule {
+            api_version: String::new(),
+            coordinate: "test@1".to_owned(),
+            imports: Vec::new(),
+            types: BTreeMap::new(),
+            functions: BTreeMap::new(),
+            intents: BTreeMap::new(),
+            required_core_capabilities: Vec::new(),
+        };
+        let cache = RefCell::new(BTreeMap::new());
+        let effects = BTreeMap::new();
+        let meter = Meter {
+            core: &core,
+            pure_functions: &[],
+            effects: &effects,
+            scope: Scope::new(),
+            cache: &cache,
+            visiting: Vec::new(),
+        };
+        meter.expr(expr, 0)
+    }
+
+    fn at(list: CoreExpr) -> CoreExpr {
+        CoreExpr::Call {
+            callee: "core.list.at".to_owned(),
+            type_args: Vec::new(),
+            args: vec![list, int("u64", "0")],
+        }
+    }
+
+    /// `core.list.at([{x: 1u8}], 0u64).x` (flyingrobots/amblicit#446, raised on flyingrobots/echo#1300).
+    ///
+    /// - `{x: 1u8}`: the constant 5 + 1 = 6 and the record 5 + 1 = 6: 12. The list: 12 + (5 + 1) = 18.
+    /// - `core.list.at(.., 0u64)`: the index 5 + 8 = 13 and the read 5 + (8 + 1) = 14: 18 + 13 + 14 = 45.
+    /// - `.x`: 5 + (1 + 1) = 7: 52.
+    #[test]
+    fn a_field_of_a_listed_record_is_priced() {
+        let record = CoreExpr::Record {
+            fields: [("x".to_owned(), int("u8", "1"))].into_iter().collect(),
+        };
+        let expr = CoreExpr::Field {
+            base: Box::new(at(CoreExpr::List {
+                values: vec![record],
+            })),
+            field: "x".to_owned(),
+        };
+        assert_eq!(priced(&expr), Ok((52, Shape::Leaf(1))));
+    }
+
+    /// `core.list.at([[1u8, 2u8]], 0u64)` keeps the inner list: `core.list.at` of it prices.
+    ///
+    /// - `[1u8, 2u8]`: 6 + 6 + (5 + 2) = 19. The outer list: 19 + (5 + 2) = 26.
+    /// - The outer read: 13 + 5 + (8 + 2) = 28: 54. The inner read: 13 + 5 + (8 + 1) = 27: 81.
+    #[test]
+    fn an_item_of_a_listed_list_is_priced() {
+        let inner = CoreExpr::List {
+            values: vec![int("u8", "1"), int("u8", "2")],
+        };
+        let expr = at(at(CoreExpr::List {
+            values: vec![inner],
+        }));
+        assert_eq!(priced(&expr), Ok((81, Shape::Leaf(1))));
+    }
+
+    /// The empty list literal still has no item bytes.
+    #[test]
+    fn an_empty_list_literal_has_no_item_bytes() {
+        assert_eq!(
+            priced(&CoreExpr::List { values: Vec::new() }),
+            Ok((
+                5,
+                Shape::List {
+                    max: 0,
+                    item: Box::new(Shape::Leaf(0))
+                }
+            ))
+        );
+    }
+}

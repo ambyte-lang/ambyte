@@ -201,3 +201,77 @@ fn a_fold_over_a_helper_is_priced_round_by_round() {
     });
     assert_eq!(profile(&report), (2920, echo_link_declaration()));
 }
+
+/// `link` with `let n: U64 = 7u64;` and a `require` on it whose reason is `reason`.
+fn with_require_reason(reason: &str) -> TargetLoweringReport {
+    lower(|source| {
+        let source = replace(
+            &source,
+            "intent link(",
+            "fn step(n: U64) -> U64 {\n  return if n < 9u64 then n else 0u64;\n}\nintent link(",
+        );
+        replace(
+            &source,
+            "  return observed;",
+            &format!("  let n: U64 = 7u64;\n  require n < 9u64 else fx.SourceMissing{reason};\n  return observed;"),
+        )
+    })
+}
+
+/// A `require`'s reason payload is priced on its failing path (flyingrobots/amblicit#446).
+///
+/// - `let n: U64 = 7u64`: the constant 5 + 8 = 13.
+/// - `require n < 9u64`: the comparison 13 + 22 = 35 and the guard 5 + 1 = 6: 41.
+/// - The reason `{ at: n, k: 3u64 }`: `n` is a local (0) and `3u64` a constant (13): 13.
+///
+/// Without a payload: 2,674 + 13 + 41 = 2,728. With it: 2,728 + 13 = 2,741.
+#[test]
+fn a_require_reason_payload_is_priced() {
+    assert_eq!(
+        profile(&with_require_reason("")),
+        (2728, echo_link_declaration())
+    );
+    assert_eq!(
+        profile(&with_require_reason("({ at: n, k: 3u64 })")),
+        (2741, echo_link_declaration())
+    );
+}
+
+/// A fold inside a `require`'s reason contributes its rounds at the certified bound: the same 205 as
+/// `a_fold_over_a_helper_is_priced_round_by_round`, after the predicate and guard. 2,728 + 205 = 2,933.
+#[test]
+fn a_fold_in_a_require_reason_is_priced_round_by_round() {
+    assert_eq!(
+        profile(&with_require_reason("({ at: fold(0u64, step, 3u64) })")),
+        (2933, echo_link_declaration())
+    );
+}
+
+/// `link` with a failing helper `distance` attempted once, its failure mapped to `fx.SourceMissing`
+/// with `reason`.
+fn with_attempt_reason(reason: &str) -> TargetLoweringReport {
+    lower(|source| {
+        let source = replace(
+            &source,
+            "intent link(",
+            "failure Underflow;\nfn distance(start: U64, end: U64) -> U64 fails Underflow {\n  return if start <= end then end - start else fail Underflow;\n}\nintent link(",
+        );
+        replace(
+            &source,
+            "  return observed;",
+            &format!("  let span: U64 = distance(1u64, 3u64) else fx.SourceMissing{reason};\n  require span < 9u64 else fx.SourceMissing;\n  return observed;"),
+        )
+    })
+}
+
+/// An attempt's failure payload is priced on its failing path: `{ at: 4u64, k: 5u64 }` adds two
+/// constants, 13 + 13 = 26, to the same program without a payload.
+#[test]
+fn an_attempt_failure_payload_is_priced() {
+    let (bare, keys) = profile(&with_attempt_reason(""));
+    assert_eq!(keys, echo_link_declaration());
+    assert_eq!(
+        profile(&with_attempt_reason("({ at: 4u64, k: 5u64 })")),
+        (bare + 26, echo_link_declaration())
+    );
+}
