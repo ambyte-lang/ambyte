@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: under the shared-read schedule, an effect body's `branch` is no
+  longer charged its arms' block results (a statement block's `null`, one
+  value cell of 2 steps and 64 bytes), matching Echo's lowerer and verifier
+  and warp-core's shared executor (#454, flyingrobots/echo#1326). Jim's
+  ReplaceRange now needs 62,392,116 steps and 139,937,630 bytes, Echo's
+  figures, instead of 62,392,118 and 139,937,694.
+
 - Added: `docs/abi/edict-core.cddl` admits the optional `payload` map on
   `obstruction-arm` (`? payload: { + tstr => core-expr }`), which Core and
   Target IR carry since #448, so a schema validator no longer refuses an arm

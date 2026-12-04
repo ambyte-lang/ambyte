@@ -264,7 +264,11 @@ and native Target with `TargetIrLoweringFacts::with_target_effect_costs`.
 Under the copying schedule the source checker re-checks each intent with its
 budget reduced by its template work; under the shared-read schedule the shared
 meter charges each template where the effect node is charged. A branch is
-charged its larger arm and a literal-bound loop body per iteration. A template
+charged its larger arm and a literal-bound loop body per iteration. In an
+effect body under the shared-read schedule an arm is charged its nodes only,
+not its block result, as a loop body is: warp-core's shared executor runs only
+the chosen arm's instructions and never evaluates the arm's result
+(flyingrobots/echo#1326). A template
 whose path does not resolve, or whose `helper` parameter names no source
 helper in the module, is refused with `InvalidBound`.
 
