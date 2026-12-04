@@ -15,6 +15,10 @@ versions still track specification maturity rather than a released product.
   records or lists keeps its element shape, so `core.list.at([{x: 1u8}],
   0u64).x` prices instead of failing as unsized. `link` (2,674) and Jim's
   `ReplaceRange` (50,516,401,070) are unchanged.
+  An intent whose payload field the meter cannot size or price (a value
+  with no static maximum, an unsupported call) now fails lowering with
+  `InvalidBound` instead of being emitted with an unpriced payload; no
+  published package has such a field.
 - Added: oracle cases for a call, branch or fold result sized by its type
   under `ambyte-tariff/3` (25 / 32 / 42), and the `ambyte-tariff/3` decision
   now states the charges it was silent on, from the oracle's behaviour
