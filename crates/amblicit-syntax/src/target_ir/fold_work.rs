@@ -733,8 +733,8 @@ impl<'a> Meter<'a> {
                 ..
             } => {
                 let condition = self.predicate(predicate, available, depth + 1)?;
-                let then_cost = self.block(then_block, available, depth + 1)?;
-                let else_cost = self.block(else_block, available, depth + 1)?;
+                let then_cost = self.branch_arm(then_block, available, depth)?;
+                let else_cost = self.branch_arm(else_block, available, depth)?;
                 condition.add(then_cost.maximum(else_cost))?
             }
             CoreNode::For {
@@ -750,6 +750,24 @@ impl<'a> Meter<'a> {
 }
 
 impl<'a> Meter<'a> {
+    /// A branch arm's charge. warp-core's shared executor runs only the
+    /// chosen arm's instructions and never evaluates an arm's block result,
+    /// and Echo's effect-body judge prices an arm by its nodes
+    /// (flyingrobots/echo#1326). As for a loop body, only the copying
+    /// schedule charges the result.
+    fn branch_arm(
+        &mut self,
+        arm: &'a CoreBlock,
+        available: &Scope<'a>,
+        depth: usize,
+    ) -> Option<Cost> {
+        if self.shared && self.effect_body {
+            self.block_nodes(arm, available, depth + 1)
+        } else {
+            self.block(arm, available, depth + 1)
+        }
+    }
+
     /// A literal-bound `for` node's charge beyond its node step.
     fn literal_loop(
         &mut self,

@@ -1822,3 +1822,51 @@ fn differing_paths(left: &C, right: &C, path: &str, out: &mut Vec<String>) {
         _ => out.push(path.to_owned()),
     }
 }
+
+/// Hello Echo with a `U64` local `n` and `extra` before its effect.
+fn with_before_effect(extra: &str) -> String {
+    SOURCE.replace(
+        "  let receipt",
+        &format!("  let n: U64 = 7u64;\n{extra}  let receipt"),
+    )
+}
+
+/// A branch in an effect body is charged its node step, its predicate and
+/// its larger arm's nodes, and not its arms' block results
+/// (flyingrobots/echo#1326). Echo's lowerer and verifier price a branch arm
+/// by its nodes alone, and warp-core's shared executor runs only the chosen
+/// arm's instructions: a statement block's `null` result is never evaluated.
+/// The compiler charged each arm's `null` result one value cell (2 steps,
+/// 64 bytes), one more than Echo for Jim's `ReplaceRange` (62,392,118 steps
+/// and 139,937,694 bytes against Echo's 62,392,116 and 139,937,630).
+///
+/// Oracle: a `require` on the same predicate costs its node step, the
+/// predicate and the empty failure payload [`EMPTY_ARM`]; a `let` in each
+/// arm costs what the same `let` costs outside the branch. So
+/// `branch + EMPTY_ARM + base = require + let`.
+#[test]
+fn a_branch_in_an_effect_body_is_not_charged_its_arm_results_under_shared_reads() {
+    let context = prepared(Some((V3, scan_rule())), None).context;
+    let base = minimums(&context, &with_before_effect(""), SHARED);
+    let require = minimums(&context, &with_require(""), SHARED);
+    let with_let = minimums(
+        &context,
+        &with_before_effect("  let a: Bool = true;\n"),
+        SHARED,
+    );
+    let branch = minimums(
+        &context,
+        &with_before_effect(
+            "  if n <= 9u64 {\n    let a: Bool = true;\n  } else {\n    let b: Bool = true;\n  }\n",
+        ),
+        SHARED,
+    );
+    assert_eq!(
+        (
+            branch.0 + EMPTY_ARM.0 + base.0,
+            branch.1 + EMPTY_ARM.1 + base.1
+        ),
+        (require.0 + with_let.0, require.1 + with_let.1),
+        "branch {branch:?}, require {require:?}, let {with_let:?}, base {base:?}"
+    );
+}
