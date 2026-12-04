@@ -3190,7 +3190,7 @@ impl<'a> TypeChecker<'a> {
                 target.span,
             )
         };
-        if !matches!(payload, Expr::Record { .. }) {
+        let Expr::Record { entries, .. } = payload else {
             self.errors.push(error(
                 CompilerStage::TypeCheck,
                 CompilerErrorKind::UnsupportedSourceShape,
@@ -3198,6 +3198,20 @@ impl<'a> TypeChecker<'a> {
                 target.span,
             ));
             return None;
+        };
+        let mut names = BTreeSet::new();
+        for entry in entries {
+            if let RecordEntry::Field { name, .. } | RecordEntry::Shorthand { name, .. } = entry {
+                if !names.insert(name) {
+                    self.errors.push(error(
+                        CompilerStage::TypeCheck,
+                        CompilerErrorKind::DuplicateObstructionPayloadField,
+                        format!("obstruction reason payload repeats field `{name}`"),
+                        target.span,
+                    ));
+                    return None;
+                }
+            }
         }
         let errors_before = self.errors.len();
         let value = self.check_expr_with_expected(payload, env, Some(&shape));
