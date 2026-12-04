@@ -733,8 +733,22 @@ impl<'a> Meter<'a> {
                 ..
             } => {
                 let condition = self.predicate(predicate, available, depth + 1)?;
-                let then_cost = self.block(then_block, available, depth + 1)?;
-                let else_cost = self.block(else_block, available, depth + 1)?;
+                // warp-core's shared executor runs only the chosen arm's
+                // instructions and never evaluates an arm's block result;
+                // Echo's effect-body judge prices an arm by its nodes
+                // (flyingrobots/echo#1326). As for a loop body, only the
+                // copying schedule charges the result.
+                let (then_cost, else_cost) = if self.shared && self.effect_body {
+                    (
+                        self.block_nodes(then_block, available, depth + 1)?,
+                        self.block_nodes(else_block, available, depth + 1)?,
+                    )
+                } else {
+                    (
+                        self.block(then_block, available, depth + 1)?,
+                        self.block(else_block, available, depth + 1)?,
+                    )
+                };
                 condition.add(then_cost.maximum(else_cost))?
             }
             CoreNode::For {
