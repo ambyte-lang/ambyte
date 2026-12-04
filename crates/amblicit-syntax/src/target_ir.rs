@@ -1722,6 +1722,21 @@ fn block_local_identities_are_valid(block: &CoreBlock, depth: usize) -> bool {
     })
 }
 
+/// An effect arm's payload fields read earlier bindings and the arm binder
+/// (flyingrobots/amblicit#448).
+fn arm_payload_has_closed_authority(
+    core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
+    arm: &CoreObstructionArm,
+    available: &BTreeMap<&str, &LocalRef>,
+) -> bool {
+    let mut scope = available.clone();
+    scope.insert(arm.binder.id.as_str(), &arm.binder);
+    arm.payload
+        .values()
+        .all(|payload| expression_has_closed_authority(core, pure_functions, payload, &scope))
+}
+
 fn node_expressions_have_closed_authority(
     core: &CoreModule,
     pure_functions: &[TargetPureFunctionFact],
@@ -1785,6 +1800,7 @@ fn node_expressions_have_closed_authority(
                         &arm.value,
                         available,
                     )
+                    && arm_payload_has_closed_authority(core, pure_functions, arm, available)
             })
         }
         CoreNode::ExternalActionRequest {
@@ -2885,9 +2901,13 @@ fn node_has_empty_aggregate(node: &CoreNode, depth: usize) -> bool {
             ..
         } => {
             expression_has_empty_aggregate(input, depth + 1)
-                || obstruction_map
-                    .values()
-                    .any(|arm| expression_has_empty_aggregate(&arm.value, depth + 1))
+                || obstruction_map.values().any(|arm| {
+                    expression_has_empty_aggregate(&arm.value, depth + 1)
+                        || arm
+                            .payload
+                            .values()
+                            .any(|payload| expression_has_empty_aggregate(payload, depth + 1))
+                })
         }
         CoreNode::ExternalActionRequest {
             input,
@@ -3171,6 +3191,10 @@ fn node_comparisons_admissible<'a>(
                     let mut scope = available.clone();
                     scope.insert(arm.binder.id.as_str(), &arm.binder);
                     expression(&arm.value, &scope)
+                        && arm
+                            .payload
+                            .values()
+                            .all(|payload| expression(payload, &scope))
                 })
         }
         CoreNode::ExternalActionRequest { .. } => true,

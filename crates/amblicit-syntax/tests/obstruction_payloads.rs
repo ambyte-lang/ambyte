@@ -16,7 +16,7 @@ use amblicit_syntax::{
     author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
     lower_to_target_ir, parse_module, prepare_lawpack_compilation, CompilerError,
     CompilerErrorKind, CoreExpr, CoreModule, CoreNode, LawpackArtifactKind,
-    LawpackAuthoringDefinition, TargetLoweringReport, TargetLoweringStatus,
+    LawpackAuthoringDefinition, TargetIrLoweringFacts, TargetLoweringReport, TargetLoweringStatus,
 };
 
 const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
@@ -94,8 +94,12 @@ fn compile(
     let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter).unwrap();
     let core = compile_to_core(&module, preparation.compiler_context())?;
     let report = lower_to_target_ir(&core, preparation.target_ir_facts());
+    *FACTS.lock().unwrap() = Some(preparation.target_ir_facts().clone());
     Ok((core, report))
 }
+
+/// The lowering facts of the last `compile`, for re-lowering an edited Core.
+static FACTS: std::sync::Mutex<Option<TargetIrLoweringFacts>> = std::sync::Mutex::new(None);
 
 fn arms(source_missing: &str, edge_bound: &str, scan_bound: &str) -> String {
     format!(
@@ -391,11 +395,57 @@ fn a_payload_with_an_unbound_name_reports_only_that_cause() {
         "",
     )
     .expect_err("an unbound name is refused");
-    assert!(!errors.is_empty());
+    errors.first().expect("at least one cause");
     assert!(
         errors
             .iter()
             .all(|error| !error.message.contains("payload schema")),
         "{errors:?}"
     );
+}
+
+/// Target lowering independently checks a caller-supplied Core's arm payloads (Codex review of #449):
+/// a payload field reading an unknown local, or calling an unauthenticated function, refuses the
+/// intent, as the same
+/// expression in the effect input would.
+#[test]
+fn target_lowering_checks_arm_payloads_of_a_supplied_core() {
+    for forged in [
+        CoreExpr::Local {
+            reference: amblicit_syntax::LocalRef {
+                id: "local.99".to_owned(),
+                alpha_name: "$local99".to_owned(),
+                ty: "Bytes<max=24>".to_owned(),
+            },
+        },
+        CoreExpr::Call {
+            callee: "nowhere.forged".to_owned(),
+            type_args: Vec::new(),
+            args: Vec::new(),
+        },
+    ] {
+        let facts = {
+            let (mut core, report) = compile(&paid_arms(), "").expect_err_free();
+            assert_eq!(report.status, TargetLoweringStatus::Lowered);
+            let CoreNode::Effect {
+                obstruction_map, ..
+            } = &mut core.intents.get_mut("link").unwrap().body.nodes[0]
+            else {
+                panic!("the read");
+            };
+            obstruction_map
+                .get_mut("sourceMissing")
+                .unwrap()
+                .payload
+                .insert("check".to_owned(), forged.clone());
+            let facts = FACTS.lock().unwrap().clone().unwrap();
+            (core, facts)
+        };
+        let report = lower_to_target_ir(&facts.0, &facts.1);
+        assert_ne!(
+            report.status,
+            TargetLoweringStatus::Lowered,
+            "{forged:?} must refuse"
+        );
+    }
 }
