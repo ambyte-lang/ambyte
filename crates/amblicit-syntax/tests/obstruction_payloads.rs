@@ -487,3 +487,23 @@ fn an_ordered_artifact_with_an_unbound_arm_payload_does_not_encode() {
     );
     assert!(amblicit_syntax::encode_target_ir_artifact(&artifact).is_err());
 }
+
+/// flyingrobots/amblicit#452: the Core and Target IR that `link` with paid arms encodes to, kept as
+/// goldens so the contract pack tests can validate a real arm payload against the published CDDL.
+#[test]
+fn paid_arms_encode_to_the_reviewed_goldens() {
+    let (core, report) = compile(&paid_arms(), "").expect("arm payloads compile");
+    let artifact = report.artifact.expect("lowered");
+    let core_bytes = amblicit_syntax::encode_core_module(&core).expect("the Core encodes");
+    let target_bytes =
+        amblicit_syntax::encode_target_ir_artifact(&artifact).expect("the Target IR encodes");
+    assert_eq!(
+        core_bytes,
+        include_bytes!("../../../fixtures/lang/effect-link-arm-payload/link.core.cbor").as_slice()
+    );
+    assert_eq!(
+        target_bytes,
+        include_bytes!("../../../fixtures/lang/effect-link-arm-payload/link.target-ir.cbor")
+            .as_slice()
+    );
+}

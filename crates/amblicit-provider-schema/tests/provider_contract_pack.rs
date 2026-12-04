@@ -2137,3 +2137,63 @@ fn precondition_contract_requires_new_schema_selection() {
         Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
     );
 }
+
+/// `link` with failure arms that carry payloads (`fixtures/lang/effect-link-arm-payload`, produced by
+/// `paid_arms_encode_to_the_reviewed_goldens` in amblicit-syntax), flyingrobots/amblicit#452.
+const ARM_PAYLOAD_CORE_FIXTURE: &[u8] =
+    include_bytes!("../../../fixtures/lang/effect-link-arm-payload/link.core.cbor");
+const ARM_PAYLOAD_TARGET_IR_FIXTURE: &[u8] =
+    include_bytes!("../../../fixtures/lang/effect-link-arm-payload/link.target-ir.cbor");
+
+/// The current pack admits an obstruction arm carrying `payload`, at the Core and the Target IR
+/// roots, and still refuses an arm with any other extra key or an empty payload map.
+#[test]
+fn current_pack_admits_obstruction_arm_payloads() {
+    let mut current = input(canonical_target_profile_contract_resources());
+    current.lawpack_adapter_cddl = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+    let pack = assemble_provider_contract_pack(current).expect("current pack assembles");
+    let core = decode_canonical_cbor(ARM_PAYLOAD_CORE_FIXTURE).expect("canonical Core golden");
+    pack.validate_domain(CORE_MODULE_DIGEST_DOMAIN, &core)
+        .expect("a Core arm with a payload satisfies the current Core root");
+    let target =
+        decode_canonical_cbor(ARM_PAYLOAD_TARGET_IR_FIXTURE).expect("canonical Target IR golden");
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target)
+        .expect("a Target IR arm with a payload satisfies the current Target IR root");
+
+    for (name, change) in [
+        (
+            "an unknown arm key",
+            Box::new(|arm: &mut CanonicalValue| {
+                let CanonicalValue::Map(entries) = arm else {
+                    panic!("arm is a map")
+                };
+                entries.push((text("extra"), CanonicalValue::Null));
+            }) as Box<dyn Fn(&mut CanonicalValue)>,
+        ),
+        (
+            "an empty payload",
+            Box::new(|arm: &mut CanonicalValue| {
+                *map_value_mut(arm, "payload") = map(vec![]);
+            }),
+        ),
+    ] {
+        let mut invalid = target.clone();
+        change(source_missing_arm_mut(&mut invalid));
+        assert_eq!(
+            pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &invalid),
+            Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch),
+            "{name} must be refused"
+        );
+    }
+}
+
+/// The `sourceMissing` arm of `link`'s first step in a Target IR value.
+fn source_missing_arm_mut(value: &mut CanonicalValue) -> &mut CanonicalValue {
+    let intents = map_value_mut(value, "intents");
+    let steps = map_value_mut(map_value_mut(intents, "link"), "steps");
+    let CanonicalValue::Array(steps) = steps else {
+        panic!("steps is an array")
+    };
+    let arms = map_value_mut(&mut steps[0], "obstructionArms");
+    map_value_mut(arms, "sourceMissing")
+}
