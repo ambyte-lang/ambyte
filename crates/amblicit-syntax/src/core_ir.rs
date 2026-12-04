@@ -1518,6 +1518,15 @@ fn validate_core_effect_types(
             &format!("{path}.effect.obstructionMap.{failure}.value"),
             depth,
         )?;
+        for (field, payload) in &arm.payload {
+            validate_core_expression_types(
+                module,
+                state,
+                payload,
+                &format!("{path}.effect.obstructionMap.{failure}.payload.{field}"),
+                depth,
+            )?;
+        }
     }
     Ok(())
 }

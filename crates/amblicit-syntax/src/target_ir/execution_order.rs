@@ -285,7 +285,11 @@ impl<'a> LocalAvailability<'a> {
                     if !self.introduce(&arm.binder) {
                         return false;
                     }
-                    let valid = self.expression(&arm.value, 0);
+                    let valid = self.expression(&arm.value, 0)
+                        && arm
+                            .payload
+                            .values()
+                            .all(|payload| self.expression(payload, 0));
                     self.producers.remove(arm.binder.id.as_str());
                     if !valid {
                         return false;
