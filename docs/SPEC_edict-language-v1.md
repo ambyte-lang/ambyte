@@ -703,7 +703,9 @@ Profile ABI). An obstruction payload whose fields are not typed and bounded is
 rejected — "typed obstruction payload" is not ceremonial paperwork. The compiler
 checks every written payload, in a mapping arm, an `attempt` arm or a terminal
 `require`, against the `payloadSchema` the lawpack declares for its coordinate:
-the payload must be a record with exactly the schema's fields and types. A bare
+the payload must be a record with exactly the schema's fields and types, none
+repeated, and a payload on a lawpack coordinate with no exported obstruction is
+refused. A bare
 coordinate is still admitted against any schema (flyingrobots/amblicit#450
 tracks refusing it where the schema has fields). Exhaustiveness is counted by **`domainMappable` failure coordinate**, not by
 authority class (an effect can have several `domainMappable` failures — distinct

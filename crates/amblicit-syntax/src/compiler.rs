@@ -185,6 +185,7 @@ pub struct CompilerContext {
     effect_write_classes: BTreeMap<String, WriteClass>,
     effect_signatures: BTreeMap<String, EffectSignatureFact>,
     obstruction_schemas: BTreeMap<String, ObstructionSchemaFact>,
+    unchecked_obstruction_payloads: bool,
     authenticated_effect_exports: BTreeMap<String, AuthenticatedEffectExports>,
     pure_functions: BTreeMap<String, PureFunctionFact>,
     pure_helper_costs: BTreeMap<String, PureHelperCostFact>,
@@ -322,14 +323,15 @@ impl CompilerContext {
         self
     }
 
-    /// Drop every obstruction payload schema, as a context built from legacy
-    /// facts carries none: payloads are then built without a schema check.
-    /// For cost tests whose payloads are shaped to exercise the meter rather
-    /// than a lawpack's schema.
+    /// Build obstruction payloads without checking them against the lawpack,
+    /// as a context made without lawpack facts already does. For cost tests
+    /// whose payloads are shaped to exercise the meter rather than a schema;
+    /// it grants nothing a caller cannot get by omitting the lawpack facts.
     #[doc(hidden)]
     #[must_use]
-    pub fn without_obstruction_schemas(mut self) -> Self {
+    pub fn without_obstruction_payload_checks(mut self) -> Self {
         self.obstruction_schemas.clear();
+        self.unchecked_obstruction_payloads = true;
         self
     }
 
@@ -430,6 +432,7 @@ pub struct ResolvedModule {
     pub effect_write_classes: BTreeMap<String, WriteClass>,
     pub(crate) effect_signatures: BTreeMap<String, EffectSignatureFact>,
     pub(crate) obstruction_schemas: BTreeMap<String, ObstructionSchemaFact>,
+    pub(crate) unchecked_obstruction_payloads: bool,
     authenticated_effect_exports: BTreeMap<String, AuthenticatedEffectExports>,
     pub pure_functions: BTreeMap<String, PureFunctionFact>,
     pub pure_helper_costs: BTreeMap<String, PureHelperCostFact>,
@@ -742,6 +745,7 @@ pub fn resolve_module(
             effect_write_classes: context.effect_write_classes.clone(),
             effect_signatures: context.effect_signatures.clone(),
             obstruction_schemas: context.obstruction_schemas.clone(),
+            unchecked_obstruction_payloads: context.unchecked_obstruction_payloads,
             authenticated_effect_exports: context.authenticated_effect_exports.clone(),
             pure_functions: context.pure_functions.clone(),
             pure_helper_costs: context.pure_helper_costs.clone(),
@@ -3131,6 +3135,24 @@ impl<'a> TypeChecker<'a> {
             let payload = self.check_schema_payload(&kind, &fact, target, env)?;
             return Some(CoreObstructionReason { kind, payload });
         }
+        // Under a lawpack import, a payload needs the schema of an exported
+        // obstruction to be checked against (flyingrobots/amblicit#448).
+        if target.payload.is_some()
+            && !self.resolved.unchecked_obstruction_payloads
+            && target.coordinate.first().is_some_and(|root| {
+                self.resolved
+                    .authenticated_effect_exports
+                    .contains_key(root)
+            })
+        {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::MissingContextFact,
+                format!("obstruction `{kind}` has no payload schema in its lawpack, so it cannot carry a payload"),
+                target.span,
+            ));
+            return None;
+        }
         let payload = match &target.payload {
             Some(Expr::Record { entries, .. }) => {
                 self.check_reason_payload(entries, env, ReasonPayloadMode::PreserveReasonField)?
@@ -3223,16 +3245,16 @@ impl<'a> TypeChecker<'a> {
             _ => None,
         };
         if fields.is_none() {
-            // One diagnostic names the schema in place of the record's own
-            // type mismatches; other field errors (an unbound name, say) are
-            // kept.
-            let inner = self.errors.split_off(errors_before);
-            self.errors.extend(
-                inner
-                    .into_iter()
-                    .filter(|inner| inner.kind != CompilerErrorKind::TypeMismatch),
-            );
-            self.errors.push(mismatch("the payload does not match it"));
+            // A payload that failed only on types gets one diagnostic naming
+            // the schema in place of its type mismatches. Any other cause (an
+            // unbound name, say) is reported as it is, with nothing added.
+            let only_types = self.errors[errors_before..]
+                .iter()
+                .all(|inner| inner.kind == CompilerErrorKind::TypeMismatch);
+            if only_types {
+                self.errors.truncate(errors_before);
+                self.errors.push(mismatch("the payload does not match it"));
+            }
         }
         fields
     }

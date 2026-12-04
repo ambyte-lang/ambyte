@@ -181,7 +181,7 @@ fn prepared(template: Option<(&str, C)>, selector: Option<&str>) -> Prepared {
             .compiler_context()
             .clone()
             // The payloads here (`{ at: n }`) exercise the meter, not `ExistingGreeting`.
-            .without_obstruction_schemas()
+            .without_obstruction_payload_checks()
             .with_target_effect_costs(&costs),
         facts: facts.with_target_effect_costs(&costs),
         costs,
@@ -1524,7 +1524,7 @@ fn literal_prepared(rule: C, selector: Option<&str>) -> (Prepared, String) {
                 .compiler_context()
                 .clone()
                 // The payloads here (`{ at: n }`) exercise the meter, not `ExistingGreeting`.
-                .without_obstruction_schemas()
+                .without_obstruction_payload_checks()
                 .with_target_effect_costs(&costs),
             facts: facts.with_target_effect_costs(&costs),
             costs,

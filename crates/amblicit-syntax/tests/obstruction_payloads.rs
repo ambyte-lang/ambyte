@@ -377,3 +377,25 @@ fn a_payload_on_an_unexported_lawpack_obstruction_is_refused() {
         assert!(errors[0].message.contains("fx.Unexported"), "{errors:?}");
     }
 }
+
+/// A payload that fails for a reason other than its types reports that cause alone, with no schema
+/// diagnostic added (Baker Street on #449, finding 4).
+#[test]
+fn a_payload_with_an_unbound_name_reports_only_that_cause() {
+    let errors = compile(
+        &arms(
+            "fx.SourceMissing({ check: nowhere })",
+            "fx.EdgeBoundExceeded({ anchor: input.anchor, node: query.nodeId })",
+            "fx.ScanBoundExceeded",
+        ),
+        "",
+    )
+    .expect_err("an unbound name is refused");
+    assert!(!errors.is_empty());
+    assert!(
+        errors
+            .iter()
+            .all(|error| !error.message.contains("payload schema")),
+        "{errors:?}"
+    );
+}
