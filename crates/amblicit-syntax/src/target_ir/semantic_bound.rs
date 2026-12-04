@@ -576,13 +576,18 @@ fn read_maximum(core: &CoreModule, intrinsic: &str, read_type: &str) -> Option<u
 /// A read's failure mappings carry no charged event when every arm value is
 /// an argument-free, type-argument-free call: the obstruction coordinate the
 /// runtime reports, never evaluated as a call. The arm binder is an unused
-/// annotation, since the call takes no argument. The `obstructionFailures`
+/// annotation, since the call takes no argument. An arm that builds a
+/// payload (flyingrobots/amblicit#448) is outside the domain. The `obstructionFailures`
 /// list is not read (ruling V1): structural validation of the list belongs
 /// to the validators that decode the intent.
 fn obstruction_arms_are_coordinates(arms: &BTreeMap<String, CoreObstructionArm>) -> bool {
     arms.values().all(|arm| {
-        let CoreObstructionArm { binder: _, value } = arm;
-        is_coordinate_call(value)
+        let CoreObstructionArm {
+            binder: _,
+            value,
+            payload,
+        } = arm;
+        payload.is_empty() && is_coordinate_call(value)
     })
 }
 

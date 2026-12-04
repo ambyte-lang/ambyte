@@ -1803,10 +1803,19 @@ fn core_obstruction_reason_review(reason: &CoreObstructionReason) -> Value {
 }
 
 fn obstruction_arm_review(arm: &CoreObstructionArm) -> Value {
-    json!({
+    let mut review = json!({
         "binder": local_ref_review(&arm.binder),
         "value": core_expr_review(&arm.value),
-    })
+    });
+    if !arm.payload.is_empty() {
+        review["payload"] = arm
+            .payload
+            .iter()
+            .map(|(name, expr)| (name.clone(), core_expr_review(expr)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    review
 }
 
 fn local_ref_review(reference: &amblicit_syntax::LocalRef) -> Value {

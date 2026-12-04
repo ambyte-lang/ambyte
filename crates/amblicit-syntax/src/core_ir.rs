@@ -1518,6 +1518,15 @@ fn validate_core_effect_types(
             &format!("{path}.effect.obstructionMap.{failure}.value"),
             depth,
         )?;
+        for (field, payload) in &arm.payload {
+            validate_core_expression_types(
+                module,
+                state,
+                payload,
+                &format!("{path}.effect.obstructionMap.{failure}.payload.{field}"),
+                depth,
+            )?;
+        }
     }
     Ok(())
 }
@@ -2815,4 +2824,9 @@ pub struct CoreObstructionReason {
 pub struct CoreObstructionArm {
     pub binder: LocalRef,
     pub value: CoreExpr,
+    /// The obstruction payload the arm builds when the effect fails, checked against the lawpack's
+    /// `payloadSchema` for the obstruction (flyingrobots/amblicit#448). Each field may read the arm
+    /// binder and values bound before the effect. Empty for a bare coordinate, and then omitted from
+    /// the canonical encoding, so payload-free packages keep their bytes.
+    pub payload: BTreeMap<String, CoreExpr>,
 }

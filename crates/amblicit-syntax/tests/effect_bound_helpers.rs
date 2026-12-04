@@ -24,7 +24,27 @@ const SOURCE: &str = include_str!("../../../fixtures/lang/effect-link/FollowLink
 
 /// Lower `link` after `edit` rewrites its source.
 fn lower(edit: impl FnOnce(String) -> String) -> TargetLoweringReport {
-    let build: serde_json::Value = serde_json::from_str(LAWPACK).unwrap();
+    let mut build: serde_json::Value = serde_json::from_str(LAWPACK).unwrap();
+    // Two obstructions whose schemas fit the reason payloads below (flyingrobots/amblicit#448).
+    let exports = &mut build["lawpack"]["exports"];
+    for (name, definition) in [
+        ("Traced", "Record<at:U64,k:U64>"),
+        ("Folded", "Record<at:U64>"),
+    ] {
+        let coordinate = format!("consumer.links@1.{name}");
+        exports["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"coordinate": coordinate, "definition": definition}));
+        exports["obstructions"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "coordinate": coordinate,
+                "authorityClass": "resourceFault",
+                "payloadSchema": coordinate,
+            }));
+    }
     let definition: LawpackAuthoringDefinition =
         serde_json::from_value(build["lawpack"].clone()).unwrap();
     let authored = author_lawpack(&definition, &[]).unwrap();
@@ -202,7 +222,7 @@ fn a_fold_over_a_helper_is_priced_round_by_round() {
     assert_eq!(profile(&report), (2920, echo_link_declaration()));
 }
 
-/// `link` with `let n: U64 = 7u64;` and a `require` on it whose reason is `reason`.
+/// `link` with `let n: U64 = 7u64;` and a `require` on it whose reason is `fx.<reason>`.
 fn with_require_reason(reason: &str) -> TargetLoweringReport {
     lower(|source| {
         let source = replace(
@@ -213,7 +233,9 @@ fn with_require_reason(reason: &str) -> TargetLoweringReport {
         replace(
             &source,
             "  return observed;",
-            &format!("  let n: U64 = 7u64;\n  require n < 9u64 else fx.SourceMissing{reason};\n  return observed;"),
+            &format!(
+                "  let n: U64 = 7u64;\n  require n < 9u64 else fx.{reason};\n  return observed;"
+            ),
         )
     })
 }
@@ -228,11 +250,11 @@ fn with_require_reason(reason: &str) -> TargetLoweringReport {
 #[test]
 fn a_require_reason_payload_is_priced() {
     assert_eq!(
-        profile(&with_require_reason("")),
+        profile(&with_require_reason("SourceMissing")),
         (2728, echo_link_declaration())
     );
     assert_eq!(
-        profile(&with_require_reason("({ at: n, k: 3u64 })")),
+        profile(&with_require_reason("Traced({ at: n, k: 3u64 })")),
         (2741, echo_link_declaration())
     );
 }
@@ -242,13 +264,15 @@ fn a_require_reason_payload_is_priced() {
 #[test]
 fn a_fold_in_a_require_reason_is_priced_round_by_round() {
     assert_eq!(
-        profile(&with_require_reason("({ at: fold(0u64, step, 3u64) })")),
+        profile(&with_require_reason(
+            "Folded({ at: fold(0u64, step, 3u64) })"
+        )),
         (2933, echo_link_declaration())
     );
 }
 
-/// `link` with a failing helper `distance` attempted once, its failure mapped to `fx.SourceMissing`
-/// with `reason`.
+/// `link` with a failing helper `distance` attempted once, its failure mapped
+/// as `fx.<reason>`.
 fn with_attempt_reason(reason: &str) -> TargetLoweringReport {
     lower(|source| {
         let source = replace(
@@ -259,7 +283,7 @@ fn with_attempt_reason(reason: &str) -> TargetLoweringReport {
         replace(
             &source,
             "  return observed;",
-            &format!("  let span: U64 = distance(1u64, 3u64) else fx.SourceMissing{reason};\n  require span < 9u64 else fx.SourceMissing;\n  return observed;"),
+            &format!("  let span: U64 = distance(1u64, 3u64) else fx.{reason};\n  require span < 9u64 else fx.SourceMissing;\n  return observed;"),
         )
     })
 }
@@ -268,10 +292,10 @@ fn with_attempt_reason(reason: &str) -> TargetLoweringReport {
 /// constants, 13 + 13 = 26, to the same program without a payload.
 #[test]
 fn an_attempt_failure_payload_is_priced() {
-    let (bare, keys) = profile(&with_attempt_reason(""));
+    let (bare, keys) = profile(&with_attempt_reason("SourceMissing"));
     assert_eq!(keys, echo_link_declaration());
     assert_eq!(
-        profile(&with_attempt_reason("({ at: 4u64, k: 5u64 })")),
+        profile(&with_attempt_reason("Traced({ at: 4u64, k: 5u64 })")),
         (bare + 26, echo_link_declaration())
     );
 }
