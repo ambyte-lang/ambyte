@@ -28,8 +28,9 @@ use std::collections::BTreeMap;
 use super::{expression_type_coordinate, CoreModule, CoreType, TargetPureFunctionFact};
 use crate::canonical::{encode_canonical_cbor, CanonicalValue};
 use crate::core_ir::{
-    resolved_core_type, CoreBlock, CoreBound, CoreExpr, CoreIntent, CoreNode, CorePredicate,
-    CorePureBlock, CoreValue, LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
+    resolved_core_type, CoreBlock, CoreBound, CoreExpr, CoreIntent, CoreNode,
+    CoreObstructionReason, CorePredicate, CorePureBlock, CoreRequireFailureArm, CoreValue,
+    LocalRef, CORE_APPLICATION_INPUT_LOCAL_ID,
 };
 use crate::effect_keys::{EffectKeyComponent, EffectKeyTemplate, MAX_KEY_TEMPLATES};
 
@@ -272,9 +273,29 @@ fn declare_block<'a>(block: &'a CoreBlock, scope: &mut Scope<'a>, depth: usize) 
     }
     for node in &block.nodes {
         match node {
-            CoreNode::Let { binding, value } | CoreNode::Attempt { binding, value, .. } => {
+            CoreNode::Let { binding, value } => {
                 scope.insert(&binding.id, binding);
                 declare_expr(value, scope, depth + 1);
+            }
+            CoreNode::Attempt {
+                binding,
+                value,
+                failure_map,
+            } => {
+                scope.insert(&binding.id, binding);
+                declare_expr(value, scope, depth + 1);
+                for reason in failure_map.values() {
+                    for field in reason.payload.values() {
+                        declare_expr(field, scope, depth + 1);
+                    }
+                }
+            }
+            CoreNode::Require { arm, .. } => {
+                let (CoreRequireFailureArm::Terminal { reason }
+                | CoreRequireFailureArm::ContinueObstructed { reason }) = arm;
+                for field in reason.payload.values() {
+                    declare_expr(field, scope, depth + 1);
+                }
             }
             CoreNode::Effect {
                 binding,
@@ -307,7 +328,7 @@ fn declare_block<'a>(block: &'a CoreBlock, scope: &mut Scope<'a>, depth: usize) 
                 declare_block(then_block, scope, depth + 1);
                 declare_block(else_block, scope, depth + 1);
             }
-            CoreNode::Require { .. } | CoreNode::ExternalActionRequest { .. } => {}
+            CoreNode::ExternalActionRequest { .. } => {}
         }
     }
     declare_expr(&block.result, scope, depth + 1);
@@ -440,8 +461,15 @@ impl<'a> Meter<'a> {
     fn node(&self, node: &CoreNode, depth: usize) -> Result<u64> {
         Ok(match node {
             CoreNode::Let { value, .. } => self.expr(value, depth)?.0,
-            CoreNode::Require { predicate, .. } => {
-                add(self.predicate(predicate, depth)?, event(1)?)?
+            // The predicate and the guard, then, on the failing path, the reason's payload fields in
+            // key order (the order Core keeps and Echo's judgment evaluates them in).
+            CoreNode::Require { predicate, arm } => {
+                let (CoreRequireFailureArm::Terminal { reason }
+                | CoreRequireFailureArm::ContinueObstructed { reason }) = arm;
+                add(
+                    add(self.predicate(predicate, depth)?, event(1)?)?,
+                    self.payload(reason, depth)?,
+                )?
             }
             CoreNode::Effect {
                 binding,
@@ -487,12 +515,31 @@ impl<'a> Meter<'a> {
                         .ok_or(EffectBoundError::Overflow)?,
                 )?
             }
-            // The call, then a guard on its outcome, as a `require` is charged.
-            CoreNode::Attempt { value, .. } => add(self.expr(value, depth)?.0, event(1)?)?,
+            // The call, then a guard on its outcome, as a `require` is charged, then the costliest
+            // failure arm's payload: at most one arm runs.
+            CoreNode::Attempt {
+                value, failure_map, ..
+            } => {
+                let mut arm = 0;
+                for reason in failure_map.values() {
+                    arm = arm.max(self.payload(reason, depth)?);
+                }
+                add(add(self.expr(value, depth)?.0, event(1)?)?, arm)?
+            }
             CoreNode::ExternalActionRequest { .. } => {
                 return Err(EffectBoundError::Unsupported("external action".into()))
             }
         })
+    }
+
+    /// A failure reason's payload: each field's expression, in key order. The reason envelope itself is
+    /// the guard's outcome, already charged with the guard.
+    fn payload(&self, reason: &CoreObstructionReason, depth: usize) -> Result<u64> {
+        let mut total = 0;
+        for value in reason.payload.values() {
+            total = add(total, self.expr(value, depth + 1)?.0)?;
+        }
+        Ok(total)
     }
 
     fn predicate(&self, predicate: &CorePredicate, depth: usize) -> Result<u64> {
@@ -565,13 +612,18 @@ impl<'a> Meter<'a> {
                 self.record(fields.iter().map(|(k, v)| (k, v)), depth)?
             }
             CoreExpr::List { values } => {
+                // The item shape starts from the first element, so records and lists keep theirs.
                 let mut charge = 0;
-                let mut item = Shape::Leaf(0);
+                let mut item: Option<Shape> = None;
                 for value in values {
                     let (c, s) = self.expr(value, depth + 1)?;
                     charge = add(charge, c)?;
-                    item = item.join(&s)?;
+                    item = Some(match item {
+                        None => s,
+                        Some(joined) => joined.join(&s)?,
+                    });
                 }
+                let item = item.unwrap_or(Shape::Leaf(0));
                 let shape = Shape::List {
                     max: u64::try_from(values.len()).map_err(|_| EffectBoundError::Overflow)?,
                     item: Box::new(item),
