@@ -423,6 +423,15 @@ fn target_lowering_checks_arm_payloads_of_a_supplied_core() {
             type_args: Vec::new(),
             args: Vec::new(),
         },
+        // An undeclared typed failure, and a subtraction that can underflow (Codex round 2).
+        CoreExpr::Fail {
+            failure: "undeclared".to_owned(),
+        },
+        CoreExpr::Call {
+            callee: "core.integer.subtract".to_owned(),
+            type_args: vec!["U64".to_owned()],
+            args: vec![u64_const("0"), u64_const("1")],
+        },
     ] {
         let facts = {
             let (mut core, report) = compile(&paid_arms(), "").expect_err_free();
@@ -448,4 +457,11 @@ fn target_lowering_checks_arm_payloads_of_a_supplied_core() {
             "{forged:?} must refuse"
         );
     }
+}
+
+fn u64_const(value: &str) -> CoreExpr {
+    CoreExpr::Const(amblicit_syntax::CoreValue::Int {
+        width: "u64".to_owned(),
+        value: value.to_owned(),
+    })
 }
