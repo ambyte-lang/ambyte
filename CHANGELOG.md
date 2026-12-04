@@ -8,6 +8,19 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: an effect's failure-mapping arm can build a typed obstruction payload,
+  `missing(query) => text.FactMissing({ check: b"buffer-presence" })`, reading
+  the arm binder and values bound before the effect (#448). Core and Target IR
+  carry it as the arm's `payload`, omitted when empty, so packages whose arms
+  are bare coordinates keep their bytes. Every written obstruction payload, in
+  an effect arm, an `attempt` arm or a terminal `require`, is now checked
+  against the lawpack's `payloadSchema` for its coordinate and refused unless
+  it matches exactly. A bare coordinate is still admitted against any schema
+  (#450). Under `ambyte-tariff/3` an effect node adds its costliest arm's
+  payload, as an `attempt` does. `link` keeps 2,674 (tested); Jim's
+  `ReplaceRange` has only bare arms and payload-free reasons, so its bytes and
+  bound are unchanged by construction (not rebuilt here).
+
 - Fixed: the `ambyte-tariff/3` effect bound now prices a failing guard's
   payload (#446). A `require` adds its reason's payload fields after its
   predicate and guard, and an `attempt` adds its costliest failure arm's

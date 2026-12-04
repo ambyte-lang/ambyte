@@ -521,3 +521,43 @@ fn a_failing_require_charges_its_reason_payload_at_the_compiler_bound() {
     );
     assert_eq!(bound(&plan), Ok(67));
 }
+
+/// A read whose failure arm builds `fx.Counted({ k: 3u64 })` (flyingrobots/amblicit#448). The oracle has
+/// no payloads, so this is an arithmetic cross-check of an equivalent program, as for #446: the payload's
+/// one constant is an ordinary step (here before the read, so it runs on every path). The bound rises by
+/// 13 over `read_plan`, the compiler's `U` increase for the same arm in
+/// `crates/amblicit-syntax/tests/obstruction_payloads.rs` (`the_costliest_arm_payload_is_priced`), and
+/// the failing run charges the constant and the lookup.
+#[test]
+fn a_failing_read_arm_charges_its_payload_at_the_compiler_bound() {
+    let plan = program(
+        "arm",
+        &[],
+        region(
+            vec![
+                u64c(1, "k", 3),
+                step(2, "v", Op::Read(vec![text("a")], Ty::Int(IntTy::U64))),
+            ],
+            Some("v"),
+        ),
+    );
+    // payload const 13, then a missing read's lookup 5: 18
+    let want = Expected {
+        outcome: Outcome::Failures(vec![occ(&[], 2, &[], FailureCode::Missing)]),
+        proposal: vec![],
+        reads: vec![crate::observation::ReadDep::Absent(n("a"))],
+        charge: 18,
+    };
+    assert_eq!(
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
+        Ok(())
+    );
+    assert_eq!(bound(&plan), Ok(13 + 13));
+    assert_eq!(bound(&plan).unwrap() - bound(&read_plan()).unwrap(), 13);
+}

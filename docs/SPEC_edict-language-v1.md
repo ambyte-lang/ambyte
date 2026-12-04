@@ -700,7 +700,12 @@ The target profile owns the low-level failure taxonomy and the typed,
 **bounded** payload schema for each obstruction (see
 [SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and the Target
 Profile ABI). An obstruction payload whose fields are not typed and bounded is
-rejected — "typed obstruction payload" is not ceremonial paperwork. Exhaustiveness is counted by **`domainMappable` failure coordinate**, not by
+rejected — "typed obstruction payload" is not ceremonial paperwork. The compiler
+checks every written payload, in a mapping arm, an `attempt` arm or a terminal
+`require`, against the `payloadSchema` the lawpack declares for its coordinate:
+the payload must be a record with exactly the schema's fields and types. A bare
+coordinate is still admitted against any schema (flyingrobots/amblicit#450
+tracks refusing it where the schema has fields). Exhaustiveness is counted by **`domainMappable` failure coordinate**, not by
 authority class (an effect can have several `domainMappable` failures — distinct
 coordinates — that share the `domainMappable` class). The single-obstruction
 `else Obstruction` shorthand is legal only when the number of unmapped

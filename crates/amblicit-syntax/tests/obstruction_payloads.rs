@@ -238,28 +238,21 @@ fn an_arm_payload_must_have_exactly_the_schema_fields() {
     }
 }
 
-/// Test plan 2: a bare coordinate is accepted only where the schema is the empty record.
+/// A bare coordinate still builds the empty record against any schema, as every published lawpack
+/// relies on (ruled on #448; refusing it against a non-empty schema is flyingrobots/amblicit#450). Its
+/// arm carries no payload, so its canonical encoding keeps the two keys it had.
 #[test]
-fn a_bare_coordinate_needs_the_empty_record_schema() {
-    let messages = rejected(compile(
+fn a_bare_coordinate_is_still_admitted_against_any_schema() {
+    let (core, _) = compile(
         &arms(
             "fx.SourceMissing",
             "fx.EdgeBoundExceeded({ anchor: input.anchor, node: query.nodeId })",
             "fx.ScanBoundExceeded",
         ),
-        "",
-    ));
-    assert_eq!(messages.len(), 1, "{messages:?}");
-    assert!(
-        messages[0].contains("consumer.links@1.Decided"),
-        "{messages:?}"
-    );
-
-    let messages = rejected(compile(
-        &paid_arms(),
         "  require 0u64 < listLen(observed) else fx.SourceMissing;\n",
-    ));
-    assert_eq!(messages.len(), 1, "{messages:?}");
+    )
+    .expect_err_free();
+    assert!(effect_arm_payloads(&core)["sourceMissing"].is_empty());
 }
 
 /// Test plan 2, at a terminal `require`: the payload is checked against the schema.

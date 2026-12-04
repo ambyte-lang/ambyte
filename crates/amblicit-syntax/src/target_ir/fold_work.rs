@@ -689,6 +689,7 @@ impl<'a> Meter<'a> {
             } => {
                 let input_cost = self.expression(input, available, depth + 1)?;
                 let template = self.effect_template(effect, input, &binding.ty, available)?;
+                let payload = self.effect_arm_payloads(obstruction_map, available, depth)?;
                 if self.shared && self.has_effect_template(effect) {
                     // The node's own step stays outside the template, as in
                     // Echo's effect-body judge: every node is one step.
@@ -699,6 +700,7 @@ impl<'a> Meter<'a> {
                             available,
                             depth,
                         )?
+                        .add(payload)?
                         .add(Cost::steps(1));
                 }
                 let mut cost = input_cost
@@ -722,7 +724,7 @@ impl<'a> Meter<'a> {
                         .add(self.value_type(&arm.binder.ty, 0)?.evaluation()?)?
                         .add(annotation)?;
                 }
-                cost
+                cost.add(payload)?
             }
             CoreNode::Branch {
                 predicate,
@@ -823,6 +825,31 @@ impl<'a> Meter<'a> {
             steps: encoded.cells,
             bytes: encoded.bytes,
         })
+    }
+
+    /// The costliest payload an effect's failure arms build (flyingrobots/amblicit#448), charged as
+    /// an `attempt` arm's: at most one arm runs.
+    fn effect_arm_payloads(
+        &mut self,
+        obstruction_map: &'a BTreeMap<String, CoreObstructionArm>,
+        available: &Scope<'a>,
+        depth: usize,
+    ) -> Option<Cost> {
+        let mut payload = Cost::default();
+        for arm in obstruction_map.values() {
+            if arm.payload.is_empty() {
+                continue;
+            }
+            let mut built = Cost::default();
+            for field in arm.payload.values() {
+                built = built.add(self.expression(field, available, depth + 1)?)?;
+            }
+            if self.shared && self.effect_body {
+                built = built.add(self.obstruction_payload(&arm.payload, available)?)?;
+            }
+            payload = payload.maximum(built);
+        }
+        Some(payload)
     }
 
     /// Under the shared-read schedule the provider's template replaces the

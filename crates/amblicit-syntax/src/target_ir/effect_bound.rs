@@ -307,6 +307,9 @@ fn declare_block<'a>(block: &'a CoreBlock, scope: &mut Scope<'a>, depth: usize) 
                 declare_expr(input, scope, depth + 1);
                 for arm in obstruction_map.values() {
                     scope.insert(&arm.binder.id, &arm.binder);
+                    for field in arm.payload.values() {
+                        declare_expr(field, scope, depth + 1);
+                    }
                 }
             }
             CoreNode::For {
@@ -471,11 +474,14 @@ impl<'a> Meter<'a> {
                     self.payload(reason, depth)?,
                 )?
             }
+            // The read or write, then, on a failing path, the costliest arm's payload fields
+            // (flyingrobots/amblicit#448), as an `attempt` adds its costliest failure arm's: at most
+            // one arm runs.
             CoreNode::Effect {
                 binding,
                 effect,
                 input,
-                ..
+                obstruction_map,
             } => {
                 let (charge, input_shape) = self.expr(input, depth)?;
                 let writes = self.effects.get(effect).is_some_and(|f| f.writes);
@@ -486,7 +492,11 @@ impl<'a> Meter<'a> {
                 } else {
                     self.local_shape(binding)?.bytes()?
                 };
-                add(charge, event(touched)?)?
+                let mut arm = 0;
+                for obstruction in obstruction_map.values() {
+                    arm = arm.max(self.fields(&obstruction.payload, depth)?);
+                }
+                add(add(charge, event(touched)?)?, arm)?
             }
             CoreNode::Branch {
                 predicate,
@@ -536,8 +546,13 @@ impl<'a> Meter<'a> {
     /// reason envelope is no event (the decision's "Payload fields" rule), unlike `fold_work`'s
     /// warp-core meter, which also charges building and encoding it.
     fn payload(&self, reason: &CoreObstructionReason, depth: usize) -> Result<u64> {
+        self.fields(&reason.payload, depth)
+    }
+
+    /// Payload fields, each expression in key order.
+    fn fields(&self, payload: &BTreeMap<String, CoreExpr>, depth: usize) -> Result<u64> {
         let mut total = 0;
-        for value in reason.payload.values() {
+        for value in payload.values() {
             total = add(total, self.expr(value, depth + 1)?.0)?;
         }
         Ok(total)
