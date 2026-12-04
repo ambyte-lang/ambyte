@@ -465,3 +465,25 @@ fn u64_const(value: &str) -> CoreExpr {
         value: value.to_owned(),
     })
 }
+
+/// Encoding an ordered Target IR artifact checks each arm payload's references against the execution
+/// order, as it checks the arm value (Codex review of #449, round 3).
+#[test]
+fn an_ordered_artifact_with_an_unbound_arm_payload_does_not_encode() {
+    let (_, report) = compile(&paid_arms(), "").expect_err_free();
+    let mut artifact = report.artifact.expect("lowered");
+    amblicit_syntax::encode_target_ir_artifact(&artifact).expect("the lowered artifact encodes");
+    let step = &mut artifact.intents.get_mut("link").unwrap().steps[0];
+    let arm = step.obstruction_arms.values_mut().next().unwrap();
+    arm.payload.insert(
+        "check".to_owned(),
+        CoreExpr::Local {
+            reference: amblicit_syntax::LocalRef {
+                id: "local.99".to_owned(),
+                alpha_name: "$local99".to_owned(),
+                ty: "Bytes<max=24>".to_owned(),
+            },
+        },
+    );
+    assert!(amblicit_syntax::encode_target_ir_artifact(&artifact).is_err());
+}
