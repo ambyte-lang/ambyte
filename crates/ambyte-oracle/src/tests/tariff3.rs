@@ -479,3 +479,45 @@ fn a_call_branch_or_fold_result_counts_its_type_width() {
     // const 6, two rounds of 5 + body const 6 = 22, const 6, compare 8: 42
     assert_eq!((run_charge(&fold), bound(&fold)), (42, Ok(42)));
 }
+
+/// A `require` whose failing path builds a reason payload `{ at: n, k: 3u64 }` (flyingrobots/amblicit#446).
+/// The oracle has no reason payloads, so this is an arithmetic cross-check of an equivalent program, not
+/// oracle confirmation of the payload rule: the payload's one constant is an ordinary step before the
+/// guard (it runs on every path here); the local `at: n` costs nothing. The bound and the failing run's
+/// charge are both 67, the compiler's `U` increase for the same `let`, `require` and reason in
+/// `crates/amblicit-syntax/tests/effect_bound_helpers.rs` (2,741 - 2,674).
+#[test]
+fn a_failing_require_charges_its_reason_payload_at_the_compiler_bound() {
+    let plan = program(
+        "reason",
+        &[],
+        region(
+            vec![
+                u64c(1, "n", 10),
+                u64c(2, "nine", 9),
+                step(3, "e", Op::Cmp(CmpOp::Lt, n("n"), n("nine"))),
+                u64c(4, "k", 3),
+                step(5, "", Op::Require(n("e"))),
+            ],
+            Some("e"),
+        ),
+    );
+    // consts 13 + 13, compare 5 + 8 + 8 + 1 = 22, payload const 13, require 5 + 1 = 6: 67
+    let want = Expected {
+        outcome: Outcome::Failures(vec![occ(&[], 5, &[], FailureCode::Require)]),
+        proposal: vec![],
+        reads: vec![],
+        charge: 67,
+    };
+    assert_eq!(
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
+        Ok(())
+    );
+    assert_eq!(bound(&plan), Ok(67));
+}
