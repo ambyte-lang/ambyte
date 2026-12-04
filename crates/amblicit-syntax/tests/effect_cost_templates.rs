@@ -1837,7 +1837,7 @@ fn with_before_effect(extra: &str) -> String {
 /// by its nodes alone, and warp-core's shared executor runs only the chosen
 /// arm's instructions: a statement block's `null` result is never evaluated.
 /// The compiler charged each arm's `null` result one value cell (2 steps,
-/// 64 bytes), one more than Echo for Jim's ReplaceRange (62,392,118 steps
+/// 64 bytes), one more than Echo for Jim's `ReplaceRange` (62,392,118 steps
 /// and 139,937,694 bytes against Echo's 62,392,116 and 139,937,630).
 ///
 /// Oracle: a `require` on the same predicate costs its node step, the
