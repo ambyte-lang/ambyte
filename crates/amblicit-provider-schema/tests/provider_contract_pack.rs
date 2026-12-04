@@ -668,10 +668,10 @@ fn structured_iterable_schema_refuses_empty_aggregates() {
 #[test]
 fn published_target_ir_binding_constructs_the_production_registry_and_validates_v3() {
     const PUBLISHED_CDDL: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
+        "../../../fixtures/provider-contracts/arm-payloads-v1/edict-provider-contracts.cddl"
     );
     const PUBLISHED_MANIFEST: &[u8] =
-        include_bytes!("../../../fixtures/provider-contracts/effect-bound-v1/manifest.json");
+        include_bytes!("../../../fixtures/provider-contracts/arm-payloads-v1/manifest.json");
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
@@ -2160,6 +2160,30 @@ fn current_pack_admits_obstruction_arm_payloads() {
     pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target)
         .expect("a Target IR arm with a payload satisfies the current Target IR root");
 
+    // The frozen `effect-bound-v1` publication, built from the Core schema before the field,
+    // refuses the same arms: the payload is the only difference.
+    let mut frozen = input(canonical_target_profile_contract_resources());
+    frozen.lawpack_adapter_cddl = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+    frozen.core_cddl = include_bytes!("../../../fixtures/core/pre-arm-payload-core.cddl");
+    let frozen = assemble_provider_contract_pack(frozen).expect("frozen pack assembles");
+    assert_eq!(
+        frozen.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    for (domain, value) in [
+        (CORE_MODULE_DIGEST_DOMAIN, &core),
+        (TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target),
+    ] {
+        assert_eq!(
+            frozen.validate_domain(domain, value),
+            Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch),
+            "{domain}: effect-bound-v1 predates arm payloads"
+        );
+    }
+
     for (name, change) in [
         (
             "an unknown arm key",
@@ -2187,7 +2211,7 @@ fn current_pack_admits_obstruction_arm_payloads() {
     }
 }
 
-/// The `sourceMissing` arm of `link`'s first step in a Target IR value.
+/// The `edgeSourceMissing` arm of `link`'s first step in a Target IR value.
 fn source_missing_arm_mut(value: &mut CanonicalValue) -> &mut CanonicalValue {
     let intents = map_value_mut(value, "intents");
     let steps = map_value_mut(map_value_mut(intents, "link"), "steps");
@@ -2195,5 +2219,5 @@ fn source_missing_arm_mut(value: &mut CanonicalValue) -> &mut CanonicalValue {
         panic!("steps is an array")
     };
     let arms = map_value_mut(&mut steps[0], "obstructionArms");
-    map_value_mut(arms, "sourceMissing")
+    map_value_mut(arms, "edgeSourceMissing")
 }

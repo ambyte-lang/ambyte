@@ -114,10 +114,12 @@ Controls whose nested rule graph is opaque through the schema dependency, such
 as `.cbor`, reject with a stable unsupported-control failure rather than being
 accepted without a complete closure proof.
 The checked Rust-neutral artifacts live under
-[`fixtures/provider-contracts/effect-bound-v1/`](../../../fixtures/provider-contracts/effect-bound-v1/):
+[`fixtures/provider-contracts/arm-payloads-v1/`](../../../fixtures/provider-contracts/arm-payloads-v1/):
 one self-contained Apache-2.0 CDDL file and one deterministic manifest mapping
 logical contracts and provider artifact domains to exact roots. The current
-`effect-bound-v1` publication (issue #428) adds `effectBound` and `effectKeys` to
+`arm-payloads-v1` publication (issue #452) adds the optional `payload` map to
+the Core and Target IR obstruction arm; it extends `effect-bound-v1` (now frozen
+and reproduced from the Core schema before that field), whose publication (issue #428) added `effectBound` and `effectKeys` to
 the Target IR intent; it extends `effect-key-templates-v1` (issue #427, now
 frozen and reproduced from the Target IR schema before those fields), which is `catalog-v3-only-v1` with
 an optional `keyTemplates` list on each adapter effect (Echo C019 key templates
