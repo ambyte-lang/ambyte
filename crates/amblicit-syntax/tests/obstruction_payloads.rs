@@ -320,3 +320,31 @@ impl<T> ExpectErrFree<T> for Result<T, Vec<CompilerError>> {
         }
     }
 }
+
+/// A repeated payload field is refused at a schema-checked arm and `require`, as it is without a
+/// schema (safety review of #449, finding 1).
+#[test]
+fn a_repeated_payload_field_is_refused_under_a_schema() {
+    for (arms, extra) in [
+        (
+            arms(
+                "fx.SourceMissing({ check: b\"a\", check: b\"b\" })",
+                "fx.EdgeBoundExceeded({ anchor: input.anchor, node: query.nodeId })",
+                "fx.ScanBoundExceeded",
+            ),
+            String::new(),
+        ),
+        (
+            paid_arms(),
+            "  require 0u64 < listLen(observed) else fx.SourceMissing({ check: b\"a\", check: b\"b\" });\n"
+                .to_owned(),
+        ),
+    ] {
+        let errors = compile(&arms, &extra).expect_err("a repeated field is refused");
+        assert_eq!(
+            errors.iter().map(|error| &error.kind).collect::<Vec<_>>(),
+            [&CompilerErrorKind::DuplicateObstructionPayloadField],
+            "{errors:?}"
+        );
+    }
+}
