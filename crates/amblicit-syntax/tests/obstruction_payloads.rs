@@ -348,3 +348,32 @@ fn a_repeated_payload_field_is_refused_under_a_schema() {
         );
     }
 }
+
+/// A payload on a lawpack coordinate the lawpack does not export as an obstruction has no schema to
+/// check against, so it is refused, at an arm and at a `require` (Baker Street on #449, finding 2).
+#[test]
+fn a_payload_on_an_unexported_lawpack_obstruction_is_refused() {
+    for (arms, extra) in [
+        (
+            arms(
+                "fx.Unexported({ k: 1u64 })",
+                "fx.EdgeBoundExceeded({ anchor: input.anchor, node: query.nodeId })",
+                "fx.ScanBoundExceeded",
+            ),
+            String::new(),
+        ),
+        (
+            paid_arms(),
+            "  require 0u64 < listLen(observed) else fx.Unexported({ k: 1u64 });\n".to_owned(),
+        ),
+    ] {
+        let errors = compile(&arms, &extra).expect_err("an unchecked payload is refused");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(
+            errors[0].kind,
+            CompilerErrorKind::MissingContextFact,
+            "{errors:?}"
+        );
+        assert!(errors[0].message.contains("fx.Unexported"), "{errors:?}");
+    }
+}
