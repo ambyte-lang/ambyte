@@ -532,8 +532,9 @@ impl<'a> Meter<'a> {
         })
     }
 
-    /// A failure reason's payload: each field's expression, in key order. The reason envelope itself is
-    /// the guard's outcome, already charged with the guard.
+    /// A failure reason's payload: each field's expression, in key order. Under `ambyte-tariff/3` the
+    /// reason envelope is no event (the decision's "Payload fields" rule), unlike `fold_work`'s
+    /// warp-core meter, which also charges building and encoding it.
     fn payload(&self, reason: &CoreObstructionReason, depth: usize) -> Result<u64> {
         let mut total = 0;
         for value in reason.payload.values() {

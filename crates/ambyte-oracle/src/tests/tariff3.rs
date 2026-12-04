@@ -481,9 +481,10 @@ fn a_call_branch_or_fold_result_counts_its_type_width() {
 }
 
 /// A `require` whose failing path builds a reason payload `{ at: n, k: 3u64 }` (flyingrobots/amblicit#446).
-/// The oracle has no reason payloads, so the payload's one constant is a step the failing run evaluates
-/// before the guard fails; the local `at: n` costs nothing. The bound and the failing run's charge are
-/// both 67, the compiler's `U` increase for the same `let`, `require` and reason in
+/// The oracle has no reason payloads, so this is an arithmetic cross-check of an equivalent program, not
+/// oracle confirmation of the payload rule: the payload's one constant is an ordinary step before the
+/// guard (it runs on every path here); the local `at: n` costs nothing. The bound and the failing run's
+/// charge are both 67, the compiler's `U` increase for the same `let`, `require` and reason in
 /// `crates/amblicit-syntax/tests/effect_bound_helpers.rs` (2,741 - 2,674).
 #[test]
 fn a_failing_require_charges_its_reason_payload_at_the_compiler_bound() {
