@@ -4207,7 +4207,14 @@ impl<'a> TypeChecker<'a> {
             ty: binder_type,
         };
         let value = self.check_obstruction_target(&arm.target)?;
-        Some((arm.failure.clone(), CoreObstructionArm { binder, value }))
+        Some((
+            arm.failure.clone(),
+            CoreObstructionArm {
+                binder,
+                value,
+                payload: BTreeMap::new(),
+            },
+        ))
     }
 
     fn check_obstruction_target(&mut self, target: &ObstructionTarget) -> Option<CoreExpr> {

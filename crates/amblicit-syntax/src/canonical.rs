@@ -1584,10 +1584,22 @@ fn core_obstruction_reason_value(
 }
 
 fn core_obstruction_arm_value(arm: &CoreObstructionArm) -> Result<CanonicalValue, CanonicalError> {
-    Ok(map([
+    let mut fields = vec![
         ("binder", local_ref_value(&arm.binder)),
         ("value", core_expr_value(&arm.value)?),
-    ]))
+    ];
+    // A bare coordinate's arm keeps its two-key encoding (flyingrobots/amblicit#448).
+    if !arm.payload.is_empty() {
+        fields.push((
+            "payload",
+            string_map_results(
+                arm.payload
+                    .iter()
+                    .map(|(name, expr)| Ok((name.as_str(), core_expr_value(expr)?))),
+            )?,
+        ));
+    }
+    Ok(map(fields))
 }
 
 fn core_expr_value(expr: &CoreExpr) -> Result<CanonicalValue, CanonicalError> {
