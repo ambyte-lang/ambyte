@@ -8,6 +8,14 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
+  its artifact contract and conformance plan, and the standalone
+  `amblicit-collections-model` crate, an executable bounded reference model with
+  fixtures, generated traces and retained counterexamples. The contract records
+  the rulings the collection issues #291–#296 build on, and names its
+  identifiers `ambyte.collections/v1` and `ambyte.collections.artifact/v1`.
+  No compiler or provider capability changes (#290).
+
 - Changed: the draft language reference defines a span as whole bytes.
   `range` takes bit offsets and returns `none` unless both are multiples of
   8, so `len`, `wordAt`, `take`, `viewAs` and the other byte operations are

@@ -1,7 +1,7 @@
 # Collections reference contract v1
 
 Status: **draft contract with an executable reference model** for
-[issue #290](https://github.com/flyingrobots/amblicit/issues/290). The executable
+[issue #290](https://github.com/ambyte-lang/ambyte/issues/290). The executable
 model currently checks capacity, duplicate exclusive mutations, snapshot
 slot/range observations, ownership, operation work/scan limits, nested evaluation,
 typed immutable ensures, and structured failure subjects/precedence. Independent
@@ -19,8 +19,8 @@ candidates. The reference model is a deterministic Rust workspace crate,
 with no dependency from the production compiler or provider. It is an oracle
 for this bounded contract, not a replacement execution engine.
 
-The design input is *Edict collections v2: places, payloads and witnessed
-optics* (2026-10-22), SHA-256
+The design input is the collections v2 note (*places, payloads and witnessed
+optics*, 2026-10-22), SHA-256
 `fbc898f3237264f25fad1132aee7b05b9c23403cf72a7b64d5cdcb5f3b5aac28`.
 This page and its conformance plan retain the required semantics without
 requiring access to the original document.
@@ -44,7 +44,7 @@ requiring access to the original document.
    cannot catch a candidate-wide capacity failure. A stable logical subject
    identifies the offending place, collection, or content obligation; source
    adapters may attach a location without changing that attribution.
-4. **Versioned semantic capability.** `amblicit.collections/v1` names this
+4. **Versioned semantic capability.** `ambyte.collections/v1` names this
    bounded semantic contract. The [artifact contract](collections-wire-v1.md)
    fixes description, reading, candidate, and outcome records using existing
    canonical encoding. The pure reference negotiator checks exact version,
@@ -54,6 +54,73 @@ requiring access to the original document.
    candidate artifact binds its version, basis, complete support, declared
    limits, ordered requests, and normalized candidate. Model values are not
    provider packages.
+
+## Rulings for the downstream issues
+
+These are owner-delegated rulings made on 2026-12-05 while the council was
+unavailable. Each one is marked **codex re-review queued**; a later council
+review may reopen it. Each names the child issue that depends on it.
+
+**R1. Lawpack meanings over neutral Core machinery** (codex re-review queued).
+Decision 1 above is binding for #292–#296: no new Core node kinds for
+membership, ownership or content. Rationale: Core already has bounded
+observation, candidates and costs; putting collection law in a versioned
+lawpack keeps Core small and lets Echo admit the profile as one capability.
+Rejected: collection primitives in Core (every target would have to implement
+them, and changing them would change Core's version); an unversioned library
+convention (no capability to refuse).
+
+**R2. New wire identifiers use the name Ambyte** (codex re-review queued).
+The artifact version is `ambyte.collections.artifact/v1` and the semantic
+contract is `ambyte.collections/v1`. Existing identifiers such as
+`edict.canonical-cbor/v1` are cited as they are until the planned identifier
+rename. Rationale: nothing has published these two identifiers, so minting
+them under a name that is already scheduled for retirement would only add a
+migration. Rejected: the old prefix for consistency with neighbouring
+identifiers (adds a future digest change for no gain).
+
+**R3. One candidate is one Echo admission** (codex re-review queued). Echo
+(echo#948–#951) admits a whole normalized candidate in one tick or refuses it
+with no application-state change. Rationale: capacity, owner survival and
+content closure are properties of the whole candidate, so partial admission
+cannot be checked. Rejected: per-request admission with rollback (exposes
+intermediate states and makes failure attribution order-dependent).
+
+**R4. Equal ensures are coalesced by Ambyte before emission** (codex
+re-review queued). The contract coalesces equal immutable ensures during
+normalization and keeps their work charges. Echo keeps rejecting a duplicate
+ensure inside one emission (rope decision Q6, 2026-12-03). So lowering (#291,
+#295) must emit each normalized content obligation once; a duplicate in the
+emitted stream is a lowering defect, not a valid candidate. Rationale: both
+rules hold at once, and Echo's check stays a cheap integrity guard. Rejected:
+relaxing Echo's rejection (hides lowering bugs); refusing equal ensures in the
+contract (forces authors to deduplicate shared subtrees by hand).
+
+**R5. Symbolic content IDs in the model; identity owned by #291** (codex
+re-review queued). The model's `ContentId` values are fixtures, not digests.
+#291 defines semantic value identity and its relation to Echo
+`ContentAddressV1`; #260 owns the production identity law. Rationale: the
+collection laws do not depend on the digest function. Rejected: computing
+`ContentAddressV1` in the model (couples the oracle to one target's storage).
+
+**R6. v1 forbids a new owner plus its child in one candidate** (codex
+re-review queued). Adding a member requires its owner in the basis.
+Rationale: it keeps owner-survival a basis check and matches Echo's per-tick
+admission. A rope edit that splits a node creates new immutable content
+(ensures), not new mutable owners, so the rope path (jim-editor#390) does not
+need it. Rejected: same-candidate owner creation (needs candidate-internal
+ordering, deferred to a later version).
+
+**R7. Coverage gate for this issue** (codex re-review queued). The new crate
+must meet the 90% line target (it measures 98.36%). The workspace-wide
+shortfall (86.82%) predates this change, and the 89 existing files are
+unchanged; it is not a gate for #290. Rejected: blocking the contract on
+unrelated legacy coverage.
+
+**R8. Canonical owners** (codex re-review queued). This page owns the
+semantics; [the artifact contract](collections-wire-v1.md) owns the wire
+shape; the [conformance plan](../topics/collections-model/test-plan.md) owns
+the cases. Child issues cite these files, not the private design note.
 
 ## Identity and state
 
@@ -87,7 +154,7 @@ Immutable semantic content identity, target storage identity, and root/path
 occurrence identity remain separate. The model may use frozen symbolic
 content identities to exercise closure and immutability; such evidence does
 not establish a digest algorithm or Echo's `ContentAddressV1` law, owned by
-[issue #260](https://github.com/flyingrobots/amblicit/issues/260).
+[issue #260](https://github.com/ambyte-lang/ambyte/issues/260).
 
 ## Observation and proposed changes
 

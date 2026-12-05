@@ -90,7 +90,7 @@ both measurements are retained losslessly outside Git.
 
 The whole workspace also passes `cargo +1.96.0 test --workspace --all-features
 --release --locked`, including doctests. Exact-checkpoint
-[CI run 42561511241](https://github.com/flyingrobots/amblicit/actions/runs/42561511241)
+[CI run 42561511241](https://github.com/ambyte-lang/ambyte/actions/runs/42561511241)
 passes both pinned `cargo-deny` checks: the root workspace and the provider guest
 workspace. These checks do not replace acceptance or independent review.
 

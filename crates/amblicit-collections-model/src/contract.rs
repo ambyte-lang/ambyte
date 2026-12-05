@@ -13,8 +13,8 @@
 //! # fn main() -> Result<(), amblicit_collections_model::contract::ContractError> {
 //! let digest = [7; 32];
 //! let required = RawContract {
-//!     api_version: "amblicit.collections.artifact/v1",
-//!     semantics_id: "amblicit.collections/v1",
+//!     api_version: "ambyte.collections.artifact/v1",
+//!     semantics_id: "ambyte.collections/v1",
 //!     semantics_digest: &digest,
 //!     features: &["slot"],
 //! };
@@ -168,10 +168,10 @@ impl ContractSide {
 
 impl RawContract<'_> {
     fn check(self, side: ContractSide) -> Result<CheckedContract, ContractError> {
-        if self.api_version != "amblicit.collections.artifact/v1" {
+        if self.api_version != "ambyte.collections.artifact/v1" {
             return Err(side.failure(ContractErrorKind::UnsupportedVersion));
         }
-        if self.semantics_id != "amblicit.collections/v1" {
+        if self.semantics_id != "ambyte.collections/v1" {
             return Err(side.failure(ContractErrorKind::UnknownSemantics));
         }
         let digest = self.semantics_digest.try_into().map_err(|_| {

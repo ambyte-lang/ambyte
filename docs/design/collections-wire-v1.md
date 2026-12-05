@@ -1,11 +1,11 @@
 # Collections artifact contract v1
 
 This reference fixes the artifact shapes and compatibility rules required by
-[collections issue #290](https://github.com/flyingrobots/amblicit/issues/290).
+[collections issue #290](https://github.com/ambyte-lang/ambyte/issues/290).
 It accompanies the [semantic contract](collections-reference-v1.md). The
 reference header checker implements metadata agreement in this checkpoint. Production source
 lowering, canonical schema integration, byte decoding, and provider admission
-belong to [#293](https://github.com/flyingrobots/amblicit/issues/293) and its Echo
+belong to [#293](https://github.com/ambyte-lang/ambyte/issues/293) and its Echo
 consumer issues. No current target advertises this contract.
 
 ## Envelope and identity
@@ -14,8 +14,8 @@ Every collection artifact is one canonical value map with these fields:
 
 | Field | Required value |
 | --- | --- |
-| `apiVersion` | Exact text `amblicit.collections.artifact/v1` |
-| `semantics` | `{id: "amblicit.collections/v1", digest: ["sha256", bytes32]}` |
+| `apiVersion` | Exact text `ambyte.collections.artifact/v1` |
+| `semantics` | `{id: "ambyte.collections/v1", digest: ["sha256", bytes32]}` |
 | `features` | A sorted, unique text array drawn from `content`, `slot`, `traversal` |
 | `kind` | Exactly `description`, `reading`, `candidate`, or `outcome` |
 | `body` | The corresponding closed record defined below |
@@ -36,7 +36,7 @@ There is no second transport prefix: the decoded `apiVersion` is the format
 discriminator. The enclosing package authenticates its byte length and digest.
 
 The artifact identity is SHA-256 over canonical CBOR for
-`["edict.digest/v1", "amblicit.collections.artifact/v1", artifact]`, using the
+`["edict.digest/v1", "ambyte.collections.artifact/v1", artifact]`, using the
 existing artifact digest function. `kind`, semantic resource digest, all
 features, and the complete body contribute. Descriptions, readings, candidates,
 and outcomes cannot alias by dropping their discriminator. A digest establishes

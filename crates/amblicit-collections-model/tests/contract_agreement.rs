@@ -5,8 +5,8 @@ use amblicit_collections_model::contract::{
     negotiate_contract, ContractError, ContractErrorKind, ContractSide, Feature, RawContract,
 };
 
-const VERSION: &str = "amblicit.collections.artifact/v1";
-const SEMANTICS: &str = "amblicit.collections/v1";
+const VERSION: &str = "ambyte.collections.artifact/v1";
+const SEMANTICS: &str = "ambyte.collections/v1";
 const DIGEST: [u8; 32] = [7; 32];
 
 fn header<'a>(features: &'a [&'a str]) -> RawContract<'a> {
@@ -64,7 +64,7 @@ fn traversal_agreement_keeps_its_slot_prerequisite() {
 #[test]
 fn matching_unknown_versions_are_still_unsupported() {
     let unsupported = RawContract {
-        api_version: "amblicit.collections.artifact/v2",
+        api_version: "ambyte.collections.artifact/v2",
         ..header(&[])
     };
     refusal(
@@ -80,7 +80,7 @@ fn unsupported_offer_version_refuses() {
     refusal(
         header(&[]),
         RawContract {
-            api_version: "amblicit.collections.artifact/v2",
+            api_version: "ambyte.collections.artifact/v2",
             ..header(&[])
         },
         ContractSide::Offer,
@@ -122,7 +122,7 @@ fn unknown_offered_semantics_refuse() {
     refusal(
         header(&[]),
         RawContract {
-            semantics_id: "amblicit.collections/v2",
+            semantics_id: "ambyte.collections/v2",
             ..header(&[])
         },
         ContractSide::Offer,
