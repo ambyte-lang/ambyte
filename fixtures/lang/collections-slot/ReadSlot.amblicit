@@ -1,0 +1,18 @@
+package consumer.inventory@1;
+use lawpack ambyte.collections@1 digest "sha256:c73dd8eb5ce053453ed1b3ca9d32762450945819292f2acbd567e908c1a08816" as coll;
+type Input = { anchor: Bytes<exact=32>, shelf: coll.Owner, key: Bytes<max=32>, fallback: Bytes<max=256> };
+intent peek(input: Input) returns coll.Payload
+  profile coll.slotOperation
+  basis input.anchor
+  budget <= coll.budget
+{
+  let slot: coll.Place = { owner: input.shelf, field: "items", key: input.key };
+  let read: coll.Reading = coll.get(slot)
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      unavailable(place) => coll.Unavailable,
+      incomplete(place) => coll.Incomplete,
+    };
+  let value: Option<coll.Payload> = read.value;
+  return if isSome(value) then unwrap(value) else input.fallback;
+}

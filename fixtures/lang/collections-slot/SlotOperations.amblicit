@@ -1,0 +1,53 @@
+package consumer.inventory@1;
+use lawpack ambyte.collections@1 digest "sha256:c73dd8eb5ce053453ed1b3ca9d32762450945819292f2acbd567e908c1a08816" as coll;
+type Input = { anchor: Bytes<exact=32>, shelf: coll.Owner, fresh: Bytes<max=32>, kept: Bytes<max=32>, gone: Bytes<max=32>, payload: Bytes<max=256> };
+intent restock(input: Input) returns coll.Done
+  profile coll.slotOperation
+  basis input.anchor
+  budget <= coll.budget
+{
+  let freshSlot: coll.Place = { owner: input.shelf, field: "items", key: input.fresh };
+  let keptSlot: coll.Place = { owner: input.shelf, field: "items", key: input.kept };
+  let goneSlot: coll.Place = { owner: input.shelf, field: "items", key: input.gone };
+  let freshRead: coll.Reading = coll.get(freshSlot)
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      unavailable(place) => coll.Unavailable,
+      incomplete(place) => coll.Incomplete,
+    };
+  let keptRead: coll.Reading = coll.get(keptSlot)
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      unavailable(place) => coll.Unavailable,
+      incomplete(place) => coll.Incomplete,
+    };
+  let goneRead: coll.Reading = coll.get(goneSlot)
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      unavailable(place) => coll.Unavailable,
+      incomplete(place) => coll.Incomplete,
+    };
+  let added: coll.Done = coll.add({ place: freshSlot, seen: freshRead.seen, value: input.payload })
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      alreadyPresent(place) => coll.AlreadyPresent,
+    };
+  let replaced: coll.Done = coll.replace({ place: keptSlot, seen: keptRead.seen, value: input.payload })
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      notFound(place) => coll.NotFound,
+    };
+  let removed: coll.Done = coll.remove({ place: goneSlot, seen: goneRead.seen })
+    else {
+      ownerMissing(place) => coll.OwnerUnavailable,
+      notFound(place) => coll.NotFound,
+      notEmpty(place) => coll.NotEmpty,
+    };
+  let settled: coll.Done = coll.commit({})
+    else {
+      capacity(done) => coll.Capacity,
+      ownerSurvival(done) => coll.OwnerSurvival,
+      duplicateMutation(done) => coll.DuplicateMutation,
+    };
+  return settled;
+}
