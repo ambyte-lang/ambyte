@@ -51,6 +51,23 @@ The short documentation rule is reader-task first:
 Pull request bodies for issue work must include GitHub auto-close text such as
 `Closes #123` for every issue the PR is intended to close.
 
+## Changelog
+
+Pull requests do not edit `CHANGELOG.md`. Describe the user-visible change in
+the PR description's `## Changelog` section instead, as one or more paragraphs
+or a Markdown list. For a change with no user-visible effect, write
+`none: <reason>`, for example `none: CI configuration only`.
+
+The `PR Changelog` CI check fails when the section is missing or empty, or when
+the PR edits `CHANGELOG.md`. Only release-prep branches (`release/*`) may edit
+`CHANGELOG.md`: the [release runbook](docs/topics/release-process/runbook.md)
+runs `scripts/changelog_sections.py` to write the release section from the
+`## Changelog` sections of the PRs merged since the previous tag.
+
+Transition: pull requests opened before 2026-12-06 00:00 UTC keep their existing
+`CHANGELOG.md` edits and are not rewritten. The existing Unreleased entries stay
+until the next release folds them into its section.
+
 The local verification gate is:
 
 ```text
