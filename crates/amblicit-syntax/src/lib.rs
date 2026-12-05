@@ -74,6 +74,7 @@ pub mod ast;
 pub mod authority_facts;
 pub mod canonical;
 pub mod collections_artifact;
+pub mod collections_capability;
 pub mod compiler;
 pub mod contract_bundle;
 pub mod core_ir;

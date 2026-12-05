@@ -8,9 +8,10 @@ reference header checker implements metadata agreement. The compiler's
 the `slot` feature's artifacts
 ([#494](https://github.com/ambyte-lang/ambyte/issues/494)); its schema is
 [`ambyte-collections-artifact.cddl`](../abi/ambyte-collections-artifact.cddl).
-Target capability admission ([#495](https://github.com/ambyte-lang/ambyte/issues/495)),
-source lowering ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
-provider admission (Echo) are still to come. No current target advertises
+`amblicit_syntax::collections_capability` admits a package's artifacts
+against a target's capability offer
+([#495](https://github.com/ambyte-lang/ambyte/issues/495)). Source lowering ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
+and provider admission (Echo) are still to come. No current target advertises
 this contract.
 
 ## Envelope and identity
@@ -260,3 +261,19 @@ traversal or content body form, with `unsupportedFeature`.
 
 **W4. Owner-path and field text compare by canonical encoded bytes,** like the
 typed components, so one rule orders every component.
+
+**W5. The capability offer is a separate trusted resource.** A target declares
+`ambyte.collections/v1` with an offer header (artifact version, semantic
+coordinate and digest, offered features). The consumer supplies it from a
+digest-locked target resource it already trusts, as it does for the intrinsic
+catalog. The offer is not a field of the `edict.target-profile/v1` manifest,
+which stays unchanged. A target with no offer supports no feature, so every
+current target refuses a slot-using package with `unsupportedFeature`.
+Admission checks the requirement header, then that every artifact is valid
+and binds the requirement's semantic digest, then that the requirement equals
+the features the artifacts use (`UndeclaredFeature`, `OverdeclaredFeature`),
+then the offer. Only an admitted package can emit bytes. Rationale: it keeps
+the manifest ABI and its goldens stable while no target offers collections,
+and mirrors how intrinsics are admitted. Rejected: a new manifest field (a v1
+manifest ABI change and golden churn for a capability nothing ships yet).
+(Owner-delegated, 2026-12-05, **codex re-review queued**.)

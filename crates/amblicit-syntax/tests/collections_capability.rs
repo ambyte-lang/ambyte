@@ -4,7 +4,11 @@
 //! package's declared requirement equals the features its artifacts use and
 //! the target offers them. Nothing is emitted before admission.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, reason = "test code fails loudly")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test code fails loudly"
+)]
 
 use amblicit_syntax::canonical::CanonicalValue;
 use amblicit_syntax::collections_artifact::{
@@ -118,8 +122,8 @@ fn refusal(
     artifacts: &[CollectionsArtifact],
     offer: Option<&CollectionsContractHeader>,
 ) -> (Option<ContractSide>, K) {
-    let failure = admit_collections_package(requirement, artifacts, offer)
-        .expect_err("package must refuse");
+    let failure =
+        admit_collections_package(requirement, artifacts, offer).expect_err("package must refuse");
     (failure.side(), failure.kind())
 }
 
@@ -154,8 +158,9 @@ fn a_target_offering_slot_admits_and_only_then_emits_bytes() {
 #[test]
 fn a_target_may_offer_more_known_features_than_the_package_uses() {
     let offer = header(&["content", "slot", "traversal"]);
-    admit_collections_package(&header(&["slot"]), &[slot_candidate()], Some(&offer))
+    let admitted = admit_collections_package(&header(&["slot"]), &[slot_candidate()], Some(&offer))
         .expect("superset offer admits");
+    assert_eq!(admitted.features(), &[CollectionsFeature::Slot]);
 }
 
 #[test]
@@ -188,7 +193,10 @@ fn unknown_versions_refuse_even_when_both_sides_agree() {
 #[test]
 fn malformed_headers_use_their_contract_codes_requirement_first() {
     let cases: [(&[&str], K); 4] = [
-        (&["content", "slot", "slot", "traversal"], K::TooManyFeatures),
+        (
+            &["content", "slot", "slot", "traversal"],
+            K::TooManyFeatures,
+        ),
         (&["slot", "zz"], K::UnknownFeature),
         (&["slot", "content"], K::NonCanonicalFeatures),
         (&["traversal"], K::TraversalNeedsSlot),
@@ -228,7 +236,11 @@ fn feature_use_is_derived_from_the_artifacts_not_the_declaration() {
     );
     // Declaring a feature nothing uses is also refused: requirement equals use.
     assert_eq!(
-        refusal(&header(&["slot"]), &[description()], Some(&header(&["slot"]))),
+        refusal(
+            &header(&["slot"]),
+            &[description()],
+            Some(&header(&["slot"]))
+        ),
         (None, K::OverdeclaredFeature)
     );
 }

@@ -106,3 +106,12 @@ outcome = {
   status: { kind: "admitted", receipt: typed-value } / { kind: "refused", failure: failure },
   workUsed: uint,
 }
+
+; A package requirement or a target capability offer
+; (amblicit_syntax::collections_capability). Not an artifact: it has no kind
+; or body. Feature order and the traversal-needs-slot rule are checked in code.
+collections-contract-header = {
+  apiVersion: "ambyte.collections.artifact/v1",
+  semantics: { id: "ambyte.collections/v1", digest: sha256-digest },
+  features: [* ("content" / "slot" / "traversal")],
+}
