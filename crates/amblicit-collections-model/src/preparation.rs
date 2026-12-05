@@ -1,5 +1,6 @@
 //! This module owns fixed-basis request evaluation and candidate normalization.
 
+use crate::fault;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
@@ -119,7 +120,9 @@ impl Candidate {
         predicate: Predicate,
     ) -> Result<(), Failure> {
         self.observe_owner(basis, collection, OwnerRequirement::Present)?;
-        self.observe(basis, Support::Range(collection.clone()))?;
+        if !fault(calibration_fault!(OmitRangeSupport)) {
+            self.observe(basis, Support::Range(collection.clone()))?;
+        }
         let start = Place {
             collection: collection.clone(),
             key: 0,

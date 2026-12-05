@@ -1,5 +1,6 @@
 //! Prepare both namespaces before publishing any application-state change.
 
+use crate::fault;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
@@ -148,6 +149,7 @@ fn validate_members(
             .collection
             .owner_place()
             .is_some_and(|owner| !entries.contains_key(&owner))
+            && !fault(calibration_fault!(OmitOwnerSurvival))
         {
             return Err(meter
                 .failure(FailureKind::OwnerSurvival)
@@ -158,7 +160,11 @@ fn validate_members(
             .checked_add(1)
             .ok_or_else(|| meter.failure(FailureKind::ModelBound))?;
     }
-    if let Some((collection, _)) = counts.into_iter().find(|(_, count)| *count > capacity) {
+    if let Some((collection, _)) = counts
+        .into_iter()
+        .find(|(_, count)| *count > capacity)
+        .filter(|_| !fault(calibration_fault!(OmitCapacity)))
+    {
         return Err(meter
             .failure(FailureKind::Capacity)
             .at(FailureSubject::Collection(collection.clone())));

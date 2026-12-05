@@ -60,8 +60,35 @@
 
 use std::collections::BTreeMap;
 
+/// Names a calibration fault; compiles to `()` without the feature.
+#[cfg(feature = "calibration")]
+macro_rules! calibration_fault {
+    ($name:ident) => {
+        crate::calibration::Fault::$name
+    };
+}
+#[cfg(not(feature = "calibration"))]
+macro_rules! calibration_fault {
+    ($name:ident) => {
+        ()
+    };
+}
+
+#[cfg(feature = "calibration")]
+fn fault(fault: calibration::Fault) -> bool {
+    calibration::active(fault)
+}
+#[cfg(not(feature = "calibration"))]
+#[inline]
+const fn fault((): ()) -> bool {
+    false
+}
+
 mod admission;
 mod bounds;
+#[cfg(feature = "calibration")]
+pub mod calibration;
+
 mod content;
 mod content_closure;
 pub mod contract;

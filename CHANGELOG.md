@@ -14,7 +14,9 @@ versions still track specification maturity rather than a released product.
   fixtures, generated traces and retained counterexamples. The contract records
   the rulings the collection issues #291–#296 build on, and names its
   identifiers `ambyte.collections/v1` and `ambyte.collections.artifact/v1`.
-  No compiler or provider capability changes (#290).
+  A test-only `calibration` feature shows the corpus catches omitted capacity,
+  empty-range-support and owner-survival guards. No compiler or provider
+  capability changes (#290).
 
 - Changed: the draft language reference defines a span as whole bytes.
   `range` takes bit offsets and returns `none` unless both are multiples of

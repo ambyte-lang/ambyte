@@ -1,15 +1,15 @@
 # Collections reference contract v1
 
-Status: **draft contract with an executable reference model** for
+Status: **contract with an executable reference model** for
 [issue #290](https://github.com/ambyte-lang/ambyte/issues/290). The executable
-model currently checks capacity, duplicate exclusive mutations, snapshot
-slot/range observations, ownership, operation work/scan limits, nested evaluation,
-typed immutable ensures, and structured failure subjects/precedence. Independent
-fixtures and bounded generated traces exercise these laws; three reduced
-counterexamples detect omitted capacity, empty-range support, and owner-survival
-checks. Acceptance still requires the remaining validation and independent review.
-This document does not add a compiler capability or claim that an Echo provider
-accepts collections.
+model checks capacity, duplicate exclusive mutations, snapshot slot/range
+observations, ownership, operation work/scan limits, nested evaluation, typed
+immutable ensures, and structured failure subjects/precedence. Independent
+fixtures and bounded generated traces exercise these laws. Three retained
+counterexamples fail when the `calibration` feature disables the capacity,
+empty-range-support or owner-survival guard (`tests/calibration.rs`, run by
+`--all-features`). This document does not add a compiler capability or claim
+that an Echo provider accepts collections.
 
 ## Purpose and boundary
 
@@ -74,10 +74,13 @@ convention (no capability to refuse).
 The artifact version is `ambyte.collections.artifact/v1` and the semantic
 contract is `ambyte.collections/v1`. Existing identifiers such as
 `edict.canonical-cbor/v1` are cited as they are until the planned identifier
-rename. Rationale: nothing has published these two identifiers, so minting
-them under a name that is already scheduled for retirement would only add a
-migration. Rejected: the old prefix for consistency with neighbouring
-identifiers (adds a future digest change for no gain).
+rename. Rationale: nothing has published these two identifiers, so naming them now
+avoids renaming them later. This does not make collections artifacts stable
+across the planned identifier rename: the artifact digest input starts with
+`edict.digest/v1` and uses `edict.canonical-cbor/v1`, so every collections
+artifact digest changes when those are renamed. That migration is accepted;
+before it, no collections artifact is published. Rejected: the old prefix for
+consistency with neighbouring identifiers (one more identifier to rename).
 
 **R3. One candidate is one Echo admission** (codex re-review queued). Echo
 (echo#948–#951) admits a whole normalized candidate in one tick or refuses it
@@ -89,7 +92,11 @@ intermediate states and makes failure attribution order-dependent).
 **R4. Equal ensures are coalesced by Ambyte before emission** (codex
 re-review queued). The contract coalesces equal immutable ensures during
 normalization and keeps their work charges. Echo keeps rejecting a duplicate
-ensure inside one emission (rope decision Q6, 2026-12-03). So lowering (#291,
+ensure inside one emission: Echo's "one effect per slot" rule refuses two
+identical `EnsureNode` effects on one target with `DuplicateEffectTarget`
+(Echo `docs/architecture/authored-operation-effects.md`, row W2, test
+`duplicate_effect_targets_refuse_and_are_never_deduplicated`). The rope work
+chose on 2026-12-03 to keep that rule. So lowering (#291,
 #295) must emit each normalized content obligation once; a duplicate in the
 emitted stream is a lowering defect, not a valid candidate. Rationale: both
 rules hold at once, and Echo's check stays a cheap integrity guard. Rejected:
@@ -121,6 +128,10 @@ unrelated legacy coverage.
 semantics; [the artifact contract](collections-wire-v1.md) owns the wire
 shape; the [conformance plan](../topics/collections-model/test-plan.md) owns
 the cases. Child issues cite these files, not the private design note.
+The corpus is written against the model's Rust API. echo#950 runs it against
+Echo by porting each conformance row (initial state, requests, expected
+outcome, support and resulting state) to Echo fixtures through the compiled
+profile; the row identifiers stay the same so results map one to one.
 
 ## Identity and state
 
