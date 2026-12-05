@@ -14,6 +14,10 @@ versions still track specification maturity rather than a released product.
   `obstructionFailures` is not the array of its four obstruction arms, and an
   artifact binding that takes a generated parameter or predicate name
   (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
+- Fixed: the effect bound keeps the successful arm's shape across a
+  terminal `fail` arm, so `(if flag then q else fail Stop).nodeId` in a
+  templated-effect intent lowers with a bound instead of being refused as
+  unsized (#472).
 - Fixed: the oracle holds its profile boundaries. The typed-atom profile
   refuses a record nested in a list constant or in an invocation argument; the
   effect profile fails an ordering of `Bytes` or addresses as `OperandType`, as
