@@ -267,8 +267,9 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
     /// each refers only to earlier instances, so one pass in index order settles a chain completely.
     ///
     /// A settled handle keeps a flat binding to whatever produced the round's result: the producing
-    /// instance, or the handle holding the fold's initial value. It never copies the value, so a fold that
-    /// keeps returning one large value retains it once, and resolving any handle takes at most two steps.
+    /// instance, or the handle holding the fold's initial value, so a fold that returns its accumulator
+    /// retains its initial value once, and resolving any handle takes at most two steps. A result that is a
+    /// captured value is kept as that value, one copy per round (issue #489).
     fn settle_handles(&mut self) {
         for i in 0..self.insts.len() {
             let Some(x) = self.insts.get(i) else {
