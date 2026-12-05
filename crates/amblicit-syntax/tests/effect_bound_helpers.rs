@@ -299,3 +299,45 @@ fn an_attempt_failure_payload_is_priced() {
         (bare + 26, echo_link_declaration())
     );
 }
+
+/// `link` with a helper `pick` that projects `.nodeId` from `if flag then q else <alt>`, called once.
+/// When `alt` is `fail Stop`, the helper declares `Stop` and the call maps it to `fx.SourceMissing`.
+fn with_projected_branch(alt: &str) -> TargetLoweringReport {
+    let fails = alt.starts_with("fail");
+    let (declared, signature, handled) = if fails {
+        ("failure Stop;\n", " fails Stop", " else fx.SourceMissing")
+    } else {
+        ("", "", "")
+    };
+    lower(|source| {
+        let source = replace(
+            &source,
+            "intent link(",
+            &format!("{declared}fn pick(flag: Bool, q: fx.EdgeQuery) -> Bytes<exact=32>{signature} {{\n  return (if flag then q else {alt}).nodeId;\n}}\nintent link("),
+        );
+        replace(
+            &source,
+            "  return observed;",
+            &format!("  let picked: Bytes<exact=32> = pick(true, input.read){handled};\n  return observed;"),
+        )
+    })
+}
+
+/// A terminal `fail` arm never returns a value, so joining it with a bounded record keeps the record's
+/// shape and the projection `.nodeId` stays bounded (ambyte-lang/ambyte#472). Before, the join
+/// flattened the record to a leaf and lowering refused `.nodeId` as unsized.
+///
+/// The bound covers both arms. Against the variant with `q` on both sides, the failing variant adds:
+/// - the costlier arm, `fail Stop`, one event 5 + 0 = 5 instead of the local `q` (0);
+/// - the attempt's guard on the call's outcome, 5 + 1 = 6 (`fx.SourceMissing` has no payload).
+///
+/// 5 + 6 = 11. The success path is the all-record variant's path, so the bound covers it too.
+#[test]
+fn a_terminal_failure_arm_keeps_the_record_shape() {
+    let (records, keys) = profile(&with_projected_branch("q"));
+    assert_eq!(keys, echo_link_declaration());
+    let (failing, keys) = profile(&with_projected_branch("fail Stop"));
+    assert_eq!(keys, echo_link_declaration());
+    assert!(failing >= records, "{failing} < {records}");
+    assert_eq!(failing - records, 11);
+}
