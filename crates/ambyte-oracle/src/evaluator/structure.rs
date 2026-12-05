@@ -118,8 +118,32 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 });
                 let entry = core.insts.len().saturating_sub(1);
                 let r = core.instantiate(body, e, path, &it, &[entry])?;
-                prev = Some(r.clone());
-                results.push(r);
+                if fold.is_some() {
+                    // A fold round's result is wrapped in the gates of every round before it. The next round
+                    // refers to it through a free handle that resolves it once, instead of a copy of the whole
+                    // chain (issue #468). The handle is blocked when the result has no value, so a later round
+                    // is still not entered.
+                    core.insts.push(Inst {
+                        step,
+                        id: Identity {
+                            path: path.to_vec(),
+                            site: step.site,
+                            iters: it,
+                        },
+                        inputs: Vec::new(),
+                        guards: Vec::new(),
+                        env: Env::new(),
+                        state: State::Pending,
+                        join: Some(Join {
+                            results: vec![r],
+                            collect: false,
+                        }),
+                        round: false,
+                    });
+                    prev = Some(Binding::Inst(core.insts.len().saturating_sub(1)));
+                } else {
+                    results.push(r);
+                }
             }
             match fold {
                 Some(_) => Ok((prev.into_iter().collect(), false)),
@@ -205,4 +229,95 @@ pub(super) fn lookup(env: &Env, name: &str) -> Result<Binding, Violation> {
     env.get(name)
         .cloned()
         .ok_or_else(|| Violation::MalformedPlan(format!("unbound name {name}")))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Issue ambyte-lang/ambyte#468: a fold's rounds refer to the previous round's result through a stable
+    //! handle, so the bindings the evaluator retains grow linearly with the number of rounds.
+
+    use super::super::{Binding, Core, Env};
+    use crate::harness::{MemoryBasis, MemoryIntrinsics};
+    use crate::ir::{Fold, Op, Value};
+    use crate::ports::BasisId;
+    use crate::profile::Profile;
+    use crate::schedule::Standard;
+    use crate::tariff::Tariff;
+    use crate::tests::{n, region, step};
+
+    /// The stated memory budget: binding nodes retained per fold round. Each round holds an entry, a handle
+    /// and a gated result of two or three nodes, so a constant of 8 leaves room without admitting growth.
+    const NODES_PER_ROUND: usize = 8;
+
+    fn nodes(b: &Binding) -> usize {
+        match b {
+            Binding::Inst(_) | Binding::Bound(_) => 1,
+            Binding::Gated(inner, _) => 1 + nodes(inner),
+        }
+    }
+
+    /// Run `zero = 7; r = fold rounds from zero { acc }` and return its result and the retained nodes.
+    fn identity_fold(rounds: u32) -> (Option<Value>, usize) {
+        let lp = Op::Loop {
+            rounds,
+            index: n("i"),
+            body: region(Vec::new(), Some("acc")),
+            fold: Some(Fold {
+                acc: n("acc"),
+                init: n("zero"),
+            }),
+        };
+        let body = region(
+            vec![step(1, "zero", Op::Const(Value::U64(7))), step(2, "r", lp)],
+            Some("r"),
+        );
+        let basis = MemoryBasis::new(BasisId(1), std::collections::BTreeMap::new());
+        let tariff = Tariff::oracle_v1();
+        let mut core = Core {
+            profile: Profile::First,
+            basis: &basis,
+            intrinsics: &MemoryIntrinsics,
+            tariff: &tariff,
+            insts: Vec::new(),
+            charge: 0,
+            failures: Vec::new(),
+            reads: Vec::new(),
+            proposal: Vec::new(),
+        };
+        let value = match core.run(&body, Env::new(), &mut Standard::Source, u64::MAX) {
+            Ok(crate::observation::Outcome::Value(v)) => Some(v),
+            _ => None,
+        };
+        let retained = core
+            .insts
+            .iter()
+            .flat_map(|x| {
+                x.inputs
+                    .iter()
+                    .chain(x.env.values())
+                    .chain(x.join.iter().flat_map(|j| j.results.iter()))
+            })
+            .map(nodes)
+            .sum();
+        (value, retained)
+    }
+
+    #[test]
+    fn identity_fold_retains_bindings_linear_in_rounds() {
+        // The smaller size fails first when retention is quadratic, before the larger one is built.
+        for rounds in [1_000_u32, 10_000] {
+            let (value, retained) = identity_fold(rounds);
+            assert_eq!(value, Some(Value::U64(7)), "{rounds} rounds keep the initial value");
+            let budget = NODES_PER_ROUND * rounds as usize;
+            assert!(
+                retained <= budget,
+                "{rounds} rounds retain {retained} binding nodes, over the budget of {budget}"
+            );
+        }
+    }
+
+    #[test]
+    fn zero_round_fold_keeps_the_initial_value() {
+        assert_eq!(identity_fold(0).0, Some(Value::U64(7)));
+    }
 }

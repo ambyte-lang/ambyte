@@ -8,6 +8,11 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the reference oracle no longer copies a fold's whole chain of
+  earlier round results into each round. Each round refers to the previous
+  round's result through a free handle, so a 10,000-round fold retains
+  bindings linear in its rounds instead of about 50 million gate layers.
+  Charges, outcomes and witnesses are unchanged (#468).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
