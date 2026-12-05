@@ -1,4 +1,4 @@
-# Edict Specifications
+# Ambyte Specifications
 
 The current specification set is:
 
@@ -13,6 +13,39 @@ The current specification set is:
   adapter composition work.
 - [Amblicit Name Decision](./design/amblicit-name.md): the rename from Edict to
   Amblicit, its stages, and the current and planned names.
+- [Ambyte Name Decision](./design/ambyte-name.md): the name is Ambyte, for the
+  language, the compiler and everything else; the rename stages are planned
+  and none has landed.
+- [Ambyte Language Design](./design/ambyte-language.md): proposed design for
+  layout types, views, bit operations, a third cost schedule and typed atoms;
+  awaiting approval, nothing implemented.
+- [Ambyte Language Reference Draft](./design/ambyte-language-reference.md):
+  draft grammar, layout algorithm, typing, evaluation and cost rules for the
+  proposed additions; nothing implemented.
+- [Ambyte Executable Cost Model](./design/ambyte-cost-model/README.md): a
+  Python model of the proposed cost rules and a 16-way rope, with its tests
+  and results; a model of a proposal, not a compiler.
+- [The Prices and Boundary Rules of `ambyte-tariff/2`](./design/ambyte-tariff-2-decision.md):
+  accepted decision, not yet implemented. A typed atom read costs `5 + n`
+  tariff units; an oversized stored value is a language failure. It completes
+  Stage B of the [W9 Read Pricing Decision](./design/ambyte-w9-read-pricing-decision.md).
+- [The `ambyte-tariff/3` Decision and Effect Key Derivation](./design/ambyte-tariff-3-decision.md):
+  accepted decision, not yet implemented. Every event costs `5 + t` for the
+  `t` logical bytes it touches; `ambyte-tariff/2` stays as published; the
+  adapter maps graph intrinsics' operand paths to C019 key templates.
+- [Ambyte Evaluation-Contract Oracle](../crates/ambyte-oracle/README.md): a Rust
+  reference evaluator for the draft evaluation contract, its witnesses, results
+  and ambiguity log; not the Ambyte implementation.
+- [Ambyte Core Semantics v0](./SPEC_ambyte-core-semantics-v0.md): draft
+  specification of evaluation, resource accounting and host conformance.
+- [Ambyte Evaluation Contract](./design/ambyte-evaluation-contract.md): adopted
+  record of what every conforming evaluator must produce identically; the
+  normative text lives in Ambyte Core Semantics v0.
+- [W9 Read Pricing Decision](./design/ambyte-w9-read-pricing-decision.md):
+  accepted decision to price bounded logical payloads with a lookup fee.
+- [Echo One Admission Path Decisions](./design/echo-one-admission-path-decisions.md):
+  accepted owner decisions on the fourteen open questions of Echo's
+  one-admission-path design.
 - [Authority Fact Governance Design Note](./design/authority-fact-governance.md):
   non-topic planning note for trusted lawpack and target-profile authorship.
 - [v2 Obligation-Closure Design Note](./design/v2-obligation-closure.md):
@@ -64,6 +97,8 @@ The current specification set is:
   error design, I/O boundary, dependency, generated-artifact, and review policy.
 - [Admission Topic](./topics/admission/): typed Gate C admission-boundary checks
   for Edict-owned artifact and invocation evidence semantics.
+- [Ambyte Reference Oracle Topic](./topics/ambyte-oracle/): the oracle's
+  typed-atom profile under the published `ambyte-tariff/2`.
 - [Assurance Topic](./topics/assurance/): optional, hash-bound HOLMES, Watson,
   and Moriarty evidence references at the contract-bundle boundary.
 - [Authority Facts Topic](./topics/authority-facts/): JSON and canonical-CBOR
@@ -101,17 +136,16 @@ The current specification set is:
   stable JSON Schema artifact for `edict.cli.info/v1` `--help`/`--version` records.
 - [Syntax Topic](./topics/syntax/): current contract and verification matrix for
   the Phase 1 `amblicit-syntax` lexer/parser.
-- [SPEC - Edict Language v1](./SPEC_edict-language-v1.md): source syntax, type
+- [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md): source syntax, type
   system, effect rules, Core IR, and language-level canonical value semantics.
-- [SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
+- [SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
   manifest and dependency graph, exported types/constants, pure helper and
   semantic effect signatures, proof-only vs runtime-materialized classification,
   typed obstruction payloads, footprint/cost obligations, and target adapters.
-- [SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
+- [SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
   intrinsic signatures, effect signatures, target lowering, application model,
   verifier ABI, footprint algebra, and cost algebra. Canonical schemas live in
-  [`abi/`](./abi/) (`edict-target-profile.cddl`,
-  `edict-target-pure-intrinsics.cddl`, `edict-authority-facts.cddl`,
+  [`abi/`](./abi/) (`edict-target-profile.cddl`, `edict-authority-facts.cddl`,
   `edict-target-provider.wit`).
 - [SPEC - Continuum Contract Bundle v1](./SPEC_continuum-contract-bundle-v1.md):
   participant-neutral contract bundle identity, artifact graph, provenance
@@ -119,20 +153,20 @@ The current specification set is:
 - [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md):
   participant descriptors, policy epochs, admission requests, admission
   receipts, capability receipts, and participant-specific decisions.
-- [GUIDE - Edict Assurance and Transparency](./GUIDE_edict-assurance-transparency.md):
+- [GUIDE - Ambyte Assurance and Transparency](./GUIDE_edict-assurance-transparency.md):
   HOLMES, Watson, Moriarty, transparency logs, nutrition labels, profile diffs,
   relapse fuzzing, the hash ladder, the Aperture Ledger, and the two-lowerer
   trial.
 - [REQUIREMENTS - Fixture Constitution](./REQUIREMENTS.md): every normative
   requirement ID, its owner spec, and its positive/negative/golden fixtures.
 - [Design Baseline](./DESIGN_runtime-neutral-edict-sha-lock-assurance.md):
-  original runtime-neutral Edict/SHA-lock design packet retained as
+  original runtime-neutral Ambyte/SHA-lock design packet retained as
   non-normative context.
-- [EXPLAINER - Inside Edict](./EXPLAINER_inside-edict.md): a zero-familiarity
+- [EXPLAINER - Inside Ambyte](./EXPLAINER_inside-edict.md): a zero-familiarity
   walkthrough of the toolchain as implemented in `crates/`, following the
   `hello-echo` fixture from source through Core IR, Target IR, digests, and the
   provider sandbox, recorded at `e4fa81dd`. Draft; non-normative.
-- [Audit - Inside Edict claims](./audit/2026-09-10_inside-edict-claims-audit.md):
+- [Audit - Inside Ambyte claims](./audit/2026-09-10_inside-edict-claims-audit.md):
   the explainer's companion, a dated ledger of where the README's claims ran
   ahead of the code at `e4fa81dd`, how that was measured, and acceptance
   criteria for closing each gap. Draft; non-normative.

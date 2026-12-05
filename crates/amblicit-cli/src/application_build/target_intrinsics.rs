@@ -21,6 +21,9 @@ const MAX_REQUIRED_INTRINSICS: usize = 64;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct ApplicationPureIntrinsics {
     catalog: PathBuf,
+    /// Pure contracts to admit; may be empty when the application declares
+    /// the catalog only for its effect cost templates (#341).
+    #[serde(default)]
     required: Vec<Requirement>,
 }
 
@@ -34,8 +37,7 @@ struct Requirement {
 impl ApplicationPureIntrinsics {
     pub(super) fn validate(&self) -> Result<(), ApplicationBuildFailure> {
         validate_application_path("target.pureIntrinsics.catalog", &self.catalog)?;
-        if self.required.is_empty()
-            || self.required.len() > MAX_REQUIRED_INTRINSICS
+        if self.required.len() > MAX_REQUIRED_INTRINSICS
             || self
                 .required
                 .iter()
@@ -43,10 +45,47 @@ impl ApplicationPureIntrinsics {
         {
             return Err(failure(
                 "InvalidApplicationConfig",
-                "target.pureIntrinsics requires 1..=64 non-empty coordinate/contractVersion pairs",
+                "target.pureIntrinsics.required allows at most 64 non-empty coordinate/contractVersion pairs",
             ));
         }
         Ok(())
+    }
+
+    /// The effect cost templates (#341) the same pinned catalog publishes for
+    /// the effects this application lowers. The catalog must be `/v3`; any
+    /// other version is refused as `MalformedCatalog` (#374).
+    pub(super) fn load_effect_costs(
+        &self,
+        provider_root: &Path,
+        profile: &ProviderBoundArtifact,
+        lowerings: &[amblicit_syntax::TargetEffectLowering],
+        configuration: &[u8],
+    ) -> Result<Vec<amblicit_syntax::TargetEffectCostFact>, ApplicationBuildFailure> {
+        let catalog = catalog_reference(&profile.artifact.bytes)?;
+        let path = confined_existing_path(
+            provider_root,
+            &self.catalog,
+            "target.pureIntrinsics.catalog",
+            "TargetIntrinsicCatalogReadFailed",
+            "intrinsic catalog",
+        )?;
+        let bytes = read(
+            &path,
+            "TargetIntrinsicCatalogReadFailed",
+            "intrinsic catalog",
+        )?;
+        let target = ResourceRef {
+            coordinate: profile.reference.coordinate.clone(),
+            digest: Some(rendered_digest(&profile.reference.digest)),
+        };
+        amblicit_syntax::admit_target_effect_costs(
+            &target,
+            &catalog,
+            &bytes,
+            lowerings,
+            configuration,
+        )
+        .map_err(|errors| effect_cost_failure(&errors))
     }
 
     pub(super) fn load_from_provider(
@@ -94,6 +133,28 @@ impl ApplicationPureIntrinsics {
             )
         })
     }
+}
+
+/// Under the shared-read schedule every effect is charged its pinned catalog's
+/// cost template, so a build that lowers effects must say where that catalog
+/// is: the compiler never searches a provider package. Refuse instead of
+/// charging the generic effect step, which a `/v3` target would not admit.
+pub(super) fn undeclared_catalog_failure(
+    profile: &ProviderBoundArtifact,
+) -> ApplicationBuildFailure {
+    let catalog = match catalog_reference(&profile.artifact.bytes) {
+        Ok(catalog) => catalog,
+        Err(refused) => return refused,
+    };
+    failure(
+        "TargetIntrinsicCatalogUndeclared",
+        format!(
+            "the shared-read schedule charges each effect the cost template of the intrinsics \
+             catalog `{}` that target profile `{}` pins; declare its provider-relative location \
+             as target.pureIntrinsics.catalog (`required` may be empty)",
+            catalog.coordinate, profile.reference.coordinate
+        ),
+    )
 }
 
 fn catalog_reference(bytes: &[u8]) -> Result<ResourceRef, ApplicationBuildFailure> {
@@ -148,6 +209,22 @@ fn catalog_reference(bytes: &[u8]) -> Result<ResourceRef, ApplicationBuildFailur
     })
 }
 
+/// Effect cost refusals use the same specific categories as pure-intrinsic
+/// admission: the first failure by (kind, coordinate) names the category.
+pub(super) fn effect_cost_failure(
+    errors: &[amblicit_syntax::TargetPureIntrinsicFailure],
+) -> ApplicationBuildFailure {
+    let kind = errors
+        .first()
+        .map_or("TargetIntrinsicAdmissionFailed", |e| {
+            diagnostic_kind(e.kind)
+        });
+    failure(
+        kind,
+        format!("target effect cost template admission failed: {errors:?}"),
+    )
+}
+
 fn diagnostic_kind(kind: TargetPureIntrinsicFailureKind) -> &'static str {
     use TargetPureIntrinsicFailureKind as K;
     match kind {
@@ -164,5 +241,6 @@ fn diagnostic_kind(kind: TargetPureIntrinsicFailureKind) -> &'static str {
         K::UnresolvedType => "TargetIntrinsicUnresolvedType",
         K::InvalidProviderType => "TargetIntrinsicInvalidProviderType",
         K::InvalidCostRule => "TargetIntrinsicInvalidCostRule",
+        K::InvalidParameter => "TargetIntrinsicInvalidParameter",
     }
 }

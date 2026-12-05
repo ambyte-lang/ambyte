@@ -12,8 +12,8 @@ use crate::canonical::{
     decode_canonical_cbor, digest_canonical_value, sha256_review_string, CanonicalValue,
 };
 use crate::compiler::{
-    imported_type_core_closure, BoundFact, CompilerContext, EffectSignatureFact, PureFunctionFact,
-    PureHelperCostFact, TypeShapeFact,
+    imported_type_core_closure, BoundFact, CompilerContext, EffectSignatureFact,
+    ObstructionSchemaFact, PureFunctionFact, PureHelperCostFact, TypeShapeFact,
 };
 use crate::core_ir::{CoreBudget, ResourceRef};
 use crate::lawpack::{
@@ -86,6 +86,9 @@ pub struct LawpackAdapterEffect {
     pub footprint_obligation: String,
     pub cost_obligation: String,
     pub failure_mappings: BTreeMap<String, String>,
+    /// Echo C019 key templates over the effect's input paths (the `ambyte-tariff/3` decision, rule 4);
+    /// `None` when the adapter declares none.
+    pub key_templates: Option<Vec<crate::effect_keys::EffectKeyTemplate>>,
 }
 
 /// A canonical direct adapter corroborated against its owning lawpack.
@@ -279,6 +282,16 @@ pub fn prepare_lawpack_compilation(
         )?;
         compiler_context = projected_context;
 
+        for obstruction in &bundle.exports().obstructions {
+            compiler_context = compiler_context.with_obstruction_schema(
+                local_coordinate(&alias, &prefix, &obstruction.coordinate)?,
+                ObstructionSchemaFact {
+                    lawpack: lawpack.clone(),
+                    payload_schema: obstruction.payload_schema.clone(),
+                },
+            );
+        }
+
         let (projected_context, pure_functions) = project_pure_functions(
             compiler_context,
             bundle,
@@ -449,18 +462,24 @@ fn project_effects(
                         .collect(),
                 },
             );
-        effect_signatures.push(TargetEffectSignatureFact::from_validated_lawpack_export(
-            lawpack.clone(),
-            local_effect.clone(),
-            TargetEffectSignatureShape {
-                coordinate: exported.coordinate.clone(),
-                type_parameters: exported.type_parameters.clone(),
-                input_type: exported.input_type.clone(),
-                output_type: exported.output_type.clone(),
-                failure_payload_types,
-            },
-            type_closure,
-        ));
+        effect_signatures.push(
+            TargetEffectSignatureFact::from_validated_lawpack_export(
+                lawpack.clone(),
+                local_effect.clone(),
+                TargetEffectSignatureShape {
+                    coordinate: exported.coordinate.clone(),
+                    type_parameters: exported.type_parameters.clone(),
+                    input_type: exported.input_type.clone(),
+                    output_type: exported.output_type.clone(),
+                    failure_payload_types,
+                },
+                type_closure,
+            )
+            .with_keys(crate::EffectKeyFact {
+                writes: !matches!(effect.write_class, WriteClass::None | WriteClass::Read),
+                key_templates: effect.key_templates.clone(),
+            }),
+        );
         obstruction_coordinates.extend(effect.failure_mappings.values().cloned());
         effect_lowerings.push(TargetEffectLowering {
             effect: local_effect,
@@ -499,7 +518,7 @@ fn project_pure_functions(
                     "parameter and return types in the exact exported bounded type closure",
                 ))
             })?;
-        target_facts.push(TargetPureFunctionFact::from_validated_lawpack_export(
+        let fact = TargetPureFunctionFact::from_validated_lawpack_export(
             lawpack.clone(),
             function.coordinate.clone(),
             function.type_parameters.clone(),
@@ -517,7 +536,9 @@ fn project_pure_functions(
                         "validated exported helper budget",
                     ))
                 })?,
-        ));
+        );
+        context = context.with_helper_cost_fact(fact.clone());
+        target_facts.push(fact);
         context = context.with_pure_function(
             local_function,
             PureFunctionFact {
@@ -677,8 +698,21 @@ fn parse_effects(
                 "footprintObligation",
                 "costObligation",
                 "failureMappings",
+                "keyTemplates",
             ],
         )?;
+        let key_templates = fields
+            .get("keyTemplates")
+            .map(|value| {
+                crate::effect_keys::templates_from_canonical(value).map_err(|error| {
+                    one(failure(
+                        LawpackAdapterFailureKind::InvalidShape,
+                        format!("{path}.keyTemplates"),
+                        error.0,
+                    ))
+                })
+            })
+            .transpose()?;
         let failure_values = text_map(
             required(&fields, "failureMappings", &path)?,
             &format!("{path}.failureMappings"),
@@ -709,6 +743,7 @@ fn parse_effects(
                 )?,
                 cost_obligation: required_nonempty_text(&fields, "costObligation", &path)?,
                 failure_mappings,
+                key_templates,
             },
         );
     }
@@ -859,6 +894,20 @@ fn validate_effect(
                 "intrinsic below `{}`",
                 intrinsic_prefix.trim_end_matches('.')
             ),
+        )));
+    }
+    // A read effect reserves no write (the `ambyte-tariff/3` decision, rule 4).
+    if effect.write_class == WriteClass::Read
+        && effect
+            .key_templates
+            .iter()
+            .flatten()
+            .any(|template| template.mode == crate::effect_keys::EffectKeyMode::Write)
+    {
+        return Err(one(failure(
+            LawpackAdapterFailureKind::InvalidShape,
+            format!("{path}.keyTemplates"),
+            "read keys only for a read effect",
         )));
     }
     if effect.footprint_obligation != exported.footprint_obligation {

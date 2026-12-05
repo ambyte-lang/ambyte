@@ -2,7 +2,7 @@
 
 Status: current operator runbook for alpha releases.
 
-Use this runbook for every Edict alpha release. `cargo xtask release-prep
+Use this runbook for every Ambyte alpha release. `cargo xtask release-prep
 <version>` scaffolds the mechanical release files, but the structured policy
 fields in [`policy.toml`](./policy.toml) remain the machine-checkable guardrail
 and this page remains the human execution path. Normal release publication is
@@ -218,11 +218,11 @@ gh release view vX.Y.Z-alpha.N
 Confirm the matching milestone is closed when it has zero open issues:
 
 ```bash
-gh api --paginate 'repos/flyingrobots/edict/milestones?state=all&per_page=100' --jq \
+gh api --paginate 'repos/ambyte-lang/ambyte/milestones?state=all&per_page=100' --jq \
   '.[] | select(.title == "vX.Y.Z-alpha.N") | {title,state,open_issues}'
 ```
 
-Confirm no package publication happened. Current Edict releases create GitHub
+Confirm no package publication happened. Current Ambyte releases create GitHub
 prereleases only; workspace packages remain `publish = false`, and no crates.io
 publication is expected.
 

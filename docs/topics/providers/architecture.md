@@ -19,7 +19,7 @@ validated provider manifest
   -> sealed provider outcome or sealed replay observation
 ```
 
-Wasmtime is an enforcement mechanism, never an Edict authority source. The
+Wasmtime is an enforcement mechanism, never an Ambyte authority source. The
 validated manifest authorizes one digest and world. A resolver obtains bytes, but
 the host independently reproduces the digest before parsing them. Structural
 component compatibility does not prove the nominal contract: exactly one
@@ -36,7 +36,7 @@ present.
 
 ## Engine And Store
 
-`ProviderComponentHost` owns one Wasmtime 48.0.8 engine. The configuration
+`ProviderComponentHost` owns one Wasmtime 48.0.11 engine. The configuration
 enables the component model and fuel, disables epochs, SIMD, relaxed SIMD, tail
 calls, memory64, multi-memory, and copy-on-write initialization, canonicalizes
 NaNs, and fixes the maximum Wasm stack. Epoch interruption is absent, so this
@@ -88,14 +88,175 @@ The host keeps distinct limits because their units and replay meaning differ:
 | `max_diagnostic_bytes` | Checked provider-authored diagnostic UTF-8 bytes after lifting. |
 | `max_wasm_memory_bytes` | Guest linear-memory allocation enforced by the store resource limiter. |
 | table/instance/memory counts | Store resource counts enforced by the resource limiter. |
-| `max_wasm_fuel` | Deterministic Wasm guest-work fuel. |
-| `max_hostcall_bytes` | Wasmtime host-call fuel for guest-to-host list/string lifting; approximately byte-scaled and separate from Edict logical accounting. |
+| `max_wasm_fuel` | Deterministic Wasm guest-work fuel shared by instantiation and the exported call. The application build sizes it from the input cap; see [Application-Build Fuel](#application-build-fuel). |
+| `max_hostcall_bytes` | Wasmtime host-call fuel for guest-to-host list/string lifting; approximately byte-scaled and separate from Ambyte logical accounting. |
 | `max_host_diagnostic_bytes` | Maximum engine diagnostic bytes retained by the host-owned error adapter. |
 
 The pure response validator separately applies the request's exact output count,
 diagnostic count, and logical response-byte limits. Post-lift validation alone is
 not treated as allocation containment; guest memory and Wasmtime host-call fuel
 bound the earlier phases.
+
+## Application-Build Fuel
+
+`ProviderHostLimits::APPLICATION_BUILD` is the policy the application build
+applies to every lowerer and verifier call. Its fuel ceiling is derived from
+its input cap:
+
+```text
+max_wasm_fuel = max_input_bytes × WASM_FUEL_PER_INPUT_BYTE
+              = 1,048,576 × 16,384
+              = 17,179,869,184
+```
+
+The rate comes from Echo's `echo.dpo@2` lowerer and verifier, measured as
+fuel used per WIT logical input byte in issue #326 and, for the revised
+ReplaceRange, in issue #417:
+
+| Request | Input bytes | Fuel used | Fuel per byte |
+| --- | ---: | ---: | ---: |
+| Precondition fixture, lower / verify | 9,607 / 15,699 | 18,293,130 / 22,578,227 | 1,904 / 1,438 |
+| Step fixture, lower / verify | 14,120 / 28,799 | 28,425,715 / 34,389,523 | 2,013 / 1,194 |
+| Structured fixture, lower / verify | 15,554 / 31,643 | 32,392,681 / 39,078,521 | 2,083 / 1,235 |
+| Mutation fixture, lower / verify | 18,263 / 37,090 | 37,379,698 / 45,240,394 | 2,047 / 1,220 |
+| Identity fixture (echo#972), lower / verify | 29,930 / 59,969 | 69,752,721 / 83,485,303 | 2,330 / 1,392 |
+| Largest lowerer request that fit the pre-#333 16 MiB guest memory | 546,592 | 1,393,523,207 | 2,549 |
+| Revised ReplaceRange (jedit `67a85dc4`, Echo `fc3fae38`), lower | 778,115 | 6,570,330,187 | 8,444 |
+
+Fuel is not linear in request size. Issue #326 saw the per-byte rate rise
+slowly with size across its fixtures and set 4,096 per byte, at least 1.6
+times the highest rate it measured. The revised ReplaceRange request then
+needed about 8,444 per byte, and the build stopped with `FuelExhausted`. Issue #417 set
+16,384 per byte, about 2.6 times that need. The rate is a way to state the
+ceiling, not a model of provider work: a different program shape can need
+more per byte. The old fixed ceiling, 50,000,000, refused the identity
+fixture.
+
+The ceiling is one fixed constant, not a per-request or per-profile budget.
+Fuel exhaustion is part of the build verdict, so the same request must
+succeed or fail with `FuelExhausted` on every host. A guest that never stops
+still fails with `FuelExhausted`; at this ceiling that takes several seconds
+of guest execution. The whole revised ReplaceRange build, whose lowering
+uses about 38% of the ceiling, ran in 2.4 seconds of wall time. No other application-build limit changed.
+
+## Application-Build Guest Memory
+
+The application-build policy caps guest linear memory at its input cap times
+64 bytes per input byte:
+
+```text
+max_wasm_memory_bytes = max_input_bytes × 64 = 1,048,576 × 64 = 67,108,864 (64 MiB)
+```
+
+Issue #333 measured Echo's `echo.dpo@2` components' peak guest memory (the
+largest size any memory grew to) in bytes:
+
+| Request | Lowerer input | Lowerer peak | Verifier input | Verifier peak |
+| --- | ---: | ---: | ---: | ---: |
+| Precondition fixture | 9,607 | 1,376,256 | 15,699 | 1,310,720 |
+| Step fixture | 14,120 | 1,441,792 | 28,799 | 1,441,792 |
+| Structured fixture | 15,554 | 1,507,328 | 31,643 | 1,441,792 |
+| Mutation fixture | 18,263 | 1,572,864 | 37,090 | 1,507,328 |
+| Identity fixture (echo#972) | 29,930 | 1,966,080 | 59,969 | 1,835,008 |
+| Synthetic 16-leaf tree | 33,418 | 2,097,152 | 67,371 | 1,966,080 |
+| Synthetic 64-leaf tree | 97,763 | 4,390,912 | 196,065 | 3,932,160 |
+| Synthetic 128-leaf tree | 184,450 | 7,405,568 | 369,443 | 6,488,064 |
+| Synthetic 256-leaf tree | 359,455 | 13,434,880 | 719,453 | 11,862,016 |
+| jedit#410 ReplaceRange plan | 516,815 | 18,284,544 | not reached | not reached |
+| Synthetic 512-leaf tree | 711,997 | 25,427,968 | not reached | not reached |
+
+Growth is linear, not superlinear. The lowerer uses about 1 MiB plus 34 to
+35 bytes per input byte: the slope is 34.8 between the 16- and 256-leaf
+trees and 34.0 between the 256- and 512-leaf trees. The verifier uses about
+15 bytes per input byte. At the 1 MiB input cap the lowerer would need about
+36 MiB, so 64 MiB leaves about 1.8 times headroom. The old 16 MiB limit
+refused every lowerer request above about 450 KB, including the ReplaceRange
+plan.
+
+The limit is fixed, like fuel, because exhaustion is part of the build
+verdict: growth past it is refused with `ResourceLimitExceeded` on every
+host.
+
+## Application-Build Response Limit
+
+`APPLICATION_BUILD_RESPONSE_LIMITS` is the response limit the application
+build puts in every lowerer and verifier request: one output, eight
+diagnostics, and 2,097,152 provider-authored response bytes. The verifier
+runs under `ProviderHostLimits::APPLICATION_BUILD_VERIFICATION`, which is the
+lowerer's policy with a larger input cap. Both caps are derived from the
+lowering input cap `L` (issue #419):
+
+```text
+L                       = 1,048,576   lowering input cap
+max_total_response_bytes = 2 × L       = 2,097,152   package bound
+verifier max_input_bytes = L + 2 × L + 4,096 = 3,149,824
+max_total_response_bytes ≤ max_output_bytes = 3,145,728
+verifier max_input_bytes ≤ max_hostcall_bytes = 4,194,304
+```
+
+A package embeds every lowering input artifact byte for byte: Core, the
+source closure, Target IR, the lawpack artifacts and the target profile. That
+part is at most `L`. The second `L` covers the package's own fields (a few
+kilobytes) and content that grows with Core, such as the typing certificate
+of Echo ruling C020 (echo#1240), which is linear in Core. For a request at the
+full `L`, those together must fit in one more `L`; a larger package is
+refused at lowering with `ResponseLimitExceeded`, never admitted. If the
+certificate format is ruled larger than Core, this bound must be derived
+again. The verification request carries the lowering inputs
+again plus the package plus an envelope; the envelope measured 80 to 100
+bytes (issues #329 and #419), and 4,096 are allowed. So every package that
+fits the response cap, from a request that fits `L`, fits verifier input.
+
+The revised ReplaceRange (jedit `67a85dc4`, Echo `fc3fae38`, issue #419) is
+the first request that needed this. Its verification request is 1,556,413
+bytes:
+
+| Part | Bytes | Share |
+| --- | ---: | ---: |
+| Lowering request: Core | 598,007 | 38.4% |
+| Lowering request: source closure | 121,215 | 7.8% |
+| Lowering request: Target IR, configuration, lawpack, profile, projection | 57,853 | 3.7% |
+| Lowering request: envelope | 1,040 | 0.1% |
+| Package: embedded Core | 598,012 | 38.4% |
+| Package: embedded source, Target IR, intrinsic catalog and other lowering inputs | 176,068 | 11.3% |
+| Package: its own fields (graph schema, footprint law, closure, ids) and framing | 4,118 | 0.3% |
+| Verification envelope | 100 | 0.0% |
+
+Core appears twice and makes up 77% of the request. The verifier used
+6,005,912,878 fuel (35% of the ceiling) and at most 28,639,232 bytes of guest
+memory (43% of the limit); the lowerer used at most 36,306,944 bytes. Fuel
+and memory are not rescaled by the larger verifier input. Scaled linearly to
+a verification request at the full 3,149,824-byte cap, this verifier would
+use about 71% of the fuel and about 58 MB, 87% of guest memory; scaled to a
+lowering request at the full `L`, the lowerer would use about 49 MB, 73%.
+These are projections, not measurements: provider work is not linear in
+size. Going over either is a deterministic refusal (`FuelExhausted` or
+`ResourceLimitExceeded`), not a safety problem.
+
+Before issue #419, the response cap and the verifier input cap were both the
+1 MiB input cap, so the verifier input was the binding limit.
+
+Issue #329 measured Echo's components (bytes):
+
+| Request | Lowerer input | Package response | Verifier input | Report response |
+| --- | ---: | ---: | ---: | ---: |
+| Precondition fixture | 9,607 | 6,009 | 15,699 | 987 |
+| Step fixture | 14,120 | 14,596 | 28,799 | 985 |
+| Structured fixture | 15,554 | 16,006 | 31,643 | 1,003 |
+| Mutation fixture | 18,263 | 18,744 | 37,090 | 985 |
+| Identity fixture (echo#972) | 29,930 | 29,956 | 59,969 | 985 |
+| Synthetic 64-leaf branch tree | 97,763 | 98,219 | 196,065 | 1,003 |
+| Synthetic 256-leaf branch tree | 359,455 | 359,915 | 719,453 | 1,003 |
+
+The verifier input is the lowerer input plus the package plus 80 to 100
+bytes. Under the issue #329 caps, a package could fit the response cap and
+still make the verification request too large. The build
+checks the request's WIT logical size before it invokes the verifier, and
+refuses with `ProviderPackageExceedsVerifierInput`, naming both sizes. On
+Echo's current lowerer this case is not reachable: the 512-leaf tree
+exhausted the lowerer's former 16 MiB guest memory first. With the derived
+caps above, the case is not reachable for a request within `L`; the check
+stays as a guard.
 
 ## Failure Boundary
 
@@ -122,7 +283,7 @@ xtask also pins the direct and resolved Wasmtime feature closure and rejects
 The modeled guest failure classes return stable host failures and leave later
 invocations and the compiler test process usable. This is an in-process native
 Wasmtime host, not an operating-system process sandbox: it does not claim
-containment from an implementation fault in Wasmtime or trusted Edict host code.
+containment from an implementation fault in Wasmtime or trusted Ambyte host code.
 There is also no manifest-backed resolver, package loader, mutable component
 cache, browser component runtime, Echo-owned production provider, target runtime
 execution, or admission execution in this crate.

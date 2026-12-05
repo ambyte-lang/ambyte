@@ -2,7 +2,7 @@
 
 Status: current HEAD contract for the first public command-line surface.
 
-This chapter describes the Edict CLI stream contract. The CLI is a compiler and
+This chapter describes the Ambyte CLI stream contract. The CLI is a compiler and
 validation boundary, not an interactive pretty-printer. Every input record and
 every output record is JSON Lines.
 
@@ -12,7 +12,17 @@ The `amblicit` binary reads compiler requests from stdin as JSONL records. It em
 only JSONL records on stdout and stderr. Stdin is bounded before request parsing:
 the default cap is 8 MiB, and `AMBLICIT_CLI_MAX_STDIN_BYTES` may override that cap
 with a positive byte count. Over-limit input is rejected with an `InputTooLarge`
-CLI diagnostic and exit `2`. [CLI-REQ-001, CLI-REQ-010]
+CLI diagnostic and exit `2`. [CLI-REQ-001, CLI-REQ-010] Deeply nested source
+is refused with a `NestingTooDeep` parse diagnostic and exit `1`. The limit is
+256 levels, counting the enclosing statement and expression; nested in a `let`
+statement around an identifier or a scalar literal, 255 nested parentheses, `!`, `-`, calls such as `f(f(x))`, lists,
+records or `else if` arms are refused, as are 256 chained operators, field
+accesses, chained calls such as `f()()`, ternaries or nested `if` statements
+(see the [syntax shelf](../syntax/README.md), SYNTAX-REQ-018, for the full
+table). The binary runs each request on its own 64 MiB thread, so the result
+does not depend on the platform's main-thread stack; if that thread cannot be
+started, the binary reports a `RequestThread` CLI diagnostic and exits `2`.
+[CLI-REQ-021]
 
 The binary takes no positional arguments. The only accepted flags are
 `--help`/`-h` and `--version`/`-V`, which emit a single `edict.cli.info/v1`
@@ -53,18 +63,18 @@ ownership index, and it refuses to place one owned output inside another owned
 lawpack tree. Write builds acquire shared intent locks for proper ancestors and
 an exclusive lock for the output itself, so disjoint sibling outputs remain
 parallel while parent/child or identical output footprints conflict. After
-coordination, Edict traverses every publication-root component from the
+coordination, Ambyte traverses every publication-root component from the
 filesystem root without following symbolic links, then pins the output parent as
 a capability directory; staging, activation, rollback, and cleanup cannot follow
 a later ambient-path replacement. Publication moves never replace an existing
 destination; a concurrently installed empty directory is preserved and causes
 a typed failure. Write publication is supported on Apple targets, Linux,
-Android, and Redox. Windows and other targets without Edict's atomic
+Android, and Redox. Windows and other targets without Ambyte's atomic
 no-replace directory-move backend return `LawpackOutputWriteUnsupported` before
 reading the build document or mutating its namespace. `checkOnly` remains
 available on unsupported non-Windows targets. Windows lawpack builds fail
 closed before document I/O in both modes, with `LawpackCheckUnsupported` for
-`checkOnly`, because Edict has no stable Windows filesystem-identity backend.
+`checkOnly`, because Ambyte has no stable Windows filesystem-identity backend.
 The document directory is the publication
 namespace; callers must not concurrently publish overlapping trees from
 different document roots. Pure preflight derives fixed artifacts and sidecars and rejects reserved
@@ -73,7 +83,7 @@ trailing-dot aliases, overlong paths, and case aliases before output inspection,
 coordination, or dependency I/O. Raw output-directory paths use one portable
 `/`-separated grammar, reserve internal names case-insensitively, and leave room
 for every derived lock filename. Every dependency path component must be real;
-Edict opens each one without following symbolic links and retains the accepted
+Ambyte opens each one without following symbolic links and retains the accepted
 file identity through overlap checks and bounded reading. Existing output
 directories and traversed dependency parents are also compared by filesystem
 identity, so a case-insensitive alias cannot route an input back under the
@@ -116,12 +126,24 @@ admits all declared contracts, even if the source does not call them. Provider
 authors use `digest_target_intrinsics_catalog(catalog_coordinate, canonical_bytes)`
 to compute the pin: the canonical digest domain is the catalog coordinate. The
 profile encodes the reference as `{id, digest: ["sha256", <32 bytes>]}`.
-The declaration requires 1..=64 non-empty
-coordinate/version pairs; the catalog has the existing 1 MiB artifact limit.
+The declaration takes 0..=64 non-empty
+coordinate/version pairs; `required` may be omitted or empty, which loads the
+catalog only for its effect cost templates and grants no pure intrinsic fact.
+The catalog has the application-artifact read limit of 4 MiB (was 1 MiB),
+shared with configs, lawpack files, provider manifests and provider
+components; a larger file is refused with `ApplicationArtifactTooLarge`.
 Duplicate requirements, invalid catalogs, wrong versions and substituted bytes
 fail before output publication. A declared v1 catalog is refused; it is never
 silently treated as absent. Omitting the declaration loads no catalog and grants
 no intrinsic facts. [CLI-REQ-020]
+
+Under the shared-read schedule (`edict.core-cost/v2`) a build whose program
+invokes an effect must declare the catalog: each effect is charged the cost
+template of the catalog the profile pins, and the compiler never searches the
+provider package for it. Without the declaration the build is refused with
+`TargetIntrinsicCatalogUndeclared`, which names the pinned catalog, instead of
+charging the generic effect step a `/v3` target would refuse. For example,
+`"pureIntrinsics": {"catalog": "generated/resources/resource.target-intrinsics-3.cbor"}`.
 
 The source must import that exact pinned profile with `use target`. The admitted
 facts enter both compilation and native Target IR validation, which independently
@@ -183,6 +205,14 @@ has this shape:
 }
 ```
 
+`coreCostSchedule` selects the Core work schedule for every intent. It is
+optional: omitted or `"edict.core-cost/v1"` keeps the copying schedule and
+produces byte-identical Core and Target IR. `"edict.core-cost/v2"` selects the
+shared-read schedule described in
+[Core cost schedules](../core-cost-schedules/README.md); Core then requires
+`core.cost.shared-reads/v1`, so a provider that does not implement it refuses
+the package. Any other value is `InvalidApplicationConfig`.
+
 `buildKind` defaults to `executableOperation`. Setting it to `externalAction`
 selects the request-only route explicitly:
 
@@ -233,7 +263,7 @@ but no provider component is invoked. The owning canonical encoders publish:
 The pair is deterministic and transactionally replaces any previous
 application output pair. Switching build kinds removes stale outputs from the
 other route. Runtime admission, request execution, settlement, recovery, and
-replay remain outside Edict. [CLI-REQ-016]
+replay remain outside Ambyte. [CLI-REQ-016]
 
 The executable-operation build invokes the provider's checked lowerer component and its structurally
 separate verifier component through the capability-denied provider host. Only
@@ -243,7 +273,7 @@ target writes the exact provider-emitted bytes as:
 - `executable-operation-package.cbor`;
 - `verification-report.cbor`.
 
-Edict does not re-encode either artifact and does not execute the package.
+Ambyte does not re-encode either artifact and does not execute the package.
 Concurrent writers are excluded, and replacement preserves the previous pair
 if either output cannot be published.
 
@@ -303,7 +333,7 @@ within that root, or the CLI rejects the request with `InputPathOutsideRoot` and
 exit `2`. Inline source records are not filesystem reads. [CLI-REQ-003,
 CLI-REQ-011]
 
-Amblicit source files use the `.amblicit` extension. A directory input selects
+Ambyte source files use the `.amblicit` extension. A directory input selects
 the files whose extension is in `directoryExtensions`, and the default set is
 exactly `[".amblicit"]`. The CLI does not fall back to the legacy `.edict`
 extension: a directory input selects a `.edict` file only when the caller lists

@@ -128,11 +128,33 @@ core-capability-value = {
 ; guard, branch, loop, match-node, or proof-obligation nodes.
 ; Source-owned functions use the same pure body algebra, with their result type
 ; authenticated by the enclosing module. An empty function table is omitted.
+; `preconditions` are the function's `where` predicates in source order
+; (EDICT-CORE-FN-PRECONDITION-001). They read only `params`, never call a
+; source function, fold or match, and are never evaluated: every call site
+; must prove them and the body may assume them. A function without
+; preconditions omits the field; an empty array is not canonical. A function
+; holds at most 16 conjuncts in total, counted through nested `all`, and at
+; most 256 Core nodes, one per predicate and per expression.
 core-source-function = {
   params: [* local-ref],
   returnType: core-type-ref,
+  ? preconditions: [+ precondition-predicate],
   body: core-pure-block,
+  ; Sorted, unique failure coordinates of a function that may fail; omitted
+  ; for a total function. Requires core.failure/v1.
+  ? failures: [+ tstr],
 }
+
+; A precondition uses only these predicate forms. `call` and `obstruction`
+; predicates are not preconditions, and they cannot be facts or obligations.
+; A conditional expression inside an operand may only use these forms too
+; (stated in the language specification; CDDL cannot reach into core-expr).
+precondition-predicate = true-predicate / false-predicate /
+                         precondition-not / precondition-all /
+                         precondition-any / compare-predicate
+precondition-not = { kind: "not", value: precondition-predicate }
+precondition-all = { kind: "all", values: [+ precondition-predicate] }
+precondition-any = { kind: "any", values: [+ precondition-predicate] }
 
 core-fn-body = {
   params: [* local-ref],
@@ -153,13 +175,19 @@ pure-let-node = {
 
 ; --- expressions and predicates -----------------------------------------
 
-core-expr = local-expr / const-expr / record-expr / field-expr /
+core-expr = local-expr / const-expr / record-expr / ordered-record-expr / field-expr /
             variant-expr / match-expr / fold-expr / call-expr / list-expr / map-expr /
-            if-expr
+            if-expr / fail-expr
 
 local-expr = { kind: "local", ref: local-ref }
 const-expr = { kind: "const", value: core-value }
 record-expr = { kind: "record", fields: { * tstr => core-expr } }
+; Fallible record construction evaluates entries strictly in array order.
+; Core integrity requires unique names and checks the field set and types.
+ordered-record-expr = {
+  kind: "orderedRecord",
+  fields: [1* { name: tstr, value: core-expr }],
+}
 field-expr = { kind: "field", base: core-expr, field: tstr }
 variant-expr = {
   kind: "variant",
@@ -202,6 +230,9 @@ if-expr = {
   then: core-expr,
   else: core-expr,
 }
+; Ends the enclosing source function with a declared failure (core.failure/v1).
+; Legal only in a function body whose `failures` lists it.
+fail-expr = { kind: "fail", failure: tstr }
 
 core-predicate = true-predicate / false-predicate / not-predicate /
                  all-predicate / any-predicate / compare-predicate /
@@ -270,12 +301,21 @@ core-block = {
 
 core-node = let-node / require-node / effect-node /
             external-action-request-node / guard-node / branch-node /
-            for-node / match-node / proof-obligation-node
+            for-node / match-node / proof-obligation-node /
+            attempt-node
 
 let-node = {
   kind: "let",
   binding: local-ref,
   value: core-expr,
+}
+; Binds a call to a failing source function and maps each failure coordinate
+; of the callee to a terminal obstruction reason (core.failure/v1).
+attempt-node = {
+  kind: "attempt",
+  binding: local-ref,
+  value: call-expr,
+  failureMap: { + tstr => obstruction-reason },
 }
 require-node = {
   kind: "require",
@@ -323,9 +363,14 @@ external-action-budget = {
   maxSettlementBytes: core-expr,
   maxAttempts: core-expr,
 }
+; `payload` is the obstruction payload the arm builds when the effect fails
+; (flyingrobots/amblicit#448): one field per `payloadSchema` field, each of which
+; may read the arm binder and bindings made before the effect. It is omitted,
+; never empty, for a bare coordinate, so payload-free arms keep their bytes.
 obstruction-arm = {
   binder: local-ref,
   value: core-expr,
+  ? payload: { + tstr => core-expr },
 }
 guard-node = {
   kind: "guard",

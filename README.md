@@ -1,15 +1,15 @@
-# Amblicit
+# Ambyte
 
 ***Use only as declared.***
 
-**Amblicit is lawful computation within explicit bounds.** An Amblicit program states what it will read, what it may change, what it costs and how it can fail. The compiler checks the supported parts of that statement before anything runs. [Current status](#current-status) lists what it does not check yet. The result is a digest-bound artifact that a runtime can review, admit and replay.
+**Ambyte is lawful computation within explicit bounds.** An Ambyte program states what it will read, what it may change, what it costs and how it can fail. The compiler checks the supported parts of that statement before anything runs. [Current status](#current-status) lists what it does not check yet. The result is a digest-bound artifact that a runtime can review, admit and replay.
 
 > [!NOTE]
-> Amblicit was previously named **Edict**. The rename happens in stages. The packages, the `amblicit` library, the `amblicit` CLI, the `.amblicit` source extension and the editor grammars (scope `source.amblicit`) use the new name. Until stage 4 lands, the `edict.*/vN` wire identifiers and the other `edict` values inside canonical bytes, the WIT package `edict:target-provider` and the files whose names embed a wire identifier keep the old name. The [name decision](./docs/design/amblicit-name.md) lists every current and planned name.
+> Ambyte was previously named **Amblicit**, and before that **Edict**. The rename happens in stages. The packages, the `amblicit` library, the `amblicit` CLI, the `.amblicit` source extension and the editor grammars (scope `source.amblicit`) use the name Amblicit; they move to Ambyte in a later stage. Until stage 4 lands, the `edict.*/vN` wire identifiers and the other `edict` values inside canonical bytes, the WIT package `edict:target-provider` and the files whose names embed a wire identifier keep the old name. The [name decision](./docs/design/amblicit-name.md) lists every current and planned name.
 
-Amblicit is alpha software. The compiler, the CLI and Target IR exist and have tests. Runtime execution belongs to the target runtime, such as [Echo](https://github.com/flyingrobots/echo). [Current status](#current-status) lists what works today.
+Ambyte is alpha software. The compiler, the CLI and Target IR exist and have tests. Runtime execution belongs to the target runtime, such as [Echo](https://github.com/flyingrobots/echo). [Current status](#current-status) lists what works today.
 
-## Why Amblicit exists
+## Why Ambyte exists
 
 A function's name says what it does. Its process decides what it *can* do:
 
@@ -23,11 +23,11 @@ async function getMessageThread(userId: string, threadId: string) {
 
 This function can read any table, call any service and write any file that its process can reach. Only code review keeps it to one thread. The project calls this gap **FIDLAR**: *Footprints Ignored; Developer Lies About Risk*.
 
-The gap is larger when an AI agent calls the function, because the agent can do anything that the process can do. Amblicit closes the gap at the definition, not at the call site. An operation reaches effects only through imported, digest-locked law. The compiler checks each effect that a body uses against the profile that the intent declares, and it checks each obstruction mapping that the author supplies. It does not yet check that every domain-mappable failure has a mapping, and it does not yet enforce an authored footprint ceiling.
+The gap is larger when an AI agent calls the function, because the agent can do anything that the process can do. Ambyte closes the gap at the definition, not at the call site. An operation reaches effects only through imported, digest-locked law. The compiler checks each effect that a body uses against the profile that the intent declares, and it checks each obstruction mapping that the author supplies. It does not yet check that every domain-mappable failure has a mapping, and it does not yet enforce an authored footprint ceiling.
 
 ## The four bounds
 
-An Amblicit program declares its bounds in four dimensions. Authority exists today. The other three are planned directions.
+An Ambyte program declares its bounds in four dimensions. Authority exists today. The other three are planned directions.
 
 | Bound | Promise | Posture |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ flowchart LR
 
 1. The application owns its source and its pinned lawpack closure.
 2. The compiler makes runtime-neutral Core IR. Then it lowers Core IR to the Target IR of one target through a pinned target profile.
-3. A provider component makes and verifies a package for the target. The provider runs in a WASM host that has no capabilities.
+3. A provider component makes and verifies a package for the target. The provider runs in a WASM host that has no capabilities and fixed limits. Its Wasm fuel ceiling is sized from its 1 MiB input cap; the [provider host limits](./docs/topics/providers/architecture.md#application-build-fuel) give the derivation. Each response is capped at the same 1 MiB, because the package is fed back to the verifier ([response limit](./docs/topics/providers/architecture.md#application-build-response-limit)). Guest memory is capped at 64 MiB, also sized from the input cap ([guest memory](./docs/topics/providers/architecture.md#application-build-guest-memory)).
 4. The runtime decides whether to admit and execute the package.
 
 </details>
@@ -141,21 +141,21 @@ The compiler's checks have limits:
 - Cost checks include bounded loop work and declared helper costs. Source functions get additional conservative accounting. The compiler does not infer every primitive allocation or every runtime byte-copy cost. The [compiler-spine contract](./docs/topics/compiler-spine/README.md) states the exact boundary.
 - Runtime input values must also satisfy their locked types. Compilation alone does not enforce this condition at ingress.
 
-## What Amblicit is not
+## What Ambyte is not
 
 | Is it just...? | Why not |
 | --- | --- |
-| GraphQL | GraphQL describes the shape of an API. Amblicit describes the bounded operation behind it. |
-| SQL or a graph query language | These choose a storage model. Amblicit Core has no storage model. Target profiles own storage. |
-| OPA/Rego | A policy language asks if an action is allowed. Amblicit states what the operation does, so that policy has something real to evaluate. |
-| A smart-contract language | Smart-contract languages bind language, runtime, consensus and fees together. Amblicit is runtime-neutral. |
-| Sandboxed Rust or TypeScript | A sandbox can hide effects behind function names. Amblicit effects are declared, imported and mapped. |
-| A general-purpose language | Heavy computation belongs in host code. Amblicit states the law that the computation must obey. |
+| GraphQL | GraphQL describes the shape of an API. Ambyte describes the bounded operation behind it. |
+| SQL or a graph query language | These choose a storage model. Ambyte Core has no storage model. Target profiles own storage. |
+| OPA/Rego | A policy language asks if an action is allowed. Ambyte states what the operation does, so that policy has something real to evaluate. |
+| A smart-contract language | Smart-contract languages bind language, runtime, consensus and fees together. Ambyte is runtime-neutral. |
+| Sandboxed Rust or TypeScript | A sandbox can hide effects behind function names. Ambyte effects are declared, imported and mapped. |
+| A general-purpose language | Heavy computation belongs in host code. Ambyte states the law that the computation must obey. |
 | An approval bypass for agents | Autonomous execution gets more verification, not less. |
 
 ## Build and run
 
-Amblicit is not on crates.io (`publish = false`). Build it from source with Rust 1.96 or later:
+Ambyte is not on crates.io (`publish = false`). Build it from source with Rust 1.96 or later:
 
 ```sh
 cargo build -p amblicit-cli       # produces target/debug/amblicit
@@ -257,15 +257,15 @@ match check("package examples.hello@1;\n") {
 ## Where to go next
 
 - **[Language specification](./docs/SPEC_edict-language-v1.md):** syntax, types, effects, Core IR and the invariants.
-- **[Target profile ABI](./docs/SPEC_edict-target-profile-abi-v1.md):** what a runtime must declare to accept Amblicit artifacts.
+- **[Target profile ABI](./docs/SPEC_edict-target-profile-abi-v1.md):** what a runtime must declare to accept Ambyte artifacts.
 - **[Contract bundles](./docs/SPEC_continuum-contract-bundle-v1.md):** the participant-neutral artifact format.
 - **[Architecture](./ARCHITECTURE.md):** the crates and their dependencies.
 - **[Assurance guide](./docs/GUIDE_edict-assurance-transparency.md):** HOLMES, Watson, Moriarty and nutrition labels.
 - **[Name decision](./docs/design/amblicit-name.md):** the rename stages, and the current and planned names.
 - **[EDICT.md](./EDICT.md):** a long-form report on the language, written before the rename.
 - **[Documentation router](./docs/README.md)** and the topic shelves in [`docs/topics/`](./docs/topics/README.md).
-- **[AION](https://github.com/flyingrobots/aion):** the theory behind the shape of the language. You do not need it to use Amblicit.
+- **[AION](https://github.com/flyingrobots/aion):** the theory behind the shape of the language. You do not need it to use Ambyte.
 
 ---
 
-*Amblicit is part of the [Continuum](https://github.com/flyingrobots/continuum) project. Apache-2.0 license.*
+*Ambyte is part of the [Continuum](https://github.com/flyingrobots/continuum) project. Apache-2.0 license.*

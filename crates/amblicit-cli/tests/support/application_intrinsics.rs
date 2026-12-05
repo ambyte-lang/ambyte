@@ -83,7 +83,7 @@ fn fixture_with_profile(
     change_profile: impl FnOnce(&mut C),
 ) -> PathBuf {
     let config = write_external_action_application(root);
-    let mut catalog = json!({"apiVersion":"edict.target-profile.intrinsics/v2", "intrinsics": {
+    let mut catalog = json!({"apiVersion":"edict.target-profile.intrinsics/v3", "intrinsics": {
         "echo.dpo@1.identity": {"intrinsicClass":"pure", "typeParameters":[],
             "argumentTypes":["Bytes<max=32>"], "returnType":"Bytes<max=32>",
             "guardSupport":false, "footprintTemplate":"empty", "costTemplate":"identity",
@@ -247,7 +247,6 @@ fn public_application_refuses_invalid_intrinsic_requirements_without_publication
         ("version", "TargetIntrinsicVersionMismatch"),
         ("missing", "TargetIntrinsicMissingIntrinsic"),
         ("duplicate", "TargetIntrinsicDuplicateRequirement"),
-        ("empty", "InvalidApplicationConfig"),
         ("too-many", "InvalidApplicationConfig"),
         ("escape", "InvalidApplicationConfig"),
         ("self-pin", "InvalidApplicationConfig"),
@@ -263,7 +262,6 @@ fn public_application_refuses_invalid_intrinsic_requirements_without_publication
                     declaration["required"] =
                         json!([declaration["required"][0], declaration["required"][0]]);
                 }
-                "empty" => declaration["required"] = json!([]),
                 "too-many" => {
                     declaration["required"] = json!(vec![declaration["required"][0].clone(); 65]);
                 }
@@ -283,12 +281,18 @@ fn public_application_refuses_invalid_catalogs_without_publication() {
         ("effect", "TargetIntrinsicNotPure"),
         ("cost", "TargetIntrinsicInvalidCostRule"),
         ("shape", "TargetIntrinsicMalformedContract"),
+        // Effect admission (#341): a `/v3` parameters map that is malformed.
+        ("parameters", "TargetIntrinsicInvalidParameter"),
     ] {
         let root = temp_tree(case);
         let config = fixture_with_catalog(&root, |v| match case {
             "v1" => v["apiVersion"] = json!("edict.target-profile.intrinsics/v1"),
             "effect" => v["intrinsics"]["echo.dpo@1.identity"]["intrinsicClass"] = json!("effect"),
             "cost" => v["intrinsics"]["echo.dpo@1.identity"]["costRule"]["base"] = json!(-1),
+            "parameters" => {
+                v["apiVersion"] = json!("edict.target-profile.intrinsics/v3");
+                v["parameters"] = json!({"selector": {"path": 3, "kind": "helper"}});
+            }
             "shape" => {
                 v["intrinsics"]["echo.dpo@1.identity"]
                     .as_object_mut()
@@ -384,8 +388,11 @@ fn public_application_requires_well_formed_profile_owned_catalog_reference() {
 fn public_application_bounds_catalog_bytes() {
     let root = temp_tree("oversized-catalog");
     let config = fixture(&root);
-    fs::write(root.join("provider/intrinsics.cbor"), vec![0; 1_048_577])
-        .expect("oversized fixture");
+    fs::write(
+        root.join("provider/intrinsics.cbor"),
+        vec![0; 4 * 1024 * 1024 + 1],
+    )
+    .expect("oversized fixture");
     refusal(&root, &config, "ApplicationArtifactTooLarge");
 }
 
@@ -415,6 +422,26 @@ fn public_application_omission_grants_no_intrinsic_facts() {
     });
     fs::remove_file(root.join("provider/intrinsics.cbor")).expect("no catalog to load");
     refusal(&root, &config, "UnresolvedFunction");
+}
+
+#[test]
+fn public_application_catalog_without_requirements_grants_no_intrinsic_facts() {
+    // A catalog declared only for its effect cost templates (#341) admits no
+    // pure contract, so the source's call stays unresolved.
+    for required in [Some(json!([])), None] {
+        let root = temp_tree("catalog-only-intrinsics");
+        let config = fixture(&root);
+        edit_config(&config, |v| {
+            let declaration = v["target"]["pureIntrinsics"]
+                .as_object_mut()
+                .expect("declaration");
+            match &required {
+                Some(required) => declaration.insert("required".into(), required.clone()),
+                None => declaration.remove("required"),
+            };
+        });
+        refusal(&root, &config, "UnresolvedFunction");
+    }
 }
 
 #[test]

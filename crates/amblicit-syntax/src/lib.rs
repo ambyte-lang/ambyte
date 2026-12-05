@@ -76,6 +76,8 @@ pub mod canonical;
 pub mod compiler;
 pub mod contract_bundle;
 pub mod core_ir;
+mod cost_schedule;
+pub mod effect_keys;
 pub mod highlight;
 pub mod lawpack;
 pub mod lawpack_adapter;
@@ -145,8 +147,10 @@ pub use core_ir::{
     CoreModule, CoreNode, CoreObstructionArm, CoreObstructionReason, CorePredicate,
     CorePureBinding, CorePureBlock, CoreRequireFailureArm, CoreType, CoreTypeIntegrityFailure,
     CoreTypeIntegrityFailureKind, CoreValue, InputConstraint, InputConstraintSource, LocalRef,
-    ResourceRef, ValidatedCoreModule, CORE_API_VERSION,
+    ResourceRef, ValidatedCoreModule, CORE_API_VERSION, MAX_FUNCTION_PRECONDITION_CONJUNCTS,
+    MAX_FUNCTION_PRECONDITION_NODES,
 };
+pub use cost_schedule::CoreCostSchedule;
 pub use highlight::{highlight_source, HighlightRole, HighlightToken};
 pub use lawpack::{
     decode_lawpack_bundle, validate_lawpack_dependency_graph, LawpackApertureRequirement,
@@ -184,7 +188,7 @@ pub use lowerability::{
     LowerabilityFailureKind, LowerabilityReport, LowerabilityStatus, LoweringRequirements,
     NativeEffectSupport, SemanticEffectRequirement, TargetProfileFacts, WriteClass,
 };
-pub use parser::{parse_module, ParseError, ParseErrorKind};
+pub use parser::{parse_module, ParseError, ParseErrorKind, MAX_SOURCE_NESTING_DEPTH};
 pub use provider::{
     bind_target_provider_manifest, select_provider_component, validate_target_provider_manifest,
     ProviderArtifactKind, ProviderArtifactRef, ProviderArtifactSource,
@@ -233,19 +237,26 @@ pub use result_projection::{
 };
 pub use semantic::{validate_module, validate_surface, SemanticError, SemanticErrorKind};
 pub use target_intrinsics::{
-    admit_target_pure_intrinsics, digest_target_intrinsics_catalog, RequiredPureIntrinsic,
-    TargetPureIntrinsicFact, TargetPureIntrinsicFailure, TargetPureIntrinsicFailureKind,
-    TARGET_INTRINSICS_API_VERSION,
+    admit_target_effect_costs, admit_target_pure_intrinsics, digest_target_intrinsics_catalog,
+    RequiredPureIntrinsic, TargetPureIntrinsicFact, TargetPureIntrinsicFailure,
+    TargetPureIntrinsicFailureKind, TARGET_INTRINSICS_API_VERSION,
+};
+pub use target_ir::effect_costs::{
+    TargetEffectCostFact, TargetEffectCostRule, TARGET_EFFECT_COST_MAX_DEPTH,
+    TARGET_EFFECT_COST_MAX_SUM_TERMS,
 };
 pub use target_ir::{
-    lower_to_target_ir, TargetEffectLowering, TargetEffectSignatureFact, TargetIrArtifact,
+    classify_lowering_configuration, lower_to_target_ir, lower_to_target_ir_for_program_kind,
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, EffectBound, EffectBoundError,
+    EffectKeyFact, LoweringConfigurationError, ProgramKindFact, SemanticBound, SemanticBoundError,
+    SemanticBoundTariff, TargetEffectLowering, TargetEffectSignatureFact, TargetIrArtifact,
     TargetIrBranchEntry, TargetIrExternalActionRequest, TargetIrForEntry, TargetIrIntent,
     TargetIrLoweringFacts, TargetIrOrderEntry, TargetIrPureBinding, TargetIrRequireFailure,
     TargetIrRequirement, TargetIrSemanticClosure, TargetIrStep, TargetLoweringFailure,
     TargetLoweringFailureKind, TargetLoweringReport, TargetLoweringStatus, TargetPureFunctionFact,
-    ECHO_DPO_TARGET_PROFILE, ECHO_ORDERED_SPAN_IR_DOMAIN, ECHO_SPAN_IR_DOMAIN,
-    ECHO_STRUCTURED_SPAN_IR_DOMAIN, GITWARP_COMMIT_REDUCER_IR_DOMAIN,
-    GITWARP_REF_CRDT_TARGET_PROFILE,
+    UnsupportedTariff, ECHO_DPO_2_TARGET_PROFILE, ECHO_DPO_TARGET_PROFILE,
+    ECHO_ORDERED_SPAN_IR_DOMAIN, ECHO_SPAN_IR_DOMAIN, ECHO_STRUCTURED_SPAN_IR_DOMAIN,
+    EFFECT_TARIFF, GITWARP_COMMIT_REDUCER_IR_DOMAIN, GITWARP_REF_CRDT_TARGET_PROFILE,
 };
 pub use target_profile::{
     validate_target_profile_manifest, TargetProfileConformanceFailure,

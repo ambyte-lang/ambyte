@@ -179,8 +179,37 @@ impl CliFailure {
     }
 }
 
+/// Stack size of the thread that handles the request.
+///
+/// The parser refuses source nesting past `MAX_SOURCE_NESTING_DEPTH`, but it
+/// reaches that limit only after spending stack on every level, several MiB in
+/// a debug build. Platform defaults for the main thread range from 1 MiB
+/// (Windows) to 8 MiB, so the binary runs the request on its own thread, sized
+/// for the limit and for `type_check`'s walk of a tree the parser accepts
+/// (SYNTAX-REQ-018, CLI-REQ-021, CLI-TP-061).
+const REQUEST_THREAD_STACK_BYTES: usize = 64 * 1024 * 1024;
+
 fn main() {
-    std::process::exit(run());
+    let request = std::thread::Builder::new()
+        .name("amblicit-request".to_owned())
+        .stack_size(REQUEST_THREAD_STACK_BYTES)
+        .spawn(run);
+    let exit_code = match request {
+        Ok(request) => match request.join() {
+            Ok(exit_code) => exit_code,
+            Err(payload) => std::panic::resume_unwind(payload),
+        },
+        Err(err) => {
+            write_cli_failure(&CliFailure {
+                command: COMMAND_CHECK,
+                kind: "RequestThread",
+                line: None,
+                message: format!("could not start the request thread: {err}"),
+            });
+            EXIT_CLI_FAILED
+        }
+    };
+    std::process::exit(exit_code);
 }
 
 fn run() -> i32 {
@@ -1278,6 +1307,7 @@ fn compiler_error_kind_name(kind: CompilerErrorKind) -> &'static str {
         CompilerErrorKind::UnresolvedFunction => "UnresolvedFunction",
         CompilerErrorKind::EffectWithoutFailureMapping => "EffectWithoutFailureMapping",
         CompilerErrorKind::InvalidBound => "InvalidBound",
+        CompilerErrorKind::UndeclaredEffectCostCatalog => "UndeclaredEffectCostCatalog",
         CompilerErrorKind::UnknownField => "UnknownField",
         CompilerErrorKind::TypeMismatch => "TypeMismatch",
         CompilerErrorKind::ExpectedPredicate => "ExpectedPredicate",
@@ -1287,6 +1317,12 @@ fn compiler_error_kind_name(kind: CompilerErrorKind) -> &'static str {
         CompilerErrorKind::DuplicateObstructionPayloadField => "DuplicateObstructionPayloadField",
         CompilerErrorKind::ReservedTypeIdentity => "ReservedTypeIdentity",
         CompilerErrorKind::InvalidCoreTypeIntegrity => "InvalidCoreTypeIntegrity",
+        CompilerErrorKind::UnknownFailure => "UnknownFailure",
+        CompilerErrorKind::UndeclaredFailure => "UndeclaredFailure",
+        CompilerErrorKind::UnraisedFailure => "UnraisedFailure",
+        CompilerErrorKind::UnhandledFailure => "UnhandledFailure",
+        CompilerErrorKind::IncompleteFailureMapping => "IncompleteFailureMapping",
+        CompilerErrorKind::UnprovenPrecondition => "UnprovenPrecondition",
     }
 }
 
@@ -1306,17 +1342,26 @@ fn core_review(core: &amblicit_syntax::CoreModule) -> Value {
         "requiredCoreCapabilities": core.required_core_capabilities,
     });
     if !core.functions.is_empty() {
-        review["functions"] = Value::Object(core.functions.iter().map(|(name, function)| (name.clone(), json!({
-            "params": function.params.iter().map(local_ref_review).collect::<Vec<_>>(),
-            "returnType": function.return_type,
-            "body": {
-                "locals": function.body.locals.iter().map(local_ref_review).collect::<Vec<_>>(),
-                "bindings": function.body.bindings.iter().map(|binding| json!({
-                    "kind": "let", "binding": local_ref_review(&binding.binding), "value": core_expr_review(&binding.value)
-                })).collect::<Vec<_>>(),
-                "result": core_expr_review(&function.body.result)
+        review["functions"] = Value::Object(core.functions.iter().map(|(name, function)| {
+            let mut entry = json!({
+                "params": function.params.iter().map(local_ref_review).collect::<Vec<_>>(),
+                "returnType": function.return_type,
+                "body": {
+                    "locals": function.body.locals.iter().map(local_ref_review).collect::<Vec<_>>(),
+                    "bindings": function.body.bindings.iter().map(|binding| json!({
+                        "kind": "let", "binding": local_ref_review(&binding.binding), "value": core_expr_review(&binding.value)
+                    })).collect::<Vec<_>>(),
+                    "result": core_expr_review(&function.body.result)
+                }
+            });
+            if !function.preconditions.is_empty() {
+                entry["preconditions"] = function.preconditions.iter().map(core_predicate_review).collect();
             }
-        }))).collect());
+            if !function.failures.is_empty() {
+                entry["failures"] = json!(function.failures);
+            }
+            (name.clone(), entry)
+        }).collect());
     }
     review
 }
@@ -1414,6 +1459,13 @@ fn target_ir_intent_review(intent: &TargetIrIntent) -> Value {
             .as_deref()
             .map(target_ir_order_review),
     );
+    insert_optional_review_field(
+        &mut review,
+        "semanticBound",
+        intent
+            .semantic_bound
+            .map(|bound| json!({ "tariff": bound.tariff.identifier(), "units": bound.units })),
+    );
     if !intent.pure_bindings.is_empty() {
         insert_optional_review_field(
             &mut review,
@@ -1421,11 +1473,24 @@ fn target_ir_intent_review(intent: &TargetIrIntent) -> Value {
             Some(json!(intent
                 .pure_bindings
                 .iter()
-                .map(|binding| json!({
-                    "id": binding.id,
-                    "binding": local_ref_review(&binding.binding),
-                    "value": core_expr_review(&binding.value),
-                }))
+                .map(|binding| {
+                    let mut review = json!({
+                        "id": binding.id,
+                        "binding": local_ref_review(&binding.binding),
+                        "value": core_expr_review(&binding.value),
+                    });
+                    if !binding.failure_arms.is_empty() {
+                        review["failureArms"] = json!(binding
+                            .failure_arms
+                            .iter()
+                            .map(|(failure, reason)| (
+                                failure.clone(),
+                                core_obstruction_reason_review(reason),
+                            ))
+                            .collect::<BTreeMap<_, _>>());
+                    }
+                    review
+                })
                 .collect::<Vec<_>>())),
         );
     }
@@ -1617,6 +1682,19 @@ fn core_node_review(node: &CoreNode) -> Value {
             "binding": local_ref_review(binding),
             "value": core_expr_review(value),
         }),
+        CoreNode::Attempt {
+            binding,
+            value,
+            failure_map,
+        } => json!({
+            "kind": "attempt",
+            "binding": local_ref_review(binding),
+            "value": core_expr_review(value),
+            "failureMap": failure_map
+                .iter()
+                .map(|(failure, reason)| (failure.clone(), core_obstruction_reason_review(reason)))
+                .collect::<BTreeMap<_, _>>(),
+        }),
         CoreNode::Require { predicate, arm } => json!({
             "kind": "require",
             "predicate": core_predicate_review(predicate),
@@ -1725,10 +1803,19 @@ fn core_obstruction_reason_review(reason: &CoreObstructionReason) -> Value {
 }
 
 fn obstruction_arm_review(arm: &CoreObstructionArm) -> Value {
-    json!({
+    let mut review = json!({
         "binder": local_ref_review(&arm.binder),
         "value": core_expr_review(&arm.value),
-    })
+    });
+    if !arm.payload.is_empty() {
+        review["payload"] = arm
+            .payload
+            .iter()
+            .map(|(name, expr)| (name.clone(), core_expr_review(expr)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    review
 }
 
 fn local_ref_review(reference: &amblicit_syntax::LocalRef) -> Value {
@@ -1741,6 +1828,7 @@ fn local_ref_review(reference: &amblicit_syntax::LocalRef) -> Value {
 
 fn core_expr_review(expr: &CoreExpr) -> Value {
     match expr {
+        CoreExpr::Fail { failure } => json!({ "kind": "fail", "failure": failure }),
         CoreExpr::Local { reference } => json!({
             "kind": "local",
             "reference": local_ref_review(reference),
@@ -1780,6 +1868,13 @@ fn core_expr_review(expr: &CoreExpr) -> Value {
                 .iter()
                 .map(|(name, value)| (name.clone(), core_expr_review(value)))
                 .collect::<BTreeMap<_, _>>(),
+        }),
+        CoreExpr::OrderedRecord { fields } => json!({
+            "kind": "orderedRecord",
+            "fields": fields.iter().map(|(name, value)| json!({
+                "name": name,
+                "value": core_expr_review(value),
+            })).collect::<Vec<_>>(),
         }),
         CoreExpr::List { values } => json!({
             "kind": "list",
@@ -1889,6 +1984,7 @@ fn target_lowering_failure_kind_name(kind: TargetLoweringFailureKind) -> &'stati
         TargetLoweringFailureKind::UndigestedCoreImport => "UndigestedCoreImport",
         TargetLoweringFailureKind::InvalidCoreIdentity => "InvalidCoreIdentity",
         TargetLoweringFailureKind::NoTargetSteps => "NoTargetSteps",
+        TargetLoweringFailureKind::InvalidBound => "InvalidBound",
     }
 }
 
@@ -2409,6 +2505,7 @@ fn write_application_source_failure(
                         SourceLinkErrorKind::ImportedIntent => "ImportedIntent",
                         SourceLinkErrorKind::NameCollision => "NameCollision",
                         SourceLinkErrorKind::SpanOverflow => "SpanOverflow",
+                        SourceLinkErrorKind::ConflictingTargetImport => "ConflictingTargetImport",
                         SourceLinkErrorKind::DepthExceeded => "DepthExceeded",
                         SourceLinkErrorKind::ReservedTypeIdentity => "ReservedTypeIdentity",
                     };

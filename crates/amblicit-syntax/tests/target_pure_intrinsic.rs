@@ -81,7 +81,7 @@ fn effect_entry() -> V {
 /// The catalog document, as a mutable value so tests can corrupt one field.
 fn catalog_value() -> V {
     map(vec![
-        ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+        ("apiVersion", text("edict.target-profile.intrinsics/v3")),
         ("types", map(vec![("echo.dpo@1.OutgoingEdge", text(EDGE))])),
         (
             "intrinsics",
@@ -386,7 +386,7 @@ fn rule(base: i128, per_argument: &[i128]) -> V {
 }
 
 /// One corruption of an otherwise valid catalog, and the refusal it must cause.
-fn contract_mutations() -> [(&'static str, Mutation, TargetPureIntrinsicFailureKind); 12] {
+fn contract_mutations() -> [(&'static str, Mutation, TargetPureIntrinsicFailureKind); 13] {
     use TargetPureIntrinsicFailureKind as K;
     [
         (
@@ -475,6 +475,12 @@ fn contract_mutations() -> [(&'static str, Mutation, TargetPureIntrinsicFailureK
         (
             "v1 catalog without pure contracts",
             |v| *field_mut(v, "apiVersion") = text("edict.target-profile.intrinsics/v1"),
+            K::MalformedCatalog,
+        ),
+        (
+            // One catalog wire version (#374): `/v2` is superseded.
+            "v2 catalog",
+            |v| *field_mut(v, "apiVersion") = text("edict.target-profile.intrinsics/v2"),
             K::MalformedCatalog,
         ),
     ]
@@ -1097,4 +1103,126 @@ fn target_intrinsic_accepts_a_fold_with_validated_bounded_bytes_state() {
         Vec::<amblicit_syntax::TargetLoweringFailure>::new()
     );
     assert!(report.artifact.is_some());
+}
+
+// --- Catalog migration witness (#374) --------------------------------------
+
+/// The `ids` intent's canonical Core and Target IR, built from the `/v3`
+/// catalog under the target profile pin `profile` (a `sha256:` review digest).
+fn migration_build(profile: &str) -> (Vec<u8>, Vec<u8>) {
+    let original = target().digest.unwrap();
+    let pin = ResourceRef {
+        coordinate: "echo.dpo@1".into(),
+        digest: Some(profile.to_owned()),
+    };
+    let bytes = encode_canonical_cbor(&catalog_value()).expect("canonical");
+    let facts_in = admit_target_pure_intrinsics(&pin, &pinned(&bytes), &bytes, &required())
+        .expect("the /v3 catalog is admitted");
+    let mut context = CompilerContext::new()
+        .with_operation_profile("p.read", "continuum.profile.read-only/v1")
+        .with_budget(
+            "p.small",
+            CoreBudget {
+                max_steps: 1_000_000,
+                max_allocated_bytes: u64::MAX,
+                max_output_bytes: u64::MAX,
+            },
+        );
+    for fact in &facts_in {
+        context = context.with_target_pure_intrinsic(fact.clone());
+    }
+    let text = source(ID, NODE).replace(&original, profile);
+    let core = compile_to_core(&parse_module(&text).unwrap(), &context).unwrap();
+    let lowering = TargetIrLoweringFacts {
+        target_profile: pin,
+        target_ir_domain: "echo.span-ir/v1".into(),
+        operation_profiles: vec!["continuum.profile.read-only/v1".into()],
+        obstruction_coordinates: Vec::new(),
+        effect_lowerings: Vec::new(),
+        effect_signatures: Vec::new(),
+        pure_functions: Vec::new(),
+    }
+    .with_target_pure_intrinsics(&facts_in);
+    let report = lower_to_target_ir(&core, &lowering);
+    let artifact = report
+        .artifact
+        .unwrap_or_else(|| panic!("{:?}", report.failures));
+    (
+        amblicit_syntax::encode_core_module(&core).unwrap(),
+        amblicit_syntax::encode_target_ir_artifact(&artifact).unwrap(),
+    )
+}
+
+/// The paths at which two decoded canonical values differ.
+fn differing_paths(left: &V, right: &V, path: &str, out: &mut Vec<String>) {
+    match (left, right) {
+        (V::Map(a), V::Map(b)) if a.len() == b.len() => {
+            for ((ka, va), (kb, vb)) in a.iter().zip(b) {
+                if ka == kb {
+                    let key = match ka {
+                        V::Text(text) => text.clone(),
+                        other => format!("{other:?}"),
+                    };
+                    differing_paths(va, vb, &format!("{path}/{key}"), out);
+                } else {
+                    out.push(format!("{path}/<key {ka:?}>"));
+                }
+            }
+        }
+        (V::Array(a), V::Array(b)) if a.len() == b.len() => {
+            for (index, (va, vb)) in a.iter().zip(b).enumerate() {
+                differing_paths(va, vb, &format!("{path}/{index}"), out);
+            }
+        }
+        _ if left == right => {}
+        _ => out.push(path.to_owned()),
+    }
+}
+
+fn diff(old: &[u8], new: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    differing_paths(
+        &amblicit_syntax::decode_canonical_cbor(old).unwrap(),
+        &amblicit_syntax::decode_canonical_cbor(new).unwrap(),
+        "",
+        &mut out,
+    );
+    out
+}
+
+/// Migrating a catalog from `/v2` to `/v3` changes its digest. The catalog
+/// digest itself is encoded neither in Core nor in Target IR, so under the
+/// same profile pin the bytes are identical to the `/v2`-era build (produced
+/// at `75f78f51`, `fixtures/target-ir/catalog-migration/`). A real profile
+/// embeds its catalog's digest, so it must be repinned; the repinned build
+/// differs from the `/v2`-era build only at the profile identity and what
+/// hashes it.
+#[test]
+fn catalog_migration_changes_only_the_profile_identity() {
+    const OLD_CORE: &[u8] =
+        include_bytes!("../../../fixtures/target-ir/catalog-migration/v2-era.core.cbor");
+    const OLD_TIR: &[u8] =
+        include_bytes!("../../../fixtures/target-ir/catalog-migration/v2-era.target-ir.cbor");
+    // The catalog's digest does change with its version: the `/v2`-era
+    // catalog's digest is recorded with the fixtures.
+    let catalog = encode_canonical_cbor(&catalog_value()).expect("canonical");
+    assert_ne!(
+        pinned(&catalog).digest.as_deref(),
+        Some("sha256:3dbb4aab6e5bbd68dc9a27e8110ac5959a725f7bbb30d22de3ac105af4e85dec")
+    );
+    let same_pin = migration_build(&target().digest.unwrap());
+    assert_eq!(same_pin.0, OLD_CORE, "Core under the same profile pin");
+    assert_eq!(same_pin.1, OLD_TIR, "Target IR under the same profile pin");
+
+    let repinned = migration_build(&format!("sha256:{}", "3".repeat(64)));
+    // Every instruction, type and cost is equal; only the profile pin, and
+    // the Core digest the Target IR's semantic closure takes over Core, differ.
+    assert_eq!(diff(OLD_CORE, &repinned.0), ["/imports/0/ref/digest/1"]);
+    assert_eq!(
+        diff(OLD_TIR, &repinned.1),
+        [
+            "/targetProfile/digest/1",
+            "/semanticClosure/sourceCore/digest/1"
+        ]
+    );
 }

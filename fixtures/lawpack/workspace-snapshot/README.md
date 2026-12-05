@@ -46,5 +46,5 @@ cargo xtask lawpack-goldens --check
 ```
 
 The fixture constructs request data only. It does not observe a workspace,
-perform I/O, invoke a target intrinsic, admit a settlement, or resume an Edict
+perform I/O, invoke a target intrinsic, admit a settlement, or resume an Ambyte
 program.

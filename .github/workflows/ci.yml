@@ -42,6 +42,11 @@ jobs:
         run: cargo +"${{ matrix.rust-version }}" test --workspace --all-features
       - name: Provider component fixture inventory
         run: cargo +"${{ matrix.rust-version }}" xtask provider-component-fixtures --check
+      - name: Typed-atom observation vectors of the specification
+        run: python3 scripts/check-typed-atom-vectors.py
+      - name: Executable cost model of the language design
+        working-directory: docs/design/ambyte-cost-model
+        run: python3 -m unittest discover -p 'test_*.py'
 
   release-dates:
     name: release-dates (git tag reconciliation)
@@ -74,6 +79,8 @@ jobs:
           cargo +stable test -p amblicit-cli
           windows_lawpack_build_fails_closed_before_document_io
           -- --nocapture
+      - name: Deep source nesting is refused, not aborted (binary started with a 1 MiB main thread)
+        run: cargo +stable test -p amblicit-cli --test deep_nesting_cli
 
   supply-chain:
     name: supply-chain (cargo-deny)

@@ -1,5 +1,5 @@
 ---
-title: "SPEC - Edict Target Profile ABI v1"
+title: "SPEC - Ambyte Target Profile ABI v1"
 legend: "SPEC|TRANSMUTE|PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -13,14 +13,14 @@ updated: "2026-07-12"
 
 <!-- markdownlint-disable MD025 -->
 
-# SPEC - Edict Target Profile ABI v1
+# SPEC - Ambyte Target Profile ABI v1
 
 <!-- markdownlint-enable MD025 -->
 
 ## Purpose
 
-This specification defines the runtime target profile ABI used by Edict Core
-lowering. Edict Language v1 owns source syntax and Core IR. A target profile owns
+This specification defines the runtime target profile ABI used by Ambyte Core
+lowering. Ambyte Language v1 owns source syntax and Core IR. A target profile owns
 runtime intrinsics, target IR, footprint algebra, cost algebra, obstruction
 taxonomy, application semantics, lowering, and verification.
 
@@ -236,7 +236,7 @@ externally visible target state unchanged.
 
 ## Runtime Effect Domain
 
-An Edict intent may lower to effects owned by at most one runtime target profile.
+An Ambyte intent may lower to effects owned by at most one runtime target profile.
 Lawpack semantic effects may lower into that same target. Cross-target
 application requires a composite target profile that explicitly owns
 coordination, obstruction classification, and atomicity semantics.
@@ -249,7 +249,7 @@ plan constructors) are `pure`: they produce inert, canonical, hashable plan
 terms and carry no effect kind. Only an `effect` intrinsic carries an effect
 kind and failure classes (`EDICT-TARGET-INTRINSIC-CLASS-001`).
 
-A `pure` intrinsic that source programs call is published in an `edict.target-profile.intrinsics/v2` catalog (`docs/abi/edict-target-pure-intrinsics.cddl`), where it additionally declares a `contractVersion` and a linear `costRule`, and the catalog publishes every provider-owned named type its signature reaches in an optional `types` map of structural `Record<...>` definitions below the profile id (`EDICT-TARGET-PURE-INTRINSIC-001`). v1 catalogs, and the provider contract packs that embed the v1 schema, are unchanged. Argument types are ceilings: an operand of the same family with a narrower bound is accepted, so a byte string shorter than the ceiling or a list with fewer elements fits. A call costs `base` plus, for each argument, its `perArgumentMax` coefficient times the size bound the verified program establishes for that operand: a literal's actual size, otherwise the operand type's byte or element maximum. Only `Bytes` and `List` arguments may carry a nonzero coefficient, and cost arithmetic refuses overflow. A consumer admits exactly the pure contracts it requires, at exact contract versions, from catalog bytes whose digest equals a pin the consumer already trusts; a catalog never authenticates itself. Unknown, unpinned, effectful, mismatched or incomplete contracts are refused, and generic pure contracts are outside v1.
+A `pure` intrinsic that source programs call is published in an `edict.target-profile.intrinsics/v3` catalog (the `intrinsics-document` rule of `docs/abi/edict-target-profile.cddl`), the one catalog version the compiler admits; a `/v2` catalog is refused (#374). Pure contracts have the shape they had in v2. In a v3 catalog every `pure` intrinsic, called or not, is monomorphic and declares a non-empty `contractVersion` and a linear `costRule`, so a generic constructor such as `echo.ref<T>` can be listed only in a v1 catalog; the catalog publishes every provider-owned named type that the signature of a required pure intrinsic reaches in an optional `types` map of structural `Record<...>` definitions below the profile id (`EDICT-TARGET-PURE-INTRINSIC-001`). The current `arm-payloads-v1` provider contract pack, like the frozen `effect-bound-v1`, `effect-key-templates-v1` and `catalog-v3-only-v1` it extends, admits only v3 catalogs. The frozen `pure-intrinsic-catalog-v1` and later frozen packs admit v2, and the earlier packs, which embed the v1 schema, refuse v2; all are unchanged. Argument types are ceilings: an operand of the same family with a narrower bound is accepted, so a byte string shorter than the ceiling or a list with fewer elements fits. A call costs `base` plus, for each argument, its `perArgumentMax` coefficient times the size bound the verified program establishes for that operand: a literal's actual size, otherwise the operand type's byte or element maximum. Only `Bytes` and `List` arguments may carry a nonzero coefficient, and cost arithmetic refuses overflow. A consumer admits exactly the pure contracts it requires, at exact contract versions, from catalog bytes whose digest equals a pin the consumer already trusts; a catalog never authenticates itself. Unknown, unpinned, effectful, mismatched or incomplete contracts are refused. Admission runs these per-contract checks only on the required contracts, so a provider also validates the catalog against the current pack before publishing it; the pack checks shape only, so for a pure intrinsic that no consumer requires, no check covers the rules only admission states (type resolution, namespace ownership, cost coefficients).
 
 Each target intrinsic must declare:
 

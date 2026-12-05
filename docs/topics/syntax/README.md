@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This chapter describes what the Phase 1 Edict syntax front end does today. It is
+This chapter describes what the Phase 1 Ambyte syntax front end does today. It is
 not a proposal document. Future syntax and semantic behavior live in
 [test-plan.md](./test-plan.md) as planned or open gaps until the code lands.
 
@@ -74,6 +74,57 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
   names. [SYNTAX-REQ-009] [EDICT-LANG-RECORD-SHORTHAND-001]
 - Negative coverage asserts stable `ParseErrorKind` values rather than message
   prose or stdout/stderr. [SYNTAX-REQ-010]
+- Source nesting is bounded by the public `MAX_SOURCE_NESTING_DEPTH` (256,
+  also re-exported as `amblicit::diagnostic::MAX_SOURCE_NESTING_DEPTH`). Past
+  it, parsing stops with `NestingTooDeep`, including inside type-call
+  arguments. The parser counts both its recursion depth and the height of the
+  tree it builds, so loop-built chains are bounded too. The 256 includes the
+  levels a source's context spends, so for a source nested in a `let`
+  statement the counts a user sees are:
+
+  | Shape | Deepest accepted | First refused |
+  | --- | --- | --- |
+  | parentheses, `!`, `-`, nested calls, lists, records, `match` scrutinees and arm bodies, variant payloads, types, `else if` | 254 | 255 |
+  | operator chains, field chains, call chains, ternaries, nested `if`, `for` bodies | 255 | 256 |
+  | type-call arguments | 253 | 254 |
+  | effect `if` with yield blocks | 127 | 128 |
+
+  The first row spends two levels outside its own nesting (the statement and
+  the `let` expression; for a type, the leaf type; for `else if`, the
+  condition). The second row spends one: chains are bounded by height, which
+  only the statement adds above them, and ternaries, nested `if` and `for`
+  nest without the `let` expression's level. Type-call arguments also spend
+  their leaf type, and each effect `if` spends two levels per nesting. The
+  counts assume a simple innermost leaf: an identifier or a scalar literal
+  such as `true` or `1`. A leaf that nests or builds a node of its own, such
+  as `-1`, `f(x)`, `[]`, a field access or a comparison, spends its own levels.
+  Every row is a committed test (SYNTAX-TP-028).
+
+  The parser reads `<` speculatively as the start of type-call arguments. If
+  that reading is refused for nesting, the refusal is reported only when the
+  tokens up to the matching `>` follow the type-argument grammar and that `>`
+  is directly followed by `(`; otherwise the `<` is read as a comparison. A
+  source that parses without the limit is therefore never refused because of
+  this speculation; comparisons are bounded like any other operator chain.
+  [SYNTAX-REQ-018]
+- The limit sits above the compiler's source-function depth bound (128 nested
+  levels, refused as `InvalidBound` during type checking), so a source
+  function between the two depths is still refused by that more specific
+  diagnostic under `project` and `build`. `check` stops after parsing and
+  surface validation, so it accepts such a function: a source can pass
+  `check` and still be refused by `project`. (Implementation: the
+  nesting-limit rule above the helpers in
+  `crates/amblicit-syntax/src/parser.rs`.) [SYNTAX-REQ-018]
+
+The limit bounds recursion, not the thread. #277 measured the parser before
+this limit at about 4.3 KiB of stack per level in a release build and several
+times that in debug. From that measurement, reaching the limit needs an
+estimated 1.1 MiB in release, so a 1 MiB thread is expected to overflow before
+the parser reaches the limit in either profile, and so is a 2 MiB spawned
+thread in a debug build. The `amblicit` binary runs each request on a 64 MiB thread, and
+this crate's tests parse to the limit on a 64 MiB thread; a library caller
+parsing untrusted sources should give the parsing thread a comparable stack
+(tracked in issue #301).
 
 ## Deferred
 

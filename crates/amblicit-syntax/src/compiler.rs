@@ -6,10 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{
-    BinOp, Block, BoundRef, BytesRefine, Decl, DigestLockedPackageRef, ElseClause, Expr, FieldDecl,
-    FunctionDecl, Import, ImportKind, IntentClause, IntentDecl, Module, ObstructionArm,
-    ObstructionHandler, ObstructionTarget, RecordEntry, RequireElseArm, ScalarRefine, Stmt,
-    TypeDecl, TypeExpr, TypeRef, UnOp, YieldBlock,
+    BinOp, Block, BoundRef, BytesRefine, Decl, DigestLockedPackageRef, ElseClause, EnumDecl, Expr,
+    FailureDecl, FieldDecl, FunctionDecl, Import, ImportKind, IntentClause, IntentDecl, Module,
+    ObstructionArm, ObstructionHandler, ObstructionTarget, RecordEntry, RequireElseArm,
+    ScalarRefine, Stmt, TypeDecl, TypeExpr, TypeRef, UnOp, VariantCase, YieldBlock,
 };
 use crate::core_ir::{
     classify_core_type_reference, is_lowercase_sha256_review_digest, parse_core_integer,
@@ -26,13 +26,18 @@ mod byte_count;
 mod byte_length;
 mod byte_slice;
 mod byte_utf8;
+mod function_preconditions;
+mod integer_operations;
 mod list_literal;
 mod list_operations;
 mod return_budget;
 mod signature_diagnostic;
+mod source_failure_maps;
+mod source_failures;
 mod source_fold;
 mod source_functions;
 mod source_matches;
+mod source_options;
 mod source_types;
 mod source_variants;
 mod source_work;
@@ -67,6 +72,9 @@ pub enum CompilerErrorKind {
     UnresolvedFunction,
     EffectWithoutFailureMapping,
     InvalidBound,
+    /// The program invokes an effect whose provider cost template the
+    /// build did not declare (#341).
+    UndeclaredEffectCostCatalog,
     UnknownField,
     TypeMismatch,
     ExpectedPredicate,
@@ -76,6 +84,18 @@ pub enum CompilerErrorKind {
     DuplicateObstructionPayloadField,
     ReservedTypeIdentity,
     InvalidCoreTypeIntegrity,
+    /// A `fails`, `fail` or map arm names no declared failure.
+    UnknownFailure,
+    /// A body produces a failure its function does not declare.
+    UndeclaredFailure,
+    /// A function declares a failure its body never produces.
+    UnraisedFailure,
+    /// A failing call is neither propagated with `expect` nor mapped with `else`.
+    UnhandledFailure,
+    /// A failure map does not cover every failure of its call.
+    IncompleteFailureMapping,
+    /// A call does not establish one of its callee's `where` preconditions.
+    UnprovenPrecondition,
 }
 
 /// Deterministic signature and canonical identity for one imported pure helper.
@@ -103,6 +123,13 @@ pub(crate) struct EffectSignatureFact {
     pub(crate) output_type: String,
     pub(crate) failure_payload_types: BTreeMap<String, String>,
     pub(crate) domain_mappable_failures: BTreeSet<String>,
+}
+
+/// The payload schema a lawpack declares for one of its obstructions (flyingrobots/amblicit#448).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ObstructionSchemaFact {
+    pub(crate) lawpack: ResourceRef,
+    pub(crate) payload_schema: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,22 +184,47 @@ pub struct CompilerContext {
     operation_profile_budgets: BTreeMap<String, String>,
     effect_write_classes: BTreeMap<String, WriteClass>,
     effect_signatures: BTreeMap<String, EffectSignatureFact>,
+    obstruction_schemas: BTreeMap<String, ObstructionSchemaFact>,
+    unchecked_obstruction_payloads: bool,
     authenticated_effect_exports: BTreeMap<String, AuthenticatedEffectExports>,
     pure_functions: BTreeMap<String, PureFunctionFact>,
     pure_helper_costs: BTreeMap<String, PureHelperCostFact>,
     type_shapes: BTreeMap<String, TypeShapeFact>,
     source_type_origins: BTreeMap<String, SourceTypeOrigin>,
+    source_failure_origins: BTreeMap<String, SourceFailureOrigin>,
     bounds: BTreeMap<String, BoundFact>,
     budgets: BTreeMap<String, CoreBudget>,
     target_pure_intrinsics: Vec<TargetPureIntrinsicFact>,
+    cost_schedule: crate::CoreCostSchedule,
+    /// Authenticated lawpack helper cost facts, used only by the shared-read meter.
+    helper_cost_facts: Vec<crate::TargetPureFunctionFact>,
+    /// Provider effect cost templates (#341), charged under every schedule.
+    effect_costs: Vec<crate::TargetEffectCostFact>,
+    /// The build pins a catalog of effect cost templates but did not declare it.
+    effect_cost_catalog_undeclared: bool,
 }
 
 impl CompilerContext {
+    /// Record an authenticated lawpack helper's cost fact for the shared-read
+    /// meter. The copying schedule never reads it.
+    pub(crate) fn with_helper_cost_fact(mut self, fact: crate::TargetPureFunctionFact) -> Self {
+        self.helper_cost_facts.push(fact);
+        self
+    }
+
     pub(crate) fn with_linked_source_types(
         mut self,
         origins: BTreeMap<String, SourceTypeOrigin>,
     ) -> Self {
         self.source_type_origins = origins;
+        self
+    }
+
+    pub(crate) fn with_linked_source_failures(
+        mut self,
+        origins: BTreeMap<String, SourceFailureOrigin>,
+    ) -> Self {
+        self.source_failure_origins = origins;
         self
     }
 
@@ -271,6 +323,30 @@ impl CompilerContext {
         self
     }
 
+    /// Build obstruction payloads without checking them against the lawpack,
+    /// as a context made without lawpack facts already does. For cost tests
+    /// whose payloads are shaped to exercise the meter rather than a schema;
+    /// it grants nothing a caller cannot get by omitting the lawpack facts.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn without_obstruction_payload_checks(mut self) -> Self {
+        self.obstruction_schemas.clear();
+        self.unchecked_obstruction_payloads = true;
+        self
+    }
+
+    /// Record the payload schema of an obstruction under its source coordinate.
+    #[must_use]
+    pub(crate) fn with_obstruction_schema(
+        mut self,
+        source_obstruction_coordinate: impl Into<String>,
+        fact: ObstructionSchemaFact,
+    ) -> Self {
+        self.obstruction_schemas
+            .insert(source_obstruction_coordinate.into(), fact);
+        self
+    }
+
     #[must_use]
     pub fn with_pure_function(
         mut self,
@@ -305,6 +381,35 @@ impl CompilerContext {
     }
 
     #[must_use]
+    /// Select the Core work schedule for every intent in the module.
+    ///
+    /// [`crate::CoreCostSchedule::SharedReads`] adds the required capability
+    /// `core.cost.shared-reads/v1` to Core and admits budgets with native
+    /// Target's shared-read meter.
+    pub fn with_core_cost_schedule(mut self, schedule: crate::CoreCostSchedule) -> Self {
+        self.cost_schedule = schedule;
+        self
+    }
+
+    /// Charge each effect node bound to one of these effects its provider cost
+    /// template, under every schedule.
+    #[must_use]
+    pub fn with_target_effect_costs(mut self, costs: &[crate::TargetEffectCostFact]) -> Self {
+        self.effect_costs.extend(costs.iter().cloned());
+        self
+    }
+
+    /// Mark the pinned effect cost catalog as undeclared: under the
+    /// shared-read schedule, compilation refuses a program that invokes any
+    /// effect with `UndeclaredEffectCostCatalog` before it checks budgets, so
+    /// the generic effect charge can never stand in for the templates.
+    #[must_use]
+    pub fn with_undeclared_effect_cost_catalog(mut self) -> Self {
+        self.effect_cost_catalog_undeclared = true;
+        self
+    }
+
+    #[must_use]
     pub fn with_budget(mut self, source_coordinate: impl Into<String>, budget: CoreBudget) -> Self {
         self.budgets.insert(source_coordinate.into(), budget);
         self
@@ -326,11 +431,14 @@ pub struct ResolvedModule {
     pub imports: Vec<CoreImport>,
     pub effect_write_classes: BTreeMap<String, WriteClass>,
     pub(crate) effect_signatures: BTreeMap<String, EffectSignatureFact>,
+    pub(crate) obstruction_schemas: BTreeMap<String, ObstructionSchemaFact>,
+    pub(crate) unchecked_obstruction_payloads: bool,
     authenticated_effect_exports: BTreeMap<String, AuthenticatedEffectExports>,
     pub pure_functions: BTreeMap<String, PureFunctionFact>,
     pub pure_helper_costs: BTreeMap<String, PureHelperCostFact>,
     pub type_shapes: BTreeMap<String, TypeShapeFact>,
     pub(crate) source_type_origins: BTreeMap<String, SourceTypeOrigin>,
+    pub(crate) source_failure_origins: BTreeMap<String, SourceFailureOrigin>,
     pub bounds: BTreeMap<String, BoundFact>,
     pub budgets: BTreeMap<String, CoreBudget>,
     pub(crate) target_pure_intrinsics: BTreeMap<String, TargetPureIntrinsicFact>,
@@ -338,14 +446,30 @@ pub struct ResolvedModule {
     /// which no source function may claim.
     pub(crate) target_intrinsic_coordinates: BTreeSet<String>,
     pub types: Vec<ResolvedTypeDecl>,
+    /// Declarations written as `enum`, whose cases use `Name.CASE` selection.
+    pub(crate) enum_types: BTreeSet<String>,
     pub source_functions: Vec<FunctionDecl>,
+    /// `failure` declarations, in source order.
+    pub failures: Vec<FailureDecl>,
     pub intents: Vec<ResolvedIntent>,
+    pub(crate) cost_schedule: crate::CoreCostSchedule,
+    /// Lawpack helper and target intrinsic cost facts for the shared-read meter.
+    pub(crate) foreign_cost_facts: Vec<crate::TargetPureFunctionFact>,
+    pub(crate) effect_costs: Vec<crate::TargetEffectCostFact>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SourceTypeOrigin {
     pub(crate) coordinate: String,
     pub(crate) table_key: String,
+}
+
+/// The module that declared a linked failure, by its original coordinate and
+/// bare name; linking hygiene never reaches Core.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SourceFailureOrigin {
+    pub(crate) coordinate: String,
+    pub(crate) name: String,
 }
 
 /// Resolved type declaration.
@@ -413,7 +537,149 @@ pub fn compile_to_core(
     })?;
     let resolved = resolve_module(module, context)?;
     let typed = type_check(&resolved)?;
-    lower_core(&typed)
+    let core = lower_core(&typed)?;
+    refuse_undeclared_effect_cost_catalog(context, &core)?;
+    shared_read_budgets_fit(&resolved, &core)?;
+    copying_effect_templates_fit(&resolved, &core)?;
+    Ok(core)
+}
+
+fn refuse_undeclared_effect_cost_catalog(
+    context: &CompilerContext,
+    core: &CoreModule,
+) -> Result<(), Vec<CompilerError>> {
+    if !context.effect_cost_catalog_undeclared
+        || context.cost_schedule != crate::CoreCostSchedule::SharedReads
+    {
+        return Ok(());
+    }
+    let mut blocks = core
+        .intents
+        .values()
+        .map(|intent| &intent.body)
+        .collect::<Vec<_>>();
+    while let Some(block) = blocks.pop() {
+        for node in &block.nodes {
+            match node {
+                crate::CoreNode::Effect { .. } => {
+                    return Err(vec![CompilerError {
+                        stage: CompilerStage::LowerCore,
+                        kind: CompilerErrorKind::UndeclaredEffectCostCatalog,
+                        message: "the program invokes an effect but the build did not declare the effect cost catalog".to_owned(),
+                        span: Span::new(0, 0),
+                        signature_mismatch: None,
+                    }]);
+                }
+                crate::CoreNode::For { body, .. } => blocks.push(body),
+                crate::CoreNode::Branch {
+                    then_block,
+                    else_block,
+                    ..
+                } => {
+                    blocks.push(else_block);
+                    blocks.push(then_block);
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Under the copying schedule, effect cost templates are charged on top of the
+/// source checker's own work: the module is checked again with each intent's
+/// budget reduced by its template work.
+fn copying_effect_templates_fit(
+    resolved: &ResolvedModule,
+    core: &CoreModule,
+) -> Result<(), Vec<CompilerError>> {
+    if resolved.cost_schedule != crate::CoreCostSchedule::Copying
+        || resolved.effect_costs.is_empty()
+    {
+        return Ok(());
+    }
+    let mut reduced = resolved.clone();
+    let mut errors = Vec::new();
+    for intent in &mut reduced.intents {
+        let work = core.intents.get(&intent.name).and_then(|lowered| {
+            crate::target_ir::fold_work::effect_template_work(
+                core,
+                &resolved.foreign_cost_facts,
+                &resolved.effect_costs,
+                lowered,
+            )
+        });
+        let budget = &mut intent.budget;
+        match work.and_then(|(steps, bytes)| {
+            Some((
+                budget.max_steps.checked_sub(steps)?,
+                budget.max_allocated_bytes.checked_sub(bytes)?,
+            ))
+        }) {
+            Some((steps, bytes)) => {
+                budget.max_steps = steps;
+                budget.max_allocated_bytes = bytes;
+            }
+            None => errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::InvalidBound,
+                "effect cost templates are unestablished or exceed the operation budget",
+                intent.source.span,
+            )),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    type_check(&reduced).map(|_| ())
+}
+
+/// Under the shared-read schedule the source checker admits budgets with the
+/// same meter native Target uses, so both minimums are equal.
+fn shared_read_budgets_fit(
+    resolved: &ResolvedModule,
+    core: &CoreModule,
+) -> Result<(), Vec<CompilerError>> {
+    if resolved.cost_schedule != crate::CoreCostSchedule::SharedReads {
+        return Ok(());
+    }
+    let errors: Vec<_> = resolved
+        .intents
+        .iter()
+        .filter_map(|intent| {
+            let budget = &intent.budget;
+            let work = core.intents.get(&intent.name).and_then(|lowered| {
+                crate::target_ir::fold_work::intent_work(
+                    core,
+                    &resolved.foreign_cost_facts,
+                    &resolved.effect_costs,
+                    lowered,
+                )
+            });
+            let message = match work {
+                None => "shared-read Core work is unestablished".to_owned(),
+                Some((steps, bytes))
+                    if steps > budget.max_steps || bytes > budget.max_allocated_bytes =>
+                {
+                    format!(
+                        "shared-read Core work steps={steps}, allocatedBytes={bytes} exceeds operation budget"
+                    )
+                }
+                Some(_) => return None,
+            };
+            Some(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::InvalidBound,
+                message,
+                intent.source.span,
+            ))
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
 }
 
 /// Resolve source names and explicit profile/budget facts.
@@ -440,22 +706,29 @@ pub fn resolve_module(
     let imports = resolve_imports(&module.imports);
     let target_pure_intrinsics = target_pure_intrinsics_by_source(&imports, context);
     let mut types = Vec::new();
+    let mut enum_types = BTreeSet::new();
     let mut intents = Vec::new();
     let mut source_functions = Vec::new();
+    let mut failures = Vec::new();
 
     for decl in &module.decls {
         match decl {
             Decl::Function(decl) => source_functions.push(decl.clone()),
+            Decl::Failure(decl) => failures.push(decl.clone()),
             Decl::Type(decl) => types.push(ResolvedTypeDecl {
                 name: decl.name.clone(),
                 source: decl.clone(),
             }),
-            Decl::Enum(decl) => errors.push(error(
-                CompilerStage::Resolve,
-                CompilerErrorKind::UnsupportedSourceShape,
-                "enum declarations are not in the initial lowerable subset",
-                decl.span,
-            )),
+            Decl::Enum(decl) => {
+                // Core has no enum kind. The compiler's enum encoding is a
+                // named variant whose cases carry no payload; source keeps the
+                // `Name.CASE` selection syntax distinct from `Name::Case`.
+                enum_types.insert(decl.name.clone());
+                types.push(ResolvedTypeDecl {
+                    name: decl.name.clone(),
+                    source: enum_type_decl(decl),
+                });
+            }
             Decl::Intent(intent) => {
                 if let Some(resolved) = resolve_intent(intent, context, &mut errors) {
                     intents.push(resolved);
@@ -471,11 +744,14 @@ pub fn resolve_module(
             imports,
             effect_write_classes: context.effect_write_classes.clone(),
             effect_signatures: context.effect_signatures.clone(),
+            obstruction_schemas: context.obstruction_schemas.clone(),
+            unchecked_obstruction_payloads: context.unchecked_obstruction_payloads,
             authenticated_effect_exports: context.authenticated_effect_exports.clone(),
             pure_functions: context.pure_functions.clone(),
             pure_helper_costs: context.pure_helper_costs.clone(),
             type_shapes: context.type_shapes.clone(),
             source_type_origins: context.source_type_origins.clone(),
+            source_failure_origins: context.source_failure_origins.clone(),
             bounds: context.bounds.clone(),
             budgets: context.budgets.clone(),
             target_intrinsic_coordinates: context
@@ -485,10 +761,50 @@ pub fn resolve_module(
                 .collect(),
             target_pure_intrinsics,
             types,
+            enum_types,
             source_functions,
+            failures,
             intents,
+            cost_schedule: context.cost_schedule,
+            foreign_cost_facts: context
+                .helper_cost_facts
+                .iter()
+                .cloned()
+                .chain(
+                    context
+                        .target_pure_intrinsics
+                        .iter()
+                        .map(crate::TargetPureFunctionFact::from_target_pure_intrinsic),
+                )
+                .collect(),
+            effect_costs: context
+                .effect_costs
+                .iter()
+                .map(|cost| match context.effect_signatures.get(&cost.effect) {
+                    Some(signature) => cost.with_input_type(&signature.input_type),
+                    None => cost.clone(),
+                })
+                .collect(),
         },
     )
+}
+
+fn enum_type_decl(decl: &EnumDecl) -> TypeDecl {
+    TypeDecl {
+        name: decl.name.clone(),
+        params: Vec::new(),
+        body: TypeExpr::Variant(
+            decl.cases
+                .iter()
+                .map(|case| VariantCase {
+                    name: case.clone(),
+                    payload: None,
+                    span: decl.span,
+                })
+                .collect(),
+        ),
+        span: decl.span,
+    }
 }
 
 /// Type-check a resolved module into the Core-ready typed boundary.
@@ -730,6 +1046,8 @@ enum TypeKind {
     },
     Record(BTreeMap<String, TypeShape>),
     Variant(BTreeMap<String, Option<TypeShape>>),
+    /// Structural `Option<T>`; the item is the presence payload.
+    Option(Box<TypeShape>),
     ExternalActionRequest {
         settlement: Box<TypeShape>,
     },
@@ -760,6 +1078,9 @@ impl TypeShape {
             TypeKind::List { item, max } => CoreType::List {
                 item: item.value_type_coord(),
                 max: *max,
+            },
+            TypeKind::Option(item) => CoreType::Option {
+                item: item.value_type_coord(),
             },
             TypeKind::Record(fields) => CoreType::Record {
                 fields: fields
@@ -942,6 +1263,13 @@ enum EffectOutputExpectation<'a> {
 }
 
 impl<'a> EffectOutputExpectation<'a> {
+    fn without_conditional_peers(mut self) -> Self {
+        while let Self::ConditionalPeer { next, .. } = self {
+            self = *next;
+        }
+        self
+    }
+
     fn value(self) -> Option<&'a TypeShape> {
         match self {
             Self::Value(shape) | Self::Unsigned(shape) => shape,
@@ -1057,14 +1385,23 @@ struct TypeChecker<'a> {
     /// checked, by local id. Ids are unique and bindings immutable within a body.
     local_bounds: BTreeMap<String, (LocalRef, u64)>,
     input_proof_constraints: Vec<CorePredicate>,
+    /// Locals proven present by an enclosing `isSome` refinement, by local id.
+    option_presence: Vec<String>,
+    /// The function whose `where` precondition is being checked; source
+    /// calls are refused there because a call site could not instantiate them.
+    checking_precondition_of: Option<String>,
     effect_binding_profile: Option<EffectBindingProfile>,
     errors: Vec<CompilerError>,
     named_types: BTreeMap<String, TypeShape>,
     core_types: BTreeMap<String, CoreType>,
+    /// Coordinates of source `enum` declarations; their cases use `Name.CASE`.
+    enum_coordinates: BTreeSet<String>,
     inferred_yield_shapes: BTreeMap<usize, TypeShape>,
     inferred_yield_envs: BTreeMap<usize, LocalEnvironment>,
     expected_type_unavailable: bool,
     checking_diagnostic_peer: bool,
+    failures: source_failures::FailureState,
+    record_order_work: usize,
 }
 
 impl<'a> TypeChecker<'a> {
@@ -1090,14 +1427,19 @@ impl<'a> TypeChecker<'a> {
             count_operand_maxima: BTreeMap::new(),
             local_bounds: BTreeMap::new(),
             input_proof_constraints: Vec::new(),
+            option_presence: Vec::new(),
+            checking_precondition_of: None,
             effect_binding_profile: None,
             errors: Vec::new(),
             named_types: BTreeMap::new(),
             core_types: BTreeMap::new(),
+            enum_coordinates: BTreeSet::new(),
             inferred_yield_shapes: BTreeMap::new(),
             inferred_yield_envs: BTreeMap::new(),
             expected_type_unavailable: false,
             checking_diagnostic_peer: false,
+            failures: source_failures::FailureState::default(),
+            record_order_work: crate::core_ir::MAX_RECORD_ORDER_WORK,
         }
     }
 
@@ -1113,12 +1455,20 @@ impl<'a> TypeChecker<'a> {
                 intents.push(typed);
             }
         }
-        // Capability discovery precedes full-module accounting. Recheck once so
-        // earlier intents/operands are also charged when a later call uses lists.
-        if !self.meters_list_work() && self.core_capabilities.contains("core.list/v1") {
+        // Capability discovery precedes full-module accounting. Lists and Option
+        // calls in fold-capable modules need Target's complete accounting for
+        // earlier intents and operands too.
+        let needs_complete_work = self.core_capabilities.contains("core.list/v1")
+            || (self.core_capabilities.contains("core.fold/v1")
+                && self.core_capabilities.contains(source_options::CAPABILITY));
+        if !self.meters_list_work() && needs_complete_work {
             let mut metered = Self::new(self.resolved);
             metered.list_work_pass = list_operations::WorkPass::Meter;
             return metered.check();
+        }
+        if self.resolved.cost_schedule == crate::CoreCostSchedule::SharedReads {
+            self.core_capabilities
+                .insert(crate::target_ir::fold_work::SHARED_READS_CAPABILITY.into());
         }
         let module = TypedModule {
             required_core_capabilities: self.core_capabilities.into_iter().collect(),
@@ -1182,6 +1532,10 @@ impl<'a> TypeChecker<'a> {
                     Some(integer_shape(width))
                 } else if let Some(shape) = self.named_types.get(name) {
                     Some(shape.clone())
+                } else if self.resolved.types.iter().any(|decl| decl.name == *name) {
+                    // A declared type without a shape was already refused where it
+                    // is declared (for example as a dependency cycle).
+                    None
                 } else {
                     self.errors.push(error(
                         CompilerStage::TypeCheck,
@@ -1225,8 +1579,11 @@ impl<'a> TypeChecker<'a> {
                 };
                 self.source_canonical_structural(kind, span)
             }
+            TypeRef::Option(item) => {
+                let item = self.type_ref_shape(item, span)?;
+                self.source_canonical_structural(TypeKind::Option(Box::new(item)), span)
+            }
             TypeRef::BytesTy(None)
-            | TypeRef::Option(_)
             | TypeRef::CapabilityRef(_)
             | TypeRef::Map { .. }
             | TypeRef::Named { .. }
@@ -1538,8 +1895,12 @@ impl<'a> TypeChecker<'a> {
             let frame = self.source_intent_frame_cost(&input, &output, intent.source.span)?;
             cost = self.checked_helper_cost_add(cost, frame, intent.source.span)?;
         }
-        if cost.steps > intent.budget.max_steps
-            || cost.allocated_bytes > intent.budget.max_allocated_bytes
+        // Under the shared-read schedule, steps and allocation are admitted by
+        // the shared meter after lowering; output bytes are schedule-neutral.
+        let copying = self.resolved.cost_schedule == crate::CoreCostSchedule::Copying;
+        if (copying
+            && (cost.steps > intent.budget.max_steps
+                || cost.allocated_bytes > intent.budget.max_allocated_bytes))
             || cost.output_bytes > intent.budget.max_output_bytes
         {
             self.errors.push(error(
@@ -1736,10 +2097,11 @@ impl<'a> TypeChecker<'a> {
             | Expr::Str { .. }
             | Expr::Bytes { .. }
             | Expr::Bool { .. }
-            | Expr::Digest { .. } => Some(HelperCost::default()),
-            Expr::Field { base, .. } | Expr::Unary { operand: base, .. } => {
-                self.helper_cost_for_expr(base)
-            }
+            | Expr::Digest { .. }
+            | Expr::Fail { .. } => Some(HelperCost::default()),
+            Expr::Field { base, .. }
+            | Expr::Unary { operand: base, .. }
+            | Expr::Expect { call: base, .. } => self.helper_cost_for_expr(base),
             Expr::Call {
                 callee, args, span, ..
             } => {
@@ -2212,8 +2574,10 @@ impl<'a> TypeChecker<'a> {
     ) {
         let predicate = self.check_predicate(cond, env);
         let baseline_steps = state.accumulated_steps;
+        let presence = self.enter_presence(predicate.as_ref());
         let then_block =
             self.check_isolated_statement_block(intent, output_shape, then_block, env, state);
+        self.leave_presence(presence);
         let then_steps = state.accumulated_steps;
         state.accumulated_steps = baseline_steps;
         let else_block = match els {
@@ -2766,6 +3130,29 @@ impl<'a> TypeChecker<'a> {
         if self.reject_capability_obstruction_root(&target.coordinate, target.span) {
             return None;
         }
+        let kind = path_key(&target.coordinate);
+        if let Some(fact) = self.resolved.obstruction_schemas.get(&kind).cloned() {
+            let payload = self.check_schema_payload(&kind, &fact, target, env)?;
+            return Some(CoreObstructionReason { kind, payload });
+        }
+        // Under a lawpack import, a payload needs the schema of an exported
+        // obstruction to be checked against (flyingrobots/amblicit#448).
+        if target.payload.is_some()
+            && !self.resolved.unchecked_obstruction_payloads
+            && target.coordinate.first().is_some_and(|root| {
+                self.resolved
+                    .authenticated_effect_exports
+                    .contains_key(root)
+            })
+        {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::MissingContextFact,
+                format!("obstruction `{kind}` has no payload schema in its lawpack, so it cannot carry a payload"),
+                target.span,
+            ));
+            return None;
+        }
         let payload = match &target.payload {
             Some(Expr::Record { entries, .. }) => {
                 self.check_reason_payload(entries, env, ReasonPayloadMode::PreserveReasonField)?
@@ -2785,6 +3172,91 @@ impl<'a> TypeChecker<'a> {
             kind: path_key(&target.coordinate),
             payload,
         })
+    }
+
+    /// A payload for an obstruction whose lawpack declares its `payloadSchema`
+    /// (flyingrobots/amblicit#448): a record of exactly the schema's fields
+    /// and types, or a bare coordinate (the empty record, admitted for now).
+    fn check_schema_payload(
+        &mut self,
+        kind: &str,
+        fact: &ObstructionSchemaFact,
+        target: &ObstructionTarget,
+        env: &LocalEnvironment,
+    ) -> Option<BTreeMap<String, CoreExpr>> {
+        // A bare coordinate builds the empty record and stays admitted against
+        // any schema: every published lawpack (`hello.echo`, `example.cell`,
+        // `consumer.links`, Jim's `jedit.text@1`) maps failures to obstructions
+        // with a non-empty schema by bare coordinate. Refusing that is
+        // flyingrobots/amblicit#450, after those lawpacks migrate.
+        let Some(payload) = &target.payload else {
+            return Some(BTreeMap::new());
+        };
+        let schema = &fact.payload_schema;
+        let Some(shape) = self.shape_for_helper_coordinate(schema, &fact.lawpack) else {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::UnresolvedType,
+                format!(
+                    "obstruction `{kind}` payload schema `{schema}` is outside its exact exported type closure"
+                ),
+                target.span,
+            ));
+            return None;
+        };
+        let mismatch = |detail: &str| {
+            error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::TypeMismatch,
+                format!("obstruction `{kind}` declares payload schema `{schema}`; {detail}"),
+                target.span,
+            )
+        };
+        let Expr::Record { entries, .. } = payload else {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::UnsupportedSourceShape,
+                "obstruction payloads must be record values",
+                target.span,
+            ));
+            return None;
+        };
+        let mut names = BTreeSet::new();
+        for entry in entries {
+            if let RecordEntry::Field { name, .. } | RecordEntry::Shorthand { name, .. } = entry {
+                if !names.insert(name) {
+                    self.errors.push(error(
+                        CompilerStage::TypeCheck,
+                        CompilerErrorKind::DuplicateObstructionPayloadField,
+                        format!("obstruction reason payload repeats field `{name}`"),
+                        target.span,
+                    ));
+                    return None;
+                }
+            }
+        }
+        let errors_before = self.errors.len();
+        let value = self.check_expr_with_expected(payload, env, Some(&shape));
+        let fields = match value {
+            Some(TypedValue {
+                expr: CoreExpr::Record { fields },
+                ty,
+            }) if compatible(&shape, &ty) => Some(fields),
+            _ => None,
+        };
+        if fields.is_none() {
+            // A payload that failed only on types gets one diagnostic naming
+            // the schema in place of its type mismatches. Any other cause (an
+            // unbound name, say) is reported as it is, with nothing added.
+            let only_types = self.errors[errors_before..]
+                .iter()
+                .all(|inner| inner.kind == CompilerErrorKind::TypeMismatch);
+            if only_types {
+                self.errors.truncate(errors_before);
+                self.errors.push(mismatch("the payload does not match it"));
+            }
+        }
+        fields
     }
 
     fn check_reason_kind(
@@ -2919,7 +3391,16 @@ impl<'a> TypeChecker<'a> {
         let previous_id = env.get(stmt.name).map(|(local, _)| local.id.clone());
         let name = stmt.name;
         if let Some(handler) = stmt.handler {
-            self.check_effectful_let(intent, stmt, handler, env, locals, state);
+            if self.source_call_name(stmt.value).is_some() {
+                self.check_failure_mapped_let(&stmt, handler, env, locals, state);
+            } else {
+                self.check_effectful_let(intent, stmt, handler, env, locals, state);
+            }
+        } else if self.is_failure_free_effect_call(stmt.value) {
+            // An effect whose authenticated signature declares no failures has
+            // nothing to map: its binding is an effect node with an empty map.
+            let no_failures = ObstructionHandler::Map(Vec::new());
+            self.check_effectful_let(intent, stmt, &no_failures, env, locals, state);
         } else {
             self.check_pure_let(intent, output_shape, stmt, env, locals, state);
         }
@@ -3014,6 +3495,10 @@ impl<'a> TypeChecker<'a> {
             .and_then(|annotation| self.type_ref_shape(annotation, stmt.span));
         let expected_unavailable = stmt.ty.is_some() && annotation_shape.is_none();
         let baseline_steps = state.accumulated_steps;
+        let then_presence = predicate
+            .as_ref()
+            .map(source_options::present_locals)
+            .unwrap_or_default();
         let Some((then_block, then_shape, else_block, else_shape)) = self
             .check_branch_yield_blocks(
                 intent,
@@ -3024,6 +3509,7 @@ impl<'a> TypeChecker<'a> {
                 state,
                 baseline_steps,
                 annotation_shape.as_ref(),
+                &then_presence,
                 expected_unavailable,
             )
         else {
@@ -3070,8 +3556,12 @@ impl<'a> TypeChecker<'a> {
         state: &mut BodyState,
         baseline_steps: u64,
         annotation_shape: Option<&TypeShape>,
+        then_presence: &[String],
         expected_unavailable: bool,
     ) -> Option<(CoreBlock, TypeShape, CoreBlock, TypeShape)> {
+        // The `then` block, and probes of it, see the predicate's presence facts.
+        let then_mark = self.option_presence.len();
+        self.option_presence.extend_from_slice(then_presence);
         let joint_shape = if annotation_shape.is_none()
             && contains_contextual_bare_integer(&then_source.value)
             && contains_contextual_bare_integer(&else_source.value)
@@ -3080,13 +3570,15 @@ impl<'a> TypeChecker<'a> {
         } else {
             None
         };
+        self.leave_presence(then_mark);
         let shared_expected = annotation_shape.or(joint_shape.as_ref());
         let inferred_else_shape =
-            if shared_expected.is_none() && contains_contextual_bare_integer(&then_source.value) {
+            if shared_expected.is_none() && needs_yield_peer_type(&then_source.value) {
                 self.infer_yield_block_shape(intent, output_shape, else_source, env, state)
             } else {
                 None
             };
+        self.option_presence.extend_from_slice(then_presence);
         let then_result = self.check_yield_block(
             intent,
             output_shape,
@@ -3099,7 +3591,7 @@ impl<'a> TypeChecker<'a> {
         let then_steps = state.accumulated_steps;
         state.accumulated_steps = baseline_steps;
         let inferred_then_shape =
-            if shared_expected.is_none() && contains_contextual_bare_integer(&else_source.value) {
+            if shared_expected.is_none() && needs_yield_peer_type(&else_source.value) {
                 then_result
                     .as_ref()
                     .map(|(_, shape)| shape.clone())
@@ -3109,6 +3601,7 @@ impl<'a> TypeChecker<'a> {
             } else {
                 None
             };
+        self.leave_presence(then_mark);
         let else_expected = shared_expected.or(inferred_then_shape.as_ref());
         let else_result = self.check_yield_block(
             intent,
@@ -3163,7 +3656,15 @@ impl<'a> TypeChecker<'a> {
                 ));
                 return None;
             }
-            Some(annotation_shape.clone())
+            if matches!(&annotation_shape.kind, TypeKind::Option(_)) {
+                // Context can guide some/none, but a raw Option conditional
+                // must retain the arm join Target can derive independently.
+                // In particular, the context cannot widen an exact item or
+                // invent a join between incomparable item bounds.
+                self.join_branch_shapes(None, then_shape, else_shape, messages, span)
+            } else {
+                Some(annotation_shape.clone())
+            }
         } else if let Some(shape) = compatible_shape(then_shape, else_shape) {
             Some(shape)
         } else {
@@ -3470,17 +3971,17 @@ impl<'a> TypeChecker<'a> {
         let profile_matches = self.check_effect_profile(intent, stmt.value, stmt.span);
         let Some(binding_shape) = self.effect_binding_shape(stmt.ty, stmt.span) else {
             self.check_effect_input(stmt.value, env, stmt.span);
-            self.check_failed_effect_handler(&stmt, handler, state);
+            self.check_failed_effect_handler(&stmt, handler, env, state);
             return;
         };
         let Some((effect, input)) =
             self.check_effect_call(stmt.value, env, &binding_shape, stmt.span)
         else {
-            self.check_failed_effect_handler(&stmt, handler, state);
+            self.check_failed_effect_handler(&stmt, handler, env, state);
             return;
         };
         if !profile_matches {
-            self.check_failed_effect_handler(&stmt, handler, state);
+            self.check_failed_effect_handler(&stmt, handler, env, state);
             return;
         }
         let local = next_local(&mut state.local_index, binding_shape.coord.clone());
@@ -3488,6 +3989,7 @@ impl<'a> TypeChecker<'a> {
         let Some(obstruction_map) = self.check_obstruction_handler(
             handler,
             &effect,
+            env,
             &mut state.obstruction_index,
             locals,
             stmt.span,
@@ -3509,10 +4011,31 @@ impl<'a> TypeChecker<'a> {
         env.insert(stmt.name.to_owned(), (local, binding_shape));
     }
 
+    /// Whether `value` is a direct call to an exact imported effect whose
+    /// authenticated signature declares no failures. Effects known only by a
+    /// write class carry no failure authority and never qualify.
+    fn is_failure_free_effect_call(&self, value: &Expr) -> bool {
+        let Some(effect) = effect_coordinate(value) else {
+            return false;
+        };
+        self.resolved
+            .effect_signatures
+            .get(&effect)
+            .is_some_and(|signature| {
+                signature.failure_payload_types.is_empty()
+                    && self.fact_matches_source_import(
+                        &effect,
+                        &signature.coordinate,
+                        &signature.lawpack,
+                    )
+            })
+    }
+
     fn check_failed_effect_handler(
         &mut self,
         stmt: &LetStatement<'_>,
         handler: &ObstructionHandler,
+        env: &LocalEnvironment,
         state: &BodyState,
     ) {
         let Some(effect) = effect_coordinate(stmt.value) else {
@@ -3530,6 +4053,7 @@ impl<'a> TypeChecker<'a> {
         self.check_obstruction_handler(
             handler,
             &effect,
+            env,
             &mut obstruction_index,
             &mut diagnostic_locals,
             stmt.span,
@@ -3594,7 +4118,7 @@ impl<'a> TypeChecker<'a> {
             self.errors.push(error(
                 CompilerStage::TypeCheck,
                 CompilerErrorKind::UnsupportedSourceShape,
-                "effectful `let ... else` requires an explicit result type annotation",
+                "effect binding requires an explicit result type annotation",
                 span,
             ));
             return None;
@@ -3643,7 +4167,7 @@ impl<'a> TypeChecker<'a> {
             self.errors.push(error(
                 CompilerStage::TypeCheck,
                 CompilerErrorKind::UnsupportedSourceShape,
-                "effectful `let ... else` does not support effect type arguments",
+                "effect bindings do not support effect type arguments",
                 span,
             ));
             return None;
@@ -3652,7 +4176,7 @@ impl<'a> TypeChecker<'a> {
             self.errors.push(error(
                 CompilerStage::TypeCheck,
                 CompilerErrorKind::UnsupportedSourceShape,
-                "effectful `let ... else` supports exactly one effect argument",
+                "effect bindings support exactly one effect argument",
                 span,
             ));
             return None;
@@ -3707,6 +4231,7 @@ impl<'a> TypeChecker<'a> {
         &mut self,
         handler: &ObstructionHandler,
         effect: &str,
+        env: &LocalEnvironment,
         obstruction_index: &mut usize,
         locals: &mut Vec<LocalRef>,
         span: Span,
@@ -3742,7 +4267,7 @@ impl<'a> TypeChecker<'a> {
             // overwritten duplicates) without allocating locals or publishing
             // a recovered obstruction map.
             for arm in arms {
-                let _ = self.check_obstruction_arm(effect, arm, *obstruction_index);
+                let _ = self.check_obstruction_arm(effect, arm, env, *obstruction_index);
             }
             return None;
         }
@@ -3750,7 +4275,7 @@ impl<'a> TypeChecker<'a> {
         let mut out = BTreeMap::new();
         for arm in arms_by_failure.values() {
             let Some((failure, obstruction_arm)) =
-                self.check_obstruction_arm(effect, arm, *obstruction_index)
+                self.check_obstruction_arm(effect, arm, env, *obstruction_index)
             else {
                 continue;
             };
@@ -3769,6 +4294,7 @@ impl<'a> TypeChecker<'a> {
         &mut self,
         effect: &str,
         arm: &ObstructionArm,
+        env: &LocalEnvironment,
         obstruction_index: usize,
     ) -> Option<(String, CoreObstructionArm)> {
         if arm.binder.is_none() {
@@ -3780,6 +4306,7 @@ impl<'a> TypeChecker<'a> {
             ));
             return None;
         }
+        let mut binder_shape = None;
         let binder_type = if let Some(signature) =
             self.resolved.effect_signatures.get(effect).cloned()
         {
@@ -3811,6 +4338,7 @@ impl<'a> TypeChecker<'a> {
                 return None;
             };
             self.record_source_obstruction_frame(&payload_shape, arm.span)?;
+            binder_shape = Some(payload_shape.clone());
             payload_shape.value_type_coord()
         } else {
             // Legacy facts carry no failure-payload authority and this source
@@ -3830,28 +4358,25 @@ impl<'a> TypeChecker<'a> {
             alpha_name: format!("$obstruction{obstruction_index}"),
             ty: binder_type,
         };
-        let value = self.check_obstruction_target(&arm.target)?;
-        Some((arm.failure.clone(), CoreObstructionArm { binder, value }))
-    }
-
-    fn check_obstruction_target(&mut self, target: &ObstructionTarget) -> Option<CoreExpr> {
-        if self.reject_capability_obstruction_root(&target.coordinate, target.span) {
-            return None;
+        // The payload reads values bound before the effect and, when the
+        // failure has an authenticated payload type, the arm binder.
+        let mut arm_env = env.clone();
+        if let (Some(name), Some(shape)) = (&arm.binder, binder_shape) {
+            arm_env.insert(name.clone(), (binder.clone(), shape));
         }
-        if target.payload.is_some() {
-            self.errors.push(error(
-                CompilerStage::TypeCheck,
-                CompilerErrorKind::UnsupportedSourceShape,
-                "obstruction payload expressions are outside the first effectful Core subset",
-                target.span,
-            ));
-            return None;
-        }
-        Some(CoreExpr::Call {
-            callee: path_key(&target.coordinate),
-            type_args: Vec::new(),
-            args: Vec::new(),
-        })
+        let reason = self.check_terminal_require_reason(&arm.target, &arm_env)?;
+        Some((
+            arm.failure.clone(),
+            CoreObstructionArm {
+                binder,
+                value: CoreExpr::Call {
+                    callee: reason.kind,
+                    type_args: Vec::new(),
+                    args: Vec::new(),
+                },
+                payload: reason.payload,
+            },
+        ))
     }
 
     fn reject_capability_obstruction_root(&mut self, coordinate: &[String], span: Span) -> bool {
@@ -3890,7 +4415,8 @@ impl<'a> TypeChecker<'a> {
             | Expr::Str { .. }
             | Expr::Bytes { .. }
             | Expr::Bool { .. }
-            | Expr::Digest { .. } => {}
+            | Expr::Digest { .. }
+            | Expr::Fail { .. } => {}
             Expr::Field { base, .. } => {
                 accepted &= self.check_known_effect_profiles(intent, base);
             }
@@ -3946,6 +4472,9 @@ impl<'a> TypeChecker<'a> {
                 for arm in arms {
                     accepted &= self.check_known_effect_profiles(intent, &arm.body);
                 }
+            }
+            Expr::Expect { call, .. } => {
+                accepted &= self.check_known_effect_profiles(intent, call);
             }
         }
         accepted
@@ -4101,7 +4630,9 @@ impl<'a> TypeChecker<'a> {
                 if let Some(left) = &left {
                     self.input_proof_constraints.push(left.clone());
                 }
+                let presence = self.enter_presence(left.as_ref());
                 let right = self.check_predicate(rhs, env);
+                self.leave_presence(presence);
                 self.input_proof_constraints.truncate(prefix);
                 Some(CorePredicate::All(vec![left?, right?]))
             }
@@ -4137,31 +4668,10 @@ impl<'a> TypeChecker<'a> {
             Expr::Ident { .. }
             | Expr::Field { .. }
             | Expr::Call { .. }
+            | Expr::Expect { .. }
+            | Expr::Fail { .. }
             | Expr::If { .. }
-            | Expr::Match { .. } => {
-                let expected = TypeShape::canonical_structural(TypeKind::Bool)?;
-                // Check the operand on its own terms before applying the
-                // predicate requirement; nested typing failures stay distinct.
-                let value = self.check_expr_with_effect_expectation(
-                    expr,
-                    env,
-                    EffectOutputExpectation::Predicate,
-                )?;
-                if !compatible(&expected, &value.ty) {
-                    self.errors.push(error(
-                        CompilerStage::TypeCheck,
-                        CompilerErrorKind::ExpectedPredicate,
-                        "predicate value must have type Bool",
-                        expr_span(expr),
-                    ));
-                    return None;
-                }
-                Some(CorePredicate::Compare {
-                    op: CompareOp::Eq,
-                    left: value.expr,
-                    right: CoreExpr::Const(CoreValue::Bool(true)),
-                })
-            }
+            | Expr::Match { .. } => self.check_boolean_value_predicate(expr, env),
             _ => {
                 self.errors.push(error(
                     CompilerStage::TypeCheck,
@@ -4176,6 +4686,32 @@ impl<'a> TypeChecker<'a> {
             self.record_source_predicate_cost(expr)?;
         }
         Some(checked)
+    }
+
+    fn check_boolean_value_predicate(
+        &mut self,
+        expr: &Expr,
+        env: &LocalEnvironment,
+    ) -> Option<CorePredicate> {
+        let expected = TypeShape::canonical_structural(TypeKind::Bool)?;
+        // Check the operand on its own terms before applying the
+        // predicate requirement; nested typing failures stay distinct.
+        let value =
+            self.check_expr_with_effect_expectation(expr, env, EffectOutputExpectation::Predicate)?;
+        if !compatible(&expected, &value.ty) {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::ExpectedPredicate,
+                "predicate value must have type Bool",
+                expr_span(expr),
+            ));
+            return None;
+        }
+        Some(CorePredicate::Compare {
+            op: CompareOp::Eq,
+            left: value.expr,
+            right: CoreExpr::Const(CoreValue::Bool(true)),
+        })
     }
 
     fn check_compare_predicate(
@@ -4228,6 +4764,15 @@ impl<'a> TypeChecker<'a> {
                 );
                 (left?, right?)
             }
+            _ if matches!(lhs, Expr::Fail { .. }) => {
+                let right = self.check_expr(rhs, env)?;
+                let left = self.check_expr_with_effect_expectation(
+                    lhs,
+                    env,
+                    EffectOutputExpectation::Comparison(&right.ty),
+                )?;
+                (left, right)
+            }
             _ => {
                 let left = self.check_expr(lhs, env);
                 let right = self.check_expr_with_effect_expectation(
@@ -4241,6 +4786,22 @@ impl<'a> TypeChecker<'a> {
                 (left?, right?)
             }
         };
+        if matches!(
+            op,
+            CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge
+        ) && [&left.ty, &right.ty]
+            .iter()
+            .any(|shape| contains_unordered_component(shape))
+        {
+            // SPEC: ordered operators exist only for integers and collated strings.
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::TypeMismatch,
+                "ordered comparison is not defined for Option, enum or variant values",
+                span,
+            ));
+            return None;
+        }
         if comparable(&left.ty, &right.ty) {
             Some(CorePredicate::Compare {
                 op,
@@ -4311,6 +4872,22 @@ impl<'a> TypeChecker<'a> {
         self.check_expr_with_effect_expectation(expr, env, EffectOutputExpectation::Value(expected))
     }
 
+    fn check_match_with_effect_expectation(
+        &mut self,
+        scrutinee: &Expr,
+        arms: &[crate::ast::MatchArm],
+        env: &LocalEnvironment,
+        expectation: EffectOutputExpectation<'_>,
+        span: Span,
+    ) -> Option<TypedValue> {
+        let boolean = TypeShape::canonical_structural(TypeKind::Bool)?;
+        let expected = match expectation.without_conditional_peers() {
+            EffectOutputExpectation::Predicate => Some(&boolean),
+            _ => expectation.value(),
+        };
+        self.check_variant_match(scrutinee, arms, env, expected, span)
+    }
+
     fn check_expr_with_effect_expectation(
         &mut self,
         expr: &Expr,
@@ -4358,7 +4935,7 @@ impl<'a> TypeChecker<'a> {
                 scrutinee,
                 arms,
                 span,
-            } => self.check_variant_match(scrutinee, arms, env, expected, *span),
+            } => self.check_match_with_effect_expectation(scrutinee, arms, env, expectation, *span),
             Expr::VariantLit {
                 ty_path,
                 case,
@@ -4391,6 +4968,11 @@ impl<'a> TypeChecker<'a> {
                 ..
             }
             | Expr::Unary { op: UnOp::Not, .. } => self.check_predicate_value(expr, env),
+            Expr::Fail { failure, span } => self.check_fail_expr(failure, expectation, *span),
+            // The call records its own cost; `expect` adds none.
+            Expr::Expect { call, span } => {
+                return self.check_expect_expr(expr, call, env, expectation, *span);
+            }
             Expr::Binary { .. } | Expr::Digest { .. } | Expr::IfYield { .. } => {
                 self.errors.push(error(
                     CompilerStage::TypeCheck,
@@ -4447,6 +5029,18 @@ impl<'a> TypeChecker<'a> {
             Expr::Ident { name, .. } if name == "fold" => {
                 self.check_fold(type_args, args, env, *span)
             }
+            Expr::Ident { name, .. } if source_options::NAMES.contains(&name.as_str()) => {
+                self.check_option_operation(name, type_args, args, env, expectation.value(), *span)
+            }
+            Expr::Ident { name, .. } if integer_operations::NAMES.contains(&name.as_str()) => self
+                .check_integer_operation(
+                    name,
+                    type_args.len(),
+                    args,
+                    env,
+                    expectation.value(),
+                    *span,
+                ),
             Expr::Ident { name, .. } if name == "len" => {
                 self.check_byte_length(type_args, args, env, *span)
             }
@@ -5196,7 +5790,7 @@ impl<'a> TypeChecker<'a> {
             next: &expectation,
         };
         let (then_value, else_value) = match expected {
-            None if is_bare_integer_literal(then) => {
+            None if needs_peer_type(then) => {
                 let else_value = self.check_conditional_arm(
                     els,
                     env,
@@ -5209,7 +5803,7 @@ impl<'a> TypeChecker<'a> {
                     .and_then(|value| self.check_expr_with_expected(then, env, Some(&value.ty)));
                 (then_value, else_value)
             }
-            None if is_bare_integer_literal(els) => {
+            None if needs_peer_type(els) => {
                 let then_value = self.check_conditional_arm(
                     then,
                     env,
@@ -5285,7 +5879,10 @@ impl<'a> TypeChecker<'a> {
                 CorePredicate::Not(Box::new(predicate.clone()))
             });
         }
+        // Only the `then` arm is refined; the `else` arm learns nothing.
+        let presence = self.enter_presence(predicate.filter(|_| truth));
         let checked = self.check_expr_with_effect_expectation(expr, env, expectation);
+        self.leave_presence(presence);
         self.input_proof_constraints.truncate(before);
         checked
     }
@@ -5395,6 +5992,11 @@ impl<'a> TypeChecker<'a> {
         env: &LocalEnvironment,
         expectation: EffectOutputExpectation<'_>,
     ) -> Option<TypedValue> {
+        if let Expr::Ident { name, .. } = base {
+            if let Some(ty) = self.case_selection_type(name, env) {
+                return self.check_enum_case(&ty, field, expectation.value(), span);
+            }
+        }
         let base = self.check_expr_with_effect_expectation(
             base,
             env,
@@ -5585,10 +6187,8 @@ impl<'a> TypeChecker<'a> {
             return None;
         }
         let ty = TypeShape::canonical_structural(TypeKind::Record(field_types))?;
-        Some(TypedValue {
-            expr: CoreExpr::Record { fields },
-            ty,
-        })
+        let expr = self.check_record_order(entries, fields, span)?;
+        Some(TypedValue { expr, ty })
     }
     fn report_unavailable_record_mismatches(
         &mut self,
@@ -5657,6 +6257,19 @@ impl<'a> TypeChecker<'a> {
     }
 }
 
+/// Branch-yield values whose type comes from the other block's typed yield.
+fn needs_yield_peer_type(expr: &Expr) -> bool {
+    contains_contextual_bare_integer(expr) || source_options::is_untyped_none(expr)
+}
+
+/// Expressions whose type comes from a typed conditional or match peer: a bare
+/// integer literal's width, an untyped `none()`'s item type, or a `fail` type.
+fn needs_peer_type(expr: &Expr) -> bool {
+    is_bare_integer_literal(expr)
+        || source_options::is_untyped_none(expr)
+        || matches!(expr, Expr::Fail { .. })
+}
+
 fn is_bare_integer_literal(expr: &Expr) -> bool {
     match expr {
         Expr::Int { suffix: None, .. } => true,
@@ -5696,7 +6309,9 @@ fn contains_contextual_bare_integer(expr: &Expr) -> bool {
         | Expr::Binary { .. }
         | Expr::IfYield { .. }
         | Expr::VariantLit { .. }
-        | Expr::Match { .. } => false,
+        | Expr::Match { .. }
+        | Expr::Fail { .. }
+        | Expr::Expect { .. } => false,
     }
 }
 
@@ -5879,7 +6494,8 @@ fn compatible(expected: &TypeShape, actual: &TypeShape) -> bool {
                 max: actual_max,
             },
         ) => actual_max <= expected_max && compatible(expected_item, actual_item),
-        (
+        (TypeKind::Option(expected), TypeKind::Option(actual))
+        | (
             TypeKind::ExternalActionRequest {
                 settlement: expected,
             },
@@ -5901,6 +6517,22 @@ fn coordinate_is_below_lawpack(coordinate: &str, lawpack: &ResourceRef) -> bool 
     coordinate
         .strip_prefix(&prefix)
         .is_some_and(|suffix| !suffix.is_empty())
+}
+
+/// Whether ordering `shape` would order an Option, enum or variant value,
+/// directly or as a component of a record, list or nominal representation.
+fn contains_unordered_component(shape: &TypeShape) -> bool {
+    match &shape.kind {
+        TypeKind::Option(_) | TypeKind::Variant(_) => true,
+        TypeKind::Nominal { representation, .. } => contains_unordered_component(representation),
+        TypeKind::List { item, .. } => contains_unordered_component(item),
+        TypeKind::Record(fields) => fields.values().any(contains_unordered_component),
+        TypeKind::ExternalActionRequest { settlement } => contains_unordered_component(settlement),
+        TypeKind::Bool
+        | TypeKind::Int { .. }
+        | TypeKind::String { .. }
+        | TypeKind::Bytes { .. } => false,
+    }
 }
 
 fn comparable(left: &TypeShape, right: &TypeShape) -> bool {
@@ -6071,6 +6703,7 @@ fn collect_imported_type_shape_closure(
             }
         }
         TypeKind::Nominal { representation, .. }
+        | TypeKind::Option(representation)
         | TypeKind::List {
             item: representation,
             ..
@@ -6213,7 +6846,9 @@ fn plain_callee_coordinate(expr: &Expr) -> Option<String> {
         | Expr::If { .. }
         | Expr::IfYield { .. }
         | Expr::VariantLit { .. }
-        | Expr::Match { .. } => None,
+        | Expr::Match { .. }
+        | Expr::Fail { .. }
+        | Expr::Expect { .. } => None,
     }
 }
 
@@ -6238,7 +6873,9 @@ fn plain_path_root(expr: &Expr) -> Option<&str> {
         | Expr::If { .. }
         | Expr::IfYield { .. }
         | Expr::VariantLit { .. }
-        | Expr::Match { .. } => None,
+        | Expr::Match { .. }
+        | Expr::Fail { .. }
+        | Expr::Expect { .. } => None,
     }
 }
 
@@ -6269,7 +6906,9 @@ fn expr_span(expr: &Expr) -> Span {
         | Expr::If { span, .. }
         | Expr::IfYield { span, .. }
         | Expr::VariantLit { span, .. }
-        | Expr::Match { span, .. } => *span,
+        | Expr::Match { span, .. }
+        | Expr::Fail { span, .. }
+        | Expr::Expect { span, .. } => *span,
     }
 }
 
@@ -6279,7 +6918,7 @@ fn effect_mapping_error(
     span: Span,
 ) -> CompilerError {
     let guidance = if signature.failure_payload_types.is_empty() {
-        "no declared failures; effect bindings without a failure map are not supported".to_owned()
+        "no declared failures; call it as the whole value of an annotated `let` binding".to_owned()
     } else if signature.domain_mappable_failures.is_empty() {
         "no domain-mappable failures; effect bindings without an authored failure map are not supported".to_owned()
     } else {

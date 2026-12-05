@@ -1,7 +1,7 @@
-# Edict for Rust
+# Ambyte for Rust
 
 `flyingrobots-amblicit` exposes the Rust library name `amblicit`. It is the curated
-facade for Edict source checking, stable diagnostic classifications, and
+facade for Ambyte source checking, stable diagnostic classifications, and
 canonical semantic-artifact identity operations.
 
 The complete application-build boundary remains the JSONL `amblicit` CLI. This

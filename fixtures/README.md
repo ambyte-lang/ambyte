@@ -1,4 +1,4 @@
-# Edict Fixture Corpus
+# Ambyte Fixture Corpus
 
 This is the Phase 0 conformance corpus. Each fixture is owned by a requirement
 ID in the [requirements registry](../docs/REQUIREMENTS.md).
@@ -15,7 +15,7 @@ fixtures/
   lang/        # EDICT-LANG-*  source that parses, typechecks, or is rejected
   core/        # EDICT-CORE-*  golden Core IR canonicalization + hash cases
   authority-facts/ # EDICT-ABI-AUTHORITY-FACTS-* canonical facts + digest
-  target-profile/ # EDICT-ABI-TARGET-PROFILE-* Edict contract resources
+  target-profile/ # EDICT-ABI-TARGET-PROFILE-* Ambyte contract resources
   provider-contracts/ # EDICT-ABI-PROVIDER-* portable schema authority
   optic/       # EDICT-OPTIC-* optic-contract preservation cases
   target/      # EDICT-TARGET-* target profile ABI cases
@@ -44,14 +44,21 @@ authority-facts canonical fixture lives in
 [`authority-facts/canonical/`](./authority-facts/canonical/). Additional
 Edict-owned target-profile contract resources live in
 [`target-profile/contract-resources/`](./target-profile/contract-resources/).
-The first canonical lawpack manifest/export fixture and its digest-pinned Edict
+The first canonical lawpack manifest/export fixture and its digest-pinned Ambyte
 source live in [`lawpack/hello-echo/`](./lawpack/hello-echo/).
-The current Rust-neutral provider contract pack and its exact manifest live in
-[`provider-contracts/bounded-state-fold-v1/`](./provider-contracts/bounded-state-fold-v1/).
-The prior [`provider-contracts/v1/`](./provider-contracts/v1/),
+The current cumulative Rust-neutral provider contract pack and its exact
+manifest live in
+[`provider-contracts/typed-failures-bound-v1/`](./provider-contracts/typed-failures-bound-v1/).
+The prior [`provider-contracts/effect-cost-catalog-v1/`](./provider-contracts/effect-cost-catalog-v1/),
+[`provider-contracts/typed-failures-v1/`](./provider-contracts/typed-failures-v1/),
+[`provider-contracts/v1/`](./provider-contracts/v1/),
 [`source-functions-v1/`](./provider-contracts/source-functions-v1/),
-[`source-modules-v1/`](./provider-contracts/source-modules-v1/) and
-[`structured-control-v1/`](./provider-contracts/structured-control-v1/) CDDL/manifest publications
+[`source-modules-v1/`](./provider-contracts/source-modules-v1/),
+[`structured-control-v1/`](./provider-contracts/structured-control-v1/),
+[`bounded-state-fold-v1/`](./provider-contracts/bounded-state-fold-v1/),
+[`function-preconditions-v1/`](./provider-contracts/function-preconditions-v1/),
+and [`pure-intrinsic-catalog-v1/`](./provider-contracts/pure-intrinsic-catalog-v1/)
+CDDL/manifest publications
 remain unchanged for explicitly pinned consumers.
 Additional source coverage, relapse-zoo cases, runtime-owned target fixtures,
 and admission fixtures remain planned as their owning implementation slices

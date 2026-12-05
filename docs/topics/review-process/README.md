@@ -2,7 +2,7 @@
 
 Status: current workflow contract.
 
-Edict treats pull request review as part of claim integrity. A merge decision
+Ambyte treats pull request review as part of claim integrity. A merge decision
 must not silently convert a review-tool outage into approval. The structured
 policy lives in [`policy.toml`](./policy.toml). [REVIEW-REQ-001]
 

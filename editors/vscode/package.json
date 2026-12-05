@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/flyingrobots/amblicit.git",
+    "url": "https://github.com/ambyte-lang/ambyte.git",
     "directory": "editors/vscode"
   },
   "engines": {

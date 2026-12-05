@@ -1,5 +1,5 @@
 ---
-title: "SPEC - Edict Lawpack ABI v1"
+title: "SPEC - Ambyte Lawpack ABI v1"
 legend: "SPEC|TRANSMUTE|PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -13,19 +13,19 @@ updated: "2026-06-18"
 
 <!-- markdownlint-disable MD025 -->
 
-# SPEC - Edict Lawpack ABI v1
+# SPEC - Ambyte Lawpack ABI v1
 
 <!-- markdownlint-enable MD025 -->
 
 ## Purpose
 
-A lawpack is a digest-locked unit of portable, authority-free Edict semantics.
+A lawpack is a digest-locked unit of portable, authority-free Ambyte semantics.
 It exports pure helper functions, typed constants, semantic effects, typed
 obstructions, and the target lowerings that interpret its semantic effects into
-concrete target profiles. Portable semantic Edict depends entirely on lawpacks:
+concrete target profiles. Portable semantic Ambyte depends entirely on lawpacks:
 `history.entry.record`, `rope.replaceRangePlan`, and
 `history.textHistorySnapshot.read` are lawpack exports, not Core built-ins
-(see [SPEC - Edict Language v1](./SPEC_edict-language-v1.md) I-017, I-021).
+(see [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md) I-017, I-021).
 
 This specification owns the lawpack manifest, the export surface, the pure
 versus effect distinction, the proof-only versus runtime-materialized
@@ -126,7 +126,7 @@ and fully digest-locked before a locked bundle is produced
 
 ## Exported Types And Constants
 
-Every exported type resolves to the Edict Core type universe (scalars, records,
+Every exported type resolves to the Ambyte Core type universe (scalars, records,
 enums, variants, `Option`, bounded `List`, bounded `Map`, refined scalars).
 Exported `String`/`Bytes` types must carry maxima and, for `String`, a
 canonicalization policy, exactly as required of all checked-lane values
@@ -243,7 +243,7 @@ work") remain separate (`EDICT-LANG-FOOTPRINT-COST-001`).
 A lawpack may export an abstract `targetBudget` obligation. The target adapter
 translates that obligation into the selected target cost algebra; participant
 policy then applies an admitted ceiling. See the Core/target/admitted budget
-split in [SPEC - Edict Language v1](./SPEC_edict-language-v1.md).
+split in [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md).
 
 ## Target Adapters
 
@@ -264,6 +264,15 @@ adapter:
     guard attachment rules
 ```
 
+An adapter effect may also carry `keyTemplates`: Echo ruling C019 key templates
+whose `input` components are paths into the effect's input value. A read effect
+declares read keys only; at most 256 templates, none duplicated; an attachment
+template's `sub` is a constant naming the alpha or beta plane, as Echo's C019
+decoder requires. The adapter schema checks the template's shape; the decoder
+checks these rules. The compiler
+builds an effect intent's key declaration from them (the
+[`ambyte-tariff/3` decision](./design/ambyte-tariff-3-decision.md), rule 4).
+
 The canonical byte contract for the direct declarative adapter is
 [`docs/abi/edict-lawpack-adapter.cddl`](./abi/edict-lawpack-adapter.cddl).
 Its operation-profile, effect, and budget maps must exactly cover the owning
@@ -280,7 +289,7 @@ fallback (`EDICT-LAWPACK-ADAPTER-001`).
 
 ## Adapter Resolution
 
-Edict v1 uses **direct target adaptation, not chained adapter legalization**
+Ambyte v1 uses **direct target adaptation, not chained adapter legalization**
 (`EDICT-LAWPACK-ADAPTER-DIRECT-001`). Each semantic effect is lowered by the
 target adapter owned by the lawpack that exports that effect. The adapter may
 emit target-profile intrinsics and may call resolved pure Core or lawpack
@@ -295,7 +304,7 @@ The compiler verifies that the selected adapters collectively discharge every
 semantic effect, type, guard, obstruction, footprint, cost, atomicity, and
 postcondition obligation. Any remaining obligation rejects lowering.
 
-Edict v1 does **not** search arbitrary adapter chains or compute a fixed point
+Ambyte v1 does **not** search arbitrary adapter chains or compute a fixed point
 over provided obligations. General adapter composition over an **obligation
 closure** (note: "obligation", not "capability" — capability already means
 participant authority, capability receipts, and `CapabilityRef<T>`) is future

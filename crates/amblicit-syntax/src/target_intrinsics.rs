@@ -1,6 +1,6 @@
 //! Admission of pinned target-catalog pure intrinsics.
 //!
-//! A target profile's intrinsic catalog (`edict.target-profile.intrinsics/v2`)
+//! A target profile's intrinsic catalog (`edict.target-profile.intrinsics/v3`)
 //! declares `intrinsicClass: "pure"` constructors the target owns. A consumer
 //! admits exactly the contracts it requires, against a digest it already
 //! trusts, and passes the resulting facts to the source compiler and to Target
@@ -13,9 +13,12 @@ use crate::canonical::{
     decode_canonical_cbor, digest_canonical_value, sha256_review_string, CanonicalValue,
 };
 use crate::core_ir::{classify_core_type_reference, CoreType, CoreTypeReference, ResourceRef};
+use crate::target_ir::effect_parameters::ParameterDeclarations;
 
-/// Intrinsic catalog document version this crate admits.
-pub const TARGET_INTRINSICS_API_VERSION: &str = "edict.target-profile.intrinsics/v2";
+/// The one intrinsic catalog document version this crate admits: `/v3`, whose
+/// effect entries carry `effectCostRule` templates (#341). The superseded
+/// `/v2` is refused as malformed (#374).
+pub const TARGET_INTRINSICS_API_VERSION: &str = "edict.target-profile.intrinsics/v3";
 
 const PURE_FIELDS: [&str; 10] = [
     "argumentTypes",
@@ -46,7 +49,7 @@ pub enum TargetPureIntrinsicFailureKind {
     NonCanonicalCatalog,
     /// The catalog bytes do not match the trusted pinned digest.
     DigestMismatch,
-    /// The catalog document is not an `edict.target-profile.intrinsics/v2` catalog.
+    /// The catalog document is not an `edict.target-profile.intrinsics/v3` catalog.
     MalformedCatalog,
     /// A required coordinate is absent from the catalog.
     MissingIntrinsic,
@@ -67,6 +70,9 @@ pub enum TargetPureIntrinsicFailureKind {
     /// The cost rule has the wrong arity, a negative or oversized coefficient,
     /// or charges an argument with no size bound.
     InvalidCostRule,
+    /// A declared effect-cost parameter is malformed, or the operation
+    /// configuration lacks it or holds a value of the wrong kind.
+    InvalidParameter,
 }
 
 /// One refused obligation, naming the coordinate it concerns.
@@ -234,11 +240,13 @@ pub fn admit_target_pure_intrinsics(
         .map_err(|_| vec![failure(K::NonCanonicalCatalog, &catalog.coordinate)])?;
     let malformed = || vec![failure(K::MalformedCatalog, &catalog.coordinate)];
     let fields = text_map(&document).ok_or_else(malformed)?;
-    let allowed = ["apiVersion", "intrinsics", "types"];
-    if fields.keys().any(|key| !allowed.contains(key))
-        || fields.get("apiVersion").and_then(|value| text(value))
-            != Some(TARGET_INTRINSICS_API_VERSION)
+    // The effect-cost `parameters` map is validated by effect admission.
+    if fields.get("apiVersion").and_then(|value| text(value)) != Some(TARGET_INTRINSICS_API_VERSION)
     {
+        return Err(malformed());
+    }
+    let allowed: &[&str] = &["apiVersion", "intrinsics", "parameters", "types"];
+    if fields.keys().any(|key| !allowed.contains(key)) {
         return Err(malformed());
     }
     let intrinsics = fields
@@ -259,6 +267,104 @@ pub fn admit_target_pure_intrinsics(
         match admit_one(target, catalog, &intrinsics, &provider, requirement) {
             Ok(fact) => admitted.push(fact),
             Err(kind) => failures.push(failure(kind, &requirement.coordinate)),
+        }
+    }
+    if failures.is_empty() {
+        Ok(admitted)
+    } else {
+        failures.sort_by(|left, right| {
+            (left.kind, &left.coordinate).cmp(&(right.kind, &right.coordinate))
+        });
+        failures.dedup();
+        Err(failures)
+    }
+}
+
+/// Admit the effect cost template of every effect a target lowering selects.
+///
+/// `lowerings` pairs each semantic effect with the target intrinsic it lowers
+/// to. The catalog must be `/v3`, the one catalog version (#374); any other
+/// `apiVersion`, `/v2` included, is refused as `MalformedCatalog`. Every
+/// selected effect intrinsic must carry a well-formed `effectCostRule`, which
+/// replaces or adds to the compiler's generic effect charge.
+///
+/// `configuration` is the canonical CBOR operation configuration the effects
+/// use. The catalog's `parameters` map declares each template parameter's
+/// field path and kind; every parameter a selected template uses is read from
+/// the configuration at its declared path, and nothing else is read. The
+/// caller is responsible for checking the configuration against its own pin.
+///
+/// # Errors
+///
+/// Returns every refused obligation when a pin is missing or mismatched, the
+/// catalog is malformed or not `/v3`, a selected effect intrinsic is absent, not an
+/// effect, or carries a malformed template, or a template uses a parameter
+/// that is undeclared, of another kind, or absent from the configuration.
+pub fn admit_target_effect_costs(
+    target: &ResourceRef,
+    catalog: &ResourceRef,
+    catalog_bytes: &[u8],
+    lowerings: &[crate::TargetEffectLowering],
+    configuration: &[u8],
+) -> Result<Vec<crate::TargetEffectCostFact>, Vec<TargetPureIntrinsicFailure>> {
+    use TargetPureIntrinsicFailureKind as K;
+    for reference in [target, catalog] {
+        if !reference.is_digest_locked() {
+            return Err(vec![failure(K::UnpinnedResource, &reference.coordinate)]);
+        }
+    }
+    let actual = digest_target_intrinsics_catalog(&catalog.coordinate, catalog_bytes)
+        .map_err(|refused| vec![refused])?;
+    if catalog.digest.as_deref() != Some(actual.as_str()) {
+        return Err(vec![failure(K::DigestMismatch, &catalog.coordinate)]);
+    }
+    let document = decode_canonical_cbor(catalog_bytes)
+        .map_err(|_| vec![failure(K::NonCanonicalCatalog, &catalog.coordinate)])?;
+    let malformed = || vec![failure(K::MalformedCatalog, &catalog.coordinate)];
+    let fields = text_map(&document).ok_or_else(malformed)?;
+    if fields.get("apiVersion").and_then(|value| text(value)) != Some(TARGET_INTRINSICS_API_VERSION)
+    {
+        return Err(malformed());
+    }
+    let intrinsics = fields
+        .get("intrinsics")
+        .and_then(|value| text_map(value))
+        .ok_or_else(malformed)?;
+    let declarations = ParameterDeclarations::parse(fields.get("parameters").copied())
+        .ok_or_else(|| vec![failure(K::InvalidParameter, &catalog.coordinate)])?;
+    let configuration = decode_canonical_cbor(configuration).ok();
+    let mut admitted = Vec::new();
+    let mut failures = Vec::new();
+    for lowering in lowerings {
+        let coordinate = lowering.target_intrinsic.as_str();
+        let rule = intrinsics
+            .get(coordinate)
+            .ok_or(K::MissingIntrinsic)
+            .and_then(|entry| {
+                let entry = text_map(entry).ok_or(K::MalformedContract)?;
+                if entry.get("intrinsicClass").and_then(|value| text(value)) != Some("effect") {
+                    return Err(K::MalformedContract);
+                }
+                entry
+                    .get("effectCostRule")
+                    .and_then(|rule| crate::target_ir::effect_costs::parse_rule(rule))
+                    .ok_or(K::InvalidCostRule)
+            })
+            .and_then(|rule| {
+                let parameters = declarations
+                    .resolve(&rule.parameter_uses(), configuration.as_ref())
+                    .ok_or(K::InvalidParameter)?;
+                Ok((rule, parameters))
+            });
+        match rule {
+            Ok((rule, parameters)) => admitted.push(crate::TargetEffectCostFact {
+                effect: lowering.effect.clone(),
+                intrinsic: lowering.target_intrinsic.clone(),
+                rule,
+                parameters,
+                input_type: None,
+            }),
+            Err(kind) => failures.push(failure(kind, coordinate)),
         }
     }
     if failures.is_empty() {

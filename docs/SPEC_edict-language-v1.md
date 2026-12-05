@@ -1,5 +1,5 @@
 ---
-title: "SPEC - Edict Language v1"
+title: "SPEC - Ambyte Language v1"
 legend: "SPEC|TRANSMUTE|PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -13,7 +13,7 @@ updated: "2026-09-03"
 
 <!-- markdownlint-disable MD025 -->
 
-# SPEC - Edict Language v1
+# SPEC - Ambyte Language v1
 
 <!-- markdownlint-enable MD025 -->
 
@@ -23,7 +23,7 @@ updated: "2026-09-03"
 
 ## Source Material
 
-This specification distills the Edict language plan from:
+This specification distills the Ambyte language plan from:
 
 - [Design Baseline](./DESIGN_runtime-neutral-edict-sha-lock-assurance.md)
 - `~/git/blog/continuum-yolo-edict-runtime-neutral-design.md`
@@ -39,18 +39,18 @@ runtime-neutral packet. Issue #611 is the active implementation tracker.
 
 ## Normative Surface Map
 
-This packet now splits the Edict proposal into focused specifications. This
+This packet now splits the Ambyte proposal into focused specifications. This
 document is only the language and Core IR specification. The adjacent specs own
 the boundaries that must not leak back into language meaning:
 
-- [SPEC - Edict Language v1](./SPEC_edict-language-v1.md): source syntax, type
+- [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md): source syntax, type
   system, effect rules, Core IR, and language-level canonical value semantics.
   Canonical schemas: `abi/edict-common.cddl`, `abi/edict-core.cddl`.
-- [SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
+- [SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
   manifest and dependency graph, exported types/constants, pure helper and
   semantic effect signatures, proof-only vs runtime-materialized classification,
   typed obstruction payloads, footprint/cost obligations, and target adapters.
-- [SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
+- [SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
   intrinsic signatures (pure vs effect), effect signatures, target lowering,
   application model, verifier ABI, footprint algebra, and cost algebra. Canonical
   schemas: `abi/edict-target-profile.cddl`, `abi/edict-target-provider.wit`.
@@ -60,7 +60,7 @@ the boundaries that must not leak back into language meaning:
 - [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md):
   participant descriptors, policy epochs, admission requests, admission
   receipts, capability receipts, and participant-specific decisions.
-- [GUIDE - Edict Assurance And Transparency](./GUIDE_edict-assurance-transparency.md):
+- [GUIDE - Ambyte Assurance And Transparency](./GUIDE_edict-assurance-transparency.md):
   HOLMES, Watson, Moriarty, transparency logs, nutrition labels, profile diffs,
   relapse fuzzing, the hash ladder, the Aperture Ledger, and the two-lowerer
   trial.
@@ -69,7 +69,7 @@ the boundaries that must not leak back into language meaning:
 
 ## Specification Maintenance
 
-This document is Edict's formal language specification. Its language and Core
+This document is Ambyte's formal language specification. Its language and Core
 semantics are normative even while the v1 design status remains `draft`;
 `draft` permits reviewed evolution and does not permit implementation behavior
 to supersede the written contract silently.
@@ -86,29 +86,29 @@ language specification.
 
 ## Decision Summary
 
-Edict v1 is a restricted deterministic source language for lawful optics over
-witnessed causal history. An Edict intent is an optic-shaped operation
+Ambyte v1 is a restricted deterministic source language for lawful optics over
+witnessed causal history. An Ambyte intent is an optic-shaped operation
 specification: it declares a bounded aperture, typed input and output, imported
 law and target authorities, inferred effects, proof obligations, obstruction
 mappings, support posture, and target-owned application requirements.
 
-Edict compiles to Edict Core IR, a runtime-neutral canonical optic IR with
-explicit target imports and analyzable effects. Edict Core does not contain
+Ambyte compiles to Ambyte Core IR, a runtime-neutral canonical optic IR with
+explicit target imports and analyzable effects. Ambyte Core does not contain
 graph, commit, SQL, KV, event-log, filesystem, network, clock, random, or host
 callback primitives. Runtime target profiles provide target intrinsics,
 footprint algebra, target IR lowering, verifier rules, obstruction taxonomy,
 and atomic application semantics.
 
-Wesley should compile Edict through a source-profile adapter and canonical IR
+Wesley should compile Ambyte through a source-profile adapter and canonical IR
 pipeline, but Wesley must not become the owner of Continuum participant policy,
-Echo DPO, or target admission. The primary Edict language implementation should
+Echo DPO, or target admission. The primary Ambyte language implementation should
 eventually live in its own repository, with Wesley consuming it as a compiler
 component and with Echo, Continuum, and other runtimes owning their target
 profiles.
 
 ## Observer Geometry And WARP Optics
 
-Edict inherits its motivating shape from Observer Geometry and WARP optics:
+Ambyte inherits its motivating shape from Observer Geometry and WARP optics:
 
 - observation is a structured projection, not a value read;
 - every projection has a basis, aperture, accumulation posture, and degeneracy;
@@ -120,7 +120,7 @@ Edict inherits its motivating shape from Observer Geometry and WARP optics:
   lowers it under an admissibility law, and retains a holographic boundary
   shell.
 
-Therefore an Edict intent is not only a typed function from input to output. It
+Therefore an Ambyte intent is not only a typed function from input to output. It
 is an authored optic candidate:
 
 ```text
@@ -128,7 +128,7 @@ basis + aperture + law + target profile + support obligations
   -> reading | receipt | proposed suffix | obstruction
 ```
 
-Edict v1 expresses that optic shape through typed inputs and outputs, bounded
+Ambyte v1 expresses that optic shape through typed inputs and outputs, bounded
 footprints, budgets, imported lawpacks, imported target profiles, atomic guards,
 obstruction mappings, canonical Core IR, and bundle evidence. Future syntax may
 make basis, aperture, support ledgers, degeneracy posture, and holographic
@@ -144,7 +144,7 @@ Intent classes:
 - **semantic lawpack optic:** storage-neutral intent that lowers through a
   digest-locked lawpack into a concrete target profile.
 
-Target profiles interpret Edict Core optics into runtime-owned execution
+Target profiles interpret Ambyte Core optics into runtime-owned execution
 categories. A valid interpretation must preserve the Observer Geometry
 structure: basis, aperture, projection or affect boundary, footprint
 independence, support posture, atomic guards, cost bounds, obstruction classes,
@@ -152,7 +152,7 @@ and canonical artifact identity.
 
 ## Autonomous Operation Lane Terminology
 
-The formal Edict/Continuum assurance lane for checked autonomous execution is
+The formal Ambyte/Continuum assurance lane for checked autonomous execution is
 `lawful-autonomous`. The canonical identifier is:
 
 ```text
@@ -160,7 +160,7 @@ continuum.lane.lawful-autonomous/v1
 ```
 
 Some design packets and human-facing materials may use the codename **YOLO**,
-expanded as **You Only Lawfully Operate**, to contrast Edict's model with common
+expanded as **You Only Lawfully Operate**, to contrast Ambyte's model with common
 agent "YOLO mode" behavior. The codename is non-authoritative. Provenance
 records, contract bundles, admission receipts, target profiles, canonical
 coordinates, and canonical hashes use the formal lane identifier, not the
@@ -208,14 +208,14 @@ identifier, or hash input, so it does not violate the codename invariant.
 
 ### Primary Home
 
-Create a dedicated Edict repository for the language specification, parser,
-AST, Edict Core IR, canonicalization rules, conformance fixtures, and
+Create a dedicated Ambyte repository for the language specification, parser,
+AST, Ambyte Core IR, canonicalization rules, conformance fixtures, and
 runtime-neutral compiler tests.
 
 Recommended eventual repository:
 
 ```text
-flyingrobots/edict
+ambyte-lang/ambyte
 ```
 
 ### Wesley Role
@@ -225,10 +225,10 @@ adapters while the language hardens. Its durable role should be:
 
 - GraphQL SDL to Shape IR.
 - `weslaw` to Law IR.
-- `graphql-wesley@1` source-profile facts for Edict compilation.
+- `graphql-wesley@1` source-profile facts for Ambyte compilation.
 - Source-profile adapter plumbing, canonical hashing, manifests, and generic
   compiler evidence.
-- Integration tests proving Edict source can consume Wesley Shape IR and Law IR
+- Integration tests proving Ambyte source can consume Wesley Shape IR and Law IR
   without making Wesley own runtime behavior.
 
 Wesley must not own Echo operation IDs, Echo DPO semantics, Continuum agent
@@ -246,8 +246,8 @@ Continuum should own participant protocol:
 - bundle preflight and registration APIs;
 - admission receipts and obstruction classes.
 
-Continuum should not own the Edict compiler as hidden runtime policy. It should
-accept SHA-locked Edict bundles and verify them against participant policy.
+Continuum should not own the Ambyte compiler as hidden runtime policy. It should
+accept SHA-locked Ambyte bundles and verify them against participant policy.
 
 ### Echo Role
 
@@ -260,45 +260,45 @@ Echo should own `echo.dpo@1`:
 - Echo DPO verifier;
 - Echo operation IDs and registration artifacts.
 
-Echo must not define Edict Core. Making Echo the language home would relapse
+Echo must not define Ambyte Core. Making Echo the language home would relapse
 into graph-shaped Continuum.
 
-### Why Not Put Edict Primarily In Wesley
+### Why Not Put Ambyte Primarily In Wesley
 
-Wesley is the GraphQL-to-compiler-evidence substrate. Edict is a new lawful
+Wesley is the GraphQL-to-compiler-evidence substrate. Ambyte is a new lawful
 optic language that may be authored without GraphQL and may target runtimes that
-do not use Wesley Shape IR. Putting Edict primarily in Wesley would blur the
+do not use Wesley Shape IR. Putting Ambyte primarily in Wesley would blur the
 domain-empty boundary and pressure Wesley core to own Continuum and runtime
 target semantics.
 
-### Why Not Put Edict Primarily In Continuum
+### Why Not Put Ambyte Primarily In Continuum
 
 Continuum is the participant protocol and lawful self-extension workflow.
 Bundling the compiler into Continuum would make participant policy and language
-semantics harder to version independently. Edict should be a participant-
+semantics harder to version independently. Ambyte should be a participant-
 discoverable source profile, not the Continuum protocol itself.
 
-### Why Not Put Edict Primarily In Echo
+### Why Not Put Ambyte Primarily In Echo
 
 Echo is the first concrete target profile, not the universal storage model.
-Putting Edict in Echo would make graph DPO doctrine look like the semantic
+Putting Ambyte in Echo would make graph DPO doctrine look like the semantic
 core and would contradict the packet rule: no universal store, universal law
 shape.
 
 ## Language Layers
 
-Edict has four separable layers.
+Ambyte has four separable layers.
 
-### 1. Edict Source
+### 1. Ambyte Source
 
 Human and agent authored syntax. It declares packages, imports, types, pure
 functions, intents, assertions, and target intrinsic calls. Migration and
 projection syntax is reserved for future versions; v1 expresses migrations as
 ordinary intents with a migration profile.
 
-### 2. Edict Core IR
+### 2. Ambyte Core IR
 
-Canonical runtime-neutral IR produced from Edict Source or another accepted
+Canonical runtime-neutral IR produced from Ambyte Source or another accepted
 source profile. It records typed declarations, normalized expressions,
 effectful operation bodies, imports, law/profile references, and inferred
 abstract effects.
@@ -320,7 +320,7 @@ bundle digest.
 
 ## Partial Lowerability
 
-Edict does not guarantee that every Core module lowers to every target profile.
+Ambyte does not guarantee that every Core module lowers to every target profile.
 Target lowering is a **partial, semantics-preserving relation**
 (`EDICT-LOWERABILITY-PARTIAL-001`).
 
@@ -344,12 +344,12 @@ distinct failure class from admission rejection (a participant decision) and fro
 a runtime obstruction (a domain result at execution time); see I-012.
 
 General `composite` / chained adapter classification is future v2 design work.
-Edict v1 lowerability accepts native target support or exactly one direct
+Ambyte v1 lowerability accepts native target support or exactly one direct
 adapter for a semantic effect; unresolved adapter chains remain `unsupported`.
 
 ## Threat Model
 
-Edict exists because agents and applications should be able to author lawful
+Ambyte exists because agents and applications should be able to author lawful
 operations without receiving raw runtime authority. The spec must therefore
 defend against semantic substitution, supply-chain substitution, and authority
 laundering before it defends syntax comfort.
@@ -408,7 +408,7 @@ compiler must define:
 - imported type identity;
 - source-profile type alias identity.
 
-Edict v1 should separate abstract value semantics from review rendering:
+Ambyte v1 should separate abstract value semantics from review rendering:
 
 ```text
 edict.canonical-value/v1  # abstract typed value model
@@ -417,7 +417,7 @@ edict.canonical-json/v1   # review/debug rendering
 ```
 
 `edict.canonical-cbor/v1` is the recommended authoritative hash input because
-Edict needs typed cryptographic material, deterministic map ordering, explicit
+Ambyte needs typed cryptographic material, deterministic map ordering, explicit
 integer widths, bytes, and a way to avoid JSON number ambiguity. JSON may still
 be emitted as a canonical review form, but full-width `I64` and `U64` values
 must not rely on plain JSON number semantics.
@@ -498,7 +498,7 @@ or other runtime mutation, it is not read-only.
 
 ## Effect Evaluation Order
 
-Edict v1 uses A-normal effect form. Effectful calls may appear only as:
+Ambyte v1 uses A-normal effect form. Effectful calls may appear only as:
 
 ```amblicit
 let x = importedEffect(...);
@@ -538,7 +538,7 @@ nodes, and loop cardinality bounds.
 ### Conditional Effect Values
 
 A-normal effect form still needs a source construct for optional and conditional
-effects. Edict v1 permits effectful branch expressions only in `let` binding
+effects. Ambyte v1 permits effectful branch expressions only in `let` binding
 position:
 
 ```amblicit
@@ -570,7 +570,7 @@ Rules:
 
 ## Lawpack Semantic Effects
 
-Portable semantic Edict is still effectful when it emits semantic facts. A
+Portable semantic Ambyte is still effectful when it emits semantic facts. A
 lawpack semantic effect may lower to different target effects on different
 profiles, but Core must record the imported lawpack authority and the semantic
 effect coordinate.
@@ -635,7 +635,7 @@ canonical, hashable, and powerless on its own: it grants nothing until an
 imported effect that accepts it is called, and the participant has admitted the
 referenced capability receipt. The full capability receipt (scope, basis,
 bounds, revocation, expiry, policy epoch) is a Continuum Admission artifact and
-stays external to Edict Core (see
+stays external to Ambyte Core (see
 [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md)).
 
 The carried receipt digest is the value's canonical payload and is
@@ -698,9 +698,16 @@ require currentHead == expectedHead
 
 The target profile owns the low-level failure taxonomy and the typed,
 **bounded** payload schema for each obstruction (see
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and the Target
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and the Target
 Profile ABI). An obstruction payload whose fields are not typed and bounded is
-rejected — "typed obstruction payload" is not ceremonial paperwork. Exhaustiveness is counted by **`domainMappable` failure coordinate**, not by
+rejected — "typed obstruction payload" is not ceremonial paperwork. The compiler
+checks every written payload, in a mapping arm, an `attempt` arm or a terminal
+`require`, against the `payloadSchema` the lawpack declares for its coordinate:
+the payload must be a record with exactly the schema's fields and types, none
+repeated, and a payload on a lawpack coordinate with no exported obstruction is
+refused. A bare
+coordinate is still admitted against any schema (flyingrobots/amblicit#450
+tracks refusing it where the schema has fields). Exhaustiveness is counted by **`domainMappable` failure coordinate**, not by
 authority class (an effect can have several `domainMappable` failures — distinct
 coordinates — that share the `domainMappable` class). The single-obstruction
 `else Obstruction` shorthand is legal only when the number of unmapped
@@ -752,6 +759,212 @@ obstructionMap:
 When the predicate protects mutable target state, lowering must attach it to the
 relevant target effect as an atomic runtime guard rather than treating it as only
 a local read-time assertion.
+
+## Typed Function Failures
+
+A source function may end its evaluation in a small set of named failures
+that it declares. It cannot fail in any other way. The caller sees the
+failures in the function's signature and has to handle each one. A function
+can propagate a failure to its own caller with `expect`. An intent maps each
+failure to a domain obstruction with `else`, as it does for an effect. This is
+how a law such as the authored rope reports `ClosureTooSmall` (a closure read
+did not expand enough) or `ConflictingContent` (one content id was built from
+two different definitions).
+
+```amblicit
+failure ClosureTooSmall;
+
+fn expanded(t: Tree) -> BranchView fails ClosureTooSmall {
+  return match t {
+    Branch(b) => b,
+    Leaf(l) => fail ClosureTooSmall,
+  };
+}
+
+fn leftHeight(t: Tree) -> U8 fails ClosureTooSmall {
+  let b = expect expanded(t);
+  return height(b.left);
+}
+
+intent measure(input: Input) returns Output ... {
+  let h = rope.leftHeight(input.tree)
+    else { ClosureTooSmall => text.ClosureInsufficient };
+  return { height: h };
+}
+```
+
+### Declaring failures
+
+`failure Name;` declares a failure owned by the enclosing module
+(`EDICT-LANG-FAIL-DECL-001`). Its failure coordinate is the module
+coordinate followed by the name, for example `jedit.rope@1.ClosureTooSmall`.
+That coordinate stays the same when an authenticated source closure links the
+module under a hygienic name. A failure name starts with an uppercase letter
+and must not repeat another declaration name in its module. A v1 failure
+carries no payload.
+
+A function declares the failures it can produce after its return type:
+`fn f(...) -> T fails A, B { ... }`. A bare name refers to a failure declared
+in the same module. `alias.Name` refers to a failure declared in an imported
+source module. A name that resolves to no declared failure reports
+`UnknownFailure`. A set may not list a failure twice, and it may not list two
+failures with the same bare name from different modules: callers map failures
+by bare name, so the name must identify one failure.
+
+### The declared set is exact
+
+A function's declared set is exactly the set of failures its body can produce
+(`EDICT-LANG-FAIL-SET-001`). A body produces a failure with `fail Name` or by
+propagating one with `expect`. If the body can produce a failure the
+function does not declare, the compiler reports `UndeclaredFailure`. If the
+function declares a failure its body never produces, the compiler reports
+`UnraisedFailure`. The judgment is syntactic: a `fail` in a branch that the
+compiler can prove is never taken still counts. Exactness means a caller never
+has to map a failure that cannot happen, and every declared failure has
+somewhere in the body that produces it.
+
+`fail Name` is an expression. It has whatever type its context expects, so it
+can stand in a `return`, a conditional arm, a `match` arm or an operand. A
+`fail` with no expected type reports `TypeMismatch`. A `fail` is legal only in
+the body of a function whose declared set contains it; anywhere else it
+reports `UndeclaredFailure`.
+
+### Propagating with `expect`
+
+`expect f(args)` calls a source function that declares failures. It produces
+the function's result value, or ends the enclosing function with the same
+failure (`EDICT-LANG-FAIL-EXPECT-001`). Its operand must be a direct call;
+`(expect f(x)).field` reads a field of the result. It is legal only inside a
+function body, and the callee's whole failure set must be part of the enclosing
+function's declared set. A callee failure that the enclosing function does
+not declare reports `UndeclaredFailure`. An intent has no failure set, so
+`expect` in an intent, intent clause or basis reports `UnhandledFailure`. An
+`expect` on a call that declares no failures reports `UnsupportedSourceShape`.
+
+A call to a function that declares failures must be either the operand of
+`expect` in a function body, or the whole value of a mapped intent `let`
+(below). A call anywhere else reports `UnhandledFailure` and names the
+failures the call can produce. A `fold` step must be a function with no
+failures.
+
+### Mapping failures in an intent
+
+An intent maps a failing call with the same `else` clause it uses for
+effects (`EDICT-LANG-FAIL-MAP-001`):
+
+```amblicit
+let fresh = rope.normalized(rope.created(next))
+  else {
+    ConflictingContent => text.ContentIdentityMismatch,
+    ClosureTooSmall => text.ClosureInsufficient,
+  };
+```
+
+- The whole value of the `let` must be a direct call to a source function
+  that declares failures. The `let` may sit in an intent body, a `for` body
+  or an `if` statement block. The type annotation is optional; the binding has
+  the function's return type.
+- The map must have exactly one arm for each failure in the callee's set,
+  keyed by its bare name. A missing failure reports
+  `IncompleteFailureMapping`. An arm naming a failure the callee does not
+  declare reports `UnknownFailure`. A repeated arm reports
+  `DuplicateObstructionFailure`.
+- `else Obstruction` is shorthand for a one-arm map. It is legal only when the
+  callee declares exactly one failure; otherwise it reports
+  `IncompleteFailureMapping`.
+- An arm cannot bind the failure (`Name(x) => ...` reports
+  `UnsupportedSourceShape`), because a v1 failure has no payload.
+- An arm's target is a terminal obstruction written like a `require`
+  target: a coordinate with an optional record payload. The payload may read
+  any binding that is in scope before the `let`.
+- `else` on a call to a function that declares no failures reports
+  `UnknownFailure` for each arm (or `IncompleteFailureMapping` for the
+  shorthand). There is nothing to map.
+
+### Evaluation
+
+Evaluation stays strict and left to right. When a `fail` runs, the current
+function call ends. Every enclosing `expect` then ends its own function with
+the same failure, up to the mapped `let` in the intent. That `let` ends the
+intent with the arm's terminal obstruction. No later statement runs.
+Atomic application means that no write becomes visible. A failure that is
+never produced costs nothing. A function that fails within its declared set
+is still total for the purposes of I-004.
+
+### Core and Target representation
+
+Core represents a failure without changing anything for a program that
+declares none (`EDICT-CORE-FAIL-001`). A Core module without failures is
+byte-identical to the same module before this feature existed.
+
+- A source function carries `failures`, the sorted failure coordinates of its
+  declared set. The field is omitted when the set is empty.
+- `{ kind: "fail", failure }` is the Core expression for `fail Name`.
+- `expect` leaves no Core node. A call keeps its ordinary `call` form, and
+  propagation follows from the callee's declared set.
+- A record whose field expressions can fail uses
+  `{ kind: "orderedRecord", fields: [{ name, value }, ...] }`
+  (`EDICT-CORE-FAIL-RECORD-001`). The entry array is the single authority for
+  strict source evaluation order: the first failure ends construction and the
+  enclosing function. Field names are unique and the field set and types match
+  the ordinary record type. Core independently rejects a fallible unordered
+  `record` or an `orderedRecord` whose fields cannot fail. Nested failures and
+  calls to functions with declared failures count, including calls written
+  with `expect`. Total record construction keeps its existing canonical field
+  map and bytes, even inside a function that declares failures. Result record
+  keys still use canonical value ordering; evaluation order is separate.
+- A mapped `let` becomes `{ kind: "attempt", binding, value, failureMap }`.
+  `value` is the call, and `failureMap` maps every failure coordinate of the
+  callee to a terminal obstruction reason (`reasonKind` plus payload), the
+  same envelope as a terminal `require`.
+- A module that declares any failure requires the `core.failure/v1` Core
+  capability, so a provider that does not implement it refuses the module
+  instead of misreading it.
+
+The Core integrity judgment checks these rules independently of the source
+compiler. Each function's `failures` is sorted and unique. The set of failures
+its body can produce (its `fail` expressions plus the sets of the functions it
+calls) equals its declared set. A `fail` appears only in function bodies. Outside
+function bodies, a call to a failing function appears only as the value of an
+`attempt` node, with failure-free arguments. An `attempt` names a failing
+callee, and its map has exactly that callee's coordinates as keys. A `fold`
+step declares no failures. A failure-free call in `attempt` position is
+refused, so every Core program has one encoding.
+
+Target IR lowers an `attempt` node to a pure binding with
+`failureArms`, a map from failure coordinate to obstruction reason
+(`EDICT-TARGET-FAIL-001`). Only the ordered (`echo.span-ir/v2`) and
+structured (`echo.span-ir/v3`) execution models carry it, because their
+explicit order decides which instruction runs first. The pre-step-guard model
+(`echo.span-ir/v1`) refuses an `attempt` with `UnsupportedCoreNode` and the
+detail `failure_mapped_binding`. A pure binding without failure arms is
+encoded exactly as before. A provider judges a `failureArms` binding from the
+same Core facts. The binding is legal only when its value is a call to a
+failing source function whose set equals the arm keys. If evaluation ends in
+failure `F`, the provider obstructs with the reason in `failureArms[F]`.
+
+### Rationale
+
+- **An explicit, closed set.** A failure is a declared name, not an
+  arbitrary value. Callers can then check that they handle every failure,
+  and Core stays free of exception objects. Payloads are left for a later
+  version: the authored rope needs none, and adding them later does not
+  change any program that compiles today.
+- **Exact sets.** Allowing a function to over-declare would force callers to
+  map failures that cannot happen. An exact set can be relaxed later without
+  breaking programs; a loose set cannot be tightened later without breaking
+  them.
+- **Propagation without wrappers.** A failure could have been encoded as a
+  result variant that every caller matches. Bodies would then need
+  continuation helpers after every `expect`, and an intent would need a dead
+  match arm to unwrap the value. Ending the call, which is how `require`
+  already ends an intent, keeps both Core and authored source direct.
+- **Mapping only at the intent boundary.** An obstruction is an
+  intent-level result. A function cannot turn a failure into a value or into a
+  different failure in v1, so a failure always reaches the intent unchanged.
+- **Contextual words.** `failure`, `fails`, `fail` and `expect` are keywords
+  only where this grammar uses them, so existing programs that use these
+  words as names still compile.
 
 ## Atomic Application
 
@@ -816,7 +1029,7 @@ Cost is split into three layers so the portable Core does not own
 target-specific cost dimensions:
 
 ```text
-coreEvaluationBudget:        # portable, owned by Edict Core
+coreEvaluationBudget:        # portable, owned by Ambyte Core
   maxSteps
   maxAllocatedBytes
   maxOutputBytes
@@ -838,11 +1051,40 @@ Core budget units are pinned (`EDICT-LANG-BUDGET-UNITS-001`):
   schedule (the per-construct step weights); like the canonicalization profile it
   is pinned by digest and owned by the Phase 0 cost-model work, not redefined
   per operation.
-- `maxAllocatedBytes`: maximum peak live canonical-value capacity during Core
-  evaluation, excluding target-owned state, source maps, code, and host
-  allocator bookkeeping.
+- `maxAllocatedBytes`: maximum cumulative logical allocation during Core
+  evaluation: the sum of the canonical-value capacity of every value the
+  evaluation builds under the selected cost schedule, counted when the value is
+  built and never refunded when it dies, excluding target-owned state, source
+  maps, code, and host allocator bookkeeping. It is a charge, not a measurement
+  of memory in use: a runtime reports exactly the charge the schedule
+  specifies. It is distinct from peak live canonical-value capacity, for which
+  no deterministic logical limit exists yet, and from peak process memory
+  (RSS), which is performance evidence only and is not a limit of this
+  contract. The static bound an admitter computes must not fall below the
+  charge a conforming runtime records.
+
+  Correction: earlier text of this clause defined `maxAllocatedBytes` as peak
+  live capacity. That did not match any implementation: the source checker,
+  native Target and Echo's pure evaluator all charge cumulatively, so the
+  clause now states what they implement and no charge changes (issue #328).
 - `maxOutputBytes`: maximum `edict.canonical-cbor/v1` encoded output size in
   octets.
+
+A module may instead select the shared-read schedule `edict.core-cost/v2`
+(`EDICT-LANG-COST-SCHEDULE-001`). Core then requires the capability
+`core.cost.shared-reads/v1`, and a consumer that does not meter that schedule
+must refuse the module. Under v2 values are shared: reads of locals,
+parameters, fields, list elements and fold state, argument passing and
+results cost one step and allocate nothing, and building a value charges only
+its shell (one cell per field, item slot or case header). Comparisons, intent
+input and output, and every other operation keep their v1 charges. The static
+charge must never fall below the work a conforming v2 meter records. A new
+list shell is sized by the length the list can provably have reached, when
+the meter can prove one from literals, appends and concatenations through
+locals, fields, branches, calls and fold rounds, and by its declared maximum
+otherwise. The
+[cost schedule shelf](topics/core-cost-schedules/README.md) lists the exact
+rules.
 
 `targetBudget` in semantic Core has exactly two **hash-significant** members
 (`EDICT-LANG-TARGETBUDGET-HASH-001`): the digest-locked `costAlgebra` resource
@@ -857,7 +1099,7 @@ target-cost-algebra dimensions, not portable Core dimensions; they live in
 `targetBudget`, owned by the Target Profile ABI. A portable lawpack may declare
 an abstract `targetBudget` obligation that its adapter translates into the
 selected target's cost algebra (see
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)). Participant
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)). Participant
 policy may only **lower** the admitted ceiling; it never supplies a missing Core
 budget (see [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md)).
 
@@ -906,10 +1148,10 @@ identity.
 Bundle provenance, attestation envelopes, signature roles, admission requests,
 admission receipts, transparency readiness, capability receipts, explanation
 artifacts, and nutrition labels are platform artifacts. They are intentionally
-outside the Edict language and Core hash surface. See
+outside the Ambyte language and Core hash surface. See
 [SPEC - Continuum Contract Bundle v1](./SPEC_continuum-contract-bundle-v1.md),
 [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md), and
-[GUIDE - Edict Assurance And Transparency](./GUIDE_edict-assurance-transparency.md).
+[GUIDE - Ambyte Assurance And Transparency](./GUIDE_edict-assurance-transparency.md).
 
 ## Query And Observer Operations
 
@@ -923,7 +1165,7 @@ with a read-only source claim. The read-only claim remains inferential: writes,
 appends, runtime-materialized semantic records, unbounded reads, or unchecked
 costs reject the bundle.
 
-Capability receipts are Continuum Admission artifacts, not Edict language
+Capability receipts are Continuum Admission artifacts, not Ambyte language
 values. Explanation artifacts and nutrition labels are platform assurance
 artifacts, not parser prerequisites; their fields are defined by the admission
 spec and assurance guide.
@@ -932,7 +1174,7 @@ spec and assurance guide.
 
 ### I-001 Runtime Neutral Core
 
-Edict Core contains no storage-native primitives. The following names are not
+Ambyte Core contains no storage-native primitives. The following names are not
 core built-ins:
 
 - graph node, edge, attachment, span, DPO rule;
@@ -985,7 +1227,9 @@ admitted basis, or capability presentation.
 
 ### I-004 Total Bounded Evaluation
 
-Pure Edict functions are total and cost-bounded over valid inputs. Loops must
+Pure Ambyte functions are total and cost-bounded over valid inputs, except that
+a function may end with one of the failures it declares (see Typed Function
+Failures). It cannot fail in any other way. Loops must
 be over finite collections with statically known or type-bounded maximum
 cardinality. Recursive function calls are rejected in v1.
 
@@ -1009,7 +1253,7 @@ admission and scheduling precision.
 
 ### I-007 FIDLAR Rejection
 
-An Edict intent must not receive raw runtime mutation authority in the
+An Ambyte intent must not receive raw runtime mutation authority in the
 lawful-autonomous lane. Privileged/native host extensions must use a separate
 trust lane and must not claim compile-time footprint honesty unless they lower
 to checked target IR with inferred effects.
@@ -1031,7 +1275,7 @@ used in Core IR hashes.
 
 Core IR hash input excludes source locations, comments, formatting, import
 alias spelling, and nondeterministic map order. It also excludes derived indices
-and packaging fields (see Edict Core IR): the flat `preconditions`/
+and packaging fields (see Ambyte Core IR): the flat `preconditions`/
 `postconditions` arrays, `verifiedOperationMode`, `diagnosticPolicy`, and
 lowerer/verifier component digests. It includes all authoritative semantics:
 resolved coordinates, type signatures, expressions, operation bodies (including
@@ -1042,13 +1286,13 @@ trees, imports, profile references, and effect model references
 
 ### I-011 Target Lowering Is Profile-Owned
 
-Wesley or the Edict compiler may orchestrate target lowering, but the meaning
+Wesley or the Ambyte compiler may orchestrate target lowering, but the meaning
 of the lowering is owned by the target profile and lawpack. Echo Span IR is
 valid only for profiles that adopt Echo DPO semantics.
 
 ### I-012 Failure Class Separation
 
-Edict preserves three failure classes:
+Ambyte preserves three failure classes:
 
 - compiler error: invalid source, invalid Core IR, invalid lowering;
 - registration/admission error: unsupported, stale, tampered, unsigned, or
@@ -1174,10 +1418,10 @@ atomicity semantics.
 
 ### I-031 Intent Optic Structure
 
-Every Edict intent is an optic-shaped lawful operation specification. Core
+Every Ambyte intent is an optic-shaped lawful operation specification. Core
 carries a **minimal normative optic contract** — `opticKind`, `basis`,
 `boundaryKind` (`projection`/`affect`), aperture/footprint requirement,
-`supportPolicy`, and `lossDisposition` (see Optic Contract under Edict Core IR).
+`supportPolicy`, and `lossDisposition` (see Optic Contract under Ambyte Core IR).
 The compiler and target profile must preserve these fields plus cost bounds,
 guards, obstruction mappings, and canonical artifact identity through lowering.
 
@@ -1193,7 +1437,7 @@ wish.
 
 ## Syntax Overview
 
-An Edict source file declares one package and zero or more imports and
+An Ambyte source file declares one package and zero or more imports and
 declarations:
 
 ```amblicit
@@ -1240,7 +1484,7 @@ intent recordGitWarpImportBatch(input: RecordGitWarpImportBatchInput)
 }
 ```
 
-Portable semantic Edict can target a lawpack instead of a concrete runtime:
+Portable semantic Ambyte can target a lawpack instead of a concrete runtime:
 
 ```amblicit
 package graft.structural_history@1;
@@ -1295,7 +1539,7 @@ matched type disambiguates.
 
 ## Lexical Rules
 
-Edict source is UTF-8. Keywords and punctuation are ASCII. Identifiers use a
+Ambyte source is UTF-8. Keywords and punctuation are ASCII. Identifiers use a
 restricted portable subset in v1.
 
 ```ebnf
@@ -1408,8 +1652,9 @@ Source imports expose a dependency's own type and pure-function declarations
 through its explicit alias, without implicit transitive re-exports. Every
 linked definition is checked, including unused definitions. Library functions
 and types resolve only in their own lexical module. Compiler names are fresh
-and deterministic; root intent entry names and runtime record/member labels
-remain authored. Imported intent entries refuse as `ImportedIntent`. Built-in
+and deterministic; root intent entry names, the root module's function names
+and runtime record/member labels remain authored (an imported function is
+renamed, so a root and an imported function may share a name). Imported intent entries refuse as `ImportedIntent`. Built-in
 `ExternalActionRequest` constructors and capability request callees remain
 supported. Authored namespace calls, including `core.*`, require an import
 owned by the same source module.
@@ -1459,8 +1704,11 @@ digest-clause   = "digest" , digest-lit ;
 declaration     = type-decl
                 | enum-decl
                 | const-decl
+                | failure-decl
                 | fn-decl
                 | intent-decl ;
+
+failure-decl    = "failure" , upper-ident , ";" ;
 
 bound-ref       = int-lit | qual-ident ;
 
@@ -1498,7 +1746,8 @@ bytes-refine    = "<" , ( "max" | "exact" ) , "=" , bound-ref , ">" ;
 type-args       = "<" , type-ref , { "," , type-ref } , ">" ;
 
 fn-decl         = "fn" , ident , "(" , param-list? , ")" ,
-                  "->" , type-ref , pure-block ;
+                  "->" , type-ref , fails-clause? , where-clause* , pure-block ;
+fails-clause    = "fails" , qual-ident , { "," , qual-ident } ;
 pure-block      = "{" , pure-statement* , "}" ;
 pure-statement  = let-stmt
                 | assert-stmt
@@ -1588,7 +1837,9 @@ equality        = relation , { ( "==" | "!=" ) , relation } ;
 relation        = additive , { ( "<" | "<=" | ">" | ">=" ) , additive } ;
 additive        = multiplicative , { ( "+" | "-" ) , multiplicative } ;
 multiplicative  = unary , { ( "*" | "/" | "%" ) , unary } ;
-unary           = ( "!" | "-" ) , unary | postfix ;
+unary           = ( "!" | "-" ) , unary | fail-expr | expect-expr | postfix ;
+fail-expr       = "fail" , qual-ident ;
+expect-expr     = "expect" , postfix ;
 postfix         = primary , { field-access | call-suffix | type-call-suffix } ;
 field-access    = "." , ident ;
 call-suffix     = "(" , arg-list? , ")" ;
@@ -1656,9 +1907,17 @@ Semantic grammar rules:
   supplies a digest-locked basis template; `basis none` is the explicit no-basis
   declaration. The `basis` expression is a typed Core expression, never a
   free-form string.
-- Multiple `where` clauses are permitted and merge conjunctively.
+- Multiple `where` clauses are permitted and merge conjunctively, on an intent
+  and on a function. On a function they are static preconditions, not input
+  refinement (see [Function Preconditions](#function-preconditions)).
 - `effect-else-clause` is legal only when the right-hand side expression or
-  statement is an imported effect.
+  statement is an imported effect, or when the whole value of an intent `let`
+  is a call to a source function that declares failures (see Typed Function
+  Failures).
+- `failure`, `fails`, `fail` and `expect` are contextual keywords. They are
+  keywords only in the `failure-decl`, `fails-clause`, `fail-expr` and
+  `expect-expr` positions, and only when an identifier follows them.
+  Elsewhere they remain ordinary identifiers.
 - A `require` always carries an `obstruction-clause` (`else`), whether its
   predicate is input-only or runtime-state-dependent. A precommit `guarantee`
   carries `else`; a verifier-discharged `guarantee` is a proof obligation with
@@ -1686,7 +1945,8 @@ Semantic grammar rules:
   inlining must not duplicate, discard or eagerly evaluate an argument.
 - Function declarations are pure. `pure-block` cannot contain imported effects,
   `require`, `guarantee`, branch-yield effect expressions, semantic record
-  statements, or effect statements.
+  statements, or effect statements. A function ends with a failure only
+  through `fail` or `expect` and only within its `fails-clause`.
 - `variant-lit` constructor cases must belong to the named variant type.
 - `match-expr` must cover every variant case exactly once unless a future
   version adds explicit wildcard syntax.
@@ -1702,7 +1962,7 @@ Semantic grammar rules:
 
 ## Core Types
 
-Edict v1 defines a small deterministic type universe.
+Ambyte v1 defines a small deterministic type universe.
 
 ### Source aliases and declaration dependencies
 
@@ -1718,6 +1978,9 @@ not change the resulting canonical Core. Alias targets must already belong to
 the currently lowerable type subset. Variant declarations preserve named cases
 and payload references in Core. Checked constructors preserve the named case and
 optional payload. Exhaustive matching lowers to Core with arm-local optional payload binders.
+Core has no enum kind: the compiler's enum coordinate encoding is a named Core
+`Variant` whose cases carry no payload, so `Qual.EnumType.CASE` lowers to a
+payload-free variant expression and enum matches use the variant coverage rule.
 Generic and recursive types remain outside this source subset.
 
 Source type dependency paths have a ceiling of 128 declarations. Fully expanded
@@ -1787,7 +2050,7 @@ normalized (`EDICT-LANG-BYTES-NOCANON-001`).
 
 `Bytes<exact=N>` is the closed structural interval `min=N,max=N` in Core. It is
 application-neutral: lawpacks may assign nominal coordinates such as `HeadId`
-or `BlobId`, while Edict owns only the exact byte-length invariant.
+or `BlobId`, while Ambyte owns only the exact byte-length invariant.
 
 Boundedness is expressible **everywhere** a type appears: intent parameters,
 return types, type aliases, record fields, function parameters and returns, and
@@ -1821,12 +2084,12 @@ they must not be silently measured in byte units instead.
 
 ### Fixed-Point Numeric Authority
 
-Bunny is the normative authority for Edict fixed-point arithmetic
-(`EDICT-LANG-FIXED-NUMERIC-001`). Edict's integration profile
+Bunny is the normative authority for Ambyte fixed-point arithmetic
+(`EDICT-LANG-FIXED-NUMERIC-001`). Ambyte's integration profile
 `bunny.q32_32.checked/v1` selects the **checked** Q32.32 subset of
 [`bunny-num` 0.6.0's Numeric Constitution](https://github.com/flyingrobots/bunny/blob/9bf43600d08ff8e2a0ab888713948b409e386513/docs/NUMERIC_CONSTITUTION.md).
 The dependency is pinned exactly; an unreviewed newer Bunny release does not
-change this profile. This Edict integration identifier is distinct from Bunny's
+change this profile. This Ambyte integration identifier is distinct from Bunny's
 SDL scalar profile name `q32.32`.
 
 The adopted rules are:
@@ -1863,8 +2126,8 @@ its accepted representation and capability must be explicit and hash-bound.
 Compiler and runtime conformance must agree on literal raw-result vectors,
 structured failures and canonical artifact bytes. Bunny's generated
 [`i64-le-q32.32` wire profile](https://github.com/flyingrobots/bunny/blob/9bf43600d08ff8e2a0ab888713948b409e386513/generated/bunny-graphics.manifest.json)
-is an eight-byte little-endian raw representation; it is not an existing Edict
-canonical-CBOR fixed-point tag. A future Edict schema must specify how it binds
+is an eight-byte little-endian raw representation; it is not an existing Ambyte
+canonical-CBOR fixed-point tag. A future Ambyte schema must specify how it binds
 this raw representation and the profile identity without silently repurposing
 integer values. No such wire extension is implemented by this foundation.
 
@@ -1944,8 +2207,8 @@ A `String` map key must carry an explicit canonicalization policy (see Refined
 Scalar Types, e.g. `String<max=128, canonical=nfc>` or a `type` alias of that
 form). An imported type is a legal map key only when its source profile or
 lawpack declares canonical map-key semantics for it via the relevant ABI (see
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)).
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)).
 
 Recursive value types are rejected in v1 unless every recursive path carries an
 explicit maximum depth in the resolved source-profile or lawpack facts. Imported
@@ -1954,7 +2217,7 @@ lawful-autonomous locked bundle.
 
 ## Expressions
 
-Edict expressions are pure unless the expression is an imported effect call
+Ambyte expressions are pure unless the expression is an imported effect call
 in A-normal effect position inside an intent body. Pure expressions may:
 
 - construct records, variants, lists, and maps;
@@ -2038,7 +2301,7 @@ three constructs have non-overlapping roles (`EDICT-LANG-REQUIRE-ELSE-001`):
   belong in `assert`.
 - **`guarantee`** is a postcondition. A precommit (runtime-checked) guarantee
   carries a typed `else`; a guarantee discharged by the verifier is a proof
-  obligation (see CoreProofObligation under Edict Core IR), not a runtime guard,
+  obligation (see CoreProofObligation under Ambyte Core IR), not a runtime guard,
   and carries no `else`.
 - **`assert`** is always proof-only: it never carries `else`, never becomes a
   runtime obstruction, and fails compilation if it cannot be proven.
@@ -2049,10 +2312,15 @@ needs no obstruction is an `assert`.
 
 ## Where Clauses And Input Refinement
 
-A `where` clause is an **input refinement**, not a runtime precondition and not a
-compiler assumption (`EDICT-LANG-WHERE-001`). It constrains the operation's typed
-input and is checked by a generated input validator **before** the atomic
-application unit begins.
+On an **intent**, a `where` clause is an **input refinement**, not a runtime
+precondition and not a compiler assumption (`EDICT-LANG-WHERE-001`). It
+constrains the operation's typed input and is checked by a generated input
+validator **before** the atomic application unit begins. On a **function**, the
+same clause is a static precondition with different semantics; see
+[Function Preconditions](#function-preconditions). In both positions `where`
+states a predicate over the declaration's parameters that holds whenever the
+body runs. What differs is who establishes it: the input validator for an
+intent, a proof at every call site for a function.
 
 - A `where` predicate may reference only operation inputs and pure functions of
   them. It must not reference runtime/target state.
@@ -2068,6 +2336,150 @@ validator coordinate), because the predicates are hash-significant: changing
 Core hash (`EDICT-CORE-WHERE-HASH-001`). The generated input validator is a
 derived artifact lowered from these trees; any validator coordinate lives in a
 non-hash sidecar.
+
+## Function Preconditions
+
+A source function may state preconditions with `where` clauses between its
+return type and its body. They let a pure function rely on facts its callers
+have already established, such as the order of two offsets, so that
+subtraction and slicing inside the body are proven in range.
+
+```edict
+fn cut(bytes: Bytes<max=8>, start: U64, end: U64) -> Bytes<max=8>
+  where start <= end, end <= len(bytes)
+{
+  return slice(bytes, start, end);
+}
+```
+
+**Declaration** (`EDICT-LANG-FN-PRECONDITION-001`). Each `where` clause holds
+one or more comma-separated predicates. Clauses and predicates merge
+conjunctively into one ordered list, numbered `where.0`, `where.1`, … in source
+order. Each predicate must have type `Bool` and may read only the function's
+parameters, through field access, constructors, conditional expressions and
+calls to imported or intrinsic pure functions such as `len`. A precondition
+must not call a source function, `fold` or `match`; such a predicate refuses
+with `UnsupportedSourceShape`, and a non-Boolean one with `ExpectedPredicate`.
+Each predicate is checked assuming the predicates before it, so a later
+precondition may subtract operands an earlier one orders. A function holds at
+most 16 precondition conjuncts in total, counting each `&&` operand separately
+(`MAX_FUNCTION_PRECONDITION_CONJUNCTS`), and at most 256 Core nodes in total,
+counting one per predicate and one per expression anywhere in the trees
+(`MAX_FUNCTION_PRECONDITION_NODES`); more refuse with `InvalidBound`. Together
+the caps bound re-proving one call to at most 16 scans of the facts that
+dominate it, after building an obligation of at most 256 nodes plus one copy
+of an argument per parameter reference. Checking every call is then at worst
+quadratic in Core size, the same class as checking unsigned subtraction.
+Preconditions, facts and obligations use only the predicate forms `true`,
+`false`, `!`, `&&`, `||` and comparisons, including inside a conditional
+expression within an operand.
+
+**Call-site obligation** (`EDICT-LANG-FN-PRECONDITION-002`). Every call
+instantiates each precondition by replacing each parameter with the argument
+expression in the same position, and the compiler must prove the result from
+the facts that dominate the call. Substitution is simultaneous: every
+parameter is replaced in one pass, and an inserted argument expression is
+never substituted again, so `f(b, a)` inside a function whose own parameters
+are `a` and `b` obliges `b <= a` for a precondition `x <= y` of `f`, never
+`a <= a`. A call that does not establish a
+precondition refuses with the stable compiler error `UnprovenPrecondition` at
+the call's span; the message names the callee and the first unproven
+`where.N`. Preconditions are never evaluated at runtime, never become an input
+validator or obstruction, and add no steps, allocation or output to any cost
+or budget.
+
+The facts that dominate a call are:
+
+1. for a call in an intent **body**, the intent's `where` predicates;
+2. for a call in a function body, that function's own preconditions;
+3. the condition of each enclosing `if … then … else` expression: the
+   condition itself in the `then` arm, and its negation in the `else` arm;
+4. within an `&&`, its left operand while checking the right; within an `||`,
+   the negation of its left operand while checking the right.
+
+Nothing else is a fact. In particular, a call in an intent's `basis` sees no
+intent `where` predicate, and a call inside an intent `where` predicate sees
+only the facts from items 3 and 4 within that same predicate: no other
+predicate of the same or another `where` clause. Statement-level `if` blocks
+contribute no facts, exactly as for unsigned subtraction.
+
+An instantiated precondition is proven when each of its `&&` conjuncts is
+proven:
+
+- `a <= b` or `b >= a` is proven by the order proof used for unsigned
+  subtraction and `slice`: `a` and `b` are the same expression, `a` is the
+  unsigned literal `0u32` or `0u64`, both are `U32` or `U64` literals with
+  `a <= b`, or a dominating fact, or a conjunct of one at any depth of
+  nested `&&` (Core `all`), is `a <= b`, `a < b`, `b >= a`, `b > a`, `a == b` or
+  `b == a`.
+- `true` is always proven.
+- Any other conjunct (`<`, `>`, `==`, `!=`, `!`, `||`, `false`) is proven only
+  when a dominating fact, or a conjunct of one at any depth of nested `&&`,
+  is the same predicate, or the
+  same comparison with its operands mirrored (`a < b` and `b > a`; `a == b`
+  and `b == a`).
+
+Expressions are compared as Core expression trees by structural equality: a
+local matches only a local with the same id, alpha name and type; a constant
+only a constant with the same width and integer value; a call only a call with
+the same callee, type arguments and arguments. A negated fact proves only the
+identical negation; it is never turned into an order. An obligation that is
+itself a Core `all` is proven when every item is proven, at any depth. An
+instantiated obligation is not a Core artifact: its depth may reach the
+precondition's depth plus an argument's depth, each within the Core limit, and
+a consumer must not refuse it for exceeding the Core depth limit.
+
+**Body assumption** (`EDICT-LANG-FN-PRECONDITION-003`). The function body is
+checked with its preconditions as dominating facts, so subtraction, `slice`
+and calls to other functions inside the body may rely on them. Because every
+call proves the preconditions first, the assumption holds on every execution.
+
+**Fold steps** (`EDICT-LANG-FN-PRECONDITION-004`). `fold` calls its step with
+no call site at which to prove anything, so a function with preconditions
+cannot be a fold step. Naming one as a step refuses with
+`UnsupportedSourceShape`.
+
+**Independent judgment** (`EDICT-TARGET-FN-PRECONDITION-001`). Core carries
+the preconditions on the function (see
+[Core Source Function Shape](#core-source-function-shape)). Target lowering,
+and every provider lowerer or verifier that accepts such Core, must judge them
+without trusting the compiler:
+
+- each precondition must be a total, typed predicate whose only locals are the
+  function's parameters, with no source-function call, fold or match, and it
+  obeys every rule the selected Target IR domain applies to Core predicates
+  (under `echo.span-ir/v3`, an ordered comparison must compare integers);
+- the function body is judged total with its preconditions as facts, and
+  without them a body that needs them refuses;
+- every call to the function, in an intent or in another function, must prove
+  each instantiated precondition from the facts that dominate it, by the rule
+  above;
+- a function with preconditions named as a fold step refuses.
+
+Target refuses a module that fails any of these with `InvalidCoreIdentity`. A
+forged Core that drops a precondition its body needs, adds one its callers do
+not establish, or reads a non-parameter local in one, is therefore refused.
+
+A consumer judges call sites over Core, not source. The facts at each Core
+position are:
+
+| Core position | Facts there |
+| --- | --- |
+| intent `basis` | none |
+| intent `inputConstraints[i].predicate` | only facts arising inside that predicate (rows below) |
+| every expression in the intent `body` block: `let` values, `require` predicate and payload, effect input and obstruction-arm values, external-action fields, `for` iterable and body, `branch` predicate and both blocks, the block result | every `inputConstraints` predicate (whatever its `source`) |
+| a source function's `body` bindings and result | that function's `preconditions` |
+| a function's `preconditions[i]` | `preconditions[0..i]` |
+| an `if` expression's `then` / `else` value | the facts at the `if`, plus its predicate / the `not` of its predicate |
+| item `k` of a Core `all` | the facts at the `all`, plus the items before `k` |
+| item `k` of a Core `any` | the facts at the `any`, plus the `not` of each item before `k` |
+| a `fold` initial value, `match` scrutinee and arms, record, list, variant payload, field base, call argument, the inner predicate of a `not`, the operands of a comparison, the predicate of an `if` expression | the facts at the enclosing expression |
+
+Statement-level `branch` blocks add no facts of their own, and nothing else
+adds a fact. Separately from this table, `core.option.unwrap` alone also
+accepts the `isSome` conjuncts of an enclosing statement branch's predicate
+inside that branch's `then` block (see Option Refinement); those presence facts
+never discharge a precondition.
 
 ## Basis Expressions
 
@@ -2105,6 +2517,18 @@ v1 defines exactly one refinement, not general dependent typing
 exhaustive `Option` `match`. Refinement is **lexical and variable-specific**: it
 does not flow through arbitrary helper calls, aliases, merge points, or target
 effects. There is no other narrowing in v1.
+
+The current compiler's Option encoding lowers `some`, `none`, `isSome`,
+`default` and `unwrap` to typed Core calls `core.option.<name><T>(...)` under the
+required capability `core.option/v1`; the single type argument is the item
+coordinate `T`. `none<T>()` may omit `<T>` where an expected `Option` type or a
+typed peer (another `if` arm or block, or another `match` arm) supplies it. A refining `isSome(x)` may stand
+alone or be one conjunct of an `&&` chain; the `then` branch of an expression
+`if`, a statement `if` and a branch-yield `if` are all refined regions. `x` must
+be a local, not a field path. The compiler does not yet accept `match` on an
+`Option`: this spec names no `Option` case labels for its arms. Option-valued
+intent results are not yet lowerable. Native Target independently rechecks each
+call's signature and the presence fact for every `unwrap`.
 
 ## Loops
 
@@ -2161,9 +2585,34 @@ not relax them. This is distinct from effect-emitting `for` over a list that
 already exists. Generic provider/runtime execution of `core.fold/v1` remains a
 separate implementation gate; this source/Core contract is not execution proof.
 
+### Bounded descent and rebuild
+
+v1 has no recursive types and no recursive functions. A depth-bounded tree is
+walked and rebuilt iteratively (`EDICT-LANG-DESCENT-001`):
+
+- The tree is an arena, a `List<Node, max=A>` whose nodes name their children
+  by index. An index not below the arena length denotes the empty tree.
+- Descent is a `fold` whose state carries the arena, a current index and a
+  path stack `List<Frame, max=H>` for maximum height H. Each push carries the
+  ordinary `listAppend` capacity proof.
+- Rebuild pops with a cursor: the state keeps the path and a remaining count,
+  and reads `listAt(path, remaining - 1u64)` under a guard that proves both the
+  subtraction and the index. Fresh nodes are appended to the arena; unchanged
+  subtrees keep their indexes.
+- Completion is represented in the state. A walk that exhausts its bound
+  without completing must end in a declared typed failure, never a result.
+- The nodes an edit created are collected into a bounded list.
+
+This adds no syntax, Core node or Target node: Core contains only `fold`
+expressions and typed `core.list.*` calls, and the work rules for `fold` and
+list operations apply unchanged. Recursive variants with a `depth <= N`
+clause and `decreases` termination measures are not v1 syntax. The
+[bounded descent shelf](topics/bounded-descent/README.md) records the
+reference fixture, refusals and measured work.
+
 ## Standard Functions
 
-The Edict Core prelude is intentionally small:
+The Ambyte Core prelude is intentionally small:
 
 - `fold(initial, step, N)` is the reserved first-order state-iteration form
   described above. It is not a function value. Source declarations, parameters
@@ -2268,9 +2717,12 @@ Integer (I32/I64/U32/U64):
   checkedAdd, checkedSub, checkedMul, checkedDiv, checkedRem -> Option<T>
   no bitwise operators in v1
   signed / and % truncate toward zero; remainder takes the dividend's sign
+  min, max -> T          # total; the result bound is the smaller (min) or larger (max) operand bound
 U8:
   == != < <= > >=
-  # Value and comparison support; arithmetic is not implemented for U8.
+  checkedAdd, checkedSub, checkedMul, checkedDiv, checkedRem -> Option<U8>
+  min, max -> U8
+  # Bare arithmetic is not implemented for U8.
 String:
   +                       # bounded concatenation (see Refined Scalar Types)
   == !=                   # over the exact canonical scalar sequence
@@ -2304,6 +2756,13 @@ All integer arithmetic in the lawful-autonomous lane is overflow-safe and total
 - There is no wrapping, saturating, or trapping arithmetic in v1. Overflow is
   never a silent or runtime-panicking outcome; it is a compile-time rejection or
   a typed `Option` the author must handle.
+
+The current source-to-Core compiler implements the `checked*` forms and `min`
+and `max` for `U8`, `U32` and `U64` operands of one width. A checked call lowers
+to `core.integer.<name><T>(a, b)` returning `Option<T>` under `core.option/v1`;
+overflow, underflow and a zero divisor are its `none` case. `min` and `max`
+lower to `core.integer.min<T>` and `core.integer.max<T>`. Signed checked forms
+are not implemented.
 
 The current source-to-Core compiler supports a conservative unsigned subtraction
 slice. Operands must have the same `U32` or `U64` type. It accepts `x - x`,
@@ -2381,7 +2840,7 @@ be a string literal so digest domains are stable and reviewable.
 
 ## External-Action Requests
 
-Edict expresses an external boundary crossing as deterministic data, not as an
+Ambyte expresses an external boundary crossing as deterministic data, not as an
 effect performed by the compiler, lowerer, provider, or model
 (`EDICT-LANG-EXTERNAL-REQUEST-001`).
 
@@ -2406,7 +2865,7 @@ fixed `awaitingSettlement` and `schemaRequired` posture. The exact operation
 resource remains in the digest-bound capability closure. Target lowering must
 not translate the request into a callable target intrinsic or provider import.
 
-Execution is outside Edict. Echo admits a durable request before an authorized
+Execution is outside Ambyte. Echo admits a durable request before an authorized
 adapter touches the world, admits a schema-valid settlement afterward, and
 resumes deterministic interpretation from history. Waiting is explicit program
 state keyed by request identity; no native stack, continuation, callback, or
@@ -2514,14 +2973,14 @@ coordinate: history.optics@1.entry.record
 
 ## Target Profiles
 
-A runtime target profile declares the imported effects that Edict Core may use
+A runtime target profile declares the imported effects that Ambyte Core may use
 and the target-owned rules for lowering those effects. The normative ABI is
 defined in
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md).
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md).
 A target profile must at least declare:
 
 - profile identity, version, and digest;
-- accepted Edict Core ABI versions;
+- accepted Ambyte Core ABI versions;
 - target intrinsic namespace;
 - type signatures for every intrinsic;
 - effect signatures for every intrinsic;
@@ -2547,7 +3006,7 @@ The manifest states the contract; the lowerer and verifier code satisfy it.
 
 The canonical target profile manifest, its full field set, and the executable
 lowerer/verifier plugin boundary are defined **once** in
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)
 and its machine schemas (`abi/edict-target-profile.cddl`,
 `abi/edict-target-provider.wit`). This document intentionally does not duplicate
 the manifest JSON; duplicate normative manifests are forbidden
@@ -2587,11 +3046,11 @@ lawpack rules, footprint bounds, and cost bounds.
 
 Bundle profile, assurance lane, admission class, participant policy, and
 admission evidence are packaging and admission fields. They are not
-hash-significant Edict Core operation semantics.
+hash-significant Ambyte Core operation semantics.
 
 Operation modes are verifier predicates over inferred effects. The **normative**
 definition of each predicate lives in the Operation Mode Predicates section of
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md); the
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md); the
 summary below mirrors it for convenience and must not diverge
 (`EDICT-OPMODE-AUTHORITY-001`):
 
@@ -2610,9 +3069,9 @@ summary below mirrors it for convenience and must not diverge
 analysis, but it is compatible with `createOnly` when the target profile
 declares idempotent ensure semantics.
 
-## Edict Core IR
+## Ambyte Core IR
 
-Edict Core IR is the canonical compiler output before target lowering. It is
+Ambyte Core IR is the canonical compiler output before target lowering. It is
 not source syntax and not target IR.
 
 > [!NOTE]
@@ -2647,6 +3106,52 @@ mints an opaque `ValidatedCoreModule` witness borrowing those exact immutable
 contents. Canonical encoding and digesting, Target lowering, and
 result-projection emission or verification MUST obtain that witness before
 they can mint or verify an artifact.
+
+### Core Source Function Shape
+
+A module with source functions carries them in an optional `functions` table,
+keyed by module-local name and omitted when empty:
+
+```cddl
+core-source-function = {
+  params: [* local-ref],
+  returnType: core-type-ref,
+  ? preconditions: [+ precondition-predicate],
+  body: core-pure-block,
+}
+```
+
+Parameters are the positional locals `arg.0`, `arg.1`, … with alpha names
+`$arg0`, `$arg1`, …. For a function that carries `preconditions` this is
+required: Core integrity refuses any other parameter id or alpha name with
+`InvalidDefinition` at `functions.<name>.params`. A consumer instantiates a call
+by replacing the local `params[N]`, matched by id, alpha name and type, with
+`args[N]`, simultaneously for every `N`. `preconditions` holds the function's `where` predicates
+as typed Core predicate trees in source order (`EDICT-CORE-FN-PRECONDITION-001`).
+It is hash-significant: adding, removing, reordering or changing a
+precondition changes the Core digest. A function without preconditions omits
+the field, so its canonical bytes and digest are exactly those it had before
+preconditions existed; an empty array is not canonical and refuses schema
+validation. Every local a precondition reads must be one of `params`, compared
+by id, alpha name and type, and no precondition may contain a call to a
+function in the same module's table, a `fold` or a `match`. A function
+holds at most 16 conjuncts in total, counted through nested `all`, and at
+most 256 Core nodes (one per predicate and per expression), and
+`precondition-predicate` admits only `true`, `false`, `not`, `all`, `any` and
+`compare`; `call` and `obstruction` predicates are never preconditions. Core type
+integrity refuses a violation with `InvalidDefinition` at or under
+`functions.<name>.preconditions`: a cap violation at that path, a violation
+within one precondition at or under `functions.<name>.preconditions[<index>]`.
+
+The meaning of `preconditions` is the static contract in
+[Function Preconditions](#function-preconditions): every call site proves them
+and the body assumes them. They are never evaluated. A Core consumer that does
+not implement this contract must refuse a function that carries the field; it
+must not ignore it, because the body's totality may depend on it.
+
+Provider contract pack `function-preconditions-v1` publishes this schema.
+Earlier packs, including `bounded-state-fold-v1`, keep their bytes and refuse
+the field.
 
 ### Core Type Reference Identity
 
@@ -2701,7 +3206,7 @@ named-ref-char = ? any Unicode scalar other than whitespace, "<", ">", ",", ":",
 `uint` uses canonical unsigned decimal spelling: `0` or a nonzero digit followed
 by digits, with no leading zero. A `Bytes<min=M,max=N>` reference requires
 `M <= N`; equal bounds render as `Bytes<exact=N>`. Record field names use the
-Edict identifier shape and MUST appear once each in ascending canonical field
+Ambyte identifier shape and MUST appear once each in ascending canonical field
 order. Structural children recurse under the same rules, with a maximum type
 reference depth of 128. For every accepted intrinsic or structural reference
 `x`, rendering its parsed Core type MUST reproduce `x` byte-for-byte.
@@ -2842,8 +3347,8 @@ The **operation-profile optic template** is the owner of `opticKind`,
 template. Its single canonical shape (`operation-profile` / `optic-template`) is
 defined in [`abi/edict-common.cddl`](./abi/edict-common.cddl) and may be exported
 by target profiles and lawpacks; the normative ABI surface is
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md) and
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md) and
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)
 (`EDICT-OPTIC-TEMPLATE-OWNER-001`).
 
 `apertureRequirement` is a **typed reference** (`footprintCeiling` or
@@ -3011,7 +3516,7 @@ is explicitly wrapped.
 
 ## Wesley Compilation To IR
 
-Wesley should compile Edict through a source-profile boundary, not by adding
+Wesley should compile Ambyte through a source-profile boundary, not by adding
 Continuum or Echo policy to `wesley-core`.
 
 ### Compiler Surfaces
@@ -3022,12 +3527,12 @@ Recommended bootstrap crate boundaries:
 - `edict-core`: AST, type model, Core IR, canonicalization, hash fixtures.
 - `edict-compile`: type checking, determinism checking, effect extraction.
 - `wesley-edict-profile`: Wesley integration that consumes Shape IR and Law IR
-  and invokes Edict compiler components.
+  and invokes Ambyte compiler components.
 - target profile crates outside Wesley core, for example `echo-edict-target`.
 
 If these crates temporarily live in the Wesley workspace, they should carry an
 explicit extraction note and must not be imported by `wesley-core` in a way that
-makes Edict, Continuum, or Echo part of generic GraphQL lowering.
+makes Ambyte, Continuum, or Echo part of generic GraphQL lowering.
 
 ### Implemented Effect Diagnostic Boundary
 
@@ -3045,8 +3550,21 @@ Explicit effect type arguments also report `UnsupportedSourceShape` in mapped
 and bare forms before failure-map guidance.
 Effects in source-owned pure functions and intent clauses report
 `UnsupportedSourceShape` without recommending a binding that is illegal there.
-An effect with no declared failures reports that bindings without a failure map
-are unsupported; the diagnostic does not suggest an empty `else` map.
+An effect whose authenticated signature declares no failures needs no map: an
+annotated `let` whose whole value is a call to it, such as
+`let done: fx.Done = fx.ensureNode(input);`, binds it as an effect node with an
+empty obstruction map. There is nothing for such an effect to map, and the
+source syntax still has no empty `else` map. The same effect inside a larger
+expression reports `EffectWithoutFailureMapping`, directing the author to that
+binding. An effect known only by a write class, with no authenticated
+signature, does not qualify. "Declares no failures" is the lawpack's
+authenticated claim; the compiler does not check it against the target
+intrinsic. The provider decides whether the bound intrinsic really cannot
+fail: Echo's lowerer, verifier and runtime refuse an effect whose declared
+failure set differs in size from its intrinsic's. For a malformed unmapped
+binding, the annotation, type-argument, arity and profile diagnostics span the
+whole `let` statement, and input or receipt type mismatches span the effect
+call, as for a mapped binding.
 An unknown effect in an explicit effect binding reports `MissingContextFact`
 with available exact-owner exports under the selected source alias. A bare
 unknown call retains `UnresolvedFunction`; an unknown coordinate does not
@@ -3056,13 +3574,13 @@ no authenticated export signatures, the diagnostic reports missing information
 rather than asserting an empty lawpack export surface. Dependent-error
 recovery remains a separate compiler behavior.
 
-### Edict Source Pipeline
+### Ambyte Source Pipeline
 
 ```text
-Edict source
+Ambyte source
   -> lex and parse
   -> build concrete syntax tree with source spans
-  -> lower to typed Edict AST
+  -> lower to typed Ambyte AST
   -> resolve imports by identity/version/digest
   -> resolve optional Wesley Shape IR and Law IR facts
   -> typecheck
@@ -3106,16 +3624,16 @@ weslaw/v1
   -> law facts
 
 shape facts + law facts + source profile mapping
-  -> Edict Core declarations or imports
+  -> Ambyte Core declarations or imports
 ```
 
 This bridge is useful for migration and generated artifact continuity. It must
-not make GraphQL the Continuum protocol or require every Edict source to start
+not make GraphQL the Continuum protocol or require every Ambyte source to start
 as GraphQL.
 
 `graphql-wesley@1` must also supply bounds before a locked lawful-autonomous
 bundle can be produced. Any imported GraphQL field of type `String`, `Bytes`,
-list, or nested input object must resolve to Edict bounds through Shape IR, Law
+list, or nested input object must resolve to Ambyte bounds through Shape IR, Law
 IR, digest-locked source-profile configuration, digest-locked lawpack constants,
 or compile options included in the compilation identity. Unbounded imported
 GraphQL text, bytes, lists, nested input graphs, or output fields reject
@@ -3183,51 +3701,51 @@ Initial diagnostic families:
 Target profiles may define target-specific diagnostics, but they must preserve
 the compiler/registration/obstruction split.
 
-## What Makes Edict Different
+## What Makes Ambyte Different
 
 ### Compared To GraphQL
 
-GraphQL defines shape, query, mutation, and subscription surfaces. Edict
+GraphQL defines shape, query, mutation, and subscription surfaces. Ambyte
 defines the bounded lawful optic body behind such surfaces: basis, aperture,
 effects, support posture, obstruction mappings, and target verification
-obligations. GraphQL may be an Edict source profile input, but GraphQL does not
+obligations. GraphQL may be an Ambyte source profile input, but GraphQL does not
 provide target footprint inference, support-ledger tracking, or target IR
 verification by itself.
 
 ### Compared To SQL And Stored Procedures
 
-SQL assumes a relational storage model. Edict has no built-in storage model.
+SQL assumes a relational storage model. Ambyte has no built-in storage model.
 Runtime target profiles provide the state model and verifier semantics.
 
 ### Compared To Solidity And Smart Contract VMs
 
-Solidity targets a global VM and chain execution model. Edict targets no
+Solidity targets a global VM and chain execution model. Ambyte targets no
 universal runtime. It compiles to participant-supported target IRs and binds
 all evidence into SHA-locked bundles.
 
 ### Compared To Policy Languages
 
 Policy languages such as Rego decide whether something should be allowed.
-Edict defines the optic body, its typed effects, its footprint template,
+Ambyte defines the optic body, its typed effects, its footprint template,
 support obligations, obstruction mappings, and the artifacts needed to register
 and invoke it. Admission policy remains separate.
 
 ### Compared To Workflow Languages
 
 Workflow languages orchestrate external steps and often rely on opaque task
-implementations. Edict rejects opaque raw callbacks in the lawful-autonomous
+implementations. Ambyte rejects opaque raw callbacks in the lawful-autonomous
 lane. Effects must be visible through imported intrinsics.
 
 ### Compared To IDLs And ABI Languages
 
-IDLs define callable shape. Edict defines shape plus lawful effect semantics,
+IDLs define callable shape. Ambyte defines shape plus lawful effect semantics,
 target lowering obligations, verifier evidence, and bundle hashes.
 
 ### Compared To Echo DPO
 
-Echo DPO is a target semantics for typed graph rewrite. Edict Core is the
+Echo DPO is a target semantics for typed graph rewrite. Ambyte Core is the
 runtime-neutral language that can lower to Echo DPO or to non-graph targets.
-Span IR is Echo target IR, not Edict Core IR.
+Span IR is Echo target IR, not Ambyte Core IR.
 
 ## Language Versus Implementation Profile
 
@@ -3274,11 +3792,17 @@ After that check, unknown capabilities refuse as `UnsupportedCoreCapability`
 without an artifact. Provider and runtime variant
 support and variant-valued external results remain separate implementation gates.
 
+The current compiler emits `core.option/v1` whenever Core contains a
+`core.option.*` call (see Option Refinement). Core integrity refuses such a call
+without the capability, and current Target lowering admits the capability only
+with its own Option call checks. Provider and runtime Option support remain
+separate implementation gates.
+
 ## Implementation Plan
 
 ### Phase 0: Spec And Fixtures
 
-- Land this Edict v1 language spec under packet `0021`.
+- Land this Ambyte v1 language spec under packet `0021`.
 - Define `edict.canonical-value/v1`.
 - Define `edict.canonical-cbor/v1` as the authoritative hash input.
 - Define `edict.canonical-json/v1` as review/debug rendering.
@@ -3318,9 +3842,9 @@ support and variant-valued external results remain separate implementation gates
   nested inputs, and outputs.
 - Add agent-readable repair metadata to diagnostics.
 
-### Phase 3: Edict Core IR
+### Phase 3: Ambyte Core IR
 
-- Lower typed AST to Edict Core IR.
+- Lower typed AST to Ambyte Core IR.
 - Define canonical CBOR encoding plus canonical JSON review rendering.
 - Compute stable Core IR hashes.
 - Alpha-normalize local binders in hash-significant Core.
@@ -3342,7 +3866,7 @@ support and variant-valued external results remain separate implementation gates
 ### Phase 5: Echo DPO Target
 
 - Implement `echo.dpo@1` in the Echo-owned target lane.
-- Lower a narrow runtime-native Edict fixture to Echo Span IR.
+- Lower a narrow runtime-native Ambyte fixture to Echo Span IR.
 - Verify graph footprint inference and DPO side-condition diagnostics.
 - Generate Echo-specific registration metadata outside Wesley core.
 
@@ -3360,13 +3884,13 @@ support and variant-valued external results remain separate implementation gates
 
 - Add `graphql-wesley@1` profile facts from Shape IR.
 - Add `weslaw@1` profile facts from Law IR.
-- Prove GraphQL and weslaw can feed Edict Core without becoming required for
-  all Edict sources.
+- Prove GraphQL and weslaw can feed Ambyte Core without becoming required for
+  all Ambyte sources.
 
 ### Phase 8: Extraction Decision
 
 - If bootstrap work started in Wesley, extract language crates and fixtures to
-  `flyingrobots/edict` before treating Edict as a public product surface.
+  `ambyte-lang/ambyte` before treating Ambyte as a public product surface.
 - Leave Wesley with adapter crates and integration tests.
 - Leave Echo with `echo.dpo@1`.
 - Leave Continuum with participant protocol and admission flow.
@@ -3385,7 +3909,7 @@ These are important but are not parser or language freeze prerequisites:
 
 ## Acceptance Criteria
 
-- Edict Core has no graph built-ins.
+- Ambyte Core has no graph built-ins.
 - Source syntax can import `echo.dpo@1` and a non-Echo target profile.
 - Formatting-only source changes do not alter Core IR hash.
 - Import alias changes do not alter Core IR hash.
@@ -3397,6 +3921,10 @@ These are important but are not parser or language freeze prerequisites:
 - Nondeterminism rejects compilation.
 - Unbounded loops reject compilation.
 - Recursive pure functions reject compilation.
+- A function `where` precondition is proven at every call site and assumed in
+  the body; a call that does not establish it rejects with
+  `UnprovenPrecondition`, and Target refuses forged Core that drops, adds or
+  widens one.
 - Recursive value types reject unless every recursive path has a digest-locked
   maximum depth.
 - Declared footprint underclaim rejects compilation.
@@ -3410,7 +3938,7 @@ These are important but are not parser or language freeze prerequisites:
 - Echo Span IR is documented and tested as Echo target IR only.
 - A toy non-Echo target proves the architecture is not graph-bound.
 - Wesley GraphQL/weslaw bridge emits source-profile facts without making
-  GraphQL required by Edict.
+  GraphQL required by Ambyte.
 - GraphQL source-profile imports without digest-locked bounds reject
   locked-bundle production. Participant policy cannot supply missing Core type
   bounds.
@@ -3432,7 +3960,7 @@ These are important but are not parser or language freeze prerequisites:
 - Full-buffer text snapshot without maximum bound rejects.
 - Shape import without digest may parse in development mode but cannot produce
   a locked bundle without lockfile resolution.
-- Lawpack helper implemented outside Edict must be digest-locked, sandboxed,
+- Lawpack helper implemented outside Ambyte must be digest-locked, sandboxed,
   deterministic, fuel-bounded, and cost-bounded.
 - Cross-bundle `invoke` is rejected in v1.
 - Runtime stale-basis assumptions lower to target guards, not local assertions
@@ -3474,6 +4002,8 @@ These are important but are not parser or language freeze prerequisites:
 
 - MVP user-defined pure functions are first-order, non-recursive,
   non-higher-order, monomorphized or non-generic, effect-free, and cost-bounded.
+  They may end only with failures they declare, which callers propagate with
+  `expect` or map with `else`.
 - Authoritative hash input is `edict.canonical-cbor/v1`; canonical JSON is
   review/debug rendering.
 - First non-Echo target is `kv.transactional@1`; event-log follows later.
@@ -3501,14 +4031,14 @@ These are important but are not parser or language freeze prerequisites:
 
 ## Relapse Checks
 
-- Do not put Echo graph operations in Edict Core.
+- Do not put Echo graph operations in Ambyte Core.
 - Do not let Wesley core own Continuum participant policy.
 - Do not let Continuum admission policy define language semantics.
-- Do not describe Span IR as universal Edict or Continuum IR.
+- Do not describe Span IR as universal Ambyte or Continuum IR.
 - Do not trust declared footprints without inferred effects.
 - Do not let privileged host callbacks pass as lawful-autonomous
   operations.
-- Do not require GraphQL for native Edict authoring.
+- Do not require GraphQL for native Ambyte authoring.
 - Do not make HOLMES, Watson, or Moriarty runtime authorities.
 
 ## Appendix A: jedit Intent Stress Test
@@ -3577,7 +4107,7 @@ language requirements and negative fixtures:
 - Content-addressed values need explicit `ensure` semantics. `TextBlob` ids
   derived from bytes should not use absence-only `create`.
 - Current jedit SDL still uses `String` for `initialText` and `insertText`.
-  The Edict design's determinism posture still recommends future raw editor
+  The Ambyte design's determinism posture still recommends future raw editor
   text migrate to `Bytes` or a lawpack-defined raw text scalar so Unicode
   normalization cannot corrupt buffer content.
 - Product-facing optic APIs need opaque capability handles. `ReadBasisHandle`
@@ -3589,7 +4119,7 @@ language requirements and negative fixtures:
 - Query operations are not second-class. `worldlineSnapshot` and `textWindow`
   need the same SHA-lock, profile, target, and assurance posture as mutations.
 
-### Installed Rope Package As Edict
+### Installed Rope Package As Ambyte
 
 The following source is intentionally written as a near-v1 stress sketch, not as
 a committed parser fixture. It uses branch-yield conditional effects,
@@ -3911,7 +4441,7 @@ guard on the checkpoint creation or on the operation as a whole.
 
 The product-facing optic surface is not just a target operation. It creates and
 uses opaque `ReadBasisHandle` capabilities over the installed rope package.
-This stresses whether Edict v1 needs cross-capability invocation syntax, or
+This stresses whether Ambyte v1 needs cross-capability invocation syntax, or
 whether such composition should be expressed as a lawpack lowering.
 
 The following `invoke` sketch is intentionally rejected for v1. The preferred
@@ -4003,7 +4533,7 @@ as the rope package without an explicit capability call in source.
 ### Structural History Sketch
 
 The structural-history contract is semantic and storage-neutral in shape. It is
-a good fit for portable Edict because it can be expressed first as history facts
+a good fit for portable Ambyte because it can be expressed first as history facts
 and then lowered to Echo, git-warp, KV, or event-log targets through lawpacks.
 
 ```amblicit
@@ -4136,7 +4666,7 @@ intent textHistorySnapshot(input: historyShape.TextHistorySnapshotInput)
 }
 ```
 
-The structural-history sketch is the strongest argument for keeping Edict in a
+The structural-history sketch is the strongest argument for keeping Ambyte in a
 dedicated language repository. It is not Echo-shaped, but it should still lower
 to Echo when an Echo target lawpack exists. It may also lower naturally to an
 event-log target without graph semantics.

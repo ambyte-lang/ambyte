@@ -110,7 +110,7 @@ self-validation; it cannot reconstruct dependencies erased by a caller.
 
 ## 3. Target IR freeze
 
-[#105](https://github.com/flyingrobots/edict/issues/105) freezes canonical
+[#105](https://github.com/ambyte-lang/ambyte/issues/105) freezes canonical
 Target IR bytes/digests on the target-IR track: a canonical CBOR/value model,
 byte fixtures, a digest function, reviewed goldens, and integration into
 assembly so `targetIrDigest` can be **computed** from a real artifact.

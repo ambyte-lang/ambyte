@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This chapter describes Edict's target IR generation boundary. Target IR is the
+This chapter describes Ambyte's target IR generation boundary. Target IR is the
 first target-owned artifact after typed Core. It is selected by an explicit
 target profile and remains participant-neutral: producing Target IR does not
 execute a runtime, admit a bundle, or mutate participant state.
@@ -17,12 +17,136 @@ Missing or disjunctive proof refuses raw Core with
 `InvalidCoreIdentity` and no Target artifact. Source compilation is not proof
 at this boundary. Provider and runtime support remain separate. [TIR-REQ-056]
 
+The compiler computes the semantic bound `U` of a bounded typed read with
+`typed_read_semantic_bound`, under `ambyte-tariff/2` and over Echo ruling
+C008's domain checks D1 to D7, widened from one read to a straight-line
+sequence of N >= 1 reads: `echo.dpo@1.node-atom-read` steps of distinct input
+fields, each bound to a `Bytes` type of maximum `M_i` whose obstruction arms
+are argument-free calls, each followed by its own terminal `==` requirement
+whose operands are that read binding and one input field, in the order read,
+requirement, read, requirement; no reads in branches, loops or calls; no input
+constraints, pure bindings or external action requests. `U` is
+`sum(5 + M_i) + 3N` (for N = 1, `(5 + M) + 2 + 1`), added event by event with checked `u64`
+arithmetic; any other intent refuses with `UnsupportedConstruct`, and overflow
+refuses with `Overflow`. The module documentation classifies every field and
+variant an intent can carry. The helper cannot see D8 (`graphReads`) or the
+lowering ceilings `maxReads` and `maxReadBytes`, which are configuration
+outside the intent; the lowerer and Echo's admission must enforce them.
+[TIR-REQ-082]
+
+The council's ruling on flyingrobots/amblicit#394 and flyingrobots/echo#1100
+narrows and settles the calculation. (V1) It does not validate the read's
+`obstructionFailures` list: a reordered, duplicated or unmatched list gives
+the same bound, and the list's structure is the decoders' to validate. (V2)
+It prices a read only when its type text `X` resolves, under the consuming
+Core's coordinate `C`, by one of two cases: `X` has no `.` and the table
+defines `X` but not `C.X`; or `X` is `D.N`, with `N` nonempty, for exactly
+one imported coordinate `D` other than `C` and is a table key (whatever other
+keys exist). Every text that begins with `C` and a dot, an empty suffix
+included, is refused first, before any imported qualifier is considered.
+In both, the
+definition is `Bytes` with `max` and no `min`. Intrinsic and reserved bare
+constructor names (including the wire spelling
+`edict.external-action.request/v1`) are never a read type, even with a table
+entry under that name. Several imports of one coordinate (aliases of one
+lawpack) count as one qualifier when they share one digest, compared as a
+canonical digest (hexadecimal case does not matter); two digests, or two
+distinct qualifying coordinates, refuse. "Qualified by `D`" is decided
+from the Core's imports, exactly as the compiler qualifies imported
+(`<import>.<suffix>`) and local (`C.<name>`) types, and as Echo's calculation
+does. So in v0 no inline structural read type (`Bytes<max=…>` and its other
+spellings) and no explicit minimum (even 0) carries a bound; every refusal
+is `UnsupportedConstruct (OneRead)`. The compiler's general type lookup is
+unchanged. (V3) Two calculations agree when they return the same complete
+tagged value, `UnsupportedTariff`, or `InvalidBound` with the same subreason;
+the named domain rule is diagnostic, and C008 fixes no order among D1 to D8.
+[TIR-REQ-084]
+
+Lowering writes that bound into the intent as `semanticBound`, a map of
+exactly `tariff` (the text `ambyte-tariff/2`) and `units` (`U` as an unsigned
+integer), in the one current Target IR schema (`? semanticBound` in
+`target-ir-intent-common`; Echo ruling C008, Table 55). Which intents carry
+it is decided by Echo ruling C012 from the lowering configuration, not from
+the program: after its digest check, the application build classifies the
+configuration it selected, for a build that proceeds to provider lowering
+(`classify_lowering_configuration`, with Echo's
+lowerer predicate: target profile `echo.dpo@1`, `apiVersion`
+`echo.operation-lowering-configuration/v1`, `programKind`
+`compiler-produced-bounded-read/v1`; `graphReads` by key presence) and lowers
+with that `ProgramKindFact` (`lower_to_target_ir_for_program_kind`). A
+bounded-read configuration that declares no `graphReads` requires the field;
+an effect configuration (even with the same read intrinsic), a bounded-read
+configuration that declares `graphReads`, and any other kind get none, and
+the calculation is not run. Paths without a
+configuration (`lower_to_target_ir`, the `project` command, the
+configuration-free goldens) emit no field; that is not evidence of another
+kind. An external-action build never reaches a lowerer: it is not
+classified and carries no field. A bounded read submitted as one has no
+typed request and is refused as `ExternalActionRequestUnavailable`; a program
+with a typed request and a callable step, such as a read, is refused as
+`MixedApplicationExecution`. The binding check runs first: configuration
+bytes that are not canonical CBOR fail there with
+`NonCanonicalApplicationArtifact`, and bytes that do not match the adapter's
+digest with `TargetConfigurationMismatch`. Under `echo.dpo@1`, a bound
+configuration that is not a map, has no text `apiVersion`, or is an Echo
+lowering configuration without a text `programKind`, then fails
+classification with `TargetConfigurationInvalid`. A
+bounded-read configuration that declares `graphReads` (key presence) carries
+no bound and the calculation is not run, as the owner decided proposal N2 on
+flyingrobots/echo#1097; the decision is one function in `emitted_bound`. For
+an intent that requires the field, presence follows the bound's domain (Echo
+ruling C015, which amends C012 rule 4). Emission first checks D3's range `1..=67,108,864`, the limit of
+Echo's read decoder, on every `echo.dpo@1.node-atom-read` step typed through
+one of C013 V2's two named-type cases to `Bytes` with `max` and no `min`; only
+those reads are range-checked. The range
+is a validity condition of the program, not of membership (C015 rule 3 and
+Table 56e): a read maximum outside it refuses with `InvalidBound` and the
+detail `UnsupportedConstruct (OneRead)`, even for a program that is also
+outside the domain, and before any arithmetic, so it is never reported as
+`Overflow`. A read whose type that resolver does not resolve so (an inline
+`Bytes<max=…>`, an explicit `min`, a type qualified by the consuming Core) has
+no maximum to check and is outside the domain by D3's shape. Emission then
+decides membership with the calculation's domain checks: D1, D2, D3's type
+shape, and D4 to D8. A program that fails any of them (`UnsupportedConstruct`)
+is outside the domain: its intent is emitted with no `semanticBound` and the
+build proceeds, as for two in-range reads, a `!=` requirement, or a source
+function, fold or list in the requirement. Membership is that check alone; it never reads a
+carried `semanticBound`. A program inside the domain gets the computed bound,
+never zero units; when the calculation refuses it (`Overflow`,
+`MissingPrice`), lowering also refuses with `TargetLoweringFailureKind::InvalidBound`,
+whose detail is the calculation's `InvalidBound` message naming the
+subreason, and emits no artifact. Neither calculation refusal can be reached from
+emission today: `ambyte-tariff/2` prices every event of the domain, and
+inside D3's range the sum is at most 67,108,872. The
+calculation itself (`typed_read_semantic_bound`) still accepts any `M`, for
+C008's calculator-level vectors. The tariff is the constant
+`SemanticBoundTariff::AmbyteTariff2`; no compiler input names a tariff, and
+`SemanticBoundTariff::from_identifier` refuses any other identifier, such as
+the oracle's `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. Until Echo
+publishes a provider schema with the field, a bounded read built through
+Echo's published provider fails the schema check that runs before its lowerer.
+`U` measures tariff units; it is not Core work, and the Core step and
+allocation checks stay as they are. [TIR-REQ-083]
+
+Echo admits a bounded read only when its operational requirement `R` fits the
+ceilings the package declares, so a lawpack for a typed-read program must
+declare ceilings at least `R`. The compiler derives `R` from the compiled
+program by the evaluator's charging rule (`xtask/src/typed_read_ceilings.rs`),
+not from a hand-set number: for the retained one-read program it gives Echo's
+Table 31g (67 steps, `3,588 + 4M + 4E` allocation bytes), and for the two-read
+program 164 steps, 18,884,412 allocation bytes and 2,097,152 read bytes.
+`cargo xtask lowering-capture-goldens` raises the two-read lawpack's declared
+ceilings to that and pins the authored lawpack's digest in the source; the
+one-read lawpack is unchanged. [TIR-REQ-085]
+
 The current target IR implementation is deliberately narrow:
 
-- selected target profile: `echo.dpo@1` or `gitwarp.ref_crdt@1`;
+- selected target profile: `echo.dpo@1`, `echo.dpo@2`, or
+  `gitwarp.ref_crdt@1`;
 - selected Target IR artifact domain: `echo.span-ir/v1`, explicitly ordered
   `echo.span-ir/v2`, explicitly structured `echo.span-ir/v3`, or
-  `gitwarp.commit-reducer-ir/v1`;
+  `gitwarp.commit-reducer-ir/v1`; `echo.dpo@2` selects only
+  `echo.span-ir/v2` and `echo.span-ir/v3`;
 - selected source/Core shape: source-ordered pure `let` bindings, the first
   supported effectful Core effect node, Echo `require` guard requirements, and
   typed external-action request data; under the explicitly selected
@@ -184,14 +308,59 @@ old Echo provider's schema gate and refuses before provider execution or
 package publication. It does not repin Jim or claim a released Echo v2 target
 contract. [TIR-REQ-050]
 
+### Target profile `echo.dpo@2`
+
+`echo.dpo@2` is Echo's effect profile. It selects the same ordered
+`echo.span-ir/v2` contract described above by default, and the structured
+`echo.span-ir/v3` contract (see [Structured control flow](#structured-control-flow))
+when the projection `target.irDomain` or adapter `acceptedTargetIr` names it.
+No other domain is selected under it: `echo.span-ir/v1` and the git-warp
+domain refuse with `UnsupportedTargetIrDomain`. Its effect intrinsics are named
+`echo.dpo@2.*` under both domains. An `echo.dpo@1.*` intrinsic under
+`echo.dpo@2`, or an `echo.dpo@2.*` intrinsic under `echo.dpo@1`, refuses with
+`UnsupportedTargetIntrinsic` and no artifact, inside loops and branches too.
+[TIR-REQ-067]
+
+Lowering and the canonical encoder use one selection table for the ordered
+and structured domains. The encoder admits an ordered or structured artifact
+only when its `targetProfile` selects that domain: `echo.span-ir/v2` and
+`echo.span-ir/v3` under `echo.dpo@1` or `echo.dpo@2`. `echo.dpo@1` and
+`gitwarp.ref_crdt@1` selection and bytes are unchanged. The only new refusal
+under `echo.dpo@1` is the v3 step-intrinsic check described under
+[Structured control flow](#structured-control-flow), which lowering never
+triggers. [TIR-REQ-067] [TIR-REQ-080]
+
+A public application build whose lawpack adapter accepts `echo.dpo@2` lowers
+through Target and hands `echo.span-ir/v2`, or `echo.span-ir/v3` when the
+adapter accepts it, to the selected provider. Whether that provider accepts it
+is the provider's contract; Ambyte ships no `echo.dpo@2` provider components.
+Provider support for v3 under `echo.dpo@2` is tracked by
+flyingrobots/echo#947. [TIR-REQ-067]
+
+The in-process `BuiltinTargetLowerer` seam is unchanged and serves only
+`echo.dpo@1` and `gitwarp.ref_crdt@1`; a request for `echo.dpo@2` through it
+refuses with `TargetProfileMismatch`. The application build does not use that
+seam. [TIR-REQ-013]
+
 ## Structured control flow
 
-`echo.span-ir/v3` under `echo.dpo@1` extends the v2 execution order with
-bounded `for` loops over a Core `List` and statement-only branches. It uses
-`kind: "structuredTargetIrArtifact"` and requires `executionOrder` on every
-intent. The order is a tree: an instruction entry is the text id of a pure
+`echo.span-ir/v3` under `echo.dpo@1` or `echo.dpo@2` extends the v2 execution
+order with bounded `for` loops over a Core `List` and statement-only branches.
+It uses `kind: "structuredTargetIrArtifact"` and requires `executionOrder` on
+every intent. The order is a tree: an instruction entry is the text id of a pure
 binding, step or requirement in the existing tables; a control entry is a map.
-[TIR-REQ-060]
+[TIR-REQ-060] [TIR-REQ-067]
+
+Every v3 step, at any depth, names an intrinsic in the namespace of the
+artifact's `targetProfile` (`echo.dpo@1.*` or `echo.dpo@2.*`). Lowering refuses
+any other with `UnsupportedTargetIntrinsic`. The canonical encoder refuses a
+supplied v3 artifact that breaks this with `UnsupportedValue`, and result
+projection emission and verification refuse it with `CoreTargetMismatch` and
+subject `<intent>.targetIntrinsic`. v1 and v2 encoding does not check this.
+Obstruction key names are checked only at lowering, against the adapter's
+failure mappings and declared obstruction coordinates (`MissingObstruction`,
+`AmbiguousObstructionMapping`); a supplied artifact carries no mapping, so the
+provider stays responsible for them. [TIR-REQ-080]
 
 This section owns the implemented v3 canonical-format decisions. They refine
 the v2 execution order and the language's bounded-loop and structured-control
@@ -268,7 +437,7 @@ an ordered comparison (`<`, `<=`, `>`, `>=`) anywhere in an intent must compare
 integers, per the closed operator set: lowering resolves both operand types and
 refuses any other pairing with `InvalidCoreIdentity` detail
 `inadmissible_comparison_operator`. Under v3 the same rule applies to every
-source function in the module, each judged in its own scope, so a helper
+source function in the module, including its preconditions, each judged in its own scope, so a helper
 reached directly or through another helper cannot carry one. The v3 encoder has
 no type table, so it refuses an ordered comparison only when an operand is
 provably non-integer from the artifact itself (a non-integer constant, a record
@@ -305,7 +474,7 @@ into provider inputs. As of Echo `089c849f`, Echo's provider checks the Target
 IR domain exactly and admits only v1 and v2, so a public build of a structured
 operation still fails at the provider; structured support is tracked by Echo
 #947. This is compiler evidence only, with no runtime loop or branch execution.
-Issue #267 asks that the loop bound be charged against an effect budget; Edict
+Issue #267 asks that the loop bound be charged against an effect budget; Ambyte
 declares no effect budget today (`targetBudget` is unimplemented), so the bound
 is preserved as Core data and the Core step budget is unchanged. [TIR-REQ-060]
 
@@ -818,8 +987,9 @@ executing consumer separately.
 
 Portable accounting uses 64-byte value cells, bounded byte/text/list storage,
 record keys, variant metadata and maximum branch work. Payload-bound matches
-include surrounding-frame storage. Fold-capable modules currently refuse types
-outside this accounting subset (option/map/capability/request values), symbolic
+include surrounding-frame storage. An Option value is one presence cell plus its
+item. Fold-capable modules currently refuse types outside this accounting
+subset (map/capability/request values), symbolic
 collection-loop bounds and external-action request nodes. Modules without the
 fold capability retain their existing cost checks. Native bounds are conservative
 and can reject a compiler-accepted operation near its budget ceiling.
@@ -828,3 +998,47 @@ and can reject a compiler-accepted operation near its budget ceiling.
 provider verification, effect execution costs, output encoding limits and runtime
 admission retain their separate authorities; this meter does not establish the
 full #268 runtime contract or the authored rope cutover.
+
+## Integer operation validation
+
+Native Target derives the result of `core.integer.checked*`, `core.integer.min`
+and `core.integer.max` itself: the single type argument must be `U8`, `U32` or
+`U64` and both operands must independently have that type. Checked calls return
+`Option<T>` and need `core.option/v1`; `min` and `max` return `T`. All are
+total. Target recomputes `min`/`max` upper bounds for addition proofs from the
+Core it receives and charges these calls as scalar arithmetic. Runtime results
+are a provider gate. [TIR-REQ-081]
+
+## Option validation
+
+Native Target admits `core.option/v1` and derives the result of each
+`core.option.*` call itself from its item type argument: `some` checks its value
+against the item, `isSome` and `unwrap` require an operand whose independently
+derived type is `Option` of exactly that item, and `default` also checks its
+fallback. A missing capability, forged item coordinate, wrong operand, wrong
+fallback or wrong arity refuses `InvalidCoreIdentity` without an artifact.
+[TIR-REQ-075]
+
+`core.option.unwrap` is total only on a local that a dominating `isSome` fact
+names: an expression-if `then` arm, the right operand of a conjunction, or the
+`then` block of a statement branch. Statement-branch presence is held apart
+from the general facts and read only by `unwrap`, so byte, list, arithmetic and
+function-precondition proofs keep their existing rule.
+Branch-yield bindings still refuse `branch_binding` in every domain. Source
+refinement is not trusted. These are native judgments; provider acceptance and
+runtime Option values are separate gates. [TIR-REQ-075]
+
+## Function preconditions
+
+Target judges source-function preconditions itself rather than trusting the
+compiler. Each precondition must be a total, typed predicate whose only locals
+are the function's parameters, with no source-function call, fold or match.
+Each function body is judged total with its preconditions as facts. Every call
+to a precondition-bearing function, in an intent or another function,
+instantiates each precondition with the call's arguments and must prove it
+from the facts that dominate the call, by the specification's order proof or
+an identical fact. A fold whose step carries preconditions refuses. Any failure
+refuses with `InvalidCoreIdentity`, so Core that drops a precondition its body
+needs, adds one its callers do not establish, or reads a non-parameter local is
+refused. Target IR carries the call; the precondition stays in the Core the
+artifact's semantic closure digests. [TIR-REQ-068]

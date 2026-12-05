@@ -10,16 +10,33 @@ mod byte_count;
 mod byte_length;
 mod byte_slice;
 mod byte_utf8;
+mod effect_bound;
+pub(crate) mod effect_costs;
+pub(crate) mod effect_parameters;
+pub(crate) mod emitted_bound;
 pub(crate) mod execution_order;
-mod fold_work;
+pub(crate) mod fold_work;
+mod function_preconditions;
+mod integer_operations;
 mod list_operations;
+mod option_operations;
 mod pure_intrinsics;
+mod semantic_bound;
 mod state_fold;
 mod totality;
 mod unsigned_addition;
 mod unsigned_subtraction;
 mod variant_constructors;
 mod variant_matches;
+
+pub use effect_bound::{EffectBound, EffectBoundError, EffectKeyFact, EFFECT_TARIFF};
+pub use emitted_bound::{
+    classify_lowering_configuration, LoweringConfigurationError, ProgramKindFact, SemanticBound,
+    SemanticBoundTariff, UnsupportedTariff,
+};
+pub use semantic_bound::{
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, SemanticBoundError,
+};
 
 mod unsigned_arithmetic {
     pub(super) use super::unsigned_subtraction::type_coordinate;
@@ -43,6 +60,10 @@ use crate::MAX_CANONICAL_NESTING_DEPTH;
 use crate::{ResultProjectionArtifact, ResultProjectionFailure};
 
 pub const ECHO_DPO_TARGET_PROFILE: &str = "echo.dpo@1";
+/// Echo's effect profile: its intrinsics are named `echo.dpo@2.*`. It selects
+/// the ordered `echo.span-ir/v2` contract by default and the structured
+/// `echo.span-ir/v3` contract when the adapter names it.
+pub const ECHO_DPO_2_TARGET_PROFILE: &str = "echo.dpo@2";
 pub const ECHO_SPAN_IR_DOMAIN: &str = "echo.span-ir/v1";
 pub const ECHO_ORDERED_SPAN_IR_DOMAIN: &str = "echo.span-ir/v2";
 pub const ECHO_STRUCTURED_SPAN_IR_DOMAIN: &str = "echo.span-ir/v3";
@@ -82,6 +103,12 @@ fn target_selection_for_profile(target_profile: &str) -> Option<TargetSelection>
             supports_requirements: true,
             execution_model: ExecutionModel::PreStepGuards,
         }),
+        ECHO_DPO_2_TARGET_PROFILE => Some(TargetSelection {
+            target_ir_domain: ECHO_ORDERED_SPAN_IR_DOMAIN,
+            target_intrinsic_prefix: ECHO_DPO_2_TARGET_PROFILE,
+            supports_requirements: true,
+            execution_model: ExecutionModel::Ordered,
+        }),
         GITWARP_REF_CRDT_TARGET_PROFILE => Some(TargetSelection {
             target_ir_domain: GITWARP_COMMIT_REDUCER_IR_DOMAIN,
             target_intrinsic_prefix: GITWARP_REF_CRDT_TARGET_PROFILE,
@@ -90,6 +117,56 @@ fn target_selection_for_profile(target_profile: &str) -> Option<TargetSelection>
         }),
         _ => None,
     }
+}
+
+/// The selection for an explicit profile and Target IR domain, or `None` when
+/// the profile is unknown or does not select that domain. `echo.dpo@1` keeps
+/// v1 by default and selects v2 or v3 only when the domain names it;
+/// `echo.dpo@2` keeps v2 by default and selects v3 only when the domain names
+/// it. Either way the intrinsic namespace stays the profile's own.
+fn target_selection_for_domain(
+    target_profile: &str,
+    target_ir_domain: &str,
+) -> Option<TargetSelection> {
+    let mut selection = target_selection_for_profile(target_profile)?;
+    let echo_profile =
+        target_profile == ECHO_DPO_TARGET_PROFILE || target_profile == ECHO_DPO_2_TARGET_PROFILE;
+    if echo_profile {
+        match target_ir_domain {
+            ECHO_ORDERED_SPAN_IR_DOMAIN => {
+                selection.target_ir_domain = ECHO_ORDERED_SPAN_IR_DOMAIN;
+                selection.execution_model = ExecutionModel::Ordered;
+            }
+            ECHO_STRUCTURED_SPAN_IR_DOMAIN => {
+                selection.target_ir_domain = ECHO_STRUCTURED_SPAN_IR_DOMAIN;
+                selection.execution_model = ExecutionModel::Structured;
+            }
+            _ => {}
+        }
+    }
+    (selection.target_ir_domain == target_ir_domain).then_some(selection)
+}
+
+/// Whether `target_profile` selects `target_ir_domain`; the canonical encoder
+/// uses the same table as lowering.
+pub(crate) fn profile_selects_target_ir_domain(
+    target_profile: &str,
+    target_ir_domain: &str,
+) -> bool {
+    target_selection_for_domain(target_profile, target_ir_domain).is_some()
+}
+
+/// Whether `target_intrinsic` is in the namespace of the profile that selects
+/// `target_ir_domain`; lowering refuses any other intrinsic with
+/// `UnsupportedTargetIntrinsic`, and the v3 encoder and result projections
+/// use this same check on a supplied artifact.
+pub(crate) fn profile_selects_target_intrinsic(
+    target_profile: &str,
+    target_ir_domain: &str,
+    target_intrinsic: &str,
+) -> bool {
+    target_selection_for_domain(target_profile, target_ir_domain)
+        .is_some_and(|selection| selection.supports_intrinsic(target_intrinsic))
 }
 
 /// Canonical non-generic helper signature owned by one exact imported lawpack.
@@ -230,6 +307,10 @@ pub struct TargetEffectSignatureFact {
     output_type: String,
     failure_payload_types: BTreeMap<String, String>,
     type_closure: BTreeMap<String, CoreType>,
+    /// The provider's cost template for the intrinsic this effect lowers to.
+    cost: Option<effect_costs::TargetEffectCostFact>,
+    /// Whether the effect writes, and its adapter key templates (the `ambyte-tariff/3` decision, rule 4).
+    keys: EffectKeyFact,
 }
 
 pub(crate) struct TargetEffectSignatureShape {
@@ -256,7 +337,16 @@ impl TargetEffectSignatureFact {
             output_type: shape.output_type,
             failure_payload_types: shape.failure_payload_types,
             type_closure,
+            cost: None,
+            keys: EffectKeyFact::default(),
         }
+    }
+
+    /// This signature with the adapter's write class and key templates for the effect.
+    #[must_use]
+    pub(crate) fn with_keys(mut self, keys: EffectKeyFact) -> Self {
+        self.keys = keys;
+        self
     }
 }
 
@@ -272,6 +362,25 @@ pub struct TargetIrLoweringFacts {
 }
 
 impl TargetIrLoweringFacts {
+    /// Attach admitted effect cost templates to the signatures of the effects
+    /// they charge. Native Target adds each template to every effect node of
+    /// that effect.
+    #[must_use]
+    pub fn with_target_effect_costs(
+        mut self,
+        costs: &[effect_costs::TargetEffectCostFact],
+    ) -> Self {
+        for signature in &mut self.effect_signatures {
+            if let Some(cost) = costs
+                .iter()
+                .find(|cost| cost.effect == signature.source_coordinate)
+            {
+                signature.cost = Some(cost.with_input_type(&signature.input_type));
+            }
+        }
+        self
+    }
+
     /// Add admitted target-catalog pure intrinsics. Lowering refuses any whose
     /// target is not exactly [`Self::target_profile`].
     #[must_use]
@@ -362,6 +471,59 @@ fn selected_native_effect_lowerings(report: &LowerabilityReport) -> Vec<TargetEf
     lowerings
 }
 
+/// Write a typed read's `semanticBound` (rulings C012, C015), or record why the calculation refused it.
+fn attach_semantic_bound(
+    core: &CoreModule,
+    kind: ProgramKindFact,
+    intent_name: &str,
+    lowered: &mut TargetIrIntent,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    match emitted_bound::intent_semantic_bound(core, lowered, kind) {
+        Ok(bound) => lowered.semantic_bound = bound,
+        Err(error) => failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::InvalidBound,
+            intent: Some(intent_name.to_owned()),
+            node_index: None,
+            // The calculation's own `InvalidBound` wording, which names
+            // the subreason; Core carries no source span, so none is kept.
+            detail: error
+                .to_compiler_error(crate::token::Span::new(0, 0))
+                .message,
+        }),
+    }
+}
+
+/// Write an effect intent's `effectBound` and `effectKeys` (Echo ruling C022), or record why it has
+/// none when it must.
+fn attach_effect_profile(
+    core: &CoreModule,
+    facts: &TargetIrLoweringFacts,
+    intent_name: &str,
+    intent: &CoreIntent,
+    lowered: &mut TargetIrIntent,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    let effect_keys = facts
+        .effect_signatures
+        .iter()
+        .map(|s| (s.source_coordinate.clone(), s.keys.clone()))
+        .collect();
+    match effect_bound::effect_profile(core, &facts.pure_functions, intent, &effect_keys) {
+        Ok(Some((bound, keys))) => {
+            lowered.effect_bound = Some(bound);
+            lowered.effect_keys = Some(keys);
+        }
+        Ok(None) => {}
+        Err(error) => failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::InvalidBound,
+            intent: Some(intent_name.to_owned()),
+            node_index: None,
+            detail: error.to_string(),
+        }),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetLoweringStatus {
     Lowered,
@@ -387,6 +549,12 @@ pub enum TargetLoweringFailureKind {
     UndigestedCoreImport,
     InvalidCoreIdentity,
     NoTargetSteps,
+    /// The typed read's bound `U` could not be given: its read maximum lies
+    /// outside D3's range (`UnsupportedConstruct (OneRead)`), or the
+    /// calculation refused a program inside the domain (`Overflow`,
+    /// `MissingPrice`). A program outside the domain carries no bound and is
+    /// not refused (Echo ruling C015).
+    InvalidBound,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -448,6 +616,17 @@ pub struct TargetIrIntent {
     pub steps: Vec<TargetIrStep>,
     pub external_action_requests: Vec<TargetIrExternalActionRequest>,
     pub result: CoreExpr,
+    /// The typed read's bound `U` (`semanticBound`): present exactly when the
+    /// build's lowering configuration selects a kind that requires it (Echo
+    /// ruling C012) and the program is inside the bound's domain (Echo ruling
+    /// C015); absent in every other intent. A program of such a kind whose
+    /// read maximum lies outside D3's range is refused, not emitted.
+    pub semantic_bound: Option<SemanticBound>,
+    /// An effect intent's static bound under `ambyte-tariff/3` (`effectBound`, Echo ruling C022):
+    /// present, with `effect_keys`, exactly when every effect the intent calls has adapter key templates.
+    pub effect_bound: Option<EffectBound>,
+    /// The canonical bytes of the intent's C019 key declaration (`effectKeys`).
+    pub effect_keys: Option<Vec<u8>>,
 }
 
 /// One entry of an ordered or structured execution order.
@@ -497,6 +676,9 @@ pub struct TargetIrPureBinding {
     pub id: String,
     pub binding: LocalRef,
     pub value: CoreExpr,
+    /// Terminal obstruction per failure of a failing source call; empty for an
+    /// ordinary binding, in which case canonical Target IR omits the field.
+    pub failure_arms: BTreeMap<String, CoreObstructionReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -544,6 +726,21 @@ pub struct TargetIrExternalActionRequest {
 pub fn lower_to_target_ir(
     core: &CoreModule,
     facts: &TargetIrLoweringFacts,
+) -> TargetLoweringReport {
+    lower_to_target_ir_for_program_kind(core, facts, ProgramKindFact::NoConfiguration)
+}
+
+/// Lower like [`lower_to_target_ir`], for a build whose selected lowering
+/// configuration was classified as `kind` (ruling C012). An intent of a kind
+/// that must carry `semanticBound` gets the computed bound when its program
+/// is inside the bound's domain and no field when it is outside (ruling
+/// C015); when the calculation refuses a program inside the domain, lowering
+/// refuses with [`TargetLoweringFailureKind::InvalidBound`] and no artifact.
+#[must_use]
+pub fn lower_to_target_ir_for_program_kind(
+    core: &CoreModule,
+    facts: &TargetIrLoweringFacts,
+    kind: ProgramKindFact,
 ) -> TargetLoweringReport {
     let target_selection = match validate_target_selection(facts) {
         Ok(target_selection) => target_selection,
@@ -598,11 +795,20 @@ pub fn lower_to_target_ir(
     let mut intents = BTreeMap::new();
 
     for (intent_name, intent) in &core.intents {
-        let lowered = lower_intent(
+        let mut lowered = lower_intent(
             intent_name,
             intent,
             &operation_profiles,
             &context,
+            &mut failures,
+        );
+        attach_semantic_bound(core, kind, intent_name, &mut lowered, &mut failures);
+        attach_effect_profile(
+            core,
+            facts,
+            intent_name,
+            intent,
+            &mut lowered,
             &mut failures,
         );
         intents.insert(intent_name.clone(), lowered);
@@ -748,7 +954,7 @@ pub(crate) fn semantic_closure_for_core(
 fn block_has_pure_binding(block: &CoreBlock, depth: usize) -> bool {
     depth <= MAX_CORE_GRAPH_DEPTH
         && block.nodes.iter().any(|node| match node {
-            CoreNode::Let { .. } => true,
+            CoreNode::Let { .. } | CoreNode::Attempt { .. } => true,
             CoreNode::For { body, .. } => block_has_pure_binding(body, depth + 1),
             CoreNode::Branch {
                 then_block,
@@ -810,15 +1016,14 @@ fn digest_locked_import_set(
 fn validate_target_selection(
     facts: &TargetIrLoweringFacts,
 ) -> Result<TargetSelection, Vec<TargetLoweringFailure>> {
-    let Some(mut target_selection) = target_selection_for_profile(&facts.target_profile.coordinate)
-    else {
+    if target_selection_for_profile(&facts.target_profile.coordinate).is_none() {
         return Err(vec![TargetLoweringFailure {
             kind: TargetLoweringFailureKind::UnsupportedTargetProfile,
             intent: None,
             node_index: None,
             detail: facts.target_profile.coordinate.clone(),
         }]);
-    };
+    }
     if !facts.target_profile.is_digest_locked() {
         return Err(vec![TargetLoweringFailure {
             kind: TargetLoweringFailureKind::UndigestedTargetProfile,
@@ -831,27 +1036,15 @@ fn validate_target_selection(
                 .unwrap_or_else(|| "<missing>".to_owned()),
         }]);
     }
-    if facts.target_profile.coordinate == ECHO_DPO_TARGET_PROFILE
-        && facts.target_ir_domain == ECHO_ORDERED_SPAN_IR_DOMAIN
-    {
-        target_selection.target_ir_domain = ECHO_ORDERED_SPAN_IR_DOMAIN;
-        target_selection.execution_model = ExecutionModel::Ordered;
-    }
-    if facts.target_profile.coordinate == ECHO_DPO_TARGET_PROFILE
-        && facts.target_ir_domain == ECHO_STRUCTURED_SPAN_IR_DOMAIN
-    {
-        target_selection.target_ir_domain = ECHO_STRUCTURED_SPAN_IR_DOMAIN;
-        target_selection.execution_model = ExecutionModel::Structured;
-    }
-    if facts.target_ir_domain != target_selection.target_ir_domain {
-        return Err(vec![TargetLoweringFailure {
-            kind: TargetLoweringFailureKind::UnsupportedTargetIrDomain,
-            intent: None,
-            node_index: None,
-            detail: facts.target_ir_domain.clone(),
-        }]);
-    }
-    Ok(target_selection)
+    target_selection_for_domain(&facts.target_profile.coordinate, &facts.target_ir_domain)
+        .ok_or_else(|| {
+            vec![TargetLoweringFailure {
+                kind: TargetLoweringFailureKind::UnsupportedTargetIrDomain,
+                intent: None,
+                node_index: None,
+                detail: facts.target_ir_domain.clone(),
+            }]
+        })
 }
 
 fn validate_core_module(
@@ -918,10 +1111,16 @@ fn validate_core_module(
         .required_core_capabilities
         .iter()
         // Constructor identities and payloads are independently checked below.
+        // Failure sets were judged by the Core integrity check above.
         .filter(|capability| {
             !matches!(
                 capability.as_str(),
-                "core.variant/v1" | "core.fold/v1" | "core.list/v1"
+                "core.variant/v1"
+                    | "core.fold/v1"
+                    | "core.list/v1"
+                    | "core.failure/v1"
+                    | option_operations::CAPABILITY
+                    | fold_work::SHARED_READS_CAPABILITY
             )
         })
         .map(|capability| TargetLoweringFailure {
@@ -975,7 +1174,11 @@ fn validate_pure_binding_graphs(
                     "Core operation is not proven total in its evaluation scope",
                 ));
             }
-            if !fold_work::intent_cost_fits(core, pure_functions, intent) {
+            let effect_costs: Vec<_> = effect_signatures
+                .iter()
+                .filter_map(|signature| signature.cost.clone())
+                .collect();
+            if !fold_work::intent_cost_fits(core, pure_functions, &effect_costs, intent) {
                 return Some(invalid_pure_binding(
                     intent_name,
                     None,
@@ -1163,7 +1366,7 @@ fn validate_flat_nodes<'a>(
             ));
         }
         let binding = match node {
-            CoreNode::Let { binding, .. } => Some(binding),
+            CoreNode::Let { binding, .. } | CoreNode::Attempt { binding, .. } => Some(binding),
             CoreNode::Effect { binding, .. } | CoreNode::ExternalActionRequest { binding, .. } => {
                 Some(binding)
             }
@@ -1219,6 +1422,7 @@ fn structured_shape_failure(
             } => vec![then_block, else_block],
             CoreNode::For { body, .. } => vec![body],
             CoreNode::Let { .. }
+            | CoreNode::Attempt { .. }
             | CoreNode::Effect { .. }
             | CoreNode::Require { .. }
             | CoreNode::ExternalActionRequest { .. } => continue,
@@ -1267,6 +1471,7 @@ fn validate_structured_block<'a>(
                 validate_structured_control(context, node, node_index, available, claimed, depth)
             }
             CoreNode::Let { .. }
+            | CoreNode::Attempt { .. }
             | CoreNode::Effect { .. }
             | CoreNode::Require { .. }
             | CoreNode::ExternalActionRequest { .. } => validate_structured_instruction(
@@ -1296,7 +1501,9 @@ fn validate_structured_instruction<'a>(
         ))
     };
     let binding = match node {
-        CoreNode::Let { binding, .. } | CoreNode::Effect { binding, .. } => Some(binding),
+        CoreNode::Let { binding, .. }
+        | CoreNode::Attempt { binding, .. }
+        | CoreNode::Effect { binding, .. } => Some(binding),
         CoreNode::Require { .. } => None,
         CoreNode::ExternalActionRequest { .. } | CoreNode::For { .. } | CoreNode::Branch { .. } => {
             return invalid("structured Target IR does not support this Core node");
@@ -1412,6 +1619,7 @@ fn validate_structured_control<'a>(
         }
         CoreNode::Branch { .. }
         | CoreNode::Let { .. }
+        | CoreNode::Attempt { .. }
         | CoreNode::Effect { .. }
         | CoreNode::Require { .. }
         | CoreNode::ExternalActionRequest { .. } => {
@@ -1482,9 +1690,9 @@ fn block_local_identities_are_valid(block: &CoreBlock, depth: usize) -> bool {
         return false;
     }
     block.nodes.iter().all(|node| match node {
-        CoreNode::Let { binding, .. } | CoreNode::ExternalActionRequest { binding, .. } => {
-            !binding.id.is_empty()
-        }
+        CoreNode::Let { binding, .. }
+        | CoreNode::Attempt { binding, .. }
+        | CoreNode::ExternalActionRequest { binding, .. } => !binding.id.is_empty(),
         CoreNode::Effect {
             binding,
             obstruction_map,
@@ -1514,6 +1722,21 @@ fn block_local_identities_are_valid(block: &CoreBlock, depth: usize) -> bool {
     })
 }
 
+/// An effect arm's payload fields read earlier bindings and the arm binder
+/// (flyingrobots/amblicit#448).
+fn arm_payload_has_closed_authority(
+    core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
+    arm: &CoreObstructionArm,
+    available: &BTreeMap<&str, &LocalRef>,
+) -> bool {
+    let mut scope = available.clone();
+    scope.insert(arm.binder.id.as_str(), &arm.binder);
+    arm.payload
+        .values()
+        .all(|payload| expression_has_closed_authority(core, pure_functions, payload, &scope))
+}
+
 fn node_expressions_have_closed_authority(
     core: &CoreModule,
     pure_functions: &[TargetPureFunctionFact],
@@ -1525,6 +1748,18 @@ fn node_expressions_have_closed_authority(
     match node {
         CoreNode::Let { binding, value } => {
             expression_fits_declared_type(core, pure_functions, value, &binding.ty, available)
+        }
+        CoreNode::Attempt {
+            binding,
+            value,
+            failure_map,
+        } => {
+            expression_fits_declared_type(core, pure_functions, value, &binding.ty, available)
+                && failure_map.values().all(|reason| {
+                    reason.payload.values().all(|payload| {
+                        expression_has_closed_authority(core, pure_functions, payload, available)
+                    })
+                })
         }
         CoreNode::Require { predicate, arm } => {
             predicate_fits_core_types(core, pure_functions, predicate, available)
@@ -1565,6 +1800,7 @@ fn node_expressions_have_closed_authority(
                         &arm.value,
                         available,
                     )
+                    && arm_payload_has_closed_authority(core, pure_functions, arm, available)
             })
         }
         CoreNode::ExternalActionRequest {
@@ -1778,12 +2014,17 @@ fn expression_has_closed_authority(
         CoreExpr::Const(CoreValue::Int { width, value }) => {
             crate::core_ir::parse_core_integer(width, value).is_some()
         }
+        // A `fail`'s placement and declared set are judged by Core integrity.
         CoreExpr::Const(
             CoreValue::Null | CoreValue::Bool(_) | CoreValue::String(_) | CoreValue::Bytes(_),
-        ) => true,
+        )
+        | CoreExpr::Fail { .. } => true,
         CoreExpr::Record { fields } => fields
             .values()
             .all(|value| expression_has_closed_authority(core, pure_functions, value, available)),
+        CoreExpr::OrderedRecord { fields } => fields.iter().all(|(_, value)| {
+            expression_has_closed_authority(core, pure_functions, value, available)
+        }),
         CoreExpr::List { values } => values
             .iter()
             .all(|value| expression_has_closed_authority(core, pure_functions, value, available)),
@@ -1821,8 +2062,12 @@ fn expression_has_closed_authority(
     }
 }
 
+/// Scalar integer prelude operations: charged per operand cell, with no
+/// byte or storage scan.
 fn is_unsigned_arithmetic(callee: &str) -> bool {
-    callee == unsigned_subtraction::OPERATION || callee == unsigned_addition::OPERATION
+    callee == unsigned_subtraction::OPERATION
+        || callee == unsigned_addition::OPERATION
+        || integer_operations::is_operation(callee)
 }
 
 /// A record fits when it has exactly the declared fields and each fits its type.
@@ -1848,6 +2093,29 @@ fn record_fits_declared_type(
                 expected_fields.get(field).expect("equal record field keys"),
                 available,
             )
+        })
+}
+
+fn ordered_record_fits_declared_type(
+    core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
+    fields: &[(String, CoreExpr)],
+    expected: &str,
+    available: &BTreeMap<&str, &LocalRef>,
+) -> bool {
+    let Some(CoreType::Record {
+        fields: expected_fields,
+    }) = resolved_core_type(core, expected)
+    else {
+        return false;
+    };
+    let mut seen = BTreeSet::new();
+    fields.len() == expected_fields.len()
+        && fields.iter().all(|(name, value)| {
+            seen.insert(name)
+                && expected_fields.get(name).is_some_and(|expected| {
+                    expression_fits_declared_type(core, pure_functions, value, expected, available)
+                })
         })
 }
 
@@ -1881,6 +2149,7 @@ fn is_typed_prelude_operation(callee: &str) -> bool {
     ]
     .contains(&callee)
         || list_operations::is_operation(callee)
+        || option_operations::is_operation(callee)
         || is_unsigned_arithmetic(callee)
 }
 
@@ -1895,6 +2164,9 @@ fn prelude_type_coordinate(
     match callee {
         _ if list_operations::is_operation(callee) => {
             list_operations::type_coordinate(core, functions, callee, type_args, args, available)
+        }
+        _ if option_operations::is_operation(callee) => {
+            option_operations::type_coordinate(core, functions, callee, type_args, args, available)
         }
         byte_at::OPERATION => byte_at::type_coordinate(core, functions, type_args, args, available),
         byte_concat::OPERATION => {
@@ -1912,11 +2184,34 @@ fn prelude_type_coordinate(
         byte_utf8::OPERATION => {
             byte_utf8::type_coordinate(core, functions, type_args, args, available)
         }
+        _ if integer_operations::is_operation(callee) => {
+            integer_operations::type_coordinate(core, functions, callee, type_args, args, available)
+        }
         _ if is_unsigned_arithmetic(callee) => {
             unsigned_arithmetic::type_coordinate(core, functions, type_args, args, available)
         }
         _ => None,
     }
+}
+
+fn field_fits_declared_type(
+    core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
+    base: &CoreExpr,
+    field: &str,
+    expected: &str,
+    available: &BTreeMap<&str, &LocalRef>,
+) -> bool {
+    let Some(field_shape) = field_expression_shape(core, pure_functions, base, field, available)
+    else {
+        return false;
+    };
+    comparison_shape_fits(
+        core,
+        &field_shape,
+        &ComparisonOperandShape::Coordinate(expected.to_owned()),
+        0,
+    )
 }
 
 fn expression_fits_declared_type(
@@ -1950,21 +2245,16 @@ fn expression_fits_declared_type(
             list_fits_declared_type(core, pure_functions, values, expected, available)
         }
         CoreExpr::Const(value) => core_value_fits_declared_type(core, value, expected),
+        // A failure ends the call, so it fits any expected type.
+        CoreExpr::Fail { .. } => true,
         CoreExpr::Record { fields } => {
             record_fits_declared_type(core, pure_functions, fields, expected, available)
         }
+        CoreExpr::OrderedRecord { fields } => {
+            ordered_record_fits_declared_type(core, pure_functions, fields, expected, available)
+        }
         CoreExpr::Field { base, field } => {
-            let Some(field_shape) =
-                field_expression_shape(core, pure_functions, base, field, available)
-            else {
-                return false;
-            };
-            comparison_shape_fits(
-                core,
-                &field_shape,
-                &ComparisonOperandShape::Coordinate(expected.to_owned()),
-                0,
-            )
+            field_fits_declared_type(core, pure_functions, base, field, expected, available)
         }
         CoreExpr::Call { callee, .. } if is_typed_prelude_operation(callee) => {
             expression_type_coordinate(core, pure_functions, expression, available)
@@ -2025,6 +2315,24 @@ fn expression_fits_declared_type(
     }
 }
 
+/// The result coordinate of a call: typed prelude results (`core.option.default`,
+/// `core.list.at`, ...) are derived by Target itself, other calls by their
+/// validated function fact.
+fn call_result_coordinate(
+    core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
+    callee: &str,
+    type_args: &[String],
+    args: &[CoreExpr],
+    available: &BTreeMap<&str, &LocalRef>,
+) -> Option<String> {
+    if is_typed_prelude_operation(callee) {
+        return prelude_type_coordinate(core, pure_functions, callee, type_args, args, available);
+    }
+    validated_function_return_type(core, pure_functions, callee, type_args, args, available)
+        .map(str::to_owned)
+}
+
 fn validated_function_return_type<'a>(
     core: &'a CoreModule,
     imported: &'a [TargetPureFunctionFact],
@@ -2083,8 +2391,19 @@ fn validate_source_function_bodies(
             .iter()
             .map(|local| (local.id.as_str(), local))
             .collect::<BTreeMap<_, _>>();
+        if !function.preconditions.iter().all(|precondition| {
+            function_preconditions::has_admissible_shape(core, precondition)
+                && predicate_fits_core_types(core, imported, precondition, &available)
+                && function_preconditions::names_only(precondition, &function.params)
+        }) || !totality::preconditions_are_total(core, &function.preconditions)
+        {
+            return Some(invalid(
+                "a precondition is not a total, typed predicate over the parameters",
+            ));
+        }
         if !totality::bindings_are_total(
             core,
+            &function.preconditions,
             function
                 .body
                 .bindings
@@ -2195,36 +2514,15 @@ fn expression_string_shape(
     available: &BTreeMap<&str, &LocalRef>,
 ) -> Option<(u64, String)> {
     match expression {
-        CoreExpr::Match { scrutinee, arms } => {
-            let mut shape: Option<(u64, String)> = None;
-            let valid = variant_matches::every(
-                core,
-                pure_functions,
-                scrutinee,
-                arms,
-                available,
-                |body, scope| {
-                    let Some((max, canonical)) =
-                        expression_string_shape(core, pure_functions, body, scope)
-                    else {
-                        return false;
-                    };
-                    if let Some((prior, prior_canonical)) = &shape {
-                        if prior_canonical != &canonical {
-                            return false;
-                        }
-                        shape = Some(((*prior).max(max), canonical));
-                    } else {
-                        shape = Some((max, canonical));
-                    }
-                    true
-                },
-            );
-            if valid {
-                shape
-            } else {
-                None
-            }
+        CoreExpr::Match { .. } | CoreExpr::If { .. } => {
+            // A terminal arm contributes no returned value or String bound.
+            // The shared shape judgment still checks every returning arm.
+            let coordinate = comparison_operand_shape(core, pure_functions, expression, available)?
+                .type_coordinate()?;
+            let CoreType::String { max, canonical } = resolved_core_type(core, &coordinate)? else {
+                return None;
+            };
+            Some((max, canonical))
         }
         CoreExpr::Const(CoreValue::String(value)) => Some((
             u64::try_from(value.chars().count()).ok()?,
@@ -2259,38 +2557,20 @@ fn expression_string_shape(
             type_args,
             args,
         } => {
-            let fact = validated_function_return_type(
-                core,
-                pure_functions,
-                callee,
-                type_args,
-                args,
-                available,
-            )?;
-            let CoreType::String { max, canonical } = resolved_core_type(core, fact)? else {
+            let coordinate =
+                call_result_coordinate(core, pure_functions, callee, type_args, args, available)?;
+            let CoreType::String { max, canonical } = resolved_core_type(core, &coordinate)? else {
                 return None;
             };
             Some((max, canonical))
-        }
-        CoreExpr::If {
-            predicate,
-            then_value,
-            else_value,
-        } => {
-            if !predicate_fits_core_types(core, pure_functions, predicate, available) {
-                return None;
-            }
-            let (then_max, then_canonical) =
-                expression_string_shape(core, pure_functions, then_value, available)?;
-            let (else_max, else_canonical) =
-                expression_string_shape(core, pure_functions, else_value, available)?;
-            (then_canonical == else_canonical).then_some((then_max.max(else_max), then_canonical))
         }
         CoreExpr::Const(
             CoreValue::Null | CoreValue::Bool(_) | CoreValue::Int { .. } | CoreValue::Bytes(_),
         )
         | CoreExpr::Record { .. }
+        | CoreExpr::OrderedRecord { .. }
         | CoreExpr::List { .. }
+        | CoreExpr::Fail { .. }
         | CoreExpr::Variant { .. } => None,
     }
 }
@@ -2379,7 +2659,9 @@ fn expression_type_coordinate(
         }
         CoreExpr::Local { .. }
         | CoreExpr::Const(CoreValue::Null)
+        | CoreExpr::Fail { .. }
         | CoreExpr::Record { .. }
+        | CoreExpr::OrderedRecord { .. }
         | CoreExpr::List { .. }
         | CoreExpr::Call { .. } => None,
     }
@@ -2501,10 +2783,13 @@ fn expression_references_are_available(
         CoreExpr::Local { reference } => {
             available.get(reference.id.as_str()).copied() == Some(reference)
         }
-        CoreExpr::Const(_) => true,
+        CoreExpr::Const(_) | CoreExpr::Fail { .. } => true,
         CoreExpr::Record { fields } => fields
             .values()
             .all(|value| expression_references_are_available(value, available)),
+        CoreExpr::OrderedRecord { fields } => fields
+            .iter()
+            .all(|(_, value)| expression_references_are_available(value, available)),
         CoreExpr::List { values } => values
             .iter()
             .all(|value| expression_references_are_available(value, available)),
@@ -2600,6 +2885,11 @@ fn node_has_empty_aggregate(node: &CoreNode, depth: usize) -> bool {
     };
     match node {
         CoreNode::Let { value, .. } => expression_has_empty_aggregate(value, depth + 1),
+        CoreNode::Attempt {
+            value, failure_map, ..
+        } => {
+            expression_has_empty_aggregate(value, depth + 1) || failure_map.values().any(reason_has)
+        }
         CoreNode::Require { predicate, arm } => {
             let (CoreRequireFailureArm::Terminal { reason }
             | CoreRequireFailureArm::ContinueObstructed { reason }) = arm;
@@ -2611,9 +2901,13 @@ fn node_has_empty_aggregate(node: &CoreNode, depth: usize) -> bool {
             ..
         } => {
             expression_has_empty_aggregate(input, depth + 1)
-                || obstruction_map
-                    .values()
-                    .any(|arm| expression_has_empty_aggregate(&arm.value, depth + 1))
+                || obstruction_map.values().any(|arm| {
+                    expression_has_empty_aggregate(&arm.value, depth + 1)
+                        || arm
+                            .payload
+                            .values()
+                            .any(|payload| expression_has_empty_aggregate(payload, depth + 1))
+                })
         }
         CoreNode::ExternalActionRequest {
             input,
@@ -2655,10 +2949,13 @@ fn expression_has_empty_aggregate(expression: &CoreExpr, depth: usize) -> bool {
         CoreExpr::Variant { payload, .. } => payload
             .as_ref()
             .is_some_and(|value| expression_has_empty_aggregate(value, depth + 1)),
-        CoreExpr::Local { .. } | CoreExpr::Const(_) => false,
+        CoreExpr::Local { .. } | CoreExpr::Const(_) | CoreExpr::Fail { .. } => false,
         CoreExpr::Record { fields } => fields
             .values()
             .any(|value| expression_has_empty_aggregate(value, depth + 1)),
+        CoreExpr::OrderedRecord { fields } => fields
+            .iter()
+            .any(|(_, value)| expression_has_empty_aggregate(value, depth + 1)),
         CoreExpr::List { values } | CoreExpr::Call { args: values, .. } => values
             .iter()
             .any(|value| expression_has_empty_aggregate(value, depth + 1)),
@@ -2687,11 +2984,16 @@ fn ordered_operands_are_integers(
     available: &BTreeMap<&str, &LocalRef>,
 ) -> bool {
     operands.into_iter().all(|operand| {
-        matches!(
-            comparison_operand_shape(core, pure_functions, operand, available),
-            Some(ComparisonOperandShape::Coordinate(coordinate))
-                if matches!(resolved_core_type(core, &coordinate), Some(CoreType::Int { .. }))
-        )
+        match comparison_operand_shape(core, pure_functions, operand, available) {
+            Some(ComparisonOperandShape::Never) => true,
+            Some(ComparisonOperandShape::Coordinate(coordinate)) => {
+                matches!(
+                    resolved_core_type(core, &coordinate),
+                    Some(CoreType::Int { .. })
+                )
+            }
+            _ => false,
+        }
     })
 }
 
@@ -2776,8 +3078,9 @@ fn expression_comparisons_admissible(
                 )
         }
         CoreExpr::Variant { payload, .. } => payload.as_deref().is_none_or(child),
-        CoreExpr::Local { .. } | CoreExpr::Const(_) => true,
+        CoreExpr::Local { .. } | CoreExpr::Const(_) | CoreExpr::Fail { .. } => true,
         CoreExpr::Record { fields } => fields.values().all(child),
+        CoreExpr::OrderedRecord { fields } => fields.iter().all(|(_, value)| child(value)),
         CoreExpr::List { values } | CoreExpr::Call { args: values, .. } => values.iter().all(child),
         CoreExpr::Field { base, .. } => child(base),
         CoreExpr::If {
@@ -2806,7 +3109,11 @@ fn source_function_comparisons_admissible(
             .iter()
             .map(|local| (local.id.as_str(), local))
             .collect::<BTreeMap<_, _>>();
-        function.body.bindings.iter().all(|binding| {
+        // Preconditions are never evaluated, but they are Core predicates and
+        // obey the same closed operator rule as the body they guard.
+        function.preconditions.iter().all(|precondition| {
+            predicate_comparisons_admissible(core, pure_functions, precondition, &available, 0)
+        }) && function.body.bindings.iter().all(|binding| {
             let admissible = expression_comparisons_admissible(
                 core,
                 pure_functions,
@@ -2854,6 +3161,17 @@ fn node_comparisons_admissible<'a>(
     };
     match node {
         CoreNode::Let { value, .. } => expression(value, available),
+        CoreNode::Attempt {
+            value, failure_map, ..
+        } => {
+            expression(value, available)
+                && failure_map.values().all(|reason| {
+                    reason
+                        .payload
+                        .values()
+                        .all(|value| expression(value, available))
+                })
+        }
         CoreNode::Require { predicate, arm } => {
             let (CoreRequireFailureArm::Terminal { reason }
             | CoreRequireFailureArm::ContinueObstructed { reason }) = arm;
@@ -2873,6 +3191,10 @@ fn node_comparisons_admissible<'a>(
                     let mut scope = available.clone();
                     scope.insert(arm.binder.id.as_str(), &arm.binder);
                     expression(&arm.value, &scope)
+                        && arm
+                            .payload
+                            .values()
+                            .all(|payload| expression(payload, &scope))
                 })
         }
         CoreNode::ExternalActionRequest { .. } => true,
@@ -2924,6 +3246,8 @@ fn predicate_operands_are_comparable(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ComparisonOperandShape {
+    // A validated terminal failure returns no value; it is not an unknown type.
+    Never,
     // Result inference only; an empty literal has no element type yet.
     EmptyList,
     Coordinate(String),
@@ -2949,7 +3273,7 @@ impl ComparisonOperandShape {
                         .collect::<Option<BTreeMap<_, _>>>()?,
                 })
             }
-            Self::EmptyList => None,
+            Self::Never | Self::EmptyList => None,
         }
     }
 }
@@ -2962,6 +3286,9 @@ fn field_expression_shape(
     available: &BTreeMap<&str, &LocalRef>,
 ) -> Option<ComparisonOperandShape> {
     let base_shape = variant_matches::result_body_shape(core, pure_functions, base, available)?;
+    if matches!(base_shape, ComparisonOperandShape::Never) {
+        return Some(ComparisonOperandShape::Never);
+    }
     comparison_record_fields(core, &base_shape)?.remove(field)
 }
 
@@ -2972,6 +3299,7 @@ fn comparison_operand_shape(
     available: &BTreeMap<&str, &LocalRef>,
 ) -> Option<ComparisonOperandShape> {
     match expression {
+        CoreExpr::Fail { .. } => Some(ComparisonOperandShape::Never),
         CoreExpr::Fold { .. } => state_fold::state(core, pure_functions, expression, available)
             .map(|ty| ComparisonOperandShape::Coordinate(ty.to_owned())),
         CoreExpr::Match { scrutinee, arms } => {
@@ -2989,6 +3317,16 @@ fn comparison_operand_shape(
             })
             .collect::<Option<BTreeMap<_, _>>>()
             .map(ComparisonOperandShape::Record),
+        CoreExpr::OrderedRecord { fields } => {
+            let mut shapes = BTreeMap::new();
+            for (name, value) in fields {
+                let shape = comparison_operand_shape(core, pure_functions, value, available)?;
+                if shapes.insert(name.clone(), shape).is_some() {
+                    return None;
+                }
+            }
+            Some(ComparisonOperandShape::Record(shapes))
+        }
         CoreExpr::Field { base, field } => {
             field_expression_shape(core, pure_functions, base, field, available)
         }
@@ -3017,6 +3355,13 @@ fn join_conditional_shapes(
 ) -> Option<ComparisonOperandShape> {
     if depth > MAX_CORE_TYPE_DEPTH {
         return None;
+    }
+    // Only an explicit terminal-failure shape is neutral in a value join.
+    // Missing/invalid shapes never reach this function as a successful value.
+    if let (ComparisonOperandShape::Never, other) | (other, ComparisonOperandShape::Never) =
+        (left, right)
+    {
+        return Some(other.clone());
     }
     // Preserve declared list item coordinates before structural joins erase
     // record names. This also applies to fields of anonymous record results.
@@ -3102,6 +3447,12 @@ fn comparison_shape_fits(
     if depth > MAX_CORE_TYPE_DEPTH {
         return false;
     }
+    if matches!(source, ComparisonOperandShape::Never) {
+        return true;
+    }
+    if matches!(target, ComparisonOperandShape::Never) {
+        return false;
+    }
     match (
         comparison_record_fields(core, source),
         comparison_record_fields(core, target),
@@ -3147,7 +3498,9 @@ fn comparison_record_fields(
 ) -> Option<BTreeMap<String, ComparisonOperandShape>> {
     match shape {
         ComparisonOperandShape::Record(fields) => Some(fields.clone()),
-        ComparisonOperandShape::List { .. } | ComparisonOperandShape::EmptyList => None,
+        ComparisonOperandShape::Never
+        | ComparisonOperandShape::List { .. }
+        | ComparisonOperandShape::EmptyList => None,
         ComparisonOperandShape::Coordinate(coordinate) => {
             let CoreType::Record { fields } = resolved_core_type(core, coordinate)? else {
                 return None;
@@ -3170,7 +3523,9 @@ fn comparison_list_shape(
 ) -> Option<(ComparisonOperandShape, u64)> {
     match shape {
         ComparisonOperandShape::List { item, max } => Some((item.as_ref().clone(), *max)),
-        ComparisonOperandShape::Record(_) | ComparisonOperandShape::EmptyList => None,
+        ComparisonOperandShape::Never
+        | ComparisonOperandShape::Record(_)
+        | ComparisonOperandShape::EmptyList => None,
         ComparisonOperandShape::Coordinate(coordinate) => {
             let CoreType::List { item, max } = resolved_core_type(core, coordinate)? else {
                 return None;
@@ -3230,7 +3585,9 @@ fn lower_intent(
         lower_node(intent_name, node_index, node, context, &mut state, failures);
         if context.target_selection.execution_model == ExecutionModel::Ordered {
             let id = match node {
-                CoreNode::Let { .. } => state.pure_bindings.last().map(|node| &node.id),
+                CoreNode::Let { .. } | CoreNode::Attempt { .. } => {
+                    state.pure_bindings.last().map(|node| &node.id)
+                }
                 CoreNode::Effect { .. } => state.steps.last().map(|node| &node.id),
                 CoreNode::Require { .. } => state.requirements.last().map(|node| &node.id),
                 _ => None,
@@ -3273,6 +3630,9 @@ fn lower_intent(
         steps: state.steps,
         external_action_requests: state.external_action_requests,
         result: intent.body.result.clone(),
+        semantic_bound: None,
+        effect_bound: None,
+        effect_keys: None,
     }
 }
 
@@ -3352,6 +3712,7 @@ fn lower_structured_nodes(
                 }))
             }
             CoreNode::Let { .. }
+            | CoreNode::Attempt { .. }
             | CoreNode::Effect { .. }
             | CoreNode::Require { .. }
             | CoreNode::ExternalActionRequest { .. } => lower_structured_instruction(
@@ -3390,7 +3751,10 @@ fn structured_node_refusal(node: &CoreNode) -> Option<&'static str> {
             ..
         } => (then_block.result != null || else_block.result != null)
             .then_some("control_block_result"),
-        CoreNode::Let { .. } | CoreNode::Effect { .. } | CoreNode::Require { .. } => None,
+        CoreNode::Let { .. }
+        | CoreNode::Attempt { .. }
+        | CoreNode::Effect { .. }
+        | CoreNode::Require { .. } => None,
     }
 }
 
@@ -3506,7 +3870,11 @@ fn lower_node(
                 id: format!("{}.binding.{}", intent_name, state.pure_bindings.len()),
                 binding: binding.clone(),
                 value: value.clone(),
+                failure_arms: BTreeMap::new(),
             });
+        }
+        CoreNode::Attempt { .. } => {
+            lower_attempt_node(intent_name, node_index, node, context, state, failures);
         }
         CoreNode::Require { predicate, arm } => lower_require_node(
             intent_name,
@@ -3530,6 +3898,44 @@ fn lower_node(
             detail: "branch".to_owned(),
         }),
     }
+}
+
+/// A failure-mapped call becomes a pure binding with failure arms. Only an
+/// explicit execution order says which instruction runs first, and so which
+/// obstruction a failing call reports.
+fn lower_attempt_node(
+    intent_name: &str,
+    node_index: usize,
+    node: &CoreNode,
+    context: &TargetLoweringContext<'_>,
+    state: &mut IntentLoweringState,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    let CoreNode::Attempt {
+        binding,
+        value,
+        failure_map,
+    } = node
+    else {
+        return;
+    };
+    if context.target_selection.execution_model == ExecutionModel::PreStepGuards
+        || !context.target_selection.supports_requirements
+    {
+        failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::UnsupportedCoreNode,
+            intent: Some(intent_name.to_owned()),
+            node_index: Some(node_index),
+            detail: "failure_mapped_binding".to_owned(),
+        });
+        return;
+    }
+    state.pure_bindings.push(TargetIrPureBinding {
+        id: format!("{}.binding.{}", intent_name, state.pure_bindings.len()),
+        binding: binding.clone(),
+        value: value.clone(),
+        failure_arms: failure_map.clone(),
+    });
 }
 
 fn lower_require_node(
@@ -3648,10 +4054,13 @@ fn expr_references_step_output(expr: &CoreExpr, step_outputs: &BTreeSet<String>)
             .as_ref()
             .is_some_and(|value| expr_references_step_output(value, step_outputs)),
         CoreExpr::Local { reference } => step_outputs.contains(&reference.id),
-        CoreExpr::Const(_) => false,
+        CoreExpr::Const(_) | CoreExpr::Fail { .. } => false,
         CoreExpr::Record { fields } => fields
             .values()
             .any(|field| expr_references_step_output(field, step_outputs)),
+        CoreExpr::OrderedRecord { fields } => fields
+            .iter()
+            .any(|(_, value)| expr_references_step_output(value, step_outputs)),
         CoreExpr::List { values } => values
             .iter()
             .any(|value| expr_references_step_output(value, step_outputs)),
@@ -3840,6 +4249,9 @@ mod tests {
                     steps: Vec::new(),
                     external_action_requests: Vec::new(),
                     result: CoreExpr::Const(CoreValue::Null),
+                    semantic_bound: None,
+                    effect_bound: None,
+                    effect_keys: None,
                 },
             )]),
         }

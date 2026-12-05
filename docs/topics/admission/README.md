@@ -3,7 +3,7 @@
 Status: current HEAD contract.
 
 This chapter describes the typed Gate C admission-boundary checks that exist
-today. Edict validates the artifact and operation semantics that Continuum
+today. Ambyte validates the artifact and operation semantics that Continuum
 admission artifacts carry. It does not authenticate participants, evaluate
 participant policy, decide revocation, run target lowerers, or execute admitted
 operations.
@@ -52,7 +52,7 @@ The `amblicit_syntax` crate exposes:
   and policy epoch.
   Registration evidence alone never grants invocation authority, and authoring
   provenance never bypasses admission. [ADMISSION-REQ-005]
-- Edict owns artifact and operation semantics: bundle subjects, semantic versus
+- Ambyte owns artifact and operation semantics: bundle subjects, semantic versus
   release digest selection, operation coordinates, basis/variables/requirements
   binding, hidden execution input rejection, and compiler/lowering failure
   classes. Continuum owns participant identity, participant policy, capability

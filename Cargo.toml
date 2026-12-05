@@ -6,6 +6,7 @@ members = [
   "crates/amblicit-provider-host-wasmtime",
   "crates/amblicit-provider-schema",
   "crates/amblicit-syntax",
+  "crates/ambyte-oracle",
   "xtask",
 ]
 resolver = "2"
@@ -13,7 +14,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/flyingrobots/amblicit"
+repository = "https://github.com/ambyte-lang/ambyte"
 rust-version = "1.96"
 
 # Maximize strictness (flyingrobots house rule): no unsafe, warnings are errors.
