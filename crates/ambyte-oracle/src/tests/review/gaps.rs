@@ -256,7 +256,7 @@ pub(crate) fn a_descendant_of_a_violation_is_not_a_second_root() -> Result<(), S
                 step(2, "d", Op::Require(n("a"))),
                 step(3, "b", Op::Has(vec![text("buf/"), var("s")])),
             ],
-            Some("d"),
+            Some("a"),
         ),
     );
     let inv = invocation(&[("s", Value::Str(String::new()))], 0);
@@ -431,12 +431,49 @@ mod run {
         a_violation_aborts_the_whole_settlement,
         host_refuses_a_proposal_outside_its_keys,
         gap_a_key_value_can_add_path_components,
-        violation_named_is_the_least_root_under_every_schedule,
-        violation_of_another_kind_is_named_by_identity,
-        a_descendant_of_a_violation_is_not_a_second_root,
-        a_mistagged_slot_is_an_adapter_violation,
-        a_consistent_pair_of_another_type_is_wrong_type_and_has_is_presence_only,
-        a_repeated_sequence_number_refuses_the_tick,
-        a_void_duplicate_cannot_lend_its_keys,
     );
+}
+
+/// The rulings of 2026-12-05 (#474), spelled out as test functions so the test plan can cite them.
+mod decided {
+    #[test]
+    fn violation_named_is_the_least_root_under_every_schedule() {
+        assert_eq!(
+            super::violation_named_is_the_least_root_under_every_schedule(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn violation_of_another_kind_is_named_by_identity() {
+        assert_eq!(
+            super::violation_of_another_kind_is_named_by_identity(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn a_descendant_of_a_violation_is_not_a_second_root() {
+        assert_eq!(
+            super::a_descendant_of_a_violation_is_not_a_second_root(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn a_mistagged_slot_is_an_adapter_violation() {
+        assert_eq!(super::a_mistagged_slot_is_an_adapter_violation(), Ok(()));
+    }
+    #[test]
+    fn a_consistent_pair_of_another_type_is_wrong_type_and_has_is_presence_only() {
+        assert_eq!(
+            super::a_consistent_pair_of_another_type_is_wrong_type_and_has_is_presence_only(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn a_repeated_sequence_number_refuses_the_tick() {
+        assert_eq!(super::a_repeated_sequence_number_refuses_the_tick(), Ok(()));
+    }
+    #[test]
+    fn a_void_duplicate_cannot_lend_its_keys() {
+        assert_eq!(super::a_void_duplicate_cannot_lend_its_keys(), Ok(()));
+    }
 }
