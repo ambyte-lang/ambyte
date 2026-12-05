@@ -8,14 +8,6 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
-- Added: collections capability admission. A target declares the
-  `ambyte.collections/v1` capability with an offer header; a package's
-  collection artifacts are admitted only when its declared requirement equals
-  the features they use and the offer agrees. No compiler emission path uses
-  it until #293. A target with no offer, which
-  is every current target, refuses a slot-using package with
-  `unsupportedFeature` (#495).
-
 - Added: `fixtures/providers/echo-package/v1/`, Echo's provider package copied
   unchanged from Echo `dd8e2af1` (the merge of flyingrobots/echo#1052), with
   its provenance, component digests and manifest bindings. The public build of
