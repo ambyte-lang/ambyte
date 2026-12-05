@@ -361,11 +361,16 @@ returned as a view.
 
 ### Spans
 
+A span covers whole bytes: it starts and ends on a byte boundary, so
+`bitLen(s)` is always `8 * len(s)`. No operation makes a span that starts or
+ends inside a byte, so every byte operation below is defined on every span.
+Reads of fewer than eight bits go through `loadBits` and `bits`.
+
 | Form | Result |
 | --- | --- |
 | `len(s)` | the span's length in bytes, a `U64` |
-| `bitLen(s)` | the span's length in bits |
-| `range(s, start, end)` | `some` span of bits `start` to `end - 1`, or `none` unless `start <= end <= bitLen(s)`; the result keeps the static bound of `s` |
+| `bitLen(s)` | the span's length in bits, `8 * len(s)` |
+| `range(s, start, end)`, bit offsets | `some` span of bits `start` to `end - 1`, which is bytes `start / 8` to `end / 8 - 1`, or `none` unless `start` and `end` are both multiples of 8 and `start <= end <= bitLen(s)`; the result keeps the static bound of `s` |
 | `take(s, start, width)`, `width` a constant byte count | `some` `Span<max=width>` of bytes `start` to `start + width - 1`, or `none` unless they are inside `s` |
 | `wordAt(s, i)` | the `U64` formed by bytes `8 * i` to `8 * i + 7` of `s`, with zero for any byte past its end |
 | `countByte(s, b)` | the number of bytes of `s` equal to `b`, a `U64` |
@@ -660,7 +665,7 @@ an oracle; none exists yet.
 | Validity | each row of the validity table, accepted and rejected; a union with non-zero unused bits; a `Buffer` with a non-zero byte past `end` |
 | Rejections at build time | a struct that contains itself; a tail after a fixed part that is not whole bytes; a constant index or bit range out of bounds; duplicate case values; a view in a struct field; an arena in a list |
 | Linearity | use after `arenaPush`; an arena consumed in one `if` arm and used after; a linear record passed to two arguments, placed in a list or spread twice; an arena as a `select` operand; a record used whole after one field was moved out; an arm that returns early, accepted |
-| Views | `range`, `byteRange`, `loadBits` and `get` at, below and above their bounds; a view that outlives a dropped arena |
+| Views | `range`, `byteRange`, `loadBits` and `get` at, below and above their bounds; `range` with each endpoint alone not a multiple of 8; an empty `range` at `bitLen(s)`; `range` on a slice equal to `byteRange` in bytes and static bound; a view that outlives a dropped arena |
 | Phased folds | a phase at its budget and one over; `total` reached; `stop` on the first round; the over-budget step observed not to run |
 | Cost | every row of the cost table at its exact minimum and refused one below, in steps and in bytes |
 | Typed atoms | a valid and an invalid atom on write; an invalid stored atom on read; a closure at each kind's limit and one over; a row of an unexpected kind |

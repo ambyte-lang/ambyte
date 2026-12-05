@@ -82,8 +82,12 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
     let leaf = Shape::Leaf;
     Ok(match op {
         Op::Const(v) => {
-            let s = Shape::of(v);
-            (priced(price, bytes(&s)?, 0)?, s)
+            // Charged its logical bytes; the shape (which may be larger, item count times the largest
+            // item) bounds only what later events touch.
+            (
+                priced(price, crate::tariff::logical_size(v), 0)?,
+                Shape::of(v),
+            )
         }
         Op::Arith(_, ty, a, b) => {
             let w = int_size(*ty);
@@ -122,20 +126,38 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
                         charge: 0,
                         failures: 0,
                     },
-                    init.unwrap_or(leaf(0)),
+                    // A collecting loop of no rounds is the empty list.
+                    init.unwrap_or(Shape::List {
+                        max: 0,
+                        item: Box::new(leaf(0)),
+                        cap: None,
+                    }),
                 ));
             }
-            let mut inner = sizes.clone();
-            inner.insert(index.clone(), leaf(int_size(IntTy::U64)));
-            if let (Some(f), Some(init)) = (fold, &init) {
-                inner.insert(f.acc.clone(), init.clone());
-            }
-            let (b, result) = region(body, &inner, price)?;
-            if let (Some(f), Some(init)) = (fold, &init) {
-                // The accumulator must not outgrow its initial shape for this bound to hold.
-                if !init.covers(&result) {
-                    return Err(BoundError::Unsized(f.acc.clone()));
+            let body_bound = |init: &Option<Shape>| {
+                let mut inner = sizes.clone();
+                inner.insert(index.clone(), leaf(int_size(IntTy::U64)));
+                if let (Some(f), Some(init)) = (fold, init) {
+                    inner.insert(f.acc.clone(), init.clone());
                 }
+                let (b, result) = region(body, &inner, price)?;
+                // The accumulator must not outgrow its initial shape for this bound to hold.
+                let holds = init.as_ref().is_none_or(|init| init.covers(&result));
+                Ok::<_, BoundError>((b, result, holds))
+            };
+            let (mut b, mut result, holds) = body_bound(&init)?;
+            let mut init = init;
+            if !holds {
+                // A structured accumulator the body outgrows field- or item-wise keeps its byte bound.
+                let widened = init.as_ref().and_then(Shape::bytes).map(leaf);
+                let acc = || fold.as_ref().map_or_else(String::new, |f| f.acc.clone());
+                let widened = widened.ok_or_else(|| BoundError::Unsized(acc()))?;
+                let retry = body_bound(&Some(widened.clone()))?;
+                if !retry.2 {
+                    return Err(BoundError::Unsized(acc()));
+                }
+                (b, result) = (retry.0, retry.1);
+                init = Some(widened);
             }
             let per_round = add(price.price(0).map_err(|_| BoundError::Overflow)?, b.charge)?;
             let n = u64::from(*rounds);
@@ -145,6 +167,7 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
                 None => Shape::List {
                     max: n,
                     item: Box::new(result),
+                    cap: None,
                 },
             };
             (
@@ -210,6 +233,7 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
             let s = Shape::List {
                 max: *max_items,
                 item: Box::new(item.clone()),
+                cap: None,
             };
             (priced(price, bytes(&s)?, 1)?, s)
         }

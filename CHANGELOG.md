@@ -16,6 +16,61 @@ versions still track specification maturity rather than a released product.
   `semanticBound` (1,048,584 units). The Jim state-read consumer witness now
   fetches Echo at the same commit; the Echo target-profile fixture is
   byte-identical there (#385).
+- Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
+  its artifact contract and conformance plan, and the standalone
+  `amblicit-collections-model` crate, an executable bounded reference model with
+  fixtures, generated traces and retained counterexamples. The contract records
+  the rulings the collection issues #291–#296 build on, and names its
+  identifiers `ambyte.collections/v1` and `ambyte.collections.artifact/v1`.
+  A test-only `calibration` feature shows the corpus catches omitted capacity,
+  empty-range-support and owner-survival guards. No compiler or provider
+  capability changes (#290).
+
+- Changed: the draft language reference defines a span as whole bytes.
+  `range` takes bit offsets and returns `none` unless both are multiples of
+  8, so `len`, `wordAt`, `take`, `viewAs` and the other byte operations are
+  defined on every span, and `bitLen(s)` is `8 * len(s)`. The executable cost
+  model gains `range`, its tests cover each misaligned endpoint, and CI now
+  runs the cost model's tests (#471).
+
+- Fixed: the oracle's `ambyte-tariff/3` static bound keeps a list shape for
+  a list constant, directly or nested in a record, and for a zero-round
+  collecting loop (the empty list), so indexing either is bounded instead
+  of refused as unsized. A list constant's item shape starts from its first
+  item, so items of records or lists keep their fields and items; a fold
+  whose body outgrows a structured accumulator item-wise keeps the byte
+  bound it had before. A list constant's shape is capped at its logical
+  bytes, so the constant and every later event over it are charged and
+  bounded as before, not at its item count times its largest item. The
+  fold fallback also widens a record accumulator the body outgrows field by
+  field to its byte bound, so it admits some folds `main` refused (#467).
+- Fixed: the oracle's package translator refuses a map with keys out of
+  canonical order, a lowering configuration other than
+  `echo.operation-lowering-configuration/v1`, a read step whose
+  `obstructionFailures` is not the array of its four obstruction arms, and an
+  artifact binding that takes a generated parameter or predicate name
+  (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
+- Fixed: the effect bound keeps the successful arm's shape across a
+  terminal `fail` arm, so `(if flag then q else fail Stop).nodeId` in a
+  templated-effect intent lowers with a bound instead of being refused as
+  unsized (#472).
+- Fixed: the oracle holds its profile boundaries. The typed-atom profile
+  refuses a record nested in a list constant or in an invocation argument; the
+  effect profile fails an ordering of `Bytes` or addresses as `OperandType`, as
+  the typed-atom profile does; and effect-profile operations keep their
+  `atom_reads` declarations, rule P7 coverage and the duplicate-sequence
+  refusal in settlement (#466).
+- Fixed: the reference oracle no longer copies a fold's whole chain of
+  earlier round results into each round. Each round refers to the previous
+  round's result through a free handle, so a 10,000-round fold retains
+  bindings linear in its rounds instead of about 50 million gate layers. A
+  handle keeps a flat binding to the instance that produced the result, so a
+  fold that returns its accumulator retains a large initial value once, not
+  once per round. A body that returns a captured input still holds one copy
+  of that input per round, as on `main` before this change (#489).
+  The core settles each handle itself, outside the schedule, so every
+  schedule dispatches the same instances as before; charges, outcomes and
+  witnesses are unchanged (#468).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
