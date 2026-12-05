@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the oracle's package translator refuses a map with keys out of
+  canonical order, a lowering configuration other than
+  `echo.operation-lowering-configuration/v1`, a read step whose
+  `obstructionFailures` is not the array of its four obstruction arms, and an
+  artifact binding that takes a generated parameter or predicate name
+  (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current

@@ -19,11 +19,11 @@ use crate::ir::{Program, Site};
 use crate::static_bound::{program_bound, BoundError};
 use crate::tariff::Tariff;
 
+#[cfg(test)]
+pub(crate) use cbor::encode_in_order;
 pub use cbor::CborError;
 #[cfg(test)]
 pub(crate) use cbor::{decode, encode, Cbor};
-#[cfg(test)]
-pub(crate) use cbor::encode_in_order;
 pub use translate::{package_digest, translate};
 
 /// Why a package was not translated.

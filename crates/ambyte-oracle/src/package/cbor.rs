@@ -1,5 +1,6 @@
 //! This module owns a decoder for the canonical CBOR subset the retained package uses: unsigned integers,
-//! byte strings, text strings, arrays and maps with text keys, all of definite length and in shortest form.
+//! byte strings, text strings, arrays and maps with text keys in canonical order (shorter keys first, then
+//! bytewise), all of definite length and in shortest form.
 //!
 //! Anything else is an error. The input is untrusted bytes: no length is trusted before the bytes it counts
 //! are known to exist, nothing is preallocated from a declared length, and nesting is limited.
@@ -209,6 +210,13 @@ impl<'a> Reader<'a> {
                     };
                     if entries.iter().any(|(seen, _)| *seen == key) {
                         return Err(CborError::DuplicateKey);
+                    }
+                    // Canonical order: shorter keys first, then bytewise; this is the encoded keys' bytewise
+                    // order, which the compiler's canonical decoder also requires.
+                    if let Some((previous, _)) = entries.last() {
+                        if (previous.len(), previous.as_bytes()) > (key.len(), key.as_bytes()) {
+                            return Err(CborError::KeyOrder);
+                        }
                     }
                     entries.push((key, self.item(deeper)?));
                 }

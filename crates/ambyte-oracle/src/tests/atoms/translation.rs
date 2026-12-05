@@ -20,9 +20,9 @@ use crate::context::{AdmissionError, AdmittedContext};
 use crate::ir::{CmpOp, Op, Site, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::package::{
-    decode, encode, encode_in_order, package_digest, translate, ArtifactVersions, BoundField, CarriedBound, Cbor,
-    CborError, ClaimedBound, DeclaredCeilings, Event, GuardSite, Origin, Parameter, ReadSite,
-    Refusal, TranslateError, Translation,
+    decode, encode, encode_in_order, package_digest, translate, ArtifactVersions, BoundField,
+    CarriedBound, Cbor, CborError, ClaimedBound, DeclaredCeilings, Event, GuardSite, Origin,
+    Parameter, ReadSite, Refusal, TranslateError, Translation,
 };
 use crate::tariff::Tariff;
 use crate::tests::{invocation, n, occ, program, region, step};
@@ -732,7 +732,6 @@ fn a_package_with_a_nonempty_input_constraint_is_still_refused() {
     );
 }
 
-
 /// Every text value `from` inside `item` replaced by `to`, map keys untouched.
 fn rename_text(item: &mut Cbor, from: &str, to: &str) {
     match item {
@@ -822,7 +821,10 @@ fn a_read_step_with_malformed_obstruction_failures_is_refused() {
         (Cbor::Uint(0), not_array),
         (Cbor::Array(vec![Cbor::Uint(0)]), not_text),
         (texts(&[missing, required, mismatch]), not_arms.clone()),
-        (texts(&[missing, required, mismatch, mismatch]), not_arms.clone()),
+        (
+            texts(&[missing, required, mismatch, mismatch]),
+            not_arms.clone(),
+        ),
         (
             texts(&[missing, required, mismatch, exceeded, "echo.other/v1"]),
             not_arms,
@@ -839,7 +841,11 @@ fn a_read_step_with_malformed_obstruction_failures_is_refused() {
 /// without the check the variant translates and its guard compares the read with itself.
 #[test]
 fn a_read_binding_that_collides_with_a_generated_name_is_refused() {
-    for generated in ["arg.0.expected", "arg.0.address", "replaceRange.require.0/predicate"] {
+    for generated in [
+        "arg.0.expected",
+        "arg.0.address",
+        "replaceRange.require.0/predicate",
+    ] {
         let bytes = rebuilt(|root| {
             edit_embedded(root, "program", |program| {
                 edit_embedded(program, "target_ir_artifact", |target| {
@@ -849,9 +855,7 @@ fn a_read_binding_that_collides_with_a_generated_name_is_refused() {
         });
         assert_eq!(
             repinned(&bytes),
-            refused(Refusal::NameCollision {
-                name: n(generated)
-            }),
+            refused(Refusal::NameCollision { name: n(generated) }),
             "binding {generated}"
         );
     }
