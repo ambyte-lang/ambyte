@@ -260,4 +260,3 @@ traversal or content body form, with `unsupportedFeature`.
 
 **W4. Owner-path and field text compare by canonical encoded bytes,** like the
 typed components, so one rule orders every component.
-
