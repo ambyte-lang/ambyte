@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the oracle's package translator refuses a map with keys out of
+  canonical order, a lowering configuration other than
+  `echo.operation-lowering-configuration/v1`, a read step whose
+  `obstructionFailures` is not the array of its four obstruction arms, and an
+  artifact binding that takes a generated parameter or predicate name
+  (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
 - Fixed: the reference oracle no longer copies a fold's whole chain of
   earlier round results into each round. Each round refers to the previous
   round's result through a free handle, so a 10,000-round fold retains
