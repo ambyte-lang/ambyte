@@ -323,21 +323,132 @@ fn with_projected_branch(alt: &str) -> TargetLoweringReport {
     })
 }
 
+/// The reference oracle's `ambyte-tariff/3` charge for `pick(flag, q)` alone, under the effect profile:
+/// the call, the selection, the taken arm (`q`, or `fail Stop`), then `.nodeId` when the arm returns.
+/// Every one of the eight schedules must observe the same charge.
+fn oracle_pick_charge(flag: bool) -> u64 {
+    use ambyte_oracle::harness::{MemoryBasis, MemoryIntrinsics};
+    use ambyte_oracle::ir::{Function, Op, Program, Region, Site, Step, Value};
+    use ambyte_oracle::observation::Outcome;
+    use ambyte_oracle::ports::BasisId;
+    use ambyte_oracle::schedule::Standard;
+    use ambyte_oracle::{AdmittedContext, Invocation};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::rc::Rc;
+
+    let step = |site, name: &str, op| Step {
+        site: Site(site),
+        name: name.to_owned(),
+        op,
+    };
+    let region = |steps, result: Option<&str>| Region {
+        steps,
+        result: result.map(str::to_owned),
+    };
+    let pick = Rc::new(Function {
+        params: vec!["flag".into(), "q".into()],
+        body: region(
+            vec![
+                step(
+                    2,
+                    "selected",
+                    Op::If(
+                        "flag".into(),
+                        region(Vec::new(), Some("q")),
+                        region(vec![step(3, "stop", Op::Fail("Stop".into()))], Some("stop")),
+                    ),
+                ),
+                step(4, "nodeId", Op::Project("selected".into(), "nodeId".into())),
+            ],
+            Some("nodeId"),
+        ),
+    });
+    let plan = Program {
+        name: "pick".into(),
+        params: vec!["flag".into(), "q".into()],
+        body: region(
+            vec![step(
+                1,
+                "picked",
+                Op::Call(pick, vec!["flag".into(), "q".into()]),
+            )],
+            Some("picked"),
+        ),
+    };
+    let bytes = |b: u8| Value::Bytes(vec![b; 32]);
+    let query = Value::Record(BTreeMap::from([
+        ("edgeType".to_owned(), bytes(1)),
+        ("nodeId".to_owned(), bytes(2)),
+        ("warpId".to_owned(), bytes(3)),
+    ]));
+    let invocation = Invocation {
+        args: BTreeMap::from([
+            ("flag".to_owned(), Value::Bool(flag)),
+            ("q".to_owned(), query),
+        ]),
+        basis: BasisId(0),
+    };
+    let versions = ambyte_oracle::profile::Profile::Effects
+        .versions()
+        .into_iter()
+        .map(|(key, version)| (key.to_owned(), version.to_owned()))
+        .collect();
+    // Only the oracle's run-time charge is compared, so the context carries no static bound of its own:
+    // the oracle's static bound has the same join as the compiler had before this fix and refuses
+    // `selected.nodeId` (ambyte-lang/ambyte#490).
+    let ctx = AdmittedContext::with_bound_unchecked(
+        BTreeSet::new(),
+        versions,
+        ambyte_oracle::tariff::Tariff::ambyte_v3(),
+        u64::MAX,
+    );
+    let basis = MemoryBasis::new(BasisId(0), BTreeMap::new());
+    let mut runs = Standard::eight().into_iter().map(|(_, mut schedule)| {
+        ambyte_oracle::evaluate(
+            &plan,
+            &invocation,
+            &ctx,
+            &basis,
+            &MemoryIntrinsics,
+            &mut schedule,
+        )
+    });
+    let first = runs.next().expect("a schedule");
+    assert!(runs.all(|run| run == first), "schedules disagree");
+    // The record arm returns `q.nodeId`; the other arm ends the run with `Stop`.
+    match first.outcome() {
+        Outcome::Value(value) => assert!(flag && *value == bytes(2), "{value:?}"),
+        Outcome::Failures(failures) => assert!(!flag && failures.len() == 1, "{failures:?}"),
+        Outcome::Violation(violation) => panic!("{violation:?}"),
+    }
+    first.charge()
+}
+
 /// A terminal `fail` arm never returns a value, so joining it with a bounded record keeps the record's
 /// shape and the projection `.nodeId` stays bounded (ambyte-lang/ambyte#472). Before, the join
 /// flattened the record to a leaf and lowering refused `.nodeId` as unsized.
 ///
-/// The bound covers both arms. Against the variant with `q` on both sides, the failing variant adds:
-/// - the costlier arm, `fail Stop`, one event 5 + 0 = 5 instead of the local `q` (0);
-/// - the attempt's guard on the call's outcome, 5 + 1 = 6 (`fx.SourceMissing` has no payload).
+/// The bound must cover the reference oracle's charge on both arms. What `pick` adds to the bound is
+/// the bound with it less the bound of `link` alone; that increment is at least the oracle's charge for
+/// `pick` with `flag` true (the record arm, then the projection) and with `flag` false (`fail Stop`).
 ///
-/// 5 + 6 = 11. The success path is the all-record variant's path, so the bound covers it too.
+/// The oracle's charges, by Table 2 of the decision:
+/// - `flag` true: the call 5 + 0 = 5, the selection 5 + 1 = 6, the arm `q` a local (0), and `.nodeId`
+///   touching the record and the field, 5 + 96 + 32 = 133: 144.
+/// - `flag` false: the call 5, the selection 6, and `fail Stop`, 5 + 0 = 5: 16.
 #[test]
 fn a_terminal_failure_arm_keeps_the_record_shape() {
-    let (records, keys) = profile(&with_projected_branch("q"));
+    let (base, keys) = profile(&lower(|source| source));
     assert_eq!(keys, echo_link_declaration());
     let (failing, keys) = profile(&with_projected_branch("fail Stop"));
     assert_eq!(keys, echo_link_declaration());
-    assert!(failing >= records, "{failing} < {records}");
-    assert_eq!(failing - records, 11);
+    let added = failing - base;
+    for flag in [true, false] {
+        let charge = oracle_pick_charge(flag);
+        assert_eq!(charge, if flag { 144 } else { 16 });
+        assert!(
+            added >= charge,
+            "flag {flag}: bound adds {added}, oracle charges {charge}"
+        );
+    }
 }
