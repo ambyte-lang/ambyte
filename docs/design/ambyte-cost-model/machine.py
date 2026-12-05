@@ -341,6 +341,11 @@ class Machine:
         self.charge(1)
         return self._byte_range(s, a, b)
 
+    def range(self, s: object, a: object, b: object) -> object:
+        """Option of a sub-span at bit offsets a..b; `none` unless both are whole bytes (#471)."""
+        self.charge(1)
+        return self._range(s, a, b)
+
     def take(self, s: object, start: object, width: int) -> object:
         """Option of `Span<max=width>` of bytes start..start+width-1."""
         self.charge(1)
@@ -489,6 +494,11 @@ class Machine:
 
     def _byte_range(self, s: object, a: object, b: object) -> object:
         raise NotImplementedError
+
+    def _range(self, s: object, a: object, b: object) -> object:
+        if isinstance(a, int) and isinstance(b, int) and (a % 8 or b % 8):
+            return NONE
+        return self._byte_range(s, a // 8 if isinstance(a, int) else a, b // 8 if isinstance(b, int) else b)
 
     def _vget(self, v: object, i: object) -> object:
         raise NotImplementedError
