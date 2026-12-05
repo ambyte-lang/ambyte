@@ -17,7 +17,7 @@ artifacts. Selecting the new schema alone is not executable support: lowerers,
 independent verifiers and runtimes must validate and execute source functions
 under their own declared capability, type, depth and budget contracts.
 
-Both files retain the deterministic transport, root mappings, explicit Edict
+Both files retain the deterministic transport, root mappings, explicit Ambyte
 resource closure and Apache-2.0 licensing of the prior publication. No consumer
 is switched by source-coordinate discovery or by copying a new file over its
 pinned provider package.

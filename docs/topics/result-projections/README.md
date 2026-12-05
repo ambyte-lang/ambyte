@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This shelf describes Edict's compiler-owned representation of an application
+This shelf describes Ambyte's compiler-owned representation of an application
 operation result. A result projection preserves how the authored result is
 assembled from declared application input and capability-step results without
 executing the operation or introducing host-authored application semantics.
@@ -195,7 +195,7 @@ than receiving a projection reconstructed by the host. [RESULT-PROJ-REQ-001]
 [RESULT-PROJ-REQ-003] [RESULT-PROJ-REQ-005]
 
 ```text
-Edict source + lawpack closure
+Ambyte source + lawpack closure
     -> Core result
     -> matching Target IR result
     -> bounded canonical projection
@@ -215,7 +215,7 @@ Echo #698 owns generic runtime evaluation, durable result binding, recovery,
 package inclusion, and exposure of the projected value. Until that producer
 change lands, the previous six-input Echo provider package is incompatible with
 the new seven-input application-build closure. Hello Echo #18 owns the external
-application proof. Neither runtime responsibility is implemented in this Edict
+application proof. Neither runtime responsibility is implemented in this Ambyte
 contract.
 
 ## Deferred

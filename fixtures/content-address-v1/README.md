@@ -6,7 +6,7 @@ byte. The source fixture
 computes one output per node or edge vector. A provider that runs the compiled
 fixture on the inputs below must return exactly these identities.
 
-Amblicit does not evaluate identity intrinsics. Its tests check that Echo's
+Ambyte does not evaluate identity intrinsics. Its tests check that Echo's
 catalog is admitted and that each output reaches its intrinsic with exactly the
 inputs listed here (`crates/amblicit-provider-schema/tests/content_address_v1_vectors.rs`).
 Echo checks the vectors against an independent preimage of its identity law.

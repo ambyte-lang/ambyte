@@ -237,9 +237,9 @@ into the application's operation configuration (the `targetConfiguration` the
 lawpack pins by digest) and its kind, `uint` or `helper`. Echo's catalog at
 echo `44098b15` declares `maxEdgeScans` at `graphReads.maxEdgeScans` (`uint`)
 and `selector` at `graphReads.closureSelector` (`helper`). That commit is on
-Echo's unmerged draft PR #1029, not on Echo's main; Amblicit vendors the
+Echo's unmerged draft PR #1029, not on Echo's main; Ambyte vendors the
 catalog from it in `fixtures/echo-target-intrinsics-v3/` and must re-vendor it
-when #1029 merges. Amblicit reads the configuration only
+when #1029 merges. Ambyte reads the configuration only
 at the declared paths, and only for parameters a selected template uses. An
 undeclared parameter, a missing value, or a value of the wrong kind refuses
 the catalog with `InvalidParameter` (`TargetIntrinsicInvalidParameter` in the

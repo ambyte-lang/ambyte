@@ -3,7 +3,7 @@
 ## Scope
 
 This design record freezes canonical Target IR artifact bytes and digests for
-the current `TargetIrArtifact` envelope emitted by Edict's Echo and git-warp
+the current `TargetIrArtifact` envelope emitted by Ambyte's Echo and git-warp
 target-lowering slices.
 
 In scope:
@@ -32,7 +32,7 @@ This slice does not implement or claim:
 
 ## Canonical Value Shape
 
-The digest domain is the Edict Target IR artifact envelope:
+The digest domain is the Ambyte Target IR artifact envelope:
 
 ```text
 edict.target-ir.artifact/v1

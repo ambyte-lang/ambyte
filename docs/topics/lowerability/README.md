@@ -41,7 +41,7 @@ The canonical artifact shape for `edict.lowering-requirements/v1` is named in
   classes, guards, atomicity, postcondition support, obstruction coordinates,
   footprint obligations, cost obligations, or optic contract facts are missing.
   [LOWER-REQ-004]
-- Edict v1 rejects ambiguous native support, undigested adapter references,
+- Ambyte v1 rejects ambiguous native support, undigested adapter references,
   adapter chains, and ambiguous adapter choices. General composite / chained
   adapter legalization belongs to the
   [v2 design track](../v2-design/README.md). [LOWER-REQ-005]

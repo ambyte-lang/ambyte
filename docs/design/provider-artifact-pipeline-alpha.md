@@ -5,7 +5,7 @@ and #148 under goalpost #138.
 
 ## Scope
 
-This design records the intended first Edict provider boundary: a provider
+This design records the intended first Ambyte provider boundary: a provider
 package is an assembled set of generated artifacts plus provider-owned
 executable components. The current slices validate a typed manifest envelope,
 invoke explicitly selected in-tree lowerers through a compatibility adapter,
@@ -54,7 +54,7 @@ The pure invocation-validation slice adds:
 Out of scope:
 
 - Echo-specific lawpack semantics;
-- Wesley execution or lawpack generation inside Edict;
+- Wesley execution or lawpack generation inside Ambyte;
 - WIT component loading;
 - manifest-backed provider/lowerer resolution;
 - external provider component dispatch;
@@ -72,7 +72,7 @@ The lowerer and verifier are provider-owned components. They are not generated
 metadata claims, and they must be identified as components in the provider
 manifest.
 
-Edict validates:
+Ambyte validates:
 
 - manifest ABI version;
 - provider identity digest lock;
@@ -82,7 +82,7 @@ Edict validates:
 - component provenance for component roles;
 - unique artifact role slots.
 
-At the invocation boundary, Edict also validates:
+At the invocation boundary, Ambyte also validates:
 
 - semantic protocol version `1.0.0`;
 - complete host-authored input bindings;
@@ -92,7 +92,7 @@ At the invocation boundary, Edict also validates:
 - checked response limits on success and refusal; and
 - limit-independent complete results.
 
-Edict does not validate:
+Ambyte does not validate:
 
 - Echo graph semantics;
 - git-warp reducer semantics;
@@ -103,7 +103,7 @@ Edict does not validate:
 - runtime admission or execution.
 
 Runtime-specific correctness remains provider-owned and must eventually be
-expressed as verifier evidence that Edict can bind without interpreting.
+expressed as verifier evidence that Ambyte can bind without interpreting.
 
 ## Provider Flow
 
@@ -113,7 +113,7 @@ runtime-owned semantic source
   -> generated lawpack/profile/facts/provider artifacts
                                                     \
 provider-owned lowerer/verifier components --------> provider package
-  -> Edict compiler consumption
+  -> Ambyte compiler consumption
 ```
 
 For Echo, the intended downstream shape is:
@@ -126,8 +126,8 @@ Echo semantic source
 edict-echo lowerer and verifier components --------> Echo provider package
 ```
 
-In the intended external-provider flow, Edict sees only the resulting package
-artifacts and their digest-locked provenance. Edict does not understand Wesley
+In the intended external-provider flow, Ambyte sees only the resulting package
+artifacts and their digest-locked provenance. Ambyte does not understand Wesley
 internals and does not hardcode Echo law.
 
 ## Manifest Shape
@@ -154,7 +154,7 @@ ProviderArtifactRef {
 ```
 
 `role` is a unique package role slot. It can distinguish multiple lawpack or
-target-profile artifacts without forcing Edict to understand their runtime
+target-profile artifacts without forcing Ambyte to understand their runtime
 meaning.
 
 `artifact_kind` is a generic routing category:
@@ -197,7 +197,7 @@ The first fixture is
 `fixtures/providers/echo-generated/provider-manifest.json`. It is deliberately
 not an Echo semantics fixture. It is a provider-envelope fixture using
 Echo-shaped coordinates to prove that lawpack, target-profile, authority-facts,
-lowerer, and verifier roles can be represented without making Edict interpret
+lowerer, and verifier roles can be represented without making Ambyte interpret
 Echo.
 
 ## Built-in Lowerer Compatibility
@@ -320,4 +320,4 @@ domain-to-schema provenance and executable registry evidence rather than an
 ambient or runtime-hard-coded schema source.
 
 Issue #142 creates the downstream Echo-owned provider implementation issues once
-the Edict provider ABI is concrete enough to scope them accurately.
+the Ambyte provider ABI is concrete enough to scope them accurately.

@@ -93,7 +93,7 @@ A contract bundle binds:
 The bundle binds only the **compile explanation** artifact, which is
 participant-neutral. The **admission explanation** artifact is policy-epoch
 specific, references the bundle and a receipt, and lives outside the bundle (see
-[GUIDE - Edict Assurance and Transparency](./GUIDE_edict-assurance-transparency.md)).
+[GUIDE - Ambyte Assurance and Transparency](./GUIDE_edict-assurance-transparency.md)).
 
 It does not include admission requests, admission receipts, admission
 explanations, participant policy, participant descriptors, participant catalog
@@ -223,7 +223,7 @@ coordinate invariant.
 
 ## Canonical CBOR
 
-`edict.canonical-cbor/v1` is the authoritative byte encoding for Edict and
+`edict.canonical-cbor/v1` is the authoritative byte encoding for Ambyte and
 Continuum bundle digests.
 
 The v1 profile pins:
@@ -232,7 +232,7 @@ The v1 profile pins:
 - shortest preferred integer encodings only;
 - duplicate map keys rejected;
 - indefinite strings, arrays, and maps rejected;
-- NaN and floating-point values rejected by Edict Core v1;
+- NaN and floating-point values rejected by Ambyte Core v1;
 - unknown CBOR tags rejected;
 - map keys sorted by deterministic encoded-byte lexical order;
 - no length-first map ordering variant;
@@ -247,7 +247,7 @@ have distinct preimages.
 
 ## Hash Framing
 
-All Edict and Continuum artifact hashes use SHA-256 over a canonical tuple:
+All Ambyte and Continuum artifact hashes use SHA-256 over a canonical tuple:
 
 ```text
 SHA-256(canonical-cbor([
@@ -269,11 +269,11 @@ Rules:
 
 ## Signatures And Attestations
 
-Edict does not define a bespoke signature envelope.
+Ambyte does not define a bespoke signature envelope.
 
 V1 roles:
 
-- in-toto Statement plus typed Edict predicate describes compiler, lowerer,
+- in-toto Statement plus typed Ambyte predicate describes compiler, lowerer,
   verifier, HOLMES, Moriarty, and admission attestations;
 - DSSE authenticates those attestation envelopes;
 - COSE_Sign1 may be used later for a directly signed CBOR distribution envelope,

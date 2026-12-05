@@ -1,5 +1,5 @@
 ---
-title: "GUIDE - Edict Assurance and Transparency"
+title: "GUIDE - Ambyte Assurance and Transparency"
 legend: "GUIDE|TRANSMUTE|PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -13,15 +13,15 @@ updated: "2026-06-18"
 
 <!-- markdownlint-disable MD025 -->
 
-# GUIDE - Edict Assurance and Transparency
+# GUIDE - Ambyte Assurance and Transparency
 
 <!-- markdownlint-enable MD025 -->
 
 ## Purpose
 
-This guide describes platform assurance artifacts around Edict and Continuum:
+This guide describes platform assurance artifacts around Ambyte and Continuum:
 HOLMES, Watson, Moriarty, transparency logs, profile diff, and bundle nutrition
-labels. These are platform milestones, not prerequisites for the Edict Language
+labels. These are platform milestones, not prerequisites for the Ambyte Language
 v1 parser.
 
 ## Explanation Artifacts
@@ -64,11 +64,11 @@ decision / obstruction taxonomy
 
 The admission explanation references the bundle and a receipt; it lives outside
 the bundle and is never hashed into it. Both artifacts are Watson and Moriarty
-input. Neither is part of Edict Core.
+input. Neither is part of Ambyte Core.
 
 ## Moriarty Hash-Impact Matrix
 
-Moriarty outcomes must be vectors because Edict intentionally has multiple
+Moriarty outcomes must be vectors because Ambyte intentionally has multiple
 hashes. For each mutation, Moriarty records:
 
 ```text
@@ -130,7 +130,7 @@ The relapse fixture corpus should include:
 - verifier compatibility;
 - admission impact.
 
-Profile diff is a platform tool and fixture source. It is not part of the Edict
+Profile diff is a platform tool and fixture source. It is not part of the Ambyte
 Language parser.
 
 ## Transparency
