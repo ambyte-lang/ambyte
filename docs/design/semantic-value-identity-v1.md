@@ -97,8 +97,9 @@ whole candidate against a content basis.
 Work. Each `ensure` of a compiler-digested value is charged `1 + link count`
 units when it is made, including a repeated identical ensure; an
 `ensure_stored` of imported content is charged one unit, since its links are
-unknown until it decodes. Normalization charges one unit per request (its
-decode) and one unit per edge closure checks, each before the step it covers. The charge never shrinks
+unknown until it decodes. Normalization charges one unit per request for its
+decode, and closure charges one unit per edge it checks, for every request
+kind. Each charge precedes the step it covers. The charge never shrinks
 when ensures coalesce (ruling R4). A request that would exceed the declared
 work limit refuses with `WorkExhausted` before it is recorded.
 
@@ -113,7 +114,10 @@ Normalization, in this order, on the whole candidate:
    in digest order and links in their authored order: a link to content in
    neither is `Unavailable`; content of the wrong type is `WrongType`;
    re-entering an active node is `Cycle`. A new parent may link a new child
-   in the same candidate, in either request order.
+   in the same candidate, in either request order. A basis node reached by
+   closure is verified and its own links are closed too: the basis is not
+   trusted to be closed. A basis node that does not verify refuses here as
+   `Malformed` naming that node, since closure cannot continue through it.
 4. **Digest verification** of every obligation (`Malformed(DigestMismatch)`).
 
 Closure precedes digest verification so that a cyclic claimed graph is named
@@ -122,10 +126,11 @@ in practice cycles and conflicting definitions only arise from content that
 arrives with a claimed digest (`ensure_stored`), never from values the
 compiler digests itself (`ensure`).
 
-Bounds: at most 64 requests, 64 obligations, 16 links per value (Echo's
+Bounds: at most 64 requests (so at most 64 obligations), 16 links per value (Echo's
 outgoing-edge ceiling) and 1,048,576 stored bytes per value (Echo's atom
 ceiling). Exceeding one refuses with `BoundExceeded` before the work it
-bounds.
+bounds. A compiler value that cannot be canonically encoded refuses with
+`Unencodable`, also before any charge; a refused request is not recorded.
 
 The normalized result keeps:
 
@@ -171,6 +176,21 @@ whole-candidate properties reported with a stable subject (the least digest);
 closure before digest verification names a cyclic claimed graph as a cycle.
 Rejected: verify first (a cycle among claimed digests would be reported only
 as a mismatch, hiding the structural fault).
+
+**V5. Basis content is verified, not trusted** (codex re-review queued).
+Closure re-digests and walks every basis node it reaches. Rationale: the
+basis is whatever content the reader could see, and a reader has no proof it
+was admitted closed. Rejected: treating basis nodes as closed leaves (accepts
+a basis child whose own links dangle).
+
+**V6. Target warp identity is excluded, not vectored** (codex re-review
+queued). Issue #291 asks the vectors to distinguish target warp identity.
+Since V2 makes target identity a non-input, the evidence is that two targets
+emit identical digests and bytes, and `TargetContentRef` is a separate type.
+No vector compares a semantic digest with an Echo `ContentAddressV1`: that ID
+is computed by Echo's intrinsic over a different preimage, and equality of
+the two would be a coincidence, not a property. Rejected: a cross-vector that
+proves only that two hash preimages differ.
 
 **V4. Work schedule** (codex re-review queued). `1 + links` per compiler
 ensure (one for imported content), then one unit per request plus one per

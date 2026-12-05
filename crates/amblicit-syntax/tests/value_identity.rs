@@ -345,8 +345,9 @@ fn stored_content_must_decode_and_match_its_claimed_digest() {
 
 #[test]
 fn a_mutable_name_in_a_payload_stays_inert() {
-    // The payload names a mutable place that exists nowhere. Identity,
-    // closure and emission never read it.
+    // Structural evidence: the payload names a mutable place that exists
+    // nowhere, and normalization against an empty basis still succeeds.
+    // The module has no operation that reads a mutable name.
     let named = SemanticValue::new(
         "doc.Pointer",
         V::Array(vec![
@@ -373,6 +374,8 @@ fn work_is_refused_before_it_is_spent() {
     let failure = candidate.ensure("b", &leaf()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
     assert_eq!(failure.work_spent, 3);
+    assert_eq!(candidate.request_count(), 2);
+    assert_eq!(candidate.work_spent(), 3);
     // Normalization needs more work than remains.
     let failure = candidate.normalize(&ContentBasis::new()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
@@ -386,4 +389,99 @@ fn an_unsupported_target_refuses_the_capability() {
     let echo_today = TargetCapabilities::new(["echo.dpo@1"]);
     let refusal = lower_ensures(&normalized, &echo_today).unwrap_err();
     assert_eq!(refusal.capability, VALUE_IDENTITY_CAPABILITY);
+}
+
+#[test]
+fn closure_walks_into_the_basis() {
+    // A basis node whose own child is missing does not satisfy closure.
+    let grandchild = leaf().digest().unwrap();
+    let child = node_over("rope.Leaf", grandchild);
+    let parent = SemanticValue::new(
+        "rope.Root",
+        V::Null,
+        vec![TypedLink::new("rope.Node", child.digest().unwrap()).unwrap()],
+    )
+    .unwrap();
+    let mut basis = ContentBasis::new();
+    basis.insert(child.digest().unwrap(), child.stored_bytes().unwrap());
+    let mut candidate = EnsureCandidate::new(100);
+    candidate.ensure("r", &parent).unwrap();
+    let failure = candidate.normalize(&basis).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::Unavailable);
+    assert_eq!(failure.subject, Some(grandchild));
+}
+
+#[test]
+fn a_basis_node_that_does_not_verify_is_malformed() {
+    let child = leaf();
+    let mut basis = ContentBasis::new();
+    basis.insert(claimed(4), child.stored_bytes().unwrap());
+    let mut candidate = EnsureCandidate::new(100);
+    candidate
+        .ensure("p", &node_over("rope.Leaf", claimed(4)))
+        .unwrap();
+    let failure = candidate.normalize(&basis).unwrap_err();
+    assert_eq!(
+        failure.kind,
+        CandidateFailureKind::Malformed(MalformedReason::DigestMismatch)
+    );
+    assert_eq!(failure.subject, Some(claimed(4)));
+}
+
+#[test]
+fn decode_precedes_integrity() {
+    let one = SemanticValue::new("t", V::Integer(1), Vec::new()).unwrap();
+    let two = SemanticValue::new("t", V::Integer(2), Vec::new()).unwrap();
+    let mut candidate = EnsureCandidate::new(100);
+    candidate
+        .ensure_stored("x", claimed(5), one.stored_bytes().unwrap())
+        .unwrap();
+    candidate
+        .ensure_stored("y", claimed(5), two.stored_bytes().unwrap())
+        .unwrap();
+    candidate
+        .ensure_stored("z", claimed(9), vec![0x01])
+        .unwrap();
+    let failure = candidate.normalize(&ContentBasis::new()).unwrap_err();
+    assert_eq!(
+        failure.kind,
+        CandidateFailureKind::Malformed(MalformedReason::Decode)
+    );
+    assert_eq!(failure.subject, Some(claimed(9)));
+}
+
+#[test]
+fn integrity_precedes_closure_and_closure_precedes_digest_verification() {
+    let one = SemanticValue::new("t", V::Integer(1), Vec::new()).unwrap();
+    let two = SemanticValue::new("t", V::Integer(2), Vec::new()).unwrap();
+    let missing = node_over("rope.Leaf", claimed(6));
+    let mut conflicted = EnsureCandidate::new(100);
+    conflicted.ensure("m", &missing).unwrap();
+    conflicted
+        .ensure_stored("x", claimed(5), one.stored_bytes().unwrap())
+        .unwrap();
+    conflicted
+        .ensure_stored("y", claimed(5), two.stored_bytes().unwrap())
+        .unwrap();
+    let failure = conflicted.normalize(&ContentBasis::new()).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::ConflictingDefinition);
+
+    // A digest mismatch and a missing child: closure is reported first.
+    let mut both = EnsureCandidate::new(100);
+    both.ensure("m", &missing).unwrap();
+    both.ensure_stored("x", claimed(5), one.stored_bytes().unwrap())
+        .unwrap();
+    let failure = both.normalize(&ContentBasis::new()).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::Unavailable);
+}
+
+#[test]
+fn an_unencodable_value_refuses_before_any_work() {
+    // Canonical CBOR has no integer beyond 64 bits.
+    let big = SemanticValue::new("t", V::Integer(i128::MAX), Vec::new()).unwrap();
+    let mut candidate = EnsureCandidate::new(100);
+    let failure = candidate.ensure("b", &big).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::Unencodable);
+    assert_eq!(failure.work_spent, 0);
+    assert_eq!(candidate.request_count(), 0);
 }

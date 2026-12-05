@@ -365,8 +365,10 @@ pub fn resolve(basis: &ContentBasis, link: &TypedLink) -> Result<SemanticValue, 
 pub enum CandidateFailureKind {
     /// The declared work limit would be exceeded.
     WorkExhausted,
-    /// A request, obligation or value bound would be exceeded.
+    /// A request or value bound would be exceeded.
     BoundExceeded,
+    /// The value cannot be canonically encoded.
+    Unencodable,
     /// A stored form is malformed.
     Malformed(MalformedReason),
     /// Two different stored forms claim one digest.
@@ -438,6 +440,12 @@ impl EnsureCandidate {
         }
     }
 
+    /// Requests recorded so far; a refused request is not recorded.
+    #[must_use]
+    pub fn request_count(&self) -> usize {
+        self.requests.len()
+    }
+
     /// Work charged so far.
     #[must_use]
     pub const fn work_spent(&self) -> u64 {
@@ -485,12 +493,18 @@ impl EnsureCandidate {
         value: &SemanticValue,
     ) -> Result<SemanticDigest, CandidateFailure> {
         self.admit_request()?;
+        let stored = value.stored_bytes().map_err(|error| {
+            let kind = if error == ValueError::TooLarge {
+                CandidateFailureKind::BoundExceeded
+            } else {
+                CandidateFailureKind::Unencodable
+            };
+            self.fail(kind, None)
+        })?;
+        let digest = value
+            .digest()
+            .map_err(|_| self.fail(CandidateFailureKind::Unencodable, None))?;
         self.charge(1 + units(value.links.len()))?;
-        let encoded = value
-            .stored_bytes()
-            .and_then(|stored| Ok((value.digest()?, stored)));
-        let (digest, stored) =
-            encoded.map_err(|_| self.fail(CandidateFailureKind::BoundExceeded, None))?;
         self.requests.push(Request {
             path: path.to_owned(),
             digest,
@@ -500,7 +514,7 @@ impl EnsureCandidate {
     }
 
     /// Ensure imported content that arrives with a claimed digest. Charges one
-    /// unit now; decoding charges its link count during normalization.
+    /// unit now; its links are charged per edge when closure checks them.
     ///
     /// # Errors
     ///
@@ -534,8 +548,8 @@ impl EnsureCandidate {
         mut self,
         basis: &ContentBasis,
     ) -> Result<NormalizedEnsures, CandidateFailure> {
-        // 1. Decode, in request order. Values the compiler digested itself
-        // were already charged their links at request time.
+        // 1. Decode, in request order, one unit per request. Closure charges
+        // one more unit per edge it checks, for every request kind.
         let requests = std::mem::take(&mut self.requests);
         let mut decoded = Vec::with_capacity(requests.len());
         for request in &requests {
@@ -603,8 +617,9 @@ impl EnsureCandidate {
         })
     }
 
-    /// Depth-first closure from one candidate node. Basis nodes are verified
-    /// leaves of the walk: their own links were closed when they were admitted.
+    /// Depth-first closure over obligations and basis. A basis node reached
+    /// by closure is verified (re-digested) and its links are closed too; a
+    /// basis node that does not verify refuses as `Malformed`, naming it.
     fn close(
         &mut self,
         node: SemanticDigest,
@@ -619,27 +634,12 @@ impl EnsureCandidate {
         if active.contains(&node) {
             return Err(self.fail(CandidateFailureKind::Cycle, Some(node)));
         }
-        let Some((_, value)) = obligations.get(&node) else {
-            return Ok(());
-        };
+        let value = self.lookup(node, obligations, basis)?;
         active.push(node);
         for link in &value.links {
             self.charge(1)?;
-            let found = if let Some((_, child)) = obligations.get(&link.target) {
-                child.type_name.clone()
-            } else if let Some(stored) = basis.get(link.target) {
-                match verify(link.target, stored) {
-                    Ok(child) => child.type_name,
-                    Err(reason) => {
-                        return Err(
-                            self.fail(CandidateFailureKind::Malformed(reason), Some(link.target))
-                        );
-                    }
-                }
-            } else {
-                return Err(self.fail(CandidateFailureKind::Unavailable, Some(link.target)));
-            };
-            if found != link.expected_type {
+            let child = self.lookup(link.target, obligations, basis)?;
+            if child.type_name != link.expected_type {
                 return Err(self.fail(CandidateFailureKind::WrongType, Some(link.target)));
             }
             self.close(link.target, obligations, basis, active, done)?;
@@ -647,6 +647,22 @@ impl EnsureCandidate {
         active.pop();
         done.insert(node);
         Ok(())
+    }
+
+    fn lookup(
+        &self,
+        node: SemanticDigest,
+        obligations: &BTreeMap<SemanticDigest, (&[u8], &SemanticValue)>,
+        basis: &ContentBasis,
+    ) -> Result<SemanticValue, CandidateFailure> {
+        if let Some((_, value)) = obligations.get(&node) {
+            return Ok((*value).clone());
+        }
+        let stored = basis
+            .get(node)
+            .ok_or_else(|| self.fail(CandidateFailureKind::Unavailable, Some(node)))?;
+        verify(node, stored)
+            .map_err(|reason| self.fail(CandidateFailureKind::Malformed(reason), Some(node)))
     }
 }
 
