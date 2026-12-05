@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the oracle's package translator refuses a map with keys out of
+  canonical order, a lowering configuration other than
+  `echo.operation-lowering-configuration/v1`, a read step whose
+  `obstructionFailures` is not the array of its four obstruction arms, and an
+  artifact binding that takes a generated parameter or predicate name
+  (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
 - Fixed: the effect bound keeps the successful arm's shape across a
   terminal `fail` arm, so `(if flag then q else fail Stop).nodeId` in a
   templated-effect intent lowers with a bound instead of being refused as
