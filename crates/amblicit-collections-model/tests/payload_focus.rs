@@ -81,9 +81,31 @@ fn replace_names_the_same_observation_as_get() {
     )
     .unwrap();
 
-    for fact in focus.observations() {
-        assert!(candidate.support().contains_key(&fact));
-    }
+    let facts: Vec<Support> = candidate.support().keys().cloned().collect();
+    assert_eq!(facts, focus.observations());
+}
+
+#[test]
+fn a_nested_replace_records_exactly_the_named_observations() {
+    let owner = Place::root(0, 1);
+    let place = owner.child(0, 2).unwrap();
+    let world = World::new(
+        4,
+        [(owner.clone(), Payload(1)), (place.clone(), Payload(5))],
+    )
+    .unwrap();
+    let focus = PayloadFocus::new(place.clone());
+
+    let candidate = prepare(
+        &world.snapshot(),
+        &[focus.replace(Payload(7))],
+        Limits::default(),
+    )
+    .unwrap();
+
+    let facts: Vec<Support> = candidate.support().keys().cloned().collect();
+    assert_eq!(facts, vec![Support::Slot(place), Support::Owner(owner)]);
+    assert_eq!(facts, focus.observations());
 }
 
 #[test]

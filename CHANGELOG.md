@@ -9,7 +9,7 @@ versions still track specification maturity rather than a released product.
 ## [Unreleased]
 
 - Added: `PayloadFocus`, an inert payload focus description in the
-  collections reference model. Its get/replace laws name the focused slot
+  collections reference model. Its get/replace laws name the focused slot (and a nested place's owner)
   observation, a same-value replace stays a write, and the flat `ReplaceRange`
   read is documented and tested as one description `get` with unchanged Core
   and Target IR bytes. No compiler or provider capability changes (#292).
