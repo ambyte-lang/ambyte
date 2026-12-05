@@ -13,6 +13,7 @@ Provenance:
 | Echo generator identity | `echo-wesley-gen.provider-artifact-generator@1` |
 | Ambyte domain-framed identity | `sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04` |
 | Raw file SHA-256 | `1b105d1b1f6cdf5fecdef98b7adeb238525047d43581fe9fd8c44fd213e1788e` |
+| Byte-identical at | Echo `dd8e2af13eca9d9d5085a2c65540805287cff3a7`, `schemas/edict-provider/package/v1/generated/primary/target-profile.echo-dpo.cbor` |
 
 The fixture is metadata authority only. Ambyte does not interpret Echo runtime
 semantics and does not invoke a provider component on the external-action build

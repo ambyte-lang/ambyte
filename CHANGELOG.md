@@ -8,6 +8,14 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: `fixtures/providers/echo-package/v1/`, Echo's provider package copied
+  unchanged from Echo `dd8e2af1` (the merge of flyingrobots/echo#1052), with
+  its provenance, component digests and manifest bindings. The public build of
+  the retained `node-atom-read` program runs through its lowerer and verifier
+  and publishes a package whose `semantic_bound` equals the Target IR's
+  `semanticBound` (1,048,584 units). The Jim state-read consumer witness now
+  fetches Echo at the same commit; the Echo target-profile fixture is
+  byte-identical there (#385).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
