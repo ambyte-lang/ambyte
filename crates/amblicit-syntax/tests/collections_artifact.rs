@@ -8,6 +8,7 @@
 use amblicit_syntax::canonical::{
     decode_canonical_cbor, encode_canonical_cbor, CanonicalErrorKind, CanonicalValue,
 };
+use amblicit_syntax::collections_artifact::Outcome;
 use amblicit_syntax::collections_artifact::{
     ArtifactBody, Basis, Candidate, Collection, CollectionsArtifact, CollectionsArtifactErrorKind,
     CollectionsFeature, Description, FailureCode, Limits, Operation, OutcomeStatus, OwnerComponent,
@@ -15,10 +16,11 @@ use amblicit_syntax::collections_artifact::{
     SupportFact, SupportKind, SupportSubject, TypedValue, COLLECTIONS_ARTIFACT_API_VERSION,
     COLLECTIONS_SEMANTICS_ID,
 };
-use amblicit_syntax::collections_artifact::Outcome;
 use sha2::{Digest, Sha256};
 
 const MAX: usize = 1 << 16;
+
+type Mutation = Box<dyn Fn(&mut CanonicalValue)>;
 
 // ---------- independent hand-built canonical values ----------
 
@@ -69,13 +71,19 @@ fn lines_v() -> CanonicalValue {
         ("root", root_v()),
         (
             "owner",
-            arr(vec![map(vec![("field", t("docs")), ("key", typed_v("key", u(1)))])]),
+            arr(vec![map(vec![
+                ("field", t("docs")),
+                ("key", typed_v("key", u(1))),
+            ])]),
         ),
         ("field", t("lines")),
     ])
 }
 fn place_v(collection: CanonicalValue, key: u64) -> CanonicalValue {
-    map(vec![("collection", collection), ("key", typed_v("key", u(key)))])
+    map(vec![
+        ("collection", collection),
+        ("key", typed_v("key", u(key))),
+    ])
 }
 fn basis_v() -> CanonicalValue {
     map(vec![
@@ -85,7 +93,10 @@ fn basis_v() -> CanonicalValue {
     ])
 }
 fn op_v() -> CanonicalValue {
-    map(vec![("sourceCore", rref_v("core", 0x03)), ("intent", t("edit"))])
+    map(vec![
+        ("sourceCore", rref_v("core", 0x03)),
+        ("intent", t("edit")),
+    ])
 }
 fn limits_v() -> CanonicalValue {
     map(vec![
@@ -111,7 +122,10 @@ fn envelope_v(features: &[&str], kind: &str, body: CanonicalValue) -> CanonicalV
         ("apiVersion", t("ambyte.collections.artifact/v1")),
         (
             "semantics",
-            map(vec![("id", t("ambyte.collections/v1")), ("digest", digest_v(0x5a))]),
+            map(vec![
+                ("id", t("ambyte.collections/v1")),
+                ("digest", digest_v(0x5a)),
+            ]),
         ),
         ("features", arr(features.iter().map(|f| t(f)).collect())),
         ("kind", t(kind)),
@@ -124,7 +138,10 @@ fn description_v() -> CanonicalValue {
         &[],
         "description",
         map(vec![
-            ("focus", map(vec![("kind", t("slot")), ("place", place_v(lines_v(), 3))])),
+            (
+                "focus",
+                map(vec![("kind", t("slot")), ("place", place_v(lines_v(), 3))]),
+            ),
             ("permits", arr(vec![t("add"), t("get")])),
             ("limits", limits_v()),
         ]),
@@ -133,7 +150,10 @@ fn description_v() -> CanonicalValue {
 
 fn description_body_v() -> CanonicalValue {
     map(vec![
-        ("focus", map(vec![("kind", t("slot")), ("place", place_v(lines_v(), 3))])),
+        (
+            "focus",
+            map(vec![("kind", t("slot")), ("place", place_v(lines_v(), 3))]),
+        ),
         ("permits", arr(vec![t("add"), t("get")])),
         ("limits", limits_v()),
     ])
@@ -438,16 +458,31 @@ fn present_unavailable_and_admitted_statuses_round_trip() {
         _ => unreachable!(),
     };
     reading.status = ReadingStatus::Present(typed("line", t("hi")));
-    let present = artifact(vec![CollectionsFeature::Slot], ArtifactBody::Reading(reading.clone()));
+    let present = artifact(
+        vec![CollectionsFeature::Slot],
+        ArtifactBody::Reading(reading.clone()),
+    );
     let bytes = present.encode().expect("present encodes");
-    assert_eq!(CollectionsArtifact::decode(&bytes, MAX).expect("decodes"), present);
+    assert_eq!(
+        CollectionsArtifact::decode(&bytes, MAX).expect("decodes"),
+        present
+    );
 
     // Owner missing is reported as unavailable naming the owner place, never as absence.
     reading.status = ReadingStatus::Unavailable(Subject::Place(place(docs(), 1)));
-    reading.support = vec![fact(SupportKind::Owner, SupportSubject::Place(place(docs(), 1)))];
-    let unavailable = artifact(vec![CollectionsFeature::Slot], ArtifactBody::Reading(reading));
+    reading.support = vec![fact(
+        SupportKind::Owner,
+        SupportSubject::Place(place(docs(), 1)),
+    )];
+    let unavailable = artifact(
+        vec![CollectionsFeature::Slot],
+        ArtifactBody::Reading(reading),
+    );
     let bytes = unavailable.encode().expect("unavailable encodes");
-    assert_eq!(CollectionsArtifact::decode(&bytes, MAX).expect("decodes"), unavailable);
+    assert_eq!(
+        CollectionsArtifact::decode(&bytes, MAX).expect("decodes"),
+        unavailable
+    );
 
     let admitted = artifact(
         vec![],
@@ -459,12 +494,18 @@ fn present_unavailable_and_admitted_statuses_round_trip() {
         }),
     );
     let bytes = admitted.encode().expect("admitted encodes");
-    assert_eq!(CollectionsArtifact::decode(&bytes, MAX).expect("decodes"), admitted);
+    assert_eq!(
+        CollectionsArtifact::decode(&bytes, MAX).expect("decodes"),
+        admitted
+    );
 }
 
 #[test]
 fn constants_name_the_ambyte_identifiers() {
-    assert_eq!(COLLECTIONS_ARTIFACT_API_VERSION, "ambyte.collections.artifact/v1");
+    assert_eq!(
+        COLLECTIONS_ARTIFACT_API_VERSION,
+        "ambyte.collections.artifact/v1"
+    );
     assert_eq!(COLLECTIONS_SEMANTICS_ID, "ambyte.collections/v1");
 }
 
@@ -494,7 +535,9 @@ fn refuse(value: &CanonicalValue) -> CollectionsArtifactErrorKind {
 #[test]
 fn unknown_fields_refuse_at_every_level() {
     let mut top = reading_v();
-    let CanonicalValue::Map(entries) = &mut top else { unreachable!() };
+    let CanonicalValue::Map(entries) = &mut top else {
+        unreachable!()
+    };
     entries.push((t("extra"), u(0)));
     assert_eq!(refuse(&top), CollectionsArtifactErrorKind::Shape);
 
@@ -506,7 +549,9 @@ fn unknown_fields_refuse_at_every_level() {
     assert_eq!(refuse(&nested), CollectionsArtifactErrorKind::Shape);
 
     let mut missing = reading_v();
-    let CanonicalValue::Map(body) = body_mut(&mut missing) else { unreachable!() };
+    let CanonicalValue::Map(body) = body_mut(&mut missing) else {
+        unreachable!()
+    };
     body.retain(|(k, _)| *k != t("workUsed"));
     assert_eq!(refuse(&missing), CollectionsArtifactErrorKind::Shape);
 }
@@ -514,17 +559,56 @@ fn unknown_fields_refuse_at_every_level() {
 #[test]
 fn envelope_contract_failures_use_their_wire_codes() {
     use CollectionsArtifactErrorKind as K;
-    let cases: Vec<(K, Box<dyn Fn(&mut CanonicalValue)>)> = vec![
-        (K::UnsupportedVersion, Box::new(|v| *field_mut(v, "apiVersion") = t("ambyte.collections.artifact/v2"))),
-        (K::UnknownSemantics, Box::new(|v| *field_mut(field_mut(v, "semantics"), "id") = t("ambyte.collections/v2"))),
-        (K::InvalidDigestLength, Box::new(|v| *field_mut(field_mut(v, "semantics"), "digest") = arr(vec![t("sha256"), b(&[1; 31])]))),
-        (K::InvalidDigestLength, Box::new(|v| *field_mut(field_mut(v, "semantics"), "digest") = arr(vec![t("sha512"), b(&[1; 32])]))),
-        (K::TooManyFeatures, Box::new(|v| *field_mut(v, "features") = arr(vec![t("content"), t("slot"), t("slot"), t("traversal")]))),
-        (K::UnknownFeature, Box::new(|v| *field_mut(v, "features") = arr(vec![t("slot"), t("zz")]))),
-        (K::NonCanonicalFeatures, Box::new(|v| *field_mut(v, "features") = arr(vec![t("slot"), t("content")]))),
-        (K::NonCanonicalFeatures, Box::new(|v| *field_mut(v, "features") = arr(vec![t("slot"), t("slot")]))),
-        (K::TraversalNeedsSlot, Box::new(|v| *field_mut(v, "features") = arr(vec![t("traversal")]))),
-        (K::UnknownKind, Box::new(|v| *field_mut(v, "kind") = t("receipt"))),
+    let cases: Vec<(K, Mutation)> = vec![
+        (
+            K::UnsupportedVersion,
+            Box::new(|v| *field_mut(v, "apiVersion") = t("ambyte.collections.artifact/v2")),
+        ),
+        (
+            K::UnknownSemantics,
+            Box::new(|v| *field_mut(field_mut(v, "semantics"), "id") = t("ambyte.collections/v2")),
+        ),
+        (
+            K::InvalidDigestLength,
+            Box::new(|v| {
+                *field_mut(field_mut(v, "semantics"), "digest") =
+                    arr(vec![t("sha256"), b(&[1; 31])]);
+            }),
+        ),
+        (
+            K::InvalidDigestLength,
+            Box::new(|v| {
+                *field_mut(field_mut(v, "semantics"), "digest") =
+                    arr(vec![t("sha512"), b(&[1; 32])]);
+            }),
+        ),
+        (
+            K::TooManyFeatures,
+            Box::new(|v| {
+                *field_mut(v, "features") =
+                    arr(vec![t("content"), t("slot"), t("slot"), t("traversal")]);
+            }),
+        ),
+        (
+            K::UnknownFeature,
+            Box::new(|v| *field_mut(v, "features") = arr(vec![t("slot"), t("zz")])),
+        ),
+        (
+            K::NonCanonicalFeatures,
+            Box::new(|v| *field_mut(v, "features") = arr(vec![t("slot"), t("content")])),
+        ),
+        (
+            K::NonCanonicalFeatures,
+            Box::new(|v| *field_mut(v, "features") = arr(vec![t("slot"), t("slot")])),
+        ),
+        (
+            K::TraversalNeedsSlot,
+            Box::new(|v| *field_mut(v, "features") = arr(vec![t("traversal")])),
+        ),
+        (
+            K::UnknownKind,
+            Box::new(|v| *field_mut(v, "kind") = t("receipt")),
+        ),
     ];
     for (expected, mutate) in cases {
         let mut value = reading_v();
@@ -537,22 +621,34 @@ fn envelope_contract_failures_use_their_wire_codes() {
 fn this_codec_refuses_traversal_and_content_bodies_explicitly() {
     let mut value = candidate_v();
     *field_mut(&mut value, "features") = arr(vec![t("content"), t("slot")]);
-    assert_eq!(refuse(&value), CollectionsArtifactErrorKind::UnsupportedFeature);
+    assert_eq!(
+        refuse(&value),
+        CollectionsArtifactErrorKind::UnsupportedFeature
+    );
 
     let mut focus = description_v();
     *field_mut(body_mut(&mut focus), "focus") =
         map(vec![("kind", t("entries")), ("collection", lines_v())]);
-    assert_eq!(refuse(&focus), CollectionsArtifactErrorKind::UnsupportedFeature);
+    assert_eq!(
+        refuse(&focus),
+        CollectionsArtifactErrorKind::UnsupportedFeature
+    );
 }
 
 #[test]
 fn slot_use_without_the_slot_feature_refuses() {
     let mut value = candidate_v();
     *field_mut(&mut value, "features") = arr(vec![]);
-    assert_eq!(refuse(&value), CollectionsArtifactErrorKind::UndeclaredFeature);
+    assert_eq!(
+        refuse(&value),
+        CollectionsArtifactErrorKind::UndeclaredFeature
+    );
     let mut reading = reading_v();
     *field_mut(&mut reading, "features") = arr(vec![]);
-    assert_eq!(refuse(&reading), CollectionsArtifactErrorKind::UndeclaredFeature);
+    assert_eq!(
+        refuse(&reading),
+        CollectionsArtifactErrorKind::UndeclaredFeature
+    );
 }
 
 #[test]
@@ -577,7 +673,10 @@ fn support_must_be_sorted_unique_and_complete() {
         unreachable!()
     };
     support.remove(1);
-    assert_eq!(refuse(&incomplete), CollectionsArtifactErrorKind::SupportMismatch);
+    assert_eq!(
+        refuse(&incomplete),
+        CollectionsArtifactErrorKind::SupportMismatch
+    );
 
     // An absent reading without its owner observation is not established absence.
     let mut absent = reading_v();
@@ -585,36 +684,55 @@ fn support_must_be_sorted_unique_and_complete() {
         unreachable!()
     };
     support.pop();
-    assert_eq!(refuse(&absent), CollectionsArtifactErrorKind::SupportMismatch);
+    assert_eq!(
+        refuse(&absent),
+        CollectionsArtifactErrorKind::SupportMismatch
+    );
 }
 
 #[test]
 fn canonical_aliases_refuse_even_with_identical_values() {
     let mut value = candidate_v();
     let body = body_mut(&mut value);
-    let CanonicalValue::Array(requests) = field_mut(body, "requests") else { unreachable!() };
+    let CanonicalValue::Array(requests) = field_mut(body, "requests") else {
+        unreachable!()
+    };
     let add = requests[0].clone();
     requests.push(add);
-    assert_eq!(refuse(&value), CollectionsArtifactErrorKind::DuplicateMutation);
+    assert_eq!(
+        refuse(&value),
+        CollectionsArtifactErrorKind::DuplicateMutation
+    );
 
     // An alias hidden in a nested group is still one place.
     let mut grouped = candidate_v();
     let body = body_mut(&mut grouped);
-    let CanonicalValue::Array(requests) = field_mut(body, "requests") else { unreachable!() };
+    let CanonicalValue::Array(requests) = field_mut(body, "requests") else {
+        unreachable!()
+    };
     let replace = map(vec![
         ("kind", t("replace")),
         ("place", place_v(lines_v(), 3)),
         ("value", typed_v("line", t("x"))),
     ]);
-    requests.push(map(vec![("kind", t("group")), ("requests", arr(vec![replace]))]));
-    assert_eq!(refuse(&grouped), CollectionsArtifactErrorKind::DuplicateMutation);
+    requests.push(map(vec![
+        ("kind", t("group")),
+        ("requests", arr(vec![replace])),
+    ]));
+    assert_eq!(
+        refuse(&grouped),
+        CollectionsArtifactErrorKind::DuplicateMutation
+    );
 }
 
 #[test]
 fn mutations_must_be_the_normalized_requests() {
     let mut value = candidate_v();
     *field_mut(body_mut(&mut value), "mutations") = arr(vec![]);
-    assert_eq!(refuse(&value), CollectionsArtifactErrorKind::MutationsMismatch);
+    assert_eq!(
+        refuse(&value),
+        CollectionsArtifactErrorKind::MutationsMismatch
+    );
 }
 
 #[test]
@@ -633,12 +751,18 @@ fn failure_codes_are_closed_and_bound_to_their_category() {
     let mut unknown = outcome_v();
     let status = field_mut(body_mut(&mut unknown), "status");
     *field_mut(field_mut(status, "failure"), "code") = t("tooBig");
-    assert_eq!(refuse(&unknown), CollectionsArtifactErrorKind::UnknownFailureCode);
+    assert_eq!(
+        refuse(&unknown),
+        CollectionsArtifactErrorKind::UnknownFailureCode
+    );
 
     let mut mismatched = outcome_v();
     let status = field_mut(body_mut(&mut mismatched), "status");
     *field_mut(field_mut(status, "failure"), "category") = t("integrity");
-    assert_eq!(refuse(&mismatched), CollectionsArtifactErrorKind::FailureCategoryMismatch);
+    assert_eq!(
+        refuse(&mismatched),
+        CollectionsArtifactErrorKind::FailureCategoryMismatch
+    );
 }
 
 #[test]
@@ -649,7 +773,10 @@ fn bounds_are_checked_against_the_declared_limits() {
 
     let mut overworked = candidate_v();
     *field_mut(body_mut(&mut overworked), "workUsed") = u(65);
-    assert_eq!(refuse(&overworked), CollectionsArtifactErrorKind::BoundExceeded);
+    assert_eq!(
+        refuse(&overworked),
+        CollectionsArtifactErrorKind::BoundExceeded
+    );
 
     let mut negative = candidate_v();
     *field_mut(body_mut(&mut negative), "workUsed") = CanonicalValue::Integer(-1);

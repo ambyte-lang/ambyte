@@ -3,10 +3,15 @@
 This reference fixes the artifact shapes and compatibility rules required by
 [collections issue #290](https://github.com/ambyte-lang/ambyte/issues/290).
 It accompanies the [semantic contract](collections-reference-v1.md). The
-reference header checker implements metadata agreement in this checkpoint. Production source
-lowering, canonical schema integration, byte decoding, and provider admission
-belong to [#293](https://github.com/ambyte-lang/ambyte/issues/293) and its Echo
-consumer issues. No current target advertises this contract.
+reference header checker implements metadata agreement. The compiler's
+`amblicit_syntax::collections_artifact` module encodes, decodes and digests
+the `slot` feature's artifacts
+([#494](https://github.com/ambyte-lang/ambyte/issues/494)); its schema is
+[`ambyte-collections-artifact.cddl`](../abi/ambyte-collections-artifact.cddl).
+Target capability admission ([#495](https://github.com/ambyte-lang/ambyte/issues/495)),
+source lowering ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
+provider admission (Echo) are still to come. No current target advertises
+this contract.
 
 ## Envelope and identity
 
@@ -222,3 +227,37 @@ fixtures for each body variant when its codec lands. The reference header
 checker alone does not prove those codecs, production schema registration,
 authority checking, or execution. This artifact contract supplies their required
 shape and meaning; it does not register a provider capability in this PR.
+
+## Slot codec rulings
+
+These owner-delegated rulings (2026-12-05, **codex re-review queued**) fix
+points the sections above leave open. The slot codec
+([#494](https://github.com/ambyte-lang/ambyte/issues/494)) implements them.
+
+**W1. Reading subjects reuse the outcome subject record.** `unavailable` and
+`incomplete` carry `subject` in the same closed shape as an outcome failure.
+A slot read whose owner is missing is `unavailable` naming the owner's place,
+never `absent`. This matches the reference model, where an unavailable owner
+names its `Place`. Rejected: a separate reading-subject shape (two records for
+one meaning).
+
+**W2. Support is reconstructed exactly from the requests.** A slot reading
+with a complete status (`present` or `absent`) carries exactly an `owner` fact
+for the immediate owner place (none for a root collection) and a `slot` fact
+for the focus. An `unavailable` or `incomplete` reading carries a subset of
+those. A candidate's support is exactly the union over its leaves: `get` and
+`replace` need owner and slot; `add` adds `range` on its collection; `remove`
+adds `range` and `children` on its place. These are the facts the reference
+model records. Missing or extra facts refuse as `SupportMismatch`. Rejected:
+accepting a superset (it lets a candidate claim dependencies its requests
+never observed).
+
+**W3. Feature declaration per artifact.** A reading, and a candidate with any
+slot leaf, must declare `slot`. A description need not: storing one is inert.
+The program-level rule that declared features equal used features belongs to
+target admission (#495). The codec refuses `traversal` and `content`, and any
+traversal or content body form, with `unsupportedFeature`.
+
+**W4. Owner-path and field text compare by canonical encoded bytes,** like the
+typed components, so one rule orders every component.
+
