@@ -175,6 +175,13 @@ pub enum Violation {
         /// The declared maximum, in bytes.
         max_bytes: u64,
     },
+    /// A basis adapter delivered a slot value whose type is not its tag: it broke its port contract
+    /// (ruling of 2026-12-05, ambyte-lang/ambyte#474). A consistent value of another type is the language
+    /// failure `wrong_type`, not this.
+    AdapterMistaggedSlot {
+        /// The site of the read.
+        site: Site,
+    },
 }
 
 /// The outcome: a value, the ordered failure occurrences, or an invariant violation.
