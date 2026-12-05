@@ -662,7 +662,12 @@ fn lower_with(
 fn a_basis_other_than_the_authored_basis_is_refused() {
     // The program declares `basis input.anchor`; a target basis resolved from
     // another anchor must not stand in for it.
-    let kind = lower_with(OPERATIONS, "restock", &restock_input(), Some(bytes(&[8; 32])));
+    let kind = lower_with(
+        OPERATIONS,
+        "restock",
+        &restock_input(),
+        Some(bytes(&[8; 32])),
+    );
     assert_eq!(kind, SlotLoweringErrorKind::BasisMismatch);
 }
 

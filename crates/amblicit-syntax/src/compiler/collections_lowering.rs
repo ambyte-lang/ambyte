@@ -63,6 +63,10 @@ pub enum SlotLoweringErrorKind {
     UnloweredValue,
     /// The bound input does not supply a place's owner path, key or value.
     InputMismatch,
+    /// The binding's basis evidence is not the value of the intent's authored basis.
+    BasisMismatch,
+    /// A slot effect follows the operation's `commit`, its candidate boundary.
+    AfterCommit,
     /// The candidate breaks the artifact contract.
     Artifact(CollectionsArtifactErrorKind),
 }
@@ -527,6 +531,53 @@ fn leaf_work(request: &Request) -> u64 {
     1 + 1 + u64::from(owner) + u64::from(range) + u64::from(children) + u64::from(exclusive)
 }
 
+fn requirement(digest: [u8; 32], features: &[CollectionsFeature]) -> CollectionsContractHeader {
+    CollectionsContractHeader {
+        api_version: COLLECTIONS_ARTIFACT_API_VERSION.to_owned(),
+        semantics_id: COLLECTIONS_SEMANTICS_ID.to_owned(),
+        semantics_digest: digest.to_vec(),
+        features: features
+            .iter()
+            .map(|feature| match feature {
+                CollectionsFeature::Content => "content",
+                CollectionsFeature::Slot => "slot",
+                CollectionsFeature::Traversal => "traversal",
+            })
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
+/// Refuse a slot effect after `commit` and a basis other than the authored one.
+fn check_boundaries(
+    intent: &str,
+    leaves: &[Leaf],
+    authored_basis: Option<&CoreExpr>,
+    binding: &SlotCandidateBinding<'_>,
+) -> Result<(), SlotLoweringError> {
+    use SlotLoweringErrorKind as K;
+    if let Some(commit) = leaves.iter().position(|leaf| leaf.op == SlotOp::Commit) {
+        if leaves.len() > commit + 1 {
+            return Err(SlotLoweringError::new(
+                K::AfterCommit,
+                format!("intent `{intent}` performs a slot effect after its `commit`"),
+            ));
+        }
+    }
+    if let Some(expr) = authored_basis {
+        match evaluate(expr, binding.input) {
+            Static::Value(value) if value == binding.basis.evidence.value => {}
+            _ => {
+                return Err(SlotLoweringError::new(
+                    K::BasisMismatch,
+                    format!("intent `{intent}`: the bound basis is not the authored basis"),
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Lower one intent's slot operation to a candidate for a concrete binding.
 ///
 /// # Errors
@@ -542,7 +593,11 @@ pub fn lower_slot_candidate(
     binding: &SlotCandidateBinding<'_>,
 ) -> Result<LoweredSlotCandidate, SlotLoweringError> {
     use SlotLoweringErrorKind as K;
-    let Some(body) = core.intents.get(intent).map(|i| &i.body) else {
+    let Some((body, authored_basis)) = core
+        .intents
+        .get(intent)
+        .map(|i| (&i.body, i.basis.as_ref()))
+    else {
         return Err(SlotLoweringError::new(
             K::UnknownIntent,
             format!("no intent `{intent}`"),
@@ -561,6 +616,7 @@ pub fn lower_slot_candidate(
             format!("intent `{intent}` uses no slot effect"),
         ));
     }
+    check_boundaries(intent, &leaves, authored_basis, binding)?;
     let contract = contract(context)?;
 
     let mut requests = Vec::new();
@@ -626,20 +682,7 @@ pub fn lower_slot_candidate(
     };
     artifact.encode()?;
     Ok(LoweredSlotCandidate {
-        requirement: CollectionsContractHeader {
-            api_version: COLLECTIONS_ARTIFACT_API_VERSION.to_owned(),
-            semantics_id: COLLECTIONS_SEMANTICS_ID.to_owned(),
-            semantics_digest: contract.digest.to_vec(),
-            features: features
-                .iter()
-                .map(|feature| match feature {
-                    CollectionsFeature::Content => "content",
-                    CollectionsFeature::Slot => "slot",
-                    CollectionsFeature::Traversal => "traversal",
-                })
-                .map(str::to_owned)
-                .collect(),
-        },
+        requirement: requirement(contract.digest, &features),
         artifact,
     })
 }
