@@ -373,9 +373,13 @@ fn a_read_only_operation_lowers_to_a_get_candidate() {
         ("key", bytes(b"k")),
         ("fallback", bytes(b"none")),
     ]);
-    let lowered =
-        lower_slot_candidate(&compiled.context, &compiled.core, "peek", &binding(&input, limits()))
-            .unwrap();
+    let lowered = lower_slot_candidate(
+        &compiled.context,
+        &compiled.core,
+        "peek",
+        &binding(&input, limits()),
+    )
+    .unwrap();
     let ArtifactBody::Candidate(candidate) = &lowered.artifact().body else {
         panic!("a candidate");
     };
@@ -428,10 +432,17 @@ fn a_slot_effect_under_an_unexecuted_branch_still_counts_as_use() {
         ("key", bytes(b"k")),
         ("fallback", bytes(b"none")),
     ]);
-    let refused =
-        lower_slot_candidate(&compiled.context, &compiled.core, "peek", &binding(&input, limits()))
-            .expect_err("a guarded slot effect has no single-candidate lowering");
-    assert_eq!(refused.kind(), SlotLoweringErrorKind::SlotEffectUnderControl);
+    let refused = lower_slot_candidate(
+        &compiled.context,
+        &compiled.core,
+        "peek",
+        &binding(&input, limits()),
+    )
+    .expect_err("a guarded slot effect has no single-candidate lowering");
+    assert_eq!(
+        refused.kind(),
+        SlotLoweringErrorKind::SlotEffectUnderControl
+    );
 }
 
 #[test]
@@ -463,7 +474,10 @@ fn a_target_without_the_slot_capability_refuses_the_package() {
     )
     .unwrap();
     let refused = lowered.admit(None).expect_err("no offer, no slot");
-    assert_eq!(refused.kind(), CollectionsCapabilityFailureKind::UnsupportedFeature);
+    assert_eq!(
+        refused.kind(),
+        CollectionsCapabilityFailureKind::UnsupportedFeature
+    );
     assert_eq!(refused.side(), Some(ContractSide::Offer));
     assert_eq!(refused.feature(), Some(CollectionsFeature::Slot));
 
@@ -472,7 +486,10 @@ fn a_target_without_the_slot_capability_refuses_the_package() {
     let refused = lowered
         .admit(Some(&content_only))
         .expect_err("the offer lacks slot");
-    assert_eq!(refused.kind(), CollectionsCapabilityFailureKind::UnsupportedFeature);
+    assert_eq!(
+        refused.kind(),
+        CollectionsCapabilityFailureKind::UnsupportedFeature
+    );
 }
 
 #[test]
@@ -489,7 +506,10 @@ fn an_offer_for_other_semantics_is_refused() {
     let mut other = echo_offer();
     other.semantics_digest = vec![0; 32];
     let refused = lowered.admit(Some(&other)).expect_err("digest mismatch");
-    assert_eq!(refused.kind(), CollectionsCapabilityFailureKind::SemanticsMismatch);
+    assert_eq!(
+        refused.kind(),
+        CollectionsCapabilityFailureKind::SemanticsMismatch
+    );
 }
 
 #[test]

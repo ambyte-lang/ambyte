@@ -10,7 +10,7 @@ use super::error::{CollectionsArtifactError, CollectionsArtifactErrorKind as Kin
 use super::model::{
     ArtifactBody, Basis, Candidate, Collection, CollectionsArtifact, CollectionsFeature,
     Description, Limits, Place, Reading, ReadingStatus, Request, RootOccurrence, Subject,
-    SupportFact, SupportKind, SupportSubject,
+    SupportFact, SupportKey, SupportKind, SupportSubject,
 };
 use super::order::{place_key, support_key, PlaceKey, SubjectKey};
 
@@ -282,4 +282,65 @@ pub(super) fn artifact(value: &CollectionsArtifact) -> Result<()> {
             super::model::OutcomeStatus::Admitted(_) => Ok(()),
         },
     }
+}
+
+/// The leaves' complete support keys, as (sort key, record) pairs.
+fn leaf_support(
+    requests: &[Request],
+    out: &mut std::collections::BTreeMap<(SupportKind, SubjectKey), SupportKey>,
+) -> Result<()> {
+    for request in requests {
+        let place = match request {
+            Request::Group(children) => {
+                leaf_support(children, out)?;
+                continue;
+            }
+            Request::Get(p) | Request::Add(p, _) | Request::Replace(p, _) | Request::Remove(p) => p,
+        };
+        let mut add = |kind, subject: SupportSubject| -> Result<()> {
+            out.insert(support_key(kind, &subject)?, SupportKey { kind, subject });
+            Ok(())
+        };
+        if let Some(owner) = place.collection.owner_place() {
+            add(SupportKind::Owner, SupportSubject::Place(owner))?;
+        }
+        add(SupportKind::Slot, SupportSubject::Place(place.clone()))?;
+        if matches!(request, Request::Add(..) | Request::Remove(_)) {
+            add(
+                SupportKind::Range,
+                SupportSubject::Collection(place.collection.clone()),
+            )?;
+        }
+        if matches!(request, Request::Remove(_)) {
+            add(SupportKind::Children, SupportSubject::Place(place.clone()))?;
+        }
+    }
+    Ok(())
+}
+
+/// The normalized mutations and the sorted support keys a candidate with
+/// these requests must carry, by the same rules [`candidate`] checks.
+///
+/// Two exclusive requests on one place refuse as `DuplicateMutation`.
+pub(super) fn candidate_closure(requests: &[Request]) -> Result<(Vec<Request>, Vec<SupportKey>)> {
+    let mut walk = RequestWalk {
+        nodes: 0,
+        max_group_depth: 0,
+        exclusive: Vec::new(),
+        required: BTreeSet::new(),
+        places: Vec::new(),
+    };
+    walk.visit(requests, 0)?;
+    let mut exclusive = walk.exclusive;
+    exclusive.sort_by(|a, b| a.0.cmp(&b.0));
+    if exclusive.windows(2).any(|w| w[0].0 == w[1].0) {
+        return Err(fail(
+            Kind::DuplicateMutation,
+            "two exclusive requests name one place",
+        ));
+    }
+    let mutations = exclusive.into_iter().map(|(_, r)| r.clone()).collect();
+    let mut support = std::collections::BTreeMap::new();
+    leaf_support(requests, &mut support)?;
+    Ok((mutations, support.into_values().collect()))
 }

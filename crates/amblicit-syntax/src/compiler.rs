@@ -26,6 +26,7 @@ mod byte_count;
 mod byte_length;
 mod byte_slice;
 mod byte_utf8;
+pub mod collections_lowering;
 mod collections_slot;
 mod function_preconditions;
 mod integer_operations;

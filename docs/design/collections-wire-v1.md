@@ -12,10 +12,12 @@ the `slot` feature's artifacts
 against a target's capability offer
 ([#495](https://github.com/ambyte-lang/ambyte/issues/495)). Source compiles slot operations to Core
 ([#499](https://github.com/ambyte-lang/ambyte/issues/499), see R9 in the
-[semantic contract](collections-reference-v1.md)). Target IR lowering and
-emission ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
-provider admission (Echo) are still to come. No current target advertises
-this contract.
+[semantic contract](collections-reference-v1.md)).
+`amblicit_syntax::collections_lowering` lowers a slot operation to a candidate
+and emits it only through admission
+([#293](https://github.com/ambyte-lang/ambyte/issues/293), rulings W6 and W7).
+Provider admission and execution are Echo's (echo#1125, echo#1126,
+echo#948). No current target publishes this contract's offer.
 
 ## Envelope and identity
 
@@ -276,11 +278,54 @@ Admission checks the requirement header, then that every artifact is valid
 and binds the requirement's semantic digest, then that the requirement equals
 the features the artifacts use (`UndeclaredFeature`, `OverdeclaredFeature`),
 then the offer. An admitted package is the intended emission path and a
-refusal returns no bytes; the artifact encoder stays public, and no compiler
-emission path exists until #293. Each artifact's own declared features must be
-within the requirement. Feature use is derived from the artifacts; derivation
-from lowered programs arrives with #293. Rationale: it keeps
+refusal returns no bytes; the artifact encoder stays public, and the
+compiler's emission path (W6) goes through admission. Each artifact's own
+declared features must be within the requirement. Admission derives feature
+use from the artifacts; W6 derives the requirement from the lowered program.
+Rationale: it keeps
 the manifest ABI and its goldens stable while no target offers collections,
 and mirrors how intrinsics are admitted. Rejected: a new manifest field (a v1
 manifest ABI change and golden churn for a capability nothing ships yet).
 (Owner-delegated, 2026-12-05, **codex re-review queued**.)
+
+**W6. Lowering a slot operation to a candidate.** (Owner-delegated,
+2026-12-05, **codex re-review queued**; #293.) An intent lowers, for one
+binding, to one candidate. The binding is the intent's input value and the
+target's basis, limits and support evidence; the compiler places evidence and
+never verifies it. The body must be straight-line: a slot effect under a loop
+or branch refuses (`SlotEffectUnderControl`), and so does any effect outside
+`ambyte.collections@1` (`MixedEffects`), because one candidate cannot stand
+for several paths or for effects it does not carry. A place's `field` must be a
+source literal and its `owner` and `key` must come from the input or a literal
+(`UnloweredPlace`); a written value likewise (`UnloweredValue`); an input that
+does not supply them refuses (`InputMismatch`). Requests keep authored order
+and `commit` adds no request. Mutations and support come from the codec's own
+closure (W2), so two bound places that alias refuse with `DuplicateMutation`
+before emission. `workUsed` is the reference preparation work: one unit per
+request visit, per support observation (repeats included) and per exclusive
+normalization. Keys and owner keys are typed `ambyte.collections@1.Key`,
+values `ambyte.collections@1.Payload`, and the namespace is
+`ambyte.collections@1`, each bound to the lawpack manifest digest. The
+requirement's features are derived from every intent of the lowered program,
+including unexecuted branches, and the candidate is emitted only through
+admission (W5). Rejected: lowering branches to grouped requests (the artifact
+has no conditional request, so a group would claim support for a path that may
+not run); symbolic places in the artifact (the wire contract carries typed
+data, never expressions).
+
+**W7. The semantic digest is the lawpack manifest digest, and the adapter is
+Echo's.** (Owner-delegated, 2026-12-05, **codex re-review queued**; #293.)
+The `semantics` digest of every artifact, requirement and offer is the
+`ambyte.collections@1` lawpack manifest digest that sources pin, because that
+manifest is the digest-locked resource that fixes the slot effects, their
+failures and the place types. The lawpack's adapter accepts Echo's
+`echo.dpo@2` profile (digest `4e60b129…b173c`) and the target artifact
+`ambyte.collections.artifact/v1`, bound to the SHA-256 of
+`docs/abi/ambyte-collections-artifact.cddl`; its intrinsics are
+`echo.dpo@2.collections-slot-*`. This replaces the placeholder target
+`ambyte.collections-fixture@1`. `fixtures/lang/collections-slot/echo-collections-offer.json`
+is the offer Echo publishes in echo#948, under W5's separate-resource rule;
+Echo does not publish it yet, so a consumer of today's Echo has no offer and
+refuses. Rejected: a fresh digest over this document (it changes with every
+edit and no consumer pins it); a placeholder profile (nothing downstream can
+judge it).

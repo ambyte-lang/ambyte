@@ -25,7 +25,7 @@ const LAWPACK: &str =
 const OPERATIONS: &str =
     include_str!("../../../fixtures/lang/collections-slot/SlotOperations.amblicit");
 const READ: &str = include_str!("../../../fixtures/lang/collections-slot/ReadSlot.amblicit");
-const TARGET: &str = "ambyte.collections-fixture@1";
+const TARGET: &str = "echo.dpo@2";
 
 fn compile(source: &str) -> Result<CoreModule, Vec<CompilerError>> {
     let definition: LawpackAuthoringDefinition = serde_json::from_str(LAWPACK).unwrap();
@@ -34,7 +34,7 @@ fn compile(source: &str) -> Result<CoreModule, Vec<CompilerError>> {
     let manifest = artifact(LawpackArtifactKind::Manifest);
     assert!(
         source.contains(&format!("digest \"{}\"", manifest.digest())),
-        "the specimen pins the fixture lawpack's digest {}",
+        "the specimen pins the lawpack's digest {}",
         manifest.digest()
     );
     let bundle = decode_lawpack_bundle(
