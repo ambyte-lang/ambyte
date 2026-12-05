@@ -283,24 +283,39 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             if !self.is_final(result) {
                 continue;
             }
-            let settled = match self.value(result) {
-                Some(_) => Some(self.flat(result)),
-                None => None,
+            let settled = self.available(result).then(|| self.flat(result));
+            let Some(x) = self.insts.get_mut(i) else {
+                continue;
             };
-            if let Some(x) = self.insts.get_mut(i) {
-                match settled {
-                    Some(b) => {
-                        x.join = Some(Join {
-                            results: vec![b],
-                            collect: false,
-                        });
-                        x.state = State::Done(Value::Unit);
+            if let Some(b) = settled {
+                x.join = Some(Join {
+                    results: vec![b],
+                    collect: false,
+                });
+                x.state = State::Done(Value::Unit);
+            } else {
+                x.join = None;
+                x.state = State::Blocked;
+            }
+        }
+    }
+
+    /// Whether a final binding has a value, without copying it: the same answer as `value(b).is_some()`.
+    fn available(&self, b: &Binding) -> bool {
+        match b {
+            Binding::Bound(_) => true,
+            Binding::Inst(i) => match self.insts.get(*i) {
+                Some(x) if x.handle => match (&x.state, &x.join) {
+                    (State::Done(_), Some(join)) => {
+                        join.results.first().is_some_and(|r| self.available(r))
                     }
-                    None => {
-                        x.join = None;
-                        x.state = State::Blocked;
-                    }
-                }
+                    _ => false,
+                },
+                Some(x) => matches!(x.state, State::Done(_)),
+                None => false,
+            },
+            Binding::Gated(inner, guards) => {
+                guards.iter().all(|g| self.available(&Binding::Inst(*g))) && self.available(inner)
             }
         }
     }

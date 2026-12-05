@@ -484,7 +484,7 @@ mod tests {
     type Case = (Option<Fault>, Vec<(usize, usize)>, &'static str);
 
     fn expected() -> Vec<Case> {
-        let front = vec![(3, 0), (3, 0)];
+        let front = [(3, 0), (3, 0)];
         let fold = |k: usize, ready: usize| std::iter::repeat_n((ready, 0), k);
         let tail = |k: usize| std::iter::repeat_n((1, 1), k);
         vec![

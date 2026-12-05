@@ -11,7 +11,9 @@ versions still track specification maturity rather than a released product.
 - Fixed: the reference oracle no longer copies a fold's whole chain of
   earlier round results into each round. Each round refers to the previous
   round's result through a free handle, so a 10,000-round fold retains
-  bindings linear in its rounds instead of about 50 million gate layers.
+  bindings linear in its rounds instead of about 50 million gate layers. A
+  handle keeps a flat binding to the result's producer and never copies the
+  value, so a large value is retained once, not once per round.
   The core settles each handle itself, outside the schedule, so every
   schedule dispatches the same instances as before; charges, outcomes and
   witnesses are unchanged (#468).
