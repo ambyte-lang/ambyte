@@ -730,14 +730,21 @@ class Concrete(Machine):
 
 
 def _plain(fields: Dict[str, object]) -> Dict[str, L.Value]:
-    out: Dict[str, L.Value] = {}
-    for k, v in fields.items():
-        if isinstance(v, L.View) and _fixed(v.ty):
-            # A view of a fixed layout (array, vector or struct) becomes the value it shows.
-            out[k] = L._decode(v.ty, v.base, v.bit)
-        else:
-            out[k] = v  # type: ignore[assignment]
+    out = _plain_value(fields)
+    assert isinstance(out, dict)
     return out
+
+
+def _plain_value(v: object) -> L.Value:
+    """A literal with every view of a fixed layout (array, vector or struct) replaced by the
+    value it shows, at any depth: inside arrays, vector items and nested field maps."""
+    if isinstance(v, L.View) and _fixed(v.ty):
+        return L._decode(v.ty, v.base, v.bit)
+    if isinstance(v, dict):
+        return {k: _plain_value(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_plain_value(x) for x in v]
+    return v  # type: ignore[return-value]
 
 
 def _fixed(ty: object) -> bool:
@@ -755,6 +762,23 @@ def _bytes_of(v: object) -> bytes:
     if isinstance(v, bytes):
         return v
     raise TypeError(f"no bytes in {v!r}")
+
+
+def _static_elem(e: object) -> object:
+    """An element read statically: a scalar value, or a view of an aggregate ("Access")."""
+    return SYM if L.is_scalar(e) else SView(e, (e.bits + 7) // 8)  # type: ignore[arg-type, attr-defined]
+
+
+def _handles(v: object) -> Iterator[Arena]:
+    """Every arena handle inside an arm's result."""
+    if isinstance(v, dict):
+        for x in v.values():
+            yield from _handles(x)
+    elif isinstance(v, tuple):
+        for x in v:
+            yield from _handles(x)
+    elif isinstance(v, Arena):
+        yield v
 
 
 class Static(Machine):
@@ -792,6 +816,8 @@ class Static(Machine):
         for arm in arms:
             self._restore(before)
             acc, value = self._sub_acc(arm)
+            for h in _handles(value):
+                h.use()  # an arm may return only handles live at its exit
             accs.append(acc)
             dead = [d or not a.alive for d, a in zip(dead, self.arenas)]
             out = merge(out, value, self._fresh)
@@ -860,7 +886,7 @@ class Static(Machine):
 
     def _vget(self, v: object, i: object) -> object:
         assert isinstance(v, SView) and isinstance(v.ty, L.Vector)
-        return SView(v.ty.elem, (v.ty.elem.bits + 7) // 8)
+        return _static_elem(v.ty.elem)
 
     def _take(self, s: object, start: object, width: int) -> object:
         assert isinstance(s, SSpan)
@@ -883,7 +909,8 @@ class Static(Machine):
         return SView(fty, (fty.bits + 7) // 8)
 
     def _aget(self, v: object, i: object) -> object:
-        return SYM
+        assert isinstance(v, SView) and isinstance(v.ty, L.Array)
+        return _static_elem(v.ty.elem)
 
     def _span_len(self, s: object) -> object:
         return SYM
@@ -924,7 +951,9 @@ class Static(Machine):
 
     def _loop(self, bound: int, count: object, state: object, body: Callable[[object, object], object]) -> object:
         start = abstract(state)
-        sub, out = self._sub_acc(lambda: body(SYM, start))
+        # The body gets its own copy, so a body that updates its state in place cannot change
+        # the snapshot the round's output is compared with.
+        sub, out = self._sub_acc(lambda: body(SYM, abstract(start)))
         sub.setdefault(self.term_name, Cost()).steps += C.FOLD_ROUND
         self._add_acc(sub, bound)
         self._add_max([{}, {self.term_name: Cost(steps=C.OWN_STEP)}])  # the bound-exceeded Fail arm
@@ -946,7 +975,7 @@ class Static(Machine):
         dead = [False] * len(before)
         for _, (budget, step) in phases.items():
             self._restore(before)
-            sub, res = self._sub_acc(lambda step=step: step(dict(start)))  # type: ignore[misc]
+            sub, res = self._sub_acc(lambda step=step: step(abstract(start)))  # type: ignore[misc]
             sub.setdefault(self.term_name, Cost()).steps += C.OWN_STEP + C.LOCAL_READ  # the call
             self._add_acc(sub, budget)
             _same_shape(start, abstract(res), "phased fold")

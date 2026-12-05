@@ -14,7 +14,7 @@ import cost as C
 import layout as L
 import store as S
 from cost import ID, Cost, shape
-from machine import NEVER, SYM, Concrete, Machine, Obstruction, SAtom, SList, SSpan, SView, Static
+from machine import NEVER, SYM, BoundedList, Concrete, Machine, Obstruction, SAtom, SList, SSpan, SView, Static
 
 Kinds = Dict[str, Tuple[bytes, L.Struct]]
 
@@ -95,7 +95,7 @@ def outgoing(m: Machine, store: S.Store, node_id: object, edge_type: bytes, mx: 
     hits = [{"edgeType": e.edge_type, "to": e.to} for e in edges if e.edge_type == edge_type]
     if len(hits) > mx:
         raise Obstruction("ResourceLimitExceeded", "outgoing: edge bound")
-    return hits
+    return BoundedList(hits, mx)  # keeps the declared maximum the static result prices
 
 
 @dataclass(frozen=True)
@@ -231,7 +231,7 @@ def closure(
                         raise Obstruction("ResourceLimitExceeded", "closure nodeBound: occurrences")
         i += 1
     ClosureStats.last = {"occurrences": len(occs), "scans": scans, **{k: len(v) for k, v in seen.items()}}
-    return occs
+    return BoundedList(occs, spec.max_occurrences)
 
 
 # ---- writes (Echo: validations(input) + 1 steps, 64 + 280 bytes; typed: + checks, + bytesof) ----
@@ -248,7 +248,7 @@ def _intent(m: Machine, kind: str, **args: object) -> None:
 
 def _raw(v: object) -> object:
     if isinstance(v, L.View):
-        return v.base
+        return v.selected()  # the selected value, not the backing atom of a projected view
     if isinstance(v, L.Span):
         return v.data()
     return v

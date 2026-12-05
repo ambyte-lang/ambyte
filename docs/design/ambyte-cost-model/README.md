@@ -249,10 +249,14 @@ state. That is sound when the state's types fix every bound: no round may return
 state whose static bounds (list maxima, span and view bounds) differ from the
 state it received. The static machine now checks this and refuses a body that
 changes a bound (`BoundDrift`, `test_a_loop_round_that_grows_a_list_bound_is_refused`).
+The body and each phase step receive a copy of the initial state, so a body that
+updates its state in place cannot hide the change (`LoopShapeSnapshot`).
 
 The static machine also checks arena linearity: `push` consumes the handle, a
 handle consumed in either arm of an `if` is dead after it, and arms that return
-different handles join into one fresh handle (`StaticLinearity` tests). The rope
+different handles join into one fresh handle (`StaticLinearity` tests). An arm may
+return only handles still live at its exit; returning a handle it consumed is a
+`LinearityError` (`ConsumedHandlesAtAJoin`). The rope
 program passes. The rules that forbid an arena as a `select` operand or a list
 element are not checked.
 
@@ -315,13 +319,23 @@ element are not checked.
     guarantee: an 80-byte document can refuse an insert (above). A compaction
     operation, or repacking along the edited path, is needed if Jedit wants one.
 
+### Static and concrete agree on values
+
+`test_mismatches.py` holds the reproducers from the review of #371 (issue #470).
+Both machines read a `Bool` field as a boolean, a scalar array or vector element
+as a value and an aggregate element as a view (reference, "Access"). A literal
+may hold views at any depth. Typed effects and identity intrinsics serialize
+the value a projected view selects, not its backing atom. Concrete outgoing and
+closure reads keep their declared maximum, so an append cannot pass the bound
+that the static machine prices. CI runs every test file here in its `cost-model` job.
+
 ## Files and how to run
 
 Python 3.9+, standard library only. From this directory:
 
 ```sh
 python3 report.py                 # bound, breakdown, closure terms, sensitivity, runtime (~3 s)
-python3 -m unittest               # 67 tests, ~15 s
+python3 -m unittest               # 95 tests
 AMBYTE_LONG=1 python3 -m unittest # 4x the fan-out 16 edits, 10x the fan-out 8 edits (~1 min)
 AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 ```
@@ -340,7 +354,7 @@ AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 
 ## Test results
 
-`python3 -m unittest`: 67 tests pass in about 15 s.
+`python3 -m unittest`: 95 tests pass.
 
 - **Differential.** 2,500 random edits at fan-out 16 (1,442 committed, 683
   `Utf8BoundaryInvalid`, 186 `NoOp`, 76 `RangeOutOfBounds`, 67

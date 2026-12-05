@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the executable cost model (`docs/design/ambyte-cost-model/`) keeps
+  runtime within the static bound and agrees between its static and concrete
+  machines for consumed arena handles at a branch join, list maxima on concrete
+  outgoing and closure reads, serialized projected views, `Bool` fields,
+  aggregate array elements, scalar vector elements, nested views in literals
+  and loop input-shape snapshots. CI now runs the model's unit tests in a
+  `cost-model` job. Static bounds are unchanged (#470).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
