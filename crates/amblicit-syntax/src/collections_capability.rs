@@ -13,10 +13,10 @@
 //! checked, the semantic digests must match, and every required feature must
 //! be offered. An [`AdmittedCollectionsPackage`] is the intended emission
 //! path, and a refusal returns no bytes. The plain artifact encoder stays
-//! public, so this is a gate for callers, not an enforced one; no compiler
-//! emission path calls it until source lowering (#293). Feature use is
-//! derived from the package's artifacts; derivation from lowered programs
-//! arrives with #293. Admission grants no runtime authority.
+//! public, so this is a gate for callers, not an enforced one. Source
+//! lowering (`crate::collections_lowering`, #293) emits only through it and
+//! derives the requirement from the lowered program; this module checks that
+//! requirement against the artifacts. Admission grants no runtime authority.
 
 use std::fmt;
 

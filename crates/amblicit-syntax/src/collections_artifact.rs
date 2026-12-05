@@ -68,6 +68,19 @@ impl CollectionsArtifact {
         Ok(artifact)
     }
 
+    /// The normalized mutations and sorted support keys that a candidate
+    /// with `requests` must carry (ruling W2), by the rules the codec checks.
+    ///
+    /// # Errors
+    ///
+    /// Refuses two exclusive requests on one place (`DuplicateMutation`) and
+    /// values that do not encode canonically.
+    pub fn candidate_closure(
+        requests: &[Request],
+    ) -> Result<(Vec<Request>, Vec<SupportKey>), CollectionsArtifactError> {
+        validate::candidate_closure(requests)
+    }
+
     /// Artifact identity: SHA-256 over
     /// `["edict.digest/v1", "ambyte.collections.artifact/v1", artifact]`.
     ///

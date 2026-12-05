@@ -154,7 +154,8 @@ steps refuses as `SlotPlaceAlias`. Places equal only at run time, including
 one place mutated on every iteration of a loop, are left to candidate
 normalization (`duplicateMutation` on `commit`). Rationale: every check uses the existing effect,
 failure-map and nominal-type machinery, and the witness makes each mutation's
-observation explicit in Core for #293 to lower into candidate support.
+observation explicit in Core for #293 to lower into candidate support
+(ruling W6 in [the artifact contract](collections-wire-v1.md)).
 Rejected: operation-level failures on the intent header (new syntax);
 mutations without a witness (a reading could not be tied to its basis).
 The specimens are in `fixtures/lang/collections-slot/`.

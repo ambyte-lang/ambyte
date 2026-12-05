@@ -27,7 +27,7 @@ use crate::token::Span;
 use super::{error, CompilerContext, CompilerError, CompilerErrorKind, CompilerStage};
 
 /// The semantic lawpack whose effects this pass checks.
-const COLLECTIONS_LAWPACK: &str = "ambyte.collections@1";
+pub(super) const COLLECTIONS_LAWPACK: &str = "ambyte.collections@1";
 /// The failures every mutating operation declares on its `commit`.
 const OPERATION_FAILURES: [&str; 3] = ["capacity", "duplicateMutation", "ownerSurvival"];
 /// Let chains in lowered Core are acyclic; this bounds recursion, and a place that
@@ -126,7 +126,11 @@ fn collect<'a>(
 /// place compare equal. Effect results and parameters stay locals. `None` when the
 /// resolution needs more than [`MAX_RESOLUTION_DEPTH`] steps: an unresolved place
 /// could hide an alias, so the caller refuses it.
-fn resolve(expr: &CoreExpr, lets: &BTreeMap<&str, &CoreExpr>, depth: usize) -> Option<CoreExpr> {
+pub(super) fn resolve(
+    expr: &CoreExpr,
+    lets: &BTreeMap<&str, &CoreExpr>,
+    depth: usize,
+) -> Option<CoreExpr> {
     if depth > MAX_RESOLUTION_DEPTH {
         return None;
     }
@@ -158,7 +162,7 @@ fn resolve(expr: &CoreExpr, lets: &BTreeMap<&str, &CoreExpr>, depth: usize) -> O
     }
 }
 
-fn field_of(expr: &CoreExpr, name: &str) -> CoreExpr {
+pub(super) fn field_of(expr: &CoreExpr, name: &str) -> CoreExpr {
     match expr {
         CoreExpr::Record { fields } if fields.contains_key(name) => fields[name].clone(),
         _ => CoreExpr::Field {

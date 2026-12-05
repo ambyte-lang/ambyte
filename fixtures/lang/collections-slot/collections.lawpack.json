@@ -241,15 +241,15 @@
   },
   "targetAdapters": [
     {
-      "coordinate": "ambyte.collections.fixture-adapter/v1",
+      "coordinate": "ambyte.collections.echo-adapter/v1",
       "output": "adapter.cbor",
       "acceptedTargetProfile": {
-        "id": "ambyte.collections-fixture@1",
-        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        "id": "echo.dpo@2",
+        "digest": "sha256:4e60b1297d4d5e38bb9029d225a7074c9e0a7932792cb8644276cdf7ceeb173c"
       },
       "acceptedTargetIr": {
-        "id": "ambyte.collections-fixture-ir/v1",
-        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        "id": "ambyte.collections.artifact/v1",
+        "digest": "sha256:4b1ece5814301afe8f56359a227b41665e5137f53e11f01c2c9a20a98807f0e2"
       },
       "operationProfiles": {
         "ambyte.collections@1.slotOperation": {
@@ -263,15 +263,15 @@
           ],
           "budgetObligation": "ambyte.collections@1.budget",
           "targetConfiguration": {
-            "local": "fixture-config"
+            "local": "echo-collections-config"
           }
         }
       },
       "effectImplementations": {
         "ambyte.collections@1.get": {
-          "targetIntrinsic": "ambyte.collections-fixture@1.slot-get",
+          "targetIntrinsic": "echo.dpo@2.collections-slot-get",
           "targetConfiguration": {
-            "local": "fixture-config"
+            "local": "echo-collections-config"
           },
           "writeClass": "read",
           "footprintObligation": "ambyte.collections@1.slotFootprint",
@@ -283,9 +283,9 @@
           }
         },
         "ambyte.collections@1.add": {
-          "targetIntrinsic": "ambyte.collections-fixture@1.slot-add",
+          "targetIntrinsic": "echo.dpo@2.collections-slot-add",
           "targetConfiguration": {
-            "local": "fixture-config"
+            "local": "echo-collections-config"
           },
           "writeClass": "create",
           "footprintObligation": "ambyte.collections@1.slotFootprint",
@@ -296,9 +296,9 @@
           }
         },
         "ambyte.collections@1.replace": {
-          "targetIntrinsic": "ambyte.collections-fixture@1.slot-replace",
+          "targetIntrinsic": "echo.dpo@2.collections-slot-replace",
           "targetConfiguration": {
-            "local": "fixture-config"
+            "local": "echo-collections-config"
           },
           "writeClass": "replace",
           "footprintObligation": "ambyte.collections@1.slotFootprint",
@@ -309,9 +309,9 @@
           }
         },
         "ambyte.collections@1.remove": {
-          "targetIntrinsic": "ambyte.collections-fixture@1.slot-remove",
+          "targetIntrinsic": "echo.dpo@2.collections-slot-remove",
           "targetConfiguration": {
-            "local": "fixture-config"
+            "local": "echo-collections-config"
           },
           "writeClass": "delete",
           "footprintObligation": "ambyte.collections@1.slotFootprint",
@@ -323,9 +323,9 @@
           }
         },
         "ambyte.collections@1.commit": {
-          "targetIntrinsic": "ambyte.collections-fixture@1.slot-commit",
+          "targetIntrinsic": "echo.dpo@2.collections-slot-commit",
           "targetConfiguration": {
-            "local": "fixture-config"
+            "local": "echo-collections-config"
           },
           "writeClass": "custom",
           "footprintObligation": "ambyte.collections@1.slotFootprint",
@@ -362,11 +362,11 @@
   },
   "localResources": [
     {
-      "name": "fixture-config",
-      "coordinate": "ambyte.collections.fixture-config/v1",
-      "output": "fixture-config.cbor",
+      "name": "echo-collections-config",
+      "coordinate": "ambyte.collections.echo-config/v1",
+      "output": "echo-collections-config.cbor",
       "value": {
-        "apiVersion": "ambyte.collections.fixture-config/v1"
+        "apiVersion": "ambyte.collections.echo-config/v1"
       }
     },
     {

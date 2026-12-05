@@ -127,6 +127,7 @@ pub use canonical::{
     EXTERNAL_ACTION_RESOURCE_DIGEST_DOMAIN, MAX_CANONICAL_NESTING_DEPTH,
     TARGET_IR_ARTIFACT_DIGEST_DOMAIN,
 };
+pub use compiler::collections_lowering;
 pub use compiler::{
     compile_to_core, lower_core, resolve_module, type_check, BoundFact, CompilerContext,
     CompilerError, CompilerErrorKind, CompilerStage, EffectSignatureMismatch, PureFunctionFact,
