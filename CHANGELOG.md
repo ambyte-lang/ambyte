@@ -8,6 +8,10 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the effect bound keeps the successful arm's shape across a
+  terminal `fail` arm, so `(if flag then q else fail Stop).nodeId` in a
+  templated-effect intent lowers with a bound instead of being refused as
+  unsized (#472).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
