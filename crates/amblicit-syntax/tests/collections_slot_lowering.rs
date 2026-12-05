@@ -396,7 +396,7 @@ fn a_read_only_operation_lowers_to_a_get_candidate() {
     };
     assert_eq!(candidate.requests.len(), 1);
     assert!(matches!(candidate.requests[0], Request::Get(_)));
-    assert!(candidate.mutations.is_empty());
+    assert_eq!(candidate.mutations, [] as [Request; 0]);
     // Request, owner and slot observations: 3 units.
     assert_eq!(candidate.work_used, 3);
 }
