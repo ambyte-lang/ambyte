@@ -561,3 +561,78 @@ fn a_failing_read_arm_charges_its_payload_at_the_compiler_bound() {
     assert_eq!(bound(&plan), Ok(13 + 13));
     assert_eq!(bound(&plan).unwrap() - bound(&read_plan()).unwrap(), 13);
 }
+
+/// `ambyte-lang/ambyte#467`: indexing a constant list, nested or not, is bounded, and the runtime charge
+/// stays within the bound.
+#[test]
+fn indexing_a_constant_list_is_bounded() {
+    let direct = program(
+        "const-list",
+        &[],
+        region(
+            vec![
+                step(1, "xs", Op::Const(Value::List(vec![Value::U64(7)]))),
+                u64c(2, "i", 0),
+                step(3, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let b = bound(&direct).expect("a constant list has a list shape");
+    assert!(run_charge(&direct) <= b, "{} > {b}", run_charge(&direct));
+    let nested = program(
+        "nested-const-list",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "r",
+                    Op::Const(Value::Record(
+                        [(
+                            n("xs"),
+                            Value::List(vec![Value::U64(7), Value::Bool(true)]),
+                        )]
+                        .into_iter()
+                        .collect(),
+                    )),
+                ),
+                step(2, "xs", Op::Project(n("r"), n("xs"))),
+                u64c(3, "i", 1),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let b = bound(&nested).expect("a nested constant list keeps its list shape");
+    assert!(run_charge(&nested) <= b, "{} > {b}", run_charge(&nested));
+}
+
+/// `ambyte-lang/ambyte#467`: a zero-round collecting loop is an empty list; indexing it is bounded and
+/// fails `Missing` at runtime within that bound.
+#[test]
+fn indexing_a_zero_round_collecting_loop_is_bounded() {
+    let plan = program(
+        "zero-collect",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "xs",
+                    Op::Loop {
+                        rounds: 0,
+                        index: n("j"),
+                        body: region(vec![u64c(2, "b", 1)], Some("b")),
+                        fold: None,
+                    },
+                ),
+                u64c(3, "i", 0),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let b = bound(&plan).expect("a zero-round collecting loop is an empty list");
+    assert!(run_charge(&plan) <= b, "{} > {b}", run_charge(&plan));
+}
