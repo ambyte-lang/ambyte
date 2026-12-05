@@ -8,6 +8,16 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: Table 10's W9 row (Ambyte core semantics) names every commit in
+  full and records the latest witness: Echo `main` at
+  `83a7aaf8991dfc7dd04732a3cdeab26b5f20b5e8`, oracle pinned at
+  `34d56fcb7747a28a14a96fea3f534f3d9b32ed8d`, Echo CI run 47483393434, with
+  no frontier remaining (2026-12-05 UTC). The scope now includes the compiler's two-read
+  program through Echo's public tick, which the row previously listed as
+  unwitnessed. The status stays "Conformance established for a scope", and
+  the limits state what is not covered (N > 2 reads; the Jim-issued run is
+  single-read only).
+
 - Fixed: under the shared-read schedule, an effect body's `branch` is no
   longer charged its arms' block results (a statement block's `null`, one
   value cell of 2 steps and 64 bytes), matching Echo's lowerer and verifier
