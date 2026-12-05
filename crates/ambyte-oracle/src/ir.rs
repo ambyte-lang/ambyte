@@ -160,10 +160,12 @@ impl Shape {
             ),
             // A list keeps its length and the join of its items' shapes, so an index into it is bounded.
             Value::List(items) => {
-                let item = items
-                    .iter()
-                    .map(Shape::of)
-                    .try_fold(Shape::Leaf(0), |acc, s| acc.join(&s));
+                // Seeded from the first item, so items of records or lists keep their structure.
+                let mut shapes = items.iter().map(Shape::of);
+                let item = match shapes.next() {
+                    None => Some(Shape::Leaf(0)),
+                    Some(first) => shapes.try_fold(first, |acc, s| acc.join(&s)),
+                };
                 match (u64::try_from(items.len()), item) {
                     (Ok(max), Some(item)) => Shape::List {
                         max,

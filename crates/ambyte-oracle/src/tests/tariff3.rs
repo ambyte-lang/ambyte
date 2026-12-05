@@ -581,11 +581,24 @@ fn run_effects(plan: &Program) -> crate::observation::Observation {
     )
 }
 
-/// `ambyte-lang/ambyte#467`: indexing a constant list, nested or not, is bounded, and the runtime charge
-/// stays within the bound.
+fn rec1(field: &str, v: Value) -> Value {
+    Value::Record([(n(field), v)].into_iter().collect())
+}
+
+/// The value a plan delivers under the effect profile, and its charge; panics on a failure or violation.
+fn delivered(plan: &Program) -> (Value, u64) {
+    let obs = run_effects(plan);
+    match obs.outcome() {
+        crate::observation::Outcome::Value(v) => (v.clone(), obs.charge()),
+        other => panic!("expected a value, got {other:?}"),
+    }
+}
+
+/// `ambyte-lang/ambyte#467`: indexing a constant list is bounded. `[7u64]` const 5 + 8 = 13, `0u64` 13,
+/// `ListAt` 5 + 8 (index) + 8 (item) = 21: charge and bound 47.
 #[test]
 fn indexing_a_constant_list_is_bounded() {
-    let direct = program(
+    let plan = program(
         "const-list",
         &[],
         region(
@@ -597,10 +610,14 @@ fn indexing_a_constant_list_is_bounded() {
             Some("x"),
         ),
     );
-    let b = bound(&direct).expect("a constant list has a list shape");
-    let c = run_effects(&direct).charge();
-    assert!(c <= b, "{c} > {b}");
-    let nested = program(
+    assert_eq!(delivered(&plan), (Value::U64(7), 47));
+    assert_eq!(bound(&plan), Ok(47));
+}
+
+/// A list nested in a record constant keeps its list shape; indexing its largest item stays in bound.
+#[test]
+fn indexing_a_list_nested_in_a_record_constant_is_bounded() {
+    let plan = program(
         "nested-const-list",
         &[],
         region(
@@ -608,10 +625,9 @@ fn indexing_a_constant_list_is_bounded() {
                 step(
                     1,
                     "r",
-                    Op::Const(Value::Record(
-                        [(n("xs"), Value::List(vec![Value::U64(7), Value::Bool(true)]))]
-                            .into_iter()
-                            .collect(),
+                    Op::Const(rec1(
+                        "xs",
+                        Value::List(vec![Value::Bool(true), Value::U64(7)]),
                     )),
                 ),
                 step(2, "xs", Op::Project(n("r"), n("xs"))),
@@ -621,13 +637,61 @@ fn indexing_a_constant_list_is_bounded() {
             Some("x"),
         ),
     );
-    let b = bound(&nested).expect("a nested constant list keeps its list shape");
-    let c = run_effects(&nested).charge();
-    assert!(c <= b, "{c} > {b}");
+    let (v, charge) = delivered(&plan);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&plan).expect("a nested constant list keeps its list shape");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// Items of lists and records keep their structure: `[[7u64]][0][0]` and `[{x: 7u64}][0].x` are bounded.
+#[test]
+fn indexing_into_a_constant_lists_structured_items_is_bounded() {
+    let nested = program(
+        "list-of-lists",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "xss",
+                    Op::Const(Value::List(vec![Value::List(vec![Value::U64(7)])])),
+                ),
+                u64c(2, "i", 0),
+                step(3, "xs", Op::ListAt(n("xss"), n("i"))),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&nested);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&nested).expect("an item list keeps its list shape");
+    assert!(charge <= b, "{charge} > {b}");
+    let records = program(
+        "list-of-records",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "rs",
+                    Op::Const(Value::List(vec![rec1("x", Value::U64(7))])),
+                ),
+                u64c(2, "i", 0),
+                step(3, "r", Op::ListAt(n("rs"), n("i"))),
+                step(4, "x", Op::Project(n("r"), n("x"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&records);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&records).expect("an item record keeps its fields");
+    assert!(charge <= b, "{charge} > {b}");
 }
 
 /// `ambyte-lang/ambyte#467`: a zero-round collecting loop is an empty list; indexing it is bounded and
-/// fails `Missing` at runtime within that bound.
+/// fails `Missing`: the loop 0, `0u64` 13, the failed `ListAt` 5 + 8 = 13: charge and bound 26.
 #[test]
 fn indexing_a_zero_round_collecting_loop_is_bounded() {
     let plan = program(
@@ -651,10 +715,51 @@ fn indexing_a_zero_round_collecting_loop_is_bounded() {
             Some("x"),
         ),
     );
-    let b = bound(&plan).expect("a zero-round collecting loop is an empty list");
     let obs = run_effects(&plan);
     assert!(
-        matches!(obs.outcome(), crate::observation::Outcome::Failures(f) if f[0].code == crate::observation::FailureCode::Missing)
+        matches!(obs.outcome(), crate::observation::Outcome::Failures(f) if f[0].code == crate::observation::FailureCode::Missing),
+        "{:?}",
+        obs.outcome()
     );
-    assert!(obs.charge() <= b, "{} > {b}", obs.charge());
+    assert_eq!((obs.charge(), bound(&plan)), (26, Ok(26)));
+}
+
+/// A fold whose constant list accumulator is replaced by a longer list of smaller items stays admitted
+/// by its byte bound, as before list constants had a list shape.
+#[test]
+fn a_fold_over_constant_lists_keeps_its_byte_bound() {
+    let plan = program(
+        "fold-lists",
+        &[],
+        region(
+            vec![
+                step(1, "init", Op::Const(Value::List(vec![Value::U64(7)]))),
+                step(
+                    2,
+                    "out",
+                    Op::Loop {
+                        rounds: 1,
+                        index: n("j"),
+                        body: region(
+                            vec![step(
+                                3,
+                                "next",
+                                Op::Const(Value::List(vec![Value::Bool(true), Value::Bool(false)])),
+                            )],
+                            Some("next"),
+                        ),
+                        fold: Some(crate::ir::Fold {
+                            acc: n("acc"),
+                            init: n("init"),
+                        }),
+                    },
+                ),
+                step(4, "len", Op::ListLen(n("out"))),
+            ],
+            Some("len"),
+        ),
+    );
+    let (_, charge) = delivered(&plan);
+    let b = bound(&plan).expect("the fold keeps its byte bound");
+    assert!(charge <= b, "{charge} > {b}");
 }

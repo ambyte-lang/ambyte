@@ -129,17 +129,30 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
                     }),
                 ));
             }
-            let mut inner = sizes.clone();
-            inner.insert(index.clone(), leaf(int_size(IntTy::U64)));
-            if let (Some(f), Some(init)) = (fold, &init) {
-                inner.insert(f.acc.clone(), init.clone());
-            }
-            let (b, result) = region(body, &inner, price)?;
-            if let (Some(f), Some(init)) = (fold, &init) {
-                // The accumulator must not outgrow its initial shape for this bound to hold.
-                if !init.covers(&result) {
-                    return Err(BoundError::Unsized(f.acc.clone()));
+            let body_bound = |init: &Option<Shape>| {
+                let mut inner = sizes.clone();
+                inner.insert(index.clone(), leaf(int_size(IntTy::U64)));
+                if let (Some(f), Some(init)) = (fold, init) {
+                    inner.insert(f.acc.clone(), init.clone());
                 }
+                let (b, result) = region(body, &inner, price)?;
+                // The accumulator must not outgrow its initial shape for this bound to hold.
+                let holds = init.as_ref().is_none_or(|init| init.covers(&result));
+                Ok::<_, BoundError>((b, result, holds))
+            };
+            let (mut b, mut result, holds) = body_bound(&init)?;
+            let mut init = init;
+            if !holds {
+                // A structured accumulator the body outgrows field- or item-wise keeps its byte bound.
+                let widened = init.as_ref().and_then(Shape::bytes).map(leaf);
+                let acc = || fold.as_ref().map_or_else(String::new, |f| f.acc.clone());
+                let widened = widened.ok_or_else(|| BoundError::Unsized(acc()))?;
+                let retry = body_bound(&Some(widened.clone()))?;
+                if !retry.2 {
+                    return Err(BoundError::Unsized(acc()));
+                }
+                (b, result) = (retry.0, retry.1);
+                init = Some(widened);
             }
             let per_round = add(price.price(0).map_err(|_| BoundError::Overflow)?, b.charge)?;
             let n = u64::from(*rounds);
