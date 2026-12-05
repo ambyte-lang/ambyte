@@ -64,7 +64,8 @@ the PR edits `CHANGELOG.md`. Only release-prep branches (`release/*`) may edit
 runs `scripts/changelog_sections.py` to write the release section from the
 `## Changelog` sections of the PRs merged since the previous tag.
 
-Transition: pull requests opened before 2026-12-06 00:00 UTC keep their existing
+Transition: pull requests opened before this rule merged (`EDIT_CUTOFF` in
+`scripts/changelog_sections.py`) keep their existing
 `CHANGELOG.md` edits and are not rewritten. The existing Unreleased entries stay
 until the next release folds them into its section.
 

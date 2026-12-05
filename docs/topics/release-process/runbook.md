@@ -68,7 +68,7 @@ python3 scripts/changelog_sections.py release <previous-tag> HEAD vX.Y.Z-alpha.N
 
 It reads each merged PR's description with `gh`, puts the entries first under
 the scaffolded `## [vX.Y.Z-alpha.N]` heading, and names on stderr every PR that
-lacks a valid section; PRs opened before 2026-12-06 wrote their entries
+lacks a valid section; PRs opened before `EDIT_CUTOFF` wrote their entries
 directly and are expected there. Edit the result as release notes; do not
 delete entries without cutting the matching scope.
 
