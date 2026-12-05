@@ -562,6 +562,25 @@ fn a_failing_read_arm_charges_its_payload_at_the_compiler_bound() {
     assert_eq!(bound(&plan).unwrap() - bound(&read_plan()).unwrap(), 13);
 }
 
+/// Runs a plan admitted under the effect profile (which holds `ListAt`): its observation.
+fn run_effects(plan: &Program) -> crate::observation::Observation {
+    let versions = crate::profile::Profile::Effects
+        .versions()
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    let ctx = AdmittedContext::admit(plan, all_capabilities(), versions, Tariff::ambyte_v3())
+        .expect("admits under the effect profile");
+    crate::evaluate(
+        plan,
+        &invocation(&[], 0),
+        &ctx,
+        &memory(0, &[]),
+        &crate::harness::MemoryIntrinsics,
+        &mut crate::schedule::Standard::Source,
+    )
+}
+
 /// `ambyte-lang/ambyte#467`: indexing a constant list, nested or not, is bounded, and the runtime charge
 /// stays within the bound.
 #[test]
@@ -579,7 +598,8 @@ fn indexing_a_constant_list_is_bounded() {
         ),
     );
     let b = bound(&direct).expect("a constant list has a list shape");
-    assert!(run_charge(&direct) <= b, "{} > {b}", run_charge(&direct));
+    let c = run_effects(&direct).charge();
+    assert!(c <= b, "{c} > {b}");
     let nested = program(
         "nested-const-list",
         &[],
@@ -589,12 +609,9 @@ fn indexing_a_constant_list_is_bounded() {
                     1,
                     "r",
                     Op::Const(Value::Record(
-                        [(
-                            n("xs"),
-                            Value::List(vec![Value::U64(7), Value::Bool(true)]),
-                        )]
-                        .into_iter()
-                        .collect(),
+                        [(n("xs"), Value::List(vec![Value::U64(7), Value::Bool(true)]))]
+                            .into_iter()
+                            .collect(),
                     )),
                 ),
                 step(2, "xs", Op::Project(n("r"), n("xs"))),
@@ -605,7 +622,8 @@ fn indexing_a_constant_list_is_bounded() {
         ),
     );
     let b = bound(&nested).expect("a nested constant list keeps its list shape");
-    assert!(run_charge(&nested) <= b, "{} > {b}", run_charge(&nested));
+    let c = run_effects(&nested).charge();
+    assert!(c <= b, "{c} > {b}");
 }
 
 /// `ambyte-lang/ambyte#467`: a zero-round collecting loop is an empty list; indexing it is bounded and
@@ -634,5 +652,9 @@ fn indexing_a_zero_round_collecting_loop_is_bounded() {
         ),
     );
     let b = bound(&plan).expect("a zero-round collecting loop is an empty list");
-    assert!(run_charge(&plan) <= b, "{} > {b}", run_charge(&plan));
+    let obs = run_effects(&plan);
+    assert!(
+        matches!(obs.outcome(), crate::observation::Outcome::Failures(f) if f[0].code == crate::observation::FailureCode::Missing)
+    );
+    assert!(obs.charge() <= b, "{} > {b}", obs.charge());
 }

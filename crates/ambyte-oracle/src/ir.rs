@@ -158,6 +158,20 @@ impl Shape {
                     .map(|(k, v)| (k.clone(), Shape::of(v)))
                     .collect(),
             ),
+            // A list keeps its length and the join of its items' shapes, so an index into it is bounded.
+            Value::List(items) => {
+                let item = items
+                    .iter()
+                    .map(Shape::of)
+                    .try_fold(Shape::Leaf(0), |acc, s| acc.join(&s));
+                match (u64::try_from(items.len()), item) {
+                    (Ok(max), Some(item)) => Shape::List {
+                        max,
+                        item: Box::new(item),
+                    },
+                    _ => Shape::Leaf(crate::tariff::logical_size(value)),
+                }
+            }
             other => Shape::Leaf(crate::tariff::logical_size(other)),
         }
     }

@@ -8,6 +8,10 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the oracle's `ambyte-tariff/3` static bound keeps a list shape for
+  a list constant, directly or nested in a record, and for a zero-round
+  collecting loop (the empty list), so indexing either is bounded instead
+  of refused as unsized (#467).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current

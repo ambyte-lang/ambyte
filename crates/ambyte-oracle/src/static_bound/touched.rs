@@ -122,7 +122,11 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
                         charge: 0,
                         failures: 0,
                     },
-                    init.unwrap_or(leaf(0)),
+                    // A collecting loop of no rounds is the empty list.
+                    init.unwrap_or(Shape::List {
+                        max: 0,
+                        item: Box::new(leaf(0)),
+                    }),
                 ));
             }
             let mut inner = sizes.clone();
