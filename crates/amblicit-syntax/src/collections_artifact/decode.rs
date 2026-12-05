@@ -56,6 +56,17 @@ impl<'a> Record<'a> {
     }
 }
 
+/// One field of a map, without checking the map's other fields.
+fn lookup<'a>(value: &'a CanonicalValue, key: &str) -> Option<&'a CanonicalValue> {
+    let CanonicalValue::Map(entries) = value else {
+        return None;
+    };
+    entries
+        .iter()
+        .find(|(k, _)| matches!(k, CanonicalValue::Text(t) if t == key))
+        .map(|(_, v)| v)
+}
+
 /// The `kind` discriminator of a variant record, read before its closed shape.
 fn variant_kind(value: &CanonicalValue, name: &str) -> Result<String> {
     let CanonicalValue::Map(entries) = value else {
@@ -518,7 +529,10 @@ fn features(value: &CanonicalValue) -> Result<Vec<CollectionsFeature>> {
     let mut parsed = Vec::with_capacity(items.len());
     for item in items {
         let CanonicalValue::Text(name) = item else {
-            return Err(shape("feature is not text"));
+            return Err(CollectionsArtifactError::new(
+                Kind::UnknownFeature,
+                "feature is not text",
+            ));
         };
         let feature = all
             .into_iter()
@@ -533,25 +547,28 @@ fn features(value: &CanonicalValue) -> Result<Vec<CollectionsFeature>> {
 
 /// Parse the envelope in contract order, then the body.
 pub(super) fn artifact(value: &CanonicalValue) -> Result<CollectionsArtifact> {
-    let r = Record::open(
-        value,
-        "artifact",
-        &["apiVersion", "semantics", "features", "kind", "body"],
-    )?;
-    if !matches!(r.field("apiVersion")?, CanonicalValue::Text(v) if v == COLLECTIONS_ARTIFACT_API_VERSION)
-    {
+    // The version and semantic coordinate are checked before any closed shape,
+    // so a newer artifact with different fields still reports its version.
+    let version = lookup(value, "apiVersion");
+    if !matches!(version, Some(CanonicalValue::Text(v)) if v == COLLECTIONS_ARTIFACT_API_VERSION) {
         return Err(CollectionsArtifactError::new(
             Kind::UnsupportedVersion,
             "unsupported artifact version",
         ));
     }
-    let semantics = Record::open(r.field("semantics")?, "semantics", &["id", "digest"])?;
-    if !matches!(semantics.field("id")?, CanonicalValue::Text(v) if v == COLLECTIONS_SEMANTICS_ID) {
+    let semantics_id = lookup(value, "semantics").and_then(|s| lookup(s, "id"));
+    if !matches!(semantics_id, Some(CanonicalValue::Text(v)) if v == COLLECTIONS_SEMANTICS_ID) {
         return Err(CollectionsArtifactError::new(
             Kind::UnknownSemantics,
             "unknown semantic contract",
         ));
     }
+    let r = Record::open(
+        value,
+        "artifact",
+        &["apiVersion", "semantics", "features", "kind", "body"],
+    )?;
+    let semantics = Record::open(r.field("semantics")?, "semantics", &["id", "digest"])?;
     let semantics_digest = digest(semantics.field("digest")?)?;
     let features = features(r.field("features")?)?;
     let body_value = r.field("body")?;

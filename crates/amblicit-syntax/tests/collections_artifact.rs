@@ -828,3 +828,87 @@ fn encoding_refuses_an_invalid_typed_artifact() {
         CollectionsArtifactErrorKind::UndeclaredFeature
     );
 }
+
+#[test]
+#[ignore = "prints the pinned vectors; run by hand to regenerate"]
+fn print_pinned_vectors() {
+    for (name, typed, _) in typed_artifacts() {
+        let bytes = typed.encode().expect("encodes");
+        let hex = bytes.iter().fold(String::new(), |mut out, b| {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{b:02x}");
+            out
+        });
+        println!("{name} {hex} {}", typed.digest().expect("digest"));
+    }
+}
+
+#[test]
+fn an_unknown_version_with_other_fields_still_reports_the_version() {
+    let mut value = reading_v();
+    *field_mut(&mut value, "apiVersion") = t("ambyte.collections.artifact/v2");
+    let CanonicalValue::Map(entries) = &mut value else {
+        unreachable!()
+    };
+    entries.push((t("v2Field"), u(1)));
+    assert_eq!(
+        refuse(&value),
+        CollectionsArtifactErrorKind::UnsupportedVersion
+    );
+
+    let mut semantics = reading_v();
+    *field_mut(field_mut(&mut semantics, "semantics"), "id") = t("ambyte.collections/v2");
+    let CanonicalValue::Map(entries) = &mut semantics else {
+        unreachable!()
+    };
+    entries.push((t("v2Field"), u(1)));
+    assert_eq!(
+        refuse(&semantics),
+        CollectionsArtifactErrorKind::UnknownSemantics
+    );
+}
+
+#[test]
+fn a_non_text_feature_is_an_unknown_feature() {
+    let mut value = reading_v();
+    *field_mut(&mut value, "features") = arr(vec![u(1)]);
+    assert_eq!(refuse(&value), CollectionsArtifactErrorKind::UnknownFeature);
+}
+
+/// Literal bytes and digests: a change to the canonical encoder or map order fails here.
+#[test]
+fn each_slot_body_variant_matches_its_pinned_vector() {
+    let pinned = include_str!("../../../fixtures/collections/slot-artifact-vectors.txt");
+    let vectors: Vec<(&str, &str, &str)> = pinned
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .map(|line| {
+            let mut parts = line.split(' ');
+            (
+                parts.next().expect("name"),
+                parts.next().expect("hex"),
+                parts.next().expect("digest"),
+            )
+        })
+        .collect();
+    let artifacts = typed_artifacts();
+    assert_eq!(vectors.len(), artifacts.len());
+    for ((name, typed, _), (pinned_name, hex, digest)) in artifacts.iter().zip(vectors) {
+        assert_eq!(*name, pinned_name);
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+            .collect();
+        assert_eq!(typed.encode().expect("encodes"), bytes, "{name} bytes");
+        assert_eq!(
+            &CollectionsArtifact::decode(&bytes, MAX).expect("decodes"),
+            typed,
+            "{name} decoded"
+        );
+        assert_eq!(
+            typed.digest().expect("digest").to_string(),
+            digest,
+            "{name} digest"
+        );
+    }
+}
