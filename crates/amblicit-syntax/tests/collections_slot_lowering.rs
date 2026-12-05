@@ -186,13 +186,24 @@ fn binding(input: &CanonicalValue, limits: Limits) -> SlotCandidateBinding<'_> {
             snapshot: b"snapshot-1".to_vec(),
             evidence: TypedValue {
                 ty: evidence_type(),
-                value: CanonicalValue::Text("head".to_owned()),
+                // The authored basis `input.anchor`; the target resolved it to this snapshot.
+                value: input_field(input, "anchor"),
             },
         },
         limits,
         input,
         evidence: &evidence,
     }
+}
+
+fn input_field(input: &CanonicalValue, name: &str) -> CanonicalValue {
+    let CanonicalValue::Map(entries) = input else {
+        panic!("an input record");
+    };
+    entries
+        .iter()
+        .find(|(key, _)| *key == CanonicalValue::Text(name.to_owned()))
+        .map_or(CanonicalValue::Null, |(_, value)| value.clone())
 }
 
 fn kinds_and_keys(support: &[(SupportKind, &SupportSubject)]) -> Vec<(SupportKind, Vec<u8>)> {
@@ -629,4 +640,60 @@ fn an_unknown_intent_is_refused() {
     )
     .expect_err("no such intent");
     assert_eq!(refused.kind(), SlotLoweringErrorKind::UnknownIntent);
+}
+
+fn lower_with(
+    source: &str,
+    intent: &str,
+    input: &CanonicalValue,
+    basis_value: Option<CanonicalValue>,
+) -> SlotLoweringErrorKind {
+    let compiled = compile(source);
+    let mut bound = binding(input, limits());
+    if let Some(value) = basis_value {
+        bound.basis.evidence.value = value;
+    }
+    lower_slot_candidate(&compiled.context, &compiled.core, intent, &bound)
+        .expect_err("refused")
+        .kind()
+}
+
+#[test]
+fn a_basis_other_than_the_authored_basis_is_refused() {
+    // The program declares `basis input.anchor`; a target basis resolved from
+    // another anchor must not stand in for it.
+    let kind = lower_with(OPERATIONS, "restock", &restock_input(), Some(bytes(&[8; 32])));
+    assert_eq!(kind, SlotLoweringErrorKind::BasisMismatch);
+}
+
+#[test]
+fn a_read_after_commit_is_refused() {
+    let source = OPERATIONS.replacen(
+        "  return settled;",
+        "  let late: coll.Reading = coll.get(keptSlot)\n    else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      unavailable(place) => coll.Unavailable,\n      incomplete(place) => coll.Incomplete,\n    };\n  return settled;",
+        1,
+    );
+    assert_ne!(source, OPERATIONS, "edit anchor");
+    let kind = lower_with(&source, "restock", &restock_input(), None);
+    assert_eq!(kind, SlotLoweringErrorKind::AfterCommit);
+}
+
+#[test]
+fn an_intent_without_slot_effects_is_refused() {
+    let source = READ.replacen(
+        "  let read: coll.Reading = coll.get(slot)\n    else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      unavailable(place) => coll.Unavailable,\n      incomplete(place) => coll.Incomplete,\n    };\n  let value: Option<coll.Payload> = read.value;\n  return if isSome(value) then unwrap(value) else input.fallback;",
+        "  return input.fallback;",
+        1,
+    );
+    assert_ne!(source, READ, "edit anchor");
+    let input = record(&[
+        ("anchor", bytes(&[7; 32])),
+        ("shelf", shelf()),
+        ("key", bytes(b"k")),
+        ("fallback", bytes(b"none")),
+    ]);
+    assert_eq!(
+        lower_with(&source, "peek", &input, None),
+        SlotLoweringErrorKind::NoSlotOperation
+    );
 }
