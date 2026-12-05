@@ -8,6 +8,9 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the two name-decision pages state which Ambyte rename stages
+  have landed: Stage 1 (#460) and the repository move (#456); Stages 2 to 4
+  have not (#475).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current

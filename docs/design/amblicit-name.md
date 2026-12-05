@@ -7,8 +7,10 @@ remain the current names, and this page lists them.
 
 The [Ambyte name decision](./ambyte-name.md) supersedes this decision. It
 replaces Stage 4: the wire identifiers move from `edict` directly to `ambyte`.
-No Ambyte stage has landed, so the names on this page are still the current
-names.
+Of the Ambyte stages, Stage 1 (product prose) has landed through #460, and
+the repository moved to `ambyte-lang/ambyte` (locators updated in #456).
+Ambyte Stages 2, 3 and 4 have not landed, so the package, library, binary,
+extension and wire names on this page are still the current names.
 
 ## Decision
 
