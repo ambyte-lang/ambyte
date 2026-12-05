@@ -82,8 +82,12 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
     let leaf = Shape::Leaf;
     Ok(match op {
         Op::Const(v) => {
-            let s = Shape::of(v);
-            (priced(price, bytes(&s)?, 0)?, s)
+            // Charged its logical bytes; the shape (which may be larger, item count times the largest
+            // item) bounds only what later events touch.
+            (
+                priced(price, crate::tariff::logical_size(v), 0)?,
+                Shape::of(v),
+            )
         }
         Op::Arith(_, ty, a, b) => {
             let w = int_size(*ty);

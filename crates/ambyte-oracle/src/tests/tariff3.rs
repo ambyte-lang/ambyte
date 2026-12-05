@@ -763,3 +763,23 @@ fn a_fold_over_constant_lists_keeps_its_byte_bound() {
     let b = bound(&plan).expect("the fold keeps its byte bound");
     assert!(charge <= b, "{charge} > {b}");
 }
+
+/// A heterogeneous list constant is charged its logical bytes, not its item count times its largest
+/// item: `[true, 7u64]` is 1 + 8 = 9 bytes, const 5 + 9 = 14: charge and bound 14.
+#[test]
+fn a_heterogeneous_list_constant_is_bounded_by_its_logical_bytes() {
+    let plan = program(
+        "mixed-const-list",
+        &[],
+        region(
+            vec![step(
+                1,
+                "xs",
+                Op::Const(Value::List(vec![Value::Bool(true), Value::U64(7)])),
+            )],
+            Some("xs"),
+        ),
+    );
+    assert_eq!(delivered(&plan).1, 14);
+    assert_eq!(bound(&plan), Ok(14));
+}

@@ -14,7 +14,8 @@ versions still track specification maturity rather than a released product.
   of refused as unsized. A list constant's item shape starts from its first
   item, so items of records or lists keep their fields and items; a fold
   whose body outgrows a structured accumulator item-wise keeps the byte
-  bound it had before (#467).
+  bound it had before. A constant is still charged its logical bytes, not
+  its shape's maximum (#467).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
