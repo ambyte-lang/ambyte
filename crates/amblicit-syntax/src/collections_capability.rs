@@ -184,23 +184,18 @@ fn check_header(
     if header.features.len() > FEATURES.len() {
         return Err(fail(K::TooManyFeatures));
     }
-    // Entry by entry, as the reference negotiator does: an entry that is out
-    // of order is reported before a later unknown name.
+    // Entry by entry, as the reference negotiator does: recognize the name,
+    // then require it to follow the previous feature strictly.
     let mut features: Vec<CollectionsFeature> = Vec::with_capacity(header.features.len());
-    for (index, name) in header.features.iter().enumerate() {
-        if index > 0
-            && header
-                .features
-                .get(index - 1)
-                .is_some_and(|prior| prior >= name)
-        {
-            return Err(fail(K::NonCanonicalFeatures));
-        }
+    for name in &header.features {
         let feature = FEATURES
             .iter()
             .find(|(_, known)| known == name)
             .map(|(feature, _)| *feature)
             .ok_or_else(|| fail(K::UnknownFeature))?;
+        if features.last().is_some_and(|prior| *prior >= feature) {
+            return Err(fail(K::NonCanonicalFeatures));
+        }
         features.push(feature);
     }
     if features.contains(&CollectionsFeature::Traversal)

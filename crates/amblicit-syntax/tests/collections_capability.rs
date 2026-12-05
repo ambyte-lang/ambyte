@@ -277,3 +277,12 @@ fn an_artifact_cannot_claim_a_feature_the_package_did_not_declare() {
         (None, K::UndeclaredFeature)
     );
 }
+
+#[test]
+fn an_unknown_name_is_reported_before_its_order() {
+    // `bogus` also sorts before `slot`; the reference rejects the name first.
+    assert_eq!(
+        refusal(&header(&["slot", "bogus"]), &[slot_candidate()], None),
+        (Some(ContractSide::Requirement), K::UnknownFeature)
+    );
+}
