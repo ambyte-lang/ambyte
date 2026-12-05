@@ -20,7 +20,7 @@ use crate::context::{AdmissionError, AdmittedContext};
 use crate::ir::{CmpOp, Op, Site, Value};
 use crate::observation::{FailureCode, Outcome, ReadDep};
 use crate::package::{
-    decode, encode, package_digest, translate, ArtifactVersions, BoundField, CarriedBound, Cbor,
+    decode, encode, encode_in_order, package_digest, translate, ArtifactVersions, BoundField, CarriedBound, Cbor,
     CborError, ClaimedBound, DeclaredCeilings, Event, GuardSite, Origin, Parameter, ReadSite,
     Refusal, TranslateError, Translation,
 };
@@ -730,4 +730,129 @@ fn a_package_with_a_nonempty_input_constraint_is_still_refused() {
         repinned(&bytes),
         Err(TranslateError::Unsupported(n("input constraints")))
     );
+}
+
+
+/// Every text value `from` inside `item` replaced by `to`, map keys untouched.
+fn rename_text(item: &mut Cbor, from: &str, to: &str) {
+    match item {
+        Cbor::Text(text) if text == from => *text = to.to_owned(),
+        Cbor::Array(items) => items.iter_mut().for_each(|i| rename_text(i, from, to)),
+        Cbor::Map(entries) => entries
+            .iter_mut()
+            .for_each(|(_, v)| rename_text(v, from, to)),
+        _ => {}
+    }
+}
+
+/// The one read step of the retained intent.
+fn edit_read_step(package: &mut Cbor, edit: impl FnOnce(&mut Cbor)) {
+    edit_intent(package, |intent| {
+        let Cbor::Array(steps) = field_mut(intent, "steps") else {
+            panic!("steps is not an array");
+        };
+        edit(&mut steps[0]);
+    });
+}
+
+/// #465: a map whose keys are out of canonical order is refused, even inside an embedded artifact and
+/// under a recomputed pin. Calibrated: without the order check the variant translates.
+#[test]
+fn a_package_with_a_noncanonical_key_order_is_refused() {
+    let mut root = decode(&package()).expect("decodes");
+    edit_embedded(&mut root, "program", |program| {
+        let Cbor::Bytes(bytes) = field_mut(program, "target_configuration_artifact") else {
+            panic!("configuration is not embedded");
+        };
+        let mut configuration = decode(bytes).expect("configuration decodes");
+        map_mut(&mut configuration).reverse();
+        *bytes = encode_in_order(&configuration);
+    });
+    assert_eq!(
+        repinned(&encode(&root)),
+        Err(TranslateError::Cbor(CborError::KeyOrder))
+    );
+}
+
+/// #465: a lowering configuration under another `apiVersion` is refused. Calibrated: without the check the
+/// variant translates and its bound agrees.
+#[test]
+fn a_lowering_configuration_with_another_api_version_is_refused() {
+    let bytes = rebuilt(|root| {
+        edit_embedded(root, "program", |program| {
+            edit_embedded(program, "target_configuration_artifact", |configuration| {
+                *field_mut(configuration, "apiVersion") =
+                    Cbor::Text(n("echo.operation-lowering-configuration/v2"));
+            });
+        });
+    });
+    assert_eq!(
+        repinned(&bytes),
+        Err(TranslateError::Unsupported(n(
+            "apiVersion is echo.operation-lowering-configuration/v2, expected \
+             echo.operation-lowering-configuration/v1"
+        )))
+    );
+}
+
+/// #465: `obstructionFailures` must be the array of the four supported failures. Calibrated: without the
+/// check every variant translates.
+#[test]
+fn a_read_step_with_malformed_obstruction_failures_is_refused() {
+    let with = |failures: Cbor| {
+        rebuilt(|root| {
+            edit_read_step(root, |step| {
+                *field_mut(step, "obstructionFailures") = failures;
+            });
+        })
+    };
+    let texts = |items: &[&str]| Cbor::Array(items.iter().map(|t| Cbor::Text(n(t))).collect());
+    let not_array = TranslateError::Malformed(n("field obstructionFailures is not an array"));
+    let not_text = TranslateError::Malformed(n("an obstruction failure is not text"));
+    let not_arms = TranslateError::Malformed(n(
+        "the obstruction failures are not the four obstruction arms",
+    ));
+    let [missing, required, mismatch, exceeded] = [
+        "echo.atom-missing/v1",
+        "echo.atom-required/v1",
+        "echo.atom-type-mismatch/v1",
+        "echo.atom-byte-bound-exceeded/v1",
+    ];
+    let cases = [
+        (Cbor::Uint(0), not_array),
+        (Cbor::Array(vec![Cbor::Uint(0)]), not_text),
+        (texts(&[missing, required, mismatch]), not_arms.clone()),
+        (texts(&[missing, required, mismatch, mismatch]), not_arms.clone()),
+        (
+            texts(&[missing, required, mismatch, exceeded, "echo.other/v1"]),
+            not_arms,
+        ),
+    ];
+    for (failures, error) in cases {
+        assert_eq!(repinned(&with(failures)), Err(error));
+    }
+    // Any order of the four is the same declaration.
+    assert!(repinned(&with(texts(&[missing, required, mismatch, exceeded]))).is_ok());
+}
+
+/// #465: a read binding named like a generated parameter is refused rather than shadowing it. Calibrated:
+/// without the check the variant translates and its guard compares the read with itself.
+#[test]
+fn a_read_binding_that_collides_with_a_generated_name_is_refused() {
+    for generated in ["arg.0.expected", "arg.0.address", "replaceRange.require.0/predicate"] {
+        let bytes = rebuilt(|root| {
+            edit_embedded(root, "program", |program| {
+                edit_embedded(program, "target_ir_artifact", |target| {
+                    rename_text(target, "local.0", generated);
+                });
+            });
+        });
+        assert_eq!(
+            repinned(&bytes),
+            refused(Refusal::NameCollision {
+                name: n(generated)
+            }),
+            "binding {generated}"
+        );
+    }
 }

@@ -43,6 +43,8 @@ pub enum CborError {
     DuplicateKey,
     /// Nesting is deeper than the decoder follows.
     TooDeep,
+    /// A map's keys are not in canonical order: shorter keys first, then bytewise.
+    KeyOrder,
 }
 
 /// Decode exactly one item that spans the whole input.
@@ -60,6 +62,18 @@ pub(crate) fn decode(input: &[u8]) -> Result<Cbor, CborError> {
 /// so a test can build a package variant whose enclosing lengths and digest are recomputed.
 #[cfg(test)]
 pub(crate) fn encode(item: &Cbor) -> Vec<u8> {
+    encode_with(item, true)
+}
+
+/// TEST ONLY: encode an item with every map's keys in the order given, so a test can build a
+/// noncanonical map.
+#[cfg(test)]
+pub(crate) fn encode_in_order(item: &Cbor) -> Vec<u8> {
+    encode_with(item, false)
+}
+
+#[cfg(test)]
+fn encode_with(item: &Cbor, sort: bool) -> Vec<u8> {
     fn head(out: &mut Vec<u8>, major: u8, value: u64) {
         let major = major << 5;
         match value {
@@ -82,7 +96,7 @@ pub(crate) fn encode(item: &Cbor) -> Vec<u8> {
     fn length(items: usize) -> u64 {
         u64::try_from(items).expect("length")
     }
-    fn item_into(out: &mut Vec<u8>, item: &Cbor) {
+    fn item_into(out: &mut Vec<u8>, item: &Cbor, sort: bool) {
         match item {
             Cbor::Uint(value) => head(out, 0, *value),
             Cbor::Bytes(bytes) => {
@@ -96,24 +110,26 @@ pub(crate) fn encode(item: &Cbor) -> Vec<u8> {
             Cbor::Array(items) => {
                 head(out, 4, length(items.len()));
                 for inner in items {
-                    item_into(out, inner);
+                    item_into(out, inner, sort);
                 }
             }
             Cbor::Map(entries) => {
                 let mut sorted: Vec<&(String, Cbor)> = entries.iter().collect();
-                sorted.sort_by(|(a, _), (b, _)| {
-                    (a.len(), a.as_bytes()).cmp(&(b.len(), b.as_bytes()))
-                });
+                if sort {
+                    sorted.sort_by(|(a, _), (b, _)| {
+                        (a.len(), a.as_bytes()).cmp(&(b.len(), b.as_bytes()))
+                    });
+                }
                 head(out, 5, length(sorted.len()));
                 for (key, value) in sorted {
-                    item_into(out, &Cbor::Text(key.clone()));
-                    item_into(out, value);
+                    item_into(out, &Cbor::Text(key.clone()), sort);
+                    item_into(out, value, sort);
                 }
             }
         }
     }
     let mut out = Vec::new();
-    item_into(&mut out, item);
+    item_into(&mut out, item, sort);
     out
 }
 
@@ -224,7 +240,7 @@ mod tests {
 
     #[test]
     fn rejects_what_is_outside_the_subset() {
-        let cases: [(&[u8], CborError); 9] = [
+        let cases: [(&[u8], CborError); 11] = [
             (&[], CborError::Truncated),
             (&[0x01, 0x01], CborError::TrailingBytes),
             (&[0x18, 0x17], CborError::NotShortest),
@@ -236,6 +252,16 @@ mod tests {
             (
                 &[0xA2, 0x61, b'a', 0x01, 0x61, b'a', 0x02],
                 CborError::DuplicateKey,
+            ),
+            // {"b": 0, "a": 0}: same length, bytewise out of order.
+            (
+                &[0xA2, 0x61, b'b', 0x00, 0x61, b'a', 0x00],
+                CborError::KeyOrder,
+            ),
+            // {"aa": 0, "b": 0}: a longer key before a shorter one.
+            (
+                &[0xA2, 0x62, b'a', b'a', 0x00, 0x61, b'b', 0x00],
+                CborError::KeyOrder,
             ),
         ];
         for (bytes, error) in cases {
