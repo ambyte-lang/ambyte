@@ -65,6 +65,9 @@ pub enum SlotLoweringErrorKind {
     InputMismatch,
     /// The binding's basis evidence is not the value of the intent's authored basis.
     BasisMismatch,
+    /// The intent guards its operation with `require` or `attempt`, which no
+    /// candidate request can carry.
+    UnloweredGuard,
     /// A slot effect follows the operation's `commit`, its candidate boundary.
     AfterCommit,
     /// The candidate breaks the artifact contract.
@@ -309,11 +312,13 @@ fn leaves(
                 return Err(mixed(intent));
             }
             CoreNode::ExternalActionRequest { .. } => return Err(mixed(intent)),
-            CoreNode::Let { .. }
-            | CoreNode::Require { .. }
-            | CoreNode::Attempt { .. }
-            | CoreNode::For { .. }
-            | CoreNode::Branch { .. } => {}
+            CoreNode::Require { .. } | CoreNode::Attempt { .. } => {
+                return Err(SlotLoweringError::new(
+                    K::UnloweredGuard,
+                    format!("intent `{intent}` guards its slot operation, which a candidate cannot carry"),
+                ));
+            }
+            CoreNode::Let { .. } | CoreNode::For { .. } | CoreNode::Branch { .. } => {}
         }
     }
     Ok(out)
