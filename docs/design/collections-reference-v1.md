@@ -149,8 +149,10 @@ refuses two mutations of one statically equal place (`SlotPlaceAlias`), a
 witness that is not such a reading (`ForeignSlotReading`) and a missing or
 partial `commit` (`UndeclaredOperationFailures`); nominal `Owner`, `Seen` and
 `Description` types refuse payloads and copied descriptions in those
-positions (`TypeMismatch`). Places equal only at run time are left to
-candidate normalization. Rationale: every check uses the existing effect,
+positions (`TypeMismatch`). A place whose `let` chain is longer than 64
+steps refuses as `SlotPlaceAlias`. Places equal only at run time, including
+one place mutated on every iteration of a loop, are left to candidate
+normalization (`duplicateMutation` on `commit`). Rationale: every check uses the existing effect,
 failure-map and nominal-type machinery, and the witness makes each mutation's
 observation explicit in Core for #293 to lower into candidate support.
 Rejected: operation-level failures on the intent header (new syntax);

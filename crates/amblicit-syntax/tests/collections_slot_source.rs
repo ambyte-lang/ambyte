@@ -12,6 +12,8 @@
     reason = "test code fails loudly"
 )]
 
+use std::fmt::Write as _;
+
 use amblicit_syntax::{
     author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle, parse_module,
     prepare_lawpack_compilation, CompilerError, CompilerErrorKind, CoreBlock, CoreModule, CoreNode,
@@ -228,4 +230,19 @@ fn a_copied_description_used_as_authority_is_refused() {
     )
     .replacen("seen: goneRead.seen", "seen: input.copied", 1);
     assert_eq!(refusal_kinds(&source), [CompilerErrorKind::TypeMismatch]);
+}
+
+#[test]
+fn a_place_hidden_behind_a_long_let_chain_is_still_refused() {
+    let mut chain = String::from("  let hop0: coll.Place = keptSlot;\n");
+    for step in 1..=80 {
+        writeln!(chain, "  let hop{step}: coll.Place = hop{};", step - 1).unwrap();
+    }
+    let source = edited(
+        COMMIT,
+        &format!(
+            "{chain}  let again: coll.Done = coll.remove({{ place: hop80, seen: keptRead.seen }})\n    else {{\n      ownerMissing(place) => coll.OwnerUnavailable,\n      notFound(place) => coll.NotFound,\n      notEmpty(place) => coll.NotEmpty,\n    }};\n{COMMIT}"
+        ),
+    );
+    assert_eq!(refusal_kinds(&source), [CompilerErrorKind::SlotPlaceAlias]);
 }

@@ -30,7 +30,8 @@ use super::{error, CompilerContext, CompilerError, CompilerErrorKind, CompilerSt
 const COLLECTIONS_LAWPACK: &str = "ambyte.collections@1";
 /// The failures every mutating operation declares on its `commit`.
 const OPERATION_FAILURES: [&str; 3] = ["capacity", "duplicateMutation", "ownerSurvival"];
-/// Let chains in lowered Core are acyclic; this only bounds a hostile input.
+/// Let chains in lowered Core are acyclic; this bounds recursion, and a place that
+/// needs more steps is refused rather than left unresolved.
 const MAX_RESOLUTION_DEPTH: usize = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,40 +123,38 @@ fn collect<'a>(
 }
 
 /// `expr` with every `let`-bound local replaced by its value, so two spellings of one
-/// place compare equal. Effect results and parameters stay locals.
-fn resolve(expr: &CoreExpr, lets: &BTreeMap<&str, &CoreExpr>, depth: usize) -> CoreExpr {
+/// place compare equal. Effect results and parameters stay locals. `None` when the
+/// resolution needs more than [`MAX_RESOLUTION_DEPTH`] steps: an unresolved place
+/// could hide an alias, so the caller refuses it.
+fn resolve(expr: &CoreExpr, lets: &BTreeMap<&str, &CoreExpr>, depth: usize) -> Option<CoreExpr> {
     if depth > MAX_RESOLUTION_DEPTH {
-        return expr.clone();
+        return None;
     }
+    let resolved_fields = |fields: &mut dyn Iterator<Item = (&String, &CoreExpr)>| {
+        fields
+            .map(|(name, value)| Some((name.clone(), resolve(value, lets, depth + 1)?)))
+            .collect::<Option<BTreeMap<_, _>>>()
+            .map(|fields| CoreExpr::Record { fields })
+    };
     match expr {
-        CoreExpr::Local { reference } => lets
-            .get(reference.id.as_str())
-            .map_or_else(|| expr.clone(), |value| resolve(value, lets, depth + 1)),
-        CoreExpr::Record { fields } => CoreExpr::Record {
-            fields: fields
-                .iter()
-                .map(|(name, value)| (name.clone(), resolve(value, lets, depth + 1)))
-                .collect(),
+        CoreExpr::Local { reference } => match lets.get(reference.id.as_str()) {
+            Some(value) => resolve(value, lets, depth + 1),
+            None => Some(expr.clone()),
         },
-        CoreExpr::OrderedRecord { fields } => CoreExpr::Record {
-            fields: fields
-                .iter()
-                .map(|(name, value)| (name.clone(), resolve(value, lets, depth + 1)))
-                .collect(),
-        },
-        CoreExpr::Field { base, field } => {
-            let base = resolve(base, lets, depth + 1);
-            match base {
-                CoreExpr::Record { mut fields } if fields.contains_key(field) => {
-                    fields.remove(field).unwrap_or(CoreExpr::Record { fields })
-                }
-                base => CoreExpr::Field {
-                    base: Box::new(base),
-                    field: field.clone(),
-                },
-            }
+        CoreExpr::Record { fields } => resolved_fields(&mut fields.iter()),
+        CoreExpr::OrderedRecord { fields } => {
+            resolved_fields(&mut fields.iter().map(|(name, value)| (name, value)))
         }
-        _ => expr.clone(),
+        CoreExpr::Field { base, field } => Some(match resolve(base, lets, depth + 1)? {
+            CoreExpr::Record { mut fields } if fields.contains_key(field) => {
+                fields.remove(field)?
+            }
+            base => CoreExpr::Field {
+                base: Box::new(base),
+                field: field.clone(),
+            },
+        }),
+        _ => Some(expr.clone()),
     }
 }
 
@@ -183,14 +182,23 @@ fn check_intent(
     collect(context, body, None, &mut facts);
     let mut places: Vec<(CoreExpr, &str)> = Vec::new();
     for mutation in &facts.mutations {
-        let input = resolve(mutation.input, &facts.lets, 0);
+        let Some(input) = resolve(mutation.input, &facts.lets, 0) else {
+            errors.push(refusal(
+                CompilerErrorKind::SlotPlaceAlias,
+                format!(
+                    "intent `{name}`: the place of `{}` cannot be resolved within {MAX_RESOLUTION_DEPTH} steps, so it may alias another",
+                    mutation.effect
+                ),
+            ));
+            continue;
+        };
         let place = field_of(&input, "place");
         let witnessed = match field_of(&input, "seen") {
             CoreExpr::Field { base, field } if field == "seen" => match *base {
                 CoreExpr::Local { reference } => facts
                     .gets
                     .get(reference.id.as_str())
-                    .is_some_and(|read| resolve(read, &facts.lets, 0) == place),
+                    .is_some_and(|read| resolve(read, &facts.lets, 0).as_ref() == Some(&place)),
                 _ => false,
             },
             _ => false,
