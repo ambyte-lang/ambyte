@@ -21,7 +21,7 @@ use crate::observation::{
     Effect, FailureCode, Identity, Observation, Occurrence, Outcome, ReadDep, Violation,
 };
 use crate::ports::{Basis, Intrinsic, Intrinsics};
-use crate::profile::{construct_in_plan, construct_in_values, Profile};
+use crate::profile::{construct_in_plan, construct_in_values, record_in_value, Construct, Profile};
 use crate::schedule::{Pick, Schedule};
 use crate::static_bound::{needed_capabilities, primitive};
 use crate::tariff::Tariff;
@@ -102,6 +102,9 @@ pub fn evaluate(
         if let Some(construct) = outside {
             return violation(Violation::NotInProfile(construct));
         }
+    }
+    if profile == Profile::TypedAtoms && invocation.args.values().any(record_in_value) {
+        return violation(Violation::NotInProfile(Construct::EffectOp));
     }
     if let Some(cap) = needed_capabilities(plan).difference(context.grant()).next() {
         return violation(Violation::CapabilityNotGranted(*cap));
@@ -454,7 +457,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 .apply(Intrinsic::Arith(*op, *ty), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),
             Op::Cmp(op, _, _)
-                if self.profile == Profile::TypedAtoms
+                if matches!(self.profile, Profile::TypedAtoms | Profile::Effects)
                     && atoms::unsupported_comparison(*op, args) =>
             {
                 Err(FailureCode::OperandType)
