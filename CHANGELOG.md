@@ -8,23 +8,14 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
-- Added: slot operations in source. Through the `ambyte.collections@1`
-  lawpack, a program names a slot place `{ owner, field, key }` and compiles
-  witnessed `get`, `add`, `replace` and `remove`, closed by one `commit` that
-  maps the operation-level failures, to ordinary Core effects. The compiler
-  refuses aliased places (`SlotPlaceAlias`), unwitnessed or foreign readings
-  (`ForeignSlotReading`) and a missing `commit`
-  (`UndeclaredOperationFailures`). Lawpack types may now use `Option`.
-  Specimens are in `fixtures/lang/collections-slot/` (#499).
-
-- Added: collections capability admission. A target declares the
-  `ambyte.collections/v1` capability with an offer header; a package's
-  collection artifacts are admitted only when its declared requirement equals
-  the features they use and the offer agrees. No compiler emission path uses
-  it until #293. A target with no offer, which
-  is every current target, refuses a slot-using package with
-  `unsupportedFeature` (#495).
-
+- Added: `fixtures/providers/echo-package/v1/`, Echo's provider package copied
+  unchanged from Echo `dd8e2af1` (the merge of flyingrobots/echo#1052), with
+  its provenance, component digests and manifest bindings. The public build of
+  the retained `node-atom-read` program runs through its lowerer and verifier
+  and publishes a package whose `semantic_bound` equals the Target IR's
+  `semanticBound` (1,048,584 units). The Jim state-read consumer witness now
+  fetches Echo at the same commit; the Echo target-profile fixture is
+  byte-identical there (#385).
 - Added: the compiler encodes, decodes and digests the `slot` feature's
   collections artifacts (`ambyte.collections.artifact/v1`): descriptions,
   readings, candidates and outcomes, with the schema
