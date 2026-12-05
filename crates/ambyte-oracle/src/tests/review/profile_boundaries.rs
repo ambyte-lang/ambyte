@@ -182,3 +182,46 @@ fn a_declared_atom_read_under_the_effect_profile_commits() {
         )
     );
 }
+
+/// The duplicate-sequence refusal is a host rule of the typed-atom profile, which the effect profile extends:
+/// two effect-profile candidates under sequence 0 are refused before any evaluation, and no status changes.
+#[test]
+fn an_effect_profile_tick_with_a_repeated_sequence_is_refused() {
+    let plan = read_only(8);
+    let op = Operation {
+        context: effects(&plan),
+        plan,
+        keys: |_| BTreeSet::new(),
+        atom_reads: declares_at,
+    };
+    let at = address(1, 2, DOCUMENT);
+    let intent = || Intent {
+        seq: 0,
+        op: &op,
+        invocation: invocation(&[("address", Value::Address(at))], 0),
+    };
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut status = BTreeMap::new();
+    let mut calls = 0;
+    let mut evaluator = |_: &Intent<'_>, _: &crate::harness::MemoryBasis| {
+        calls += 1;
+        Err(crate::harness::InfrastructureFault)
+    };
+    let got = run_tick(
+        &mut store,
+        &[intent(), intent()],
+        &mut status,
+        8,
+        CompletionOrder::Ingress,
+        &mut evaluator,
+    )
+    .map(|_| ());
+    assert_eq!(
+        (got, status, calls),
+        (
+            Err(crate::harness::TickError::DuplicateSequence { sequence: 0 }),
+            BTreeMap::new(),
+            0
+        )
+    );
+}
