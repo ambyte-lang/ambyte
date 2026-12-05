@@ -94,8 +94,8 @@ re-review queued). The contract coalesces equal immutable ensures during
 normalization and keeps their work charges. Echo keeps rejecting a duplicate
 ensure inside one emission: Echo's "one effect per slot" rule refuses two
 identical `EnsureNode` effects on one target with `DuplicateEffectTarget`
-(Echo `docs/architecture/authored-operation-effects.md`, row W2, test
-`duplicate_effect_targets_refuse_and_are_never_deduplicated`). The rope work
+(Echo `docs/architecture/authored-operation-effects.md`, conformance row W2;
+the outcome kind is in `crates/warp-core/src/echo_operation/effect_outcome.rs`). The rope work
 chose on 2026-12-03 to keep that rule. So lowering (#291,
 #295) must emit each normalized content obligation once; a duplicate in the
 emitted stream is a lowering defect, not a valid candidate. Rationale: both
