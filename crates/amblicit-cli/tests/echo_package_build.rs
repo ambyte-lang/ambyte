@@ -36,6 +36,7 @@ const LAWPACK_BUILD: &str = include_str!("../../../fixtures/lang/bounded-read/ed
 /// Echo ruling C008 Table 54: `(5 + 1,048,576) + 2 + 1` under `ambyte-tariff/2`.
 const RULING_C008_UNITS: i128 = 1_048_584;
 const LOWERER: &str = "components/lowerer.echo-dpo.component.wasm";
+const VERIFIER: &str = "components/verifier.echo-dpo.component.wasm";
 
 fn echo_package() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/providers/echo-package/v1")
@@ -200,35 +201,37 @@ fn node_atom_read_builds_through_echo_package() {
 }
 
 /// The successful build above is also the witness that every resolved
-/// component reproduces its manifest digest; this is the refusal side.
+/// component reproduces its manifest digest; this is the refusal side, for
+/// each of the package's two components.
 #[test]
 fn a_changed_component_byte_is_refused() {
-    let directory = tempfile::Builder::new()
-        .prefix("amblicit-echo-package-tampered-")
-        .tempdir()
-        .expect("owned temp directory");
-    let root = directory.path();
-    write_application(root);
-    let lowerer = root.join(".build/echo-provider").join(LOWERER);
-    let mut bytes = fs::read(&lowerer).expect("lowerer component");
-    let last = bytes.len() - 1;
-    bytes[last] ^= 0x01;
-    fs::write(&lowerer, bytes).expect("write changed component");
+    for (component, kind, stage) in [
+        (LOWERER, "ProviderLowererFailed", "lowerer"),
+        (VERIFIER, "ProviderVerifierFailed", "verifier"),
+    ] {
+        let directory = tempfile::Builder::new()
+            .prefix("amblicit-echo-package-tampered-")
+            .tempdir()
+            .expect("owned temp directory");
+        let root = directory.path();
+        write_application(root);
+        let path = root.join(".build/echo-provider").join(component);
+        let mut bytes = fs::read(&path).expect("component");
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0x01;
+        fs::write(&path, bytes).expect("write changed component");
 
-    let built = run_public_build(root, "application", "edict.application.json");
+        let built = run_public_build(root, "application", "edict.application.json");
 
-    assert_eq!(built.status.code(), Some(2), "{built:?}");
-    // The host's preflight compares the resolved bytes with the manifest's
-    // raw SHA-256 before instantiating the component.
-    assert_eq!(
-        diagnostic_kinds(&built),
-        ["ProviderLowererFailed"],
-        "{built:?}"
-    );
-    let stderr = String::from_utf8_lossy(&built.stderr);
-    assert!(
-        stderr.contains("ComponentDigestMismatch during Preflight"),
-        "{stderr}"
-    );
-    assert!(!root.join(".build/application").exists());
+        assert_eq!(built.status.code(), Some(2), "{stage}: {built:?}");
+        // The host's preflight compares the resolved bytes with the
+        // manifest's raw SHA-256 before instantiating the component.
+        assert_eq!(diagnostic_kinds(&built), [kind], "{stage}: {built:?}");
+        let stderr = String::from_utf8_lossy(&built.stderr);
+        assert!(
+            stderr.contains("ComponentDigestMismatch during Preflight"),
+            "{stage}: {stderr}"
+        );
+        assert!(!root.join(".build/application").exists(), "{stage}");
+    }
 }

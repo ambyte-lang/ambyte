@@ -15,6 +15,10 @@ Provenance:
 | Raw file SHA-256 | `1b105d1b1f6cdf5fecdef98b7adeb238525047d43581fe9fd8c44fd213e1788e` |
 | Byte-identical at | Echo `dd8e2af13eca9d9d5085a2c65540805287cff3a7`, `schemas/edict-provider/package/v1/generated/primary/target-profile.echo-dpo.cbor` |
 
+The source commit stays `5413f553` on purpose: that is where these bytes were
+copied from, and they are byte-identical at `dd8e2af1`, so issue #385 needed no
+refresh.
+
 The fixture is metadata authority only. Ambyte does not interpret Echo runtime
 semantics and does not invoke a provider component on the external-action build
 route.
