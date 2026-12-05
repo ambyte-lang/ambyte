@@ -99,6 +99,7 @@ pub mod target_ir;
 pub mod target_profile;
 pub mod target_profile_contract_resources;
 pub mod token;
+pub mod value_identity;
 
 pub use admission::{
     check_gate_c_invocation, digest_admission_request, validate_admission_receipt,

@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: semantic value identity (`docs/design/semantic-value-identity-v1.md`)
+  and the `amblicit_syntax::value_identity` module. A value's digest binds
+  the domain `ambyte.value-identity/v1`, encoding, type, payload and typed
+  links, and excludes target identity. Typed links resolve by one bounded read
+  with distinct outcomes; ensure candidates refuse malformed, conflicting,
+  missing, mistyped and cyclic content, coalesce equal ensures into one
+  emitted obligation while charging both, and keep every occurrence. Lowering
+  refuses targets that do not advertise the capability; none does yet (#291).
+
 - Added: `PayloadFocus`, an inert payload focus description in the
   collections reference model. Its get/replace laws name the focused slot (and a nested place's owner)
   observation, a same-value replace stays a write, and the flat `ReplaceRange`
