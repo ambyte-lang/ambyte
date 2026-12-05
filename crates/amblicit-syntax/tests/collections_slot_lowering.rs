@@ -718,3 +718,17 @@ fn a_guard_in_a_slot_operation_is_refused() {
         SlotLoweringErrorKind::UnloweredGuard
     );
 }
+
+#[test]
+fn a_guard_nested_in_a_branch_is_refused() {
+    let source = OPERATIONS.replacen(
+        "  let settled: coll.Done",
+        "  if input.fresh == input.kept {\n    require false else coll.NotFound;\n  }\n  let settled: coll.Done",
+        1,
+    );
+    assert_ne!(source, OPERATIONS, "edit anchor");
+    assert_eq!(
+        lower_with(&source, "restock", &restock_input(), None),
+        SlotLoweringErrorKind::UnloweredGuard
+    );
+}
