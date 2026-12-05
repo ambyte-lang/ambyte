@@ -1,5 +1,5 @@
-//! The payload focus description explains the existing flat `ReplaceRange`
-//! read without changing it (#292).
+//! The flat `ReplaceRange` read that a payload focus description explains
+//! keeps its Core read and Target IR bytes (#292).
 //!
 //! Boundary: the public compiler path (`author_lawpack`,
 //! `prepare_lawpack_compilation`, `compile_to_core`,
@@ -12,19 +12,21 @@
 //! The correspondence under test (contract section "Payload focus
 //! description"): the description's `get` is the lawpack's own read effect at
 //! the focus address, and its observation is that read's support. No Core
-//! node, Target IR field or read is added for the description.
+//! node, Target IR field or read is added for the description. The model half,
+//! one description `get` recording exactly one observation, is
+//! `crates/amblicit-collections-model/tests/payload_focus.rs`. The compiler
+//! does not depend on the model.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "test code fails loudly"
 )]
 
-use amblicit_collections_model::{prepare, Limits, Payload, PayloadFocus, Place, World};
 use amblicit_syntax::{
     author_lawpack, classify_lowering_configuration, compile_to_core, decode_lawpack_adapter,
     decode_lawpack_bundle, encode_target_ir_artifact, lower_to_target_ir_for_program_kind,
-    parse_module, prepare_lawpack_compilation, CoreExpr, CoreModule, CoreNode,
-    LawpackArtifactKind, LawpackAuthoringDefinition, TargetLoweringReport, TargetLoweringStatus,
+    parse_module, prepare_lawpack_compilation, CoreExpr, CoreModule, CoreNode, LawpackArtifactKind,
+    LawpackAuthoringDefinition, TargetLoweringReport, TargetLoweringStatus,
 };
 
 const SOURCE: &str = include_str!("../../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
@@ -32,8 +34,11 @@ const LAWPACK_BUILD: &str = include_str!("../../../fixtures/lang/bounded-read/ed
 const GOLDEN: &[u8] =
     include_bytes!("../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor");
 const TARGET: &str = "echo.dpo@1";
-/// The lawpack read the flat operation already authors.
-const FLAT_READ: &str = "jedit.text@1.readFact";
+/// The lawpack read the flat operation already authors, `text.readFact`
+/// (`text` is the source's alias for `jedit.text@1`).
+const FLAT_READ: &str = "text.readFact";
+/// Core's alpha-stable name for the intent's one parameter, `input`.
+const INPUT: &str = "$arg0";
 
 fn compile() -> (CoreModule, TargetLoweringReport) {
     let build: serde_json::Value = serde_json::from_str(LAWPACK_BUILD).unwrap();
@@ -94,25 +99,17 @@ fn the_flat_operation_keeps_its_bytes_and_its_one_read() {
     assert_eq!(core.intents.len(), 1);
     assert_eq!(
         observed_reads(&core),
-        vec![(FLAT_READ.to_owned(), vec!["input".to_owned(), "address".to_owned()])],
+        vec![(
+            FLAT_READ.to_owned(),
+            vec![INPUT.to_owned(), "address".to_owned()]
+        )],
     );
-    assert_eq!(report.status, TargetLoweringStatus::Lowered, "{:?}", report.failures);
+    assert_eq!(
+        report.status,
+        TargetLoweringStatus::Lowered,
+        "{:?}",
+        report.failures
+    );
     let bytes = encode_target_ir_artifact(&report.artifact.unwrap()).unwrap();
     assert_eq!(bytes, GOLDEN, "result, bounds and reads are unchanged");
-}
-
-#[test]
-fn the_description_explains_the_flat_read_one_to_one() {
-    // The flat operation focuses one stored payload (the fact at
-    // `input.address`) and only reads it; `require` compares the value read.
-    let address = Place::root(0, 0);
-    let focus = PayloadFocus::new(address.clone());
-    let world = World::new(1, [(address, Payload(1))]).unwrap();
-    let candidate = prepare(&world.snapshot(), &[focus.get()], Limits::default()).unwrap();
-
-    let (core, _) = compile();
-    let reads = observed_reads(&core);
-    // One description `get`, one observation, one authored read: no more.
-    assert_eq!(candidate.support().len(), reads.len());
-    assert!(candidate.support().contains_key(&focus.observation()));
 }

@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: `PayloadFocus`, an inert payload focus description in the
+  collections reference model. Its get/replace laws name the focused slot
+  observation, a same-value replace stays a write, and the flat `ReplaceRange`
+  read is documented and tested as one description `get` with unchanged Core
+  and Target IR bytes. No compiler or provider capability changes (#292).
+
 - Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
   its artifact contract and conformance plan, and the standalone
   `amblicit-collections-model` crate, an executable bounded reference model with

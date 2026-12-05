@@ -15,9 +15,3 @@ workspace = true
 # Test-only guard faults used by tests/calibration.rs.
 calibration = []
 
-[dev-dependencies]
-# Test-only: `tests/flat_payload_focus.rs` compiles the retained flat
-# ReplaceRange source through the public compiler path. The model library
-# itself stays independent of the compiler.
-amblicit-syntax = { path = "../amblicit-syntax" }
-serde_json = "1"

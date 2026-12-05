@@ -66,10 +66,6 @@ dependencies = [
 [[package]]
 name = "amblicit-collections-model"
 version = "0.1.0"
-dependencies = [
- "amblicit-syntax",
- "serde_json",
-]
 
 [[package]]
 name = "amblicit-provider-host-wasmtime"

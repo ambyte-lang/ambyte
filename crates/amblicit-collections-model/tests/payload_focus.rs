@@ -10,7 +10,7 @@
 )]
 
 use amblicit_collections_model::{
-    prepare, FailureKind, Limits, Payload, PayloadFocus, Place, Reading, Support, World,
+    prepare, Action, FailureKind, Limits, Payload, PayloadFocus, Place, Reading, Support, World,
 };
 
 fn world_with(place: &Place, payload: Payload) -> World {
@@ -57,11 +57,15 @@ fn get_records_exactly_the_named_observation_and_no_other_read() {
 
     let candidate = prepare(&world.snapshot(), &[focus.get()], Limits::default()).unwrap();
 
-    assert_eq!(focus.observation(), Support::Slot(place));
+    assert_eq!(focus.observation(), Support::Slot(place.clone()));
     let facts: Vec<&Support> = candidate.support().keys().collect();
     assert_eq!(facts, vec![&focus.observation()]);
-    // One request visit and one slot observation: the description adds no work.
-    assert_eq!(candidate.work_used(), 2);
+    // Request visit, slot observation and copied payload (contract, "Reference
+    // work units"): exactly the cost of the plain request, so the description
+    // adds no work.
+    assert_eq!(candidate.work_used(), 3);
+    let plain = prepare(&world.snapshot(), &[Action::Get(place)], Limits::default()).unwrap();
+    assert_eq!(candidate.work_used(), plain.work_used());
 }
 
 #[test]
@@ -70,8 +74,12 @@ fn replace_names_the_same_observation_as_get() {
     let world = world_with(&place, Payload(5));
     let focus = PayloadFocus::new(place);
 
-    let candidate =
-        prepare(&world.snapshot(), &[focus.replace(Payload(7))], Limits::default()).unwrap();
+    let candidate = prepare(
+        &world.snapshot(),
+        &[focus.replace(Payload(7))],
+        Limits::default(),
+    )
+    .unwrap();
 
     assert!(candidate.support().contains_key(&focus.observation()));
 }
