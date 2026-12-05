@@ -61,6 +61,13 @@ records and consumer rejection obligations. Production codecs, schema
 registration, and capability advertisement belong to downstream compiler and
 provider issues; the metadata checker does not implement them.
 
+`PayloadFocus` is an inert description of one member's payload. Its `get`
+and `replace` are the existing `Get` and `Replace` requests, both naming the
+focused slot (plus its owner's liveness for a nested place) as their
+observations; a same-value replace is still a write. The
+flat `ReplaceRange` read corresponds to one such `get`, and compiling it still
+produces the same Core read and Target IR bytes (#292).
+
 The crate's [public reference](../../../crates/amblicit-collections-model/src/lib.rs)
 documents its in-memory boundaries and includes executable examples for
 fixed-basis reads and typed content publication. The

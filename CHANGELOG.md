@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: `PayloadFocus`, an inert payload focus description in the
+  collections reference model. Its get/replace laws name the focused slot (and a nested place's owner)
+  observation, a same-value replace stays a write, and the flat `ReplaceRange`
+  read is documented and tested as one description `get` with unchanged Core
+  and Target IR bytes. No compiler or provider capability changes (#292).
+
 - Added: `fixtures/providers/echo-package/v1/`, Echo's provider package copied
   unchanged from Echo `dd8e2af1` (the merge of flyingrobots/echo#1052), with
   its provenance, component digests and manifest bindings. The public build of
