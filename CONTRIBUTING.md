@@ -59,7 +59,7 @@ or a Markdown list. For a change with no user-visible effect, write
 `none: <reason>`, for example `none: CI configuration only`.
 
 The `PR Changelog` CI check fails when the section is missing or empty, or when
-the PR edits `CHANGELOG.md`. Only release-prep branches (`release/*`) may edit
+the PR edits `CHANGELOG.md`. Only release-prep branches (`release/*`) in this repository, not in a fork, may edit
 `CHANGELOG.md`: the [release runbook](docs/topics/release-process/runbook.md)
 runs `scripts/changelog_sections.py` to write the release section from the
 `## Changelog` sections of the PRs merged since the previous tag.
