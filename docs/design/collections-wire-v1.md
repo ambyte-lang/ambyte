@@ -293,10 +293,11 @@ manifest ABI change and golden churn for a capability nothing ships yet).
 binding, to one candidate. The binding is the intent's input value and the
 target's basis, limits and support evidence; the compiler places evidence and
 never verifies it. The basis evidence's value must equal the intent's authored
-`basis` expression evaluated on the input, or lowering refuses
+`basis` expression evaluated on the input (an intent without one has no
+basis to bind), or lowering refuses
 (`BasisMismatch`): a basis resolved from another anchor cannot stand for the
 program's. A slot effect after `commit`, the candidate boundary (R3), refuses
-(`AfterCommit`). A `require` or `attempt` in the body refuses (`UnloweredGuard`):
+(`AfterCommit`). A `require` or `attempt` anywhere in the body, nested or not, refuses (`UnloweredGuard`):
 the candidate has no conditional request, so the guard would be dropped. The body must be straight-line: a slot effect under a loop
 or branch refuses (`SlotEffectUnderControl`), and so does any effect outside
 `ambyte.collections@1` (`MixedEffects`), because one candidate cannot stand

@@ -220,6 +220,21 @@ fn block_uses_slot(context: &CompilerContext, block: &CoreBlock) -> bool {
     })
 }
 
+fn block_has_guard(block: &CoreBlock) -> bool {
+    block.nodes.iter().any(|node| match node {
+        CoreNode::Require { .. } | CoreNode::Attempt { .. } => true,
+        CoreNode::For { body, .. } => block_has_guard(body),
+        CoreNode::Branch {
+            then_block,
+            else_block,
+            ..
+        } => block_has_guard(then_block) || block_has_guard(else_block),
+        CoreNode::Let { .. } | CoreNode::Effect { .. } | CoreNode::ExternalActionRequest { .. } => {
+            false
+        }
+    })
+}
+
 fn block_has_effect(block: &CoreBlock) -> bool {
     block.nodes.iter().any(|node| match node {
         CoreNode::Effect { .. } | CoreNode::ExternalActionRequest { .. } => true,
@@ -301,6 +316,14 @@ fn leaves(
             } if block_uses_slot(context, then_block) || block_uses_slot(context, else_block) => {
                 return Err(control(intent));
             }
+            CoreNode::For { body, .. } if block_has_guard(body) => return Err(guard(intent)),
+            CoreNode::Branch {
+                then_block,
+                else_block,
+                ..
+            } if block_has_guard(then_block) || block_has_guard(else_block) => {
+                return Err(guard(intent));
+            }
             CoreNode::For { body, .. } if block_has_effect(body) => {
                 return Err(mixed(intent));
             }
@@ -312,12 +335,7 @@ fn leaves(
                 return Err(mixed(intent));
             }
             CoreNode::ExternalActionRequest { .. } => return Err(mixed(intent)),
-            CoreNode::Require { .. } | CoreNode::Attempt { .. } => {
-                return Err(SlotLoweringError::new(
-                    K::UnloweredGuard,
-                    format!("intent `{intent}` guards its slot operation, which a candidate cannot carry"),
-                ));
-            }
+            CoreNode::Require { .. } | CoreNode::Attempt { .. } => return Err(guard(intent)),
             CoreNode::Let { .. } | CoreNode::For { .. } | CoreNode::Branch { .. } => {}
         }
     }
@@ -328,6 +346,13 @@ fn control(intent: &str) -> SlotLoweringError {
     SlotLoweringError::new(
         SlotLoweringErrorKind::SlotEffectUnderControl,
         format!("intent `{intent}` performs a slot effect under a loop or branch"),
+    )
+}
+
+fn guard(intent: &str) -> SlotLoweringError {
+    SlotLoweringError::new(
+        SlotLoweringErrorKind::UnloweredGuard,
+        format!("intent `{intent}` guards its slot operation, which a candidate cannot carry"),
     )
 }
 
@@ -569,9 +594,9 @@ fn check_boundaries(
             ));
         }
     }
-    if let Some(expr) = authored_basis {
-        match evaluate(expr, binding.input) {
-            Static::Value(value) if value == binding.basis.evidence.value => {}
+    {
+        match authored_basis.map(|expr| evaluate(expr, binding.input)) {
+            Some(Static::Value(value)) if value == binding.basis.evidence.value => {}
             _ => {
                 return Err(SlotLoweringError::new(
                     K::BasisMismatch,
