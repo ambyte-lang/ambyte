@@ -11,7 +11,11 @@ removal and child insertion. Payload replacement preserves structural ownership;
 whole-candidate validation rejects missing owners and orphaned children.
 Observation, normalization, admission, and copying share an operation work
 budget. Traversals share a scan limit; incomplete coverage cannot establish
-absence. It has no production compiler consumers.
+absence. The model crate has no production compiler consumers. Separately,
+the compiler's `collections_artifact` module encodes, decodes and digests the
+`slot` feature's artifacts and refuses malformed, unsupported or
+unreconstructible ones; it grants no authority, and no target advertises the
+capability.
 Snapshots and candidates retain a private world origin. Admission refuses
 cross-world evidence even when numeric versions match; snapshot copies keep
 their origin. This is an in-process model boundary, not a persisted identity.

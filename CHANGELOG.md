@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: the compiler encodes, decodes and digests the `slot` feature's
+  collections artifacts (`ambyte.collections.artifact/v1`): descriptions,
+  readings, candidates and outcomes, with the schema
+  `docs/abi/ambyte-collections-artifact.cddl`. Decoding checks closed shapes,
+  the contract header, sorted support, reconstructed mutations and support,
+  basis roots and declared limits, and grants no authority. Traversal and
+  content refuse as unsupported. No target advertises the capability yet
+  (#494).
+
 - Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
   its artifact contract and conformance plan, and the standalone
   `amblicit-collections-model` crate, an executable bounded reference model with
