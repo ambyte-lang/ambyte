@@ -702,3 +702,19 @@ fn an_intent_without_slot_effects_is_refused() {
         SlotLoweringErrorKind::NoSlotOperation
     );
 }
+
+#[test]
+fn a_guard_in_a_slot_operation_is_refused() {
+    // The candidate has no conditional request, so a guard the program checks
+    // would be dropped: the target would apply mutations the source guards.
+    let source = OPERATIONS.replacen(
+        "  let settled: coll.Done",
+        "  require input.fresh == input.kept else coll.NotFound;\n  let settled: coll.Done",
+        1,
+    );
+    assert_ne!(source, OPERATIONS, "edit anchor");
+    assert_eq!(
+        lower_with(&source, "restock", &restock_input(), None),
+        SlotLoweringErrorKind::UnloweredGuard
+    );
+}
