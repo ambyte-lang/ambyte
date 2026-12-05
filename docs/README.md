@@ -36,6 +36,16 @@ The current specification set is:
 - [Ambyte Evaluation-Contract Oracle](../crates/ambyte-oracle/README.md): a Rust
   reference evaluator for the draft evaluation contract, its witnesses, results
   and ambiguity log; not the Ambyte implementation.
+- [Ambyte Core Semantics v0](./SPEC_ambyte-core-semantics-v0.md): draft
+  specification of evaluation, resource accounting and host conformance.
+- [Ambyte Evaluation Contract](./design/ambyte-evaluation-contract.md): adopted
+  record of what every conforming evaluator must produce identically; the
+  normative text lives in Ambyte Core Semantics v0.
+- [W9 Read Pricing Decision](./design/ambyte-w9-read-pricing-decision.md):
+  accepted decision to price bounded logical payloads with a lookup fee.
+- [Echo One Admission Path Decisions](./design/echo-one-admission-path-decisions.md):
+  accepted owner decisions on the fourteen open questions of Echo's
+  one-admission-path design.
 - [Authority Fact Governance Design Note](./design/authority-fact-governance.md):
   non-topic planning note for trusted lawpack and target-profile authorship.
 - [v2 Obligation-Closure Design Note](./design/v2-obligation-closure.md):
