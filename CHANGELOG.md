@@ -8,6 +8,11 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the repository moves to `ambyte-lang/ambyte` and Jim's editor to
+  `flyingrobots/jim-editor` (flyingrobots/jim#31). Package metadata, editor
+  extension and grammar metadata, the consumer witness clone URL, the roadmap
+  and maintained topic links name the new locations. Contract identity
+  strings, package names and historical release records are unchanged.
 - Changed: `amblicit build` reads application artifacts (configs, lawpack
   files, provider manifests and provider components) up to 4 MiB, was 1 MiB.
   Echo's provider components grew to 1,180,486 bytes (lowerer) and 1,234,483
