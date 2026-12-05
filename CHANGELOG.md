@@ -14,6 +14,10 @@ versions still track specification maturity rather than a released product.
   `obstructionFailures` is not the array of its four obstruction arms, and an
   artifact binding that takes a generated parameter or predicate name
   (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
+- Fixed: the effect bound keeps the successful arm's shape across a
+  terminal `fail` arm, so `(if flag then q else fail Stop).nodeId` in a
+  templated-effect intent lowers with a bound instead of being refused as
+  unsized (#472).
 - Fixed: the reference oracle no longer copies a fold's whole chain of
   earlier round results into each round. Each round refers to the previous
   round's result through a free handle, so a 10,000-round fold retains
