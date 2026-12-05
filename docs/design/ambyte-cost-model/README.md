@@ -354,7 +354,7 @@ AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 
 ## Test results
 
-`python3 -m unittest`: 95 tests pass.
+`python3 -m unittest`: 96 tests pass.
 
 - **Differential.** 2,500 random edits at fan-out 16 (1,442 committed, 683
   `Utf8BoundaryInvalid`, 186 `NoOp`, 76 `RangeOutOfBounds`, 67
