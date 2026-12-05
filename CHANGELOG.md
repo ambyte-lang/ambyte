@@ -14,6 +14,23 @@ versions still track specification maturity rather than a released product.
   read is documented and tested as one description `get` with unchanged Core
   and Target IR bytes. No compiler or provider capability changes (#292).
 
+- Added: `fixtures/providers/echo-package/v1/`, Echo's provider package copied
+  unchanged from Echo `dd8e2af1` (the merge of flyingrobots/echo#1052), with
+  its provenance, component digests and manifest bindings. The public build of
+  the retained `node-atom-read` program runs through its lowerer and verifier
+  and publishes a package whose `semantic_bound` equals the Target IR's
+  `semanticBound` (1,048,584 units). The Jim state-read consumer witness now
+  fetches Echo at the same commit; the Echo target-profile fixture is
+  byte-identical there (#385).
+- Added: the compiler encodes, decodes and digests the `slot` feature's
+  collections artifacts (`ambyte.collections.artifact/v1`): descriptions,
+  readings, candidates and outcomes, with the schema
+  `docs/abi/ambyte-collections-artifact.cddl`. Decoding checks closed shapes,
+  the contract header, sorted support, reconstructed mutations and support,
+  basis roots and declared limits, and grants no authority. Traversal and
+  content refuse as unsupported. No target advertises the capability yet
+  (#494).
+
 - Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
   its artifact contract and conformance plan, and the standalone
   `amblicit-collections-model` crate, an executable bounded reference model with

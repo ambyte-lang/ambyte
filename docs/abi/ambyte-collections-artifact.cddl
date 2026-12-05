@@ -1,0 +1,108 @@
+; ambyte-collections-artifact.cddl
+; Canonical schema for slot-feature collections artifacts
+; (ambyte.collections.artifact/v1). Authoritative byte encoding:
+; edict.canonical-cbor/v1. Meaning: docs/design/collections-wire-v1.md.
+;
+; This schema covers the `slot` feature only, which is what the compiler's
+; codec (amblicit_syntax::collections_artifact) carries. Traversal (`entries`
+; focus and status, `iter` requests) and content (`ensure` requests, content
+; subjects) are defined by the wire contract and refused by this codec.
+; Cross-field rules (sorted unique support, reconstructed mutations and
+; support, basis-root membership, declared limits) are not expressible here;
+; the codec checks them. Assembled with edict-common.cddl for resource-ref and
+; sha256-digest.
+
+collections-artifact = {
+  apiVersion: "ambyte.collections.artifact/v1",
+  semantics: { id: "ambyte.collections/v1", digest: sha256-digest },
+  features: [ ? "slot" ],
+  collections-body,
+}
+
+collections-body //= ( kind: "description", body: description )
+collections-body //= ( kind: "reading", body: reading )
+collections-body //= ( kind: "candidate", body: candidate )
+collections-body //= ( kind: "outcome", body: outcome )
+
+nonempty-text = tstr .size (1..)
+nonempty-bytes = bstr .size (1..)
+
+operation = { sourceCore: resource-ref, intent: nonempty-text }
+root-occurrence = { targetProfile: resource-ref, world: nonempty-bytes, root: nonempty-bytes }
+typed-value = { type: resource-ref, value: any }
+owner-component = { field: nonempty-text, key: typed-value }
+collection = {
+  namespace: resource-ref,
+  root: root-occurrence,
+  owner: [* owner-component],
+  field: nonempty-text,
+}
+place = { collection: collection, key: typed-value }
+basis = { root: root-occurrence, snapshot: nonempty-bytes, evidence: typed-value }
+
+support-place-kind = "slot" / "owner" / "children"
+support-fact = { kind: support-place-kind, subject: place, evidence: typed-value }
+             / { kind: "range", subject: collection, evidence: typed-value }
+support-key = { kind: support-place-kind, subject: place }
+            / { kind: "range", subject: collection }
+
+limits = {
+  work: uint, scan: uint, results: uint, requests: uint,
+  ownerDepth: uint, groupDepth: uint, contentNodes: uint, contentLinks: uint,
+}
+
+description = {
+  focus: { kind: "slot", place: place },
+  permits: [* ("add" / "get" / "remove" / "replace")],
+  limits: limits,
+}
+
+subject = { kind: "operation" }
+        / { kind: "place", place: place }
+        / { kind: "collection", collection: collection }
+        / { kind: "support", supportKey: support-key }
+
+reading-status = { kind: "present", value: typed-value }
+               / { kind: "absent" }
+               / { kind: "unavailable", subject: subject }
+               / { kind: "incomplete", subject: subject }
+
+reading = {
+  operation: operation,
+  basis: basis,
+  description: description,
+  status: reading-status,
+  support: [* support-fact],
+  workUsed: uint,
+}
+
+exclusive-leaf = { kind: "add" / "replace", place: place, value: typed-value }
+               / { kind: "remove", place: place }
+request = { kind: "group", requests: [* request] }
+        / { kind: "get", place: place }
+        / exclusive-leaf
+
+candidate = {
+  operation: operation,
+  basis: basis,
+  limits: limits,
+  requests: [* request],
+  support: [* support-fact],
+  mutations: [* exclusive-leaf],
+  ensures: [],
+  workUsed: uint,
+}
+
+failure = { category: "domain", code: "capacity" / "duplicateMutation" / "notEmpty" / "ownerMissing" / "ownerSurvival" / "alreadyPresent" / "notFound" / "contentMissing", subject: subject }
+        / { category: "conflict", code: "conflict", subject: subject }
+        / { category: "integrity", code: "basisMismatch" / "contentIntegrity" / "contentType" / "contentCycle", subject: subject }
+        / { category: "resource", code: "modelBound" / "workExhausted" / "incomplete", subject: subject }
+        / { category: "unavailable", code: "unavailable", subject: subject }
+        / { category: "contract", code: "unsupportedVersion" / "unknownSemantics" / "invalidDigestLength" / "tooManyFeatures" / "unknownFeature" / "nonCanonicalFeatures" / "traversalNeedsSlot" / "semanticsMismatch" / "unsupportedFeature", subject: subject }
+
+outcome = {
+  operation: operation,
+  basis: basis,
+  status: { kind: "admitted", receipt: typed-value } / { kind: "refused", failure: failure },
+  workUsed: uint,
+}
