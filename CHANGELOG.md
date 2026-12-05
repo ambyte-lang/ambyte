@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: slot operations in source. Through the `ambyte.collections@1`
+  lawpack, a program names a slot place `{ owner, field, key }` and compiles
+  witnessed `get`, `add`, `replace` and `remove`, closed by one `commit` that
+  maps the operation-level failures, to ordinary Core effects. The compiler
+  refuses aliased places (`SlotPlaceAlias`), unwitnessed or foreign readings
+  (`ForeignSlotReading`) and a missing `commit`
+  (`UndeclaredOperationFailures`). Lawpack types may now use `Option`.
+  Specimens are in `fixtures/lang/collections-slot/` (#499).
+
 - Added: collections capability admission. A target declares the
   `ambyte.collections/v1` capability with an offer header; a package's
   collection artifacts are admitted only when its declared requirement equals
