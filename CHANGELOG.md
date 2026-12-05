@@ -12,7 +12,7 @@ versions still track specification maturity rather than a released product.
   full and records the latest witness: Echo `main` at
   `83a7aaf8991dfc7dd04732a3cdeab26b5f20b5e8`, oracle pinned at
   `34d56fcb7747a28a14a96fea3f534f3d9b32ed8d`, Echo CI run 47483393434, with
-  no frontier remaining. The scope now includes the compiler's two-read
+  no frontier remaining (2026-12-05 UTC). The scope now includes the compiler's two-read
   program through Echo's public tick, which the row previously listed as
   unwitnessed. The status stays "Conformance established for a scope", and
   the limits state what is not covered (N > 2 reads; the Jim-issued run is
