@@ -15,6 +15,17 @@ versions still track specification maturity rather than a released product.
   model gains `range`, its tests cover each misaligned endpoint, and CI now
   runs the cost model's tests (#471).
 
+- Fixed: the oracle's `ambyte-tariff/3` static bound keeps a list shape for
+  a list constant, directly or nested in a record, and for a zero-round
+  collecting loop (the empty list), so indexing either is bounded instead
+  of refused as unsized. A list constant's item shape starts from its first
+  item, so items of records or lists keep their fields and items; a fold
+  whose body outgrows a structured accumulator item-wise keeps the byte
+  bound it had before. A list constant's shape is capped at its logical
+  bytes, so the constant and every later event over it are charged and
+  bounded as before, not at its item count times its largest item. The
+  fold fallback also widens a record accumulator the body outgrows field by
+  field to its byte bound, so it admits some folds `main` refused (#467).
 - Fixed: the oracle's package translator refuses a map with keys out of
   canonical order, a lowering configuration other than
   `echo.operation-lowering-configuration/v1`, a read step whose

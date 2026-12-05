@@ -132,6 +132,9 @@ pub enum Shape {
         max: u64,
         /// One item's shape.
         item: Box<Shape>,
+        /// The most logical bytes of the whole list, when tighter than `max` items of the item shape: a
+        /// list constant's own size, so a heterogeneous constant is never bounded above its bytes.
+        cap: Option<u64>,
     },
 }
 
@@ -144,7 +147,14 @@ impl Shape {
             Shape::Record(fields) => fields
                 .values()
                 .try_fold(0u64, |acc, f| acc.checked_add(f.bytes()?)),
-            Shape::List { max, item } => max.checked_mul(item.bytes()?),
+            Shape::List { max, item, cap } => {
+                let all = max.checked_mul(item.bytes()?);
+                match (all, cap) {
+                    (Some(all), Some(cap)) => Some(all.min(*cap)),
+                    (None, Some(cap)) => Some(*cap),
+                    (all, None) => all,
+                }
+            }
         }
     }
 
@@ -158,6 +168,23 @@ impl Shape {
                     .map(|(k, v)| (k.clone(), Shape::of(v)))
                     .collect(),
             ),
+            // A list keeps its length and the join of its items' shapes, so an index into it is bounded.
+            Value::List(items) => {
+                // Seeded from the first item, so items of records or lists keep their structure.
+                let mut shapes = items.iter().map(Shape::of);
+                let item = match shapes.next() {
+                    None => Some(Shape::Leaf(0)),
+                    Some(first) => shapes.try_fold(first, |acc, s| acc.join(&s)),
+                };
+                match (u64::try_from(items.len()), item) {
+                    (Ok(max), Some(item)) => Shape::List {
+                        max,
+                        item: Box::new(item),
+                        cap: Some(crate::tariff::logical_size(value)),
+                    },
+                    _ => Shape::Leaf(crate::tariff::logical_size(value)),
+                }
+            }
             other => Shape::Leaf(crate::tariff::logical_size(other)),
         }
     }
@@ -172,8 +199,11 @@ impl Shape {
                 shape.keys().eq(fields.keys())
                     && shape.values().zip(fields.values()).all(|(s, v)| s.fits(v))
             }
-            (Shape::List { max, item }, Value::List(items)) => {
+            (Shape::List { max, item, .. }, Value::List(items)) => {
                 u64::try_from(items.len()).is_ok_and(|n| n <= *max)
+                    && self
+                        .bytes()
+                        .is_some_and(|b| crate::tariff::logical_size(value) <= b)
                     && items.iter().all(|v| item.fits(v))
             }
             _ => false,
@@ -188,8 +218,17 @@ impl Shape {
             (Shape::Record(a), Shape::Record(b)) => {
                 a.keys().eq(b.keys()) && a.values().zip(b.values()).all(|(x, y)| x.covers(y))
             }
-            (Shape::List { max: m, item: x }, Shape::List { max: n, item: y }) => {
-                n <= m && x.covers(y)
+            (
+                Shape::List {
+                    max: m, item: x, ..
+                },
+                Shape::List {
+                    max: n, item: y, ..
+                },
+            ) => {
+                n <= m
+                    && x.covers(y)
+                    && matches!((self.bytes(), other.bytes()), (Some(mine), Some(theirs)) if theirs <= mine)
             }
             _ => false,
         }
@@ -206,12 +245,28 @@ impl Shape {
                 .map(|((k, x), y)| Some((k.clone(), x.join(y)?)))
                 .collect::<Option<_>>()
                 .map(Shape::Record),
-            (Shape::List { max: m, item: x }, Shape::List { max: n, item: y }) => {
-                Some(Shape::List {
-                    max: (*m).max(*n),
-                    item: Box::new(x.join(y)?),
-                })
-            }
+            (
+                Shape::List {
+                    max: m,
+                    item: x,
+                    cap: cap_a,
+                },
+                Shape::List {
+                    max: n,
+                    item: y,
+                    cap: cap_b,
+                },
+            ) => Some(Shape::List {
+                max: (*m).max(*n),
+                item: Box::new(x.join(y)?),
+                // Each side's bytes are within its own bytes bound, so the larger of the two caps the join; with
+                // neither side capped, max items of the joined item already covers both.
+                cap: if cap_a.is_some() || cap_b.is_some() {
+                    Some(self.bytes()?.max(other.bytes()?))
+                } else {
+                    None
+                },
+            }),
             (a, b) => Some(Shape::Leaf(a.bytes()?.max(b.bytes()?))),
         }
     }
