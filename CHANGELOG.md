@@ -8,6 +8,10 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the capability-denied provider host moves from Wasmtime 48.0.10 to
+  48.0.11 for RUSTSEC-2026-0648 (GHSA-fc7q-w4mv-833p), with the same enabled
+  features and no advisory exception. The `provider-runtime-dependencies`
+  guard now pins 48.0.11 (#457).
 - Changed: the repository moves to `ambyte-lang/ambyte` and Jim's editor to
   `flyingrobots/jim-editor` (flyingrobots/jim#31). Package metadata, editor
   extension and grammar metadata, the consumer witness clone URL, the roadmap
