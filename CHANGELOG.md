@@ -8,6 +8,15 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Added: semantic value identity (`docs/design/semantic-value-identity-v1.md`)
+  and the `amblicit_syntax::value_identity` module. A value's digest binds
+  the domain `ambyte.value-identity/v1`, encoding, type, payload and typed
+  links, and excludes target identity. Typed links resolve by one bounded read
+  with distinct outcomes; ensure candidates refuse malformed, conflicting,
+  missing, mistyped and cyclic content, coalesce equal ensures into one
+  emitted obligation while charging both, and keep every occurrence. Lowering
+  refuses targets that do not advertise the capability; none does yet (#291).
+
 - Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
   its artifact contract and conformance plan, and the standalone
   `amblicit-collections-model` crate, an executable bounded reference model with

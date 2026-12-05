@@ -24,7 +24,11 @@ const NODE: &str = "078b0e45a430017c60ad9174ecd92d096c2e6a9188e1fed0f2d8246a6332
 const NODE_LINK_AS_TEXT: &str = "5fd9dd751363654ac54fa70c9801c83073ffdbdc32bac07414a24730669e5b65";
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    bytes.iter().fold(String::new(), |mut out, byte| {
+        use std::fmt::Write as _;
+        write!(out, "{byte:02x}").unwrap();
+        out
+    })
 }
 
 fn unhex(text: &str) -> Vec<u8> {
@@ -254,7 +258,9 @@ fn a_child_in_the_basis_satisfies_closure() {
 fn a_missing_child_refuses_the_candidate() {
     let child = leaf().digest().unwrap();
     let mut candidate = EnsureCandidate::new(100);
-    candidate.ensure("p", &node_over("rope.Leaf", child)).unwrap();
+    candidate
+        .ensure("p", &node_over("rope.Leaf", child))
+        .unwrap();
     let failure = candidate.normalize(&ContentBasis::new()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::Unavailable);
     assert_eq!(failure.subject, Some(child));
@@ -343,7 +349,10 @@ fn a_mutable_name_in_a_payload_stays_inert() {
     // closure and emission never read it.
     let named = SemanticValue::new(
         "doc.Pointer",
-        V::Array(vec![V::Text("mutable-name".into()), V::Text("doc.main".into())]),
+        V::Array(vec![
+            V::Text("mutable-name".into()),
+            V::Text("doc.main".into()),
+        ]),
         Vec::new(),
     )
     .unwrap();

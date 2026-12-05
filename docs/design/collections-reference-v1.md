@@ -106,7 +106,7 @@ contract (forces authors to deduplicate shared subtrees by hand).
 **R5. Symbolic content IDs in the model; identity owned by #291** (codex
 re-review queued). The model's `ContentId` values are fixtures, not digests.
 #291 defines semantic value identity and its relation to Echo
-`ContentAddressV1`; #260 owns the production identity law. Rationale: the
+`ContentAddressV1` in [semantic-value-identity-v1.md](semantic-value-identity-v1.md); #260 owns the production identity law. Rationale: the
 collection laws do not depend on the digest function. Rejected: computing
 `ContentAddressV1` in the model (couples the oracle to one target's storage).
 

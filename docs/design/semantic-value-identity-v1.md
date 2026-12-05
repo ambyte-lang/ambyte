@@ -94,9 +94,11 @@ An `ensure` proposes the presence of exact immutable content. A candidate
 collects ensures, each at an authored occurrence path, then normalizes the
 whole candidate against a content basis.
 
-Work. Each ensure request is charged `1 + link count` units when it is made,
-including a repeated identical ensure. Normalization charges one unit per
-request and one unit per obligation edge it checks. The charge never shrinks
+Work. Each `ensure` of a compiler-digested value is charged `1 + link count`
+units when it is made, including a repeated identical ensure; an
+`ensure_stored` of imported content is charged one unit, since its links are
+unknown until it decodes. Normalization charges one unit per request (its
+decode) and one unit per edge closure checks, each before the step it covers. The charge never shrinks
 when ensures coalesce (ruling R4). A request that would exceed the declared
 work limit refuses with `WorkExhausted` before it is recorded.
 
@@ -170,8 +172,10 @@ closure before digest verification names a cyclic claimed graph as a cycle.
 Rejected: verify first (a cycle among claimed digests would be reported only
 as a mismatch, hiding the structural fault).
 
-**V4. Work schedule** (codex re-review queued). `1 + links` per request and
-one unit per request plus one per checked edge in normalization. Rationale:
+**V4. Work schedule** (codex re-review queued). `1 + links` per compiler
+ensure (one for imported content), then one unit per request plus one per
+checked edge in normalization. Two equal leaf ensures cost 4; a new parent
+with its new leaf costs 6. Rationale:
 the same shape as the collections model's schedule, charged before the work
 it covers, and never refunded for coalescing. Rejected: charging per emitted
 obligation (would make deduplication free, contradicting R4).
