@@ -18,7 +18,8 @@ use amblicit_syntax::canonical::{encode_canonical_cbor, CanonicalValue as V};
 use amblicit_syntax::{
     author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
     encode_target_ir_artifact, lower_to_target_ir, parse_module, prepare_lawpack_compilation,
-    LawpackArtifactKind, LawpackAuthoringDefinition, TargetLoweringReport, TargetLoweringStatus,
+    LawpackArtifactKind, LawpackAuthoringDefinition, TargetLoweringFailureKind,
+    TargetLoweringReport, TargetLoweringStatus,
 };
 
 const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
@@ -171,13 +172,15 @@ fn templates_on_only_some_effects_are_refused() {
             .remove("keyTemplates");
     });
     assert_eq!(report.status, TargetLoweringStatus::Unsupported);
-    assert!(
-        report
-            .failures
-            .iter()
-            .any(|f| f.detail.contains("no key templates")),
-        "{:?}",
-        report.failures
+    let failure = report
+        .failures
+        .iter()
+        .find(|f| f.detail.contains("no key templates"))
+        .unwrap_or_else(|| panic!("{:?}", report.failures));
+    assert_eq!(
+        (failure.kind, failure.intent.as_deref()),
+        (TargetLoweringFailureKind::InvalidBound, Some("link")),
+        "{failure:?}"
     );
 }
 
@@ -190,12 +193,14 @@ fn a_key_over_a_graph_derived_value_is_refused() {
             serde_json::json!({"input": ["toId"]});
     });
     assert_eq!(report.status, TargetLoweringStatus::Unsupported);
-    assert!(
-        report
-            .failures
-            .iter()
-            .any(|f| f.detail.contains("does not trace to the invocation input")),
-        "{:?}",
-        report.failures
+    let failure = report
+        .failures
+        .iter()
+        .find(|f| f.detail.contains("does not trace to the invocation input"))
+        .unwrap_or_else(|| panic!("{:?}", report.failures));
+    assert_eq!(
+        (failure.kind, failure.intent.as_deref()),
+        (TargetLoweringFailureKind::InvalidBound, Some("link")),
+        "{failure:?}"
     );
 }

@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: negative tests named in the #371 review assert structured
+  failure kinds (and the intent, path or adapter cause where present) rather
+  than diagnostic text or `is_err()`; text checks stay supplementary. The W7
+  fault test compares event (i)'s decisions directly, and the oracle's
+  Python corpus differential now compares successful values, from a fixture
+  re-exported from the Python prototype (#469).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current

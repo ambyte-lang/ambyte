@@ -2,8 +2,11 @@
 //!
 //! Oracle: calibration. The expected lists are the witnesses whose stated promise the defect breaks.
 
+use std::collections::BTreeMap;
+
 use super::{composition as c, corpus, witnesses as w, Witness};
 use crate::fault::{with_fault, Fault};
+use crate::harness::{CompletionOrder, Decision};
 
 const SUITE: &[(&str, Witness)] = &[
     (
@@ -158,15 +161,18 @@ fn allocating_capacity_by_completion_order_is_detected() {
 
 #[test]
 fn capacity_by_completion_is_caught_by_w7_event_one_decisions() {
-    // the assertion that fails is W7 event (i)'s decision map under reversed completion: B committed, A deferred
-    let err = with_fault(
-        Fault::CapacityByCompletion,
-        c::w7_capacity_in_ingress_order_when_finishing_reversed,
+    // W7 event (i) under reversed completion: the mutant commits B and defers A
+    assert_eq!(
+        c::w7_event_one_decisions(CompletionOrder::Reversed),
+        c::w7_event_one_expected(),
+        "no fault: A committed, B deferred"
     );
-    let msg = err.expect_err("the capacity mutant must be detected");
-    assert!(
-        msg.starts_with("(i) Reversed: {"),
-        "detected by another assertion: {msg}"
+    let mutated = with_fault(Fault::CapacityByCompletion, || {
+        c::w7_event_one_decisions(CompletionOrder::Reversed)
+    });
+    assert_eq!(
+        mutated,
+        BTreeMap::from([(0, Decision::DeferredCapacity), (1, Decision::Committed)])
     );
 }
 

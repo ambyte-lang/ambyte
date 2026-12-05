@@ -75,6 +75,7 @@ class Closure(unittest.TestCase):
         guide = {"lo": 0, "onS": True, "onE": True, "start": 0, "end": 0}
         with self.assertRaises(Obstruction) as caught:
             E.closure(Concrete(), env.store, U.canonical(env), tight, env.kinds, selector, guide)
+        self.assertEqual(caught.exception.code, "ResourceLimitExceeded")
         self.assertIn("nodeBound: Leaf", str(caught.exception))
 
     def test_a_malformed_branch_atom_on_read_is_malformed_rope(self) -> None:
