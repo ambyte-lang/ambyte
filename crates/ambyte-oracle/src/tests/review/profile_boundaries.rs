@@ -38,12 +38,12 @@ fn typed(plan: &Program) -> Result<AdmittedContext, AdmissionError> {
     AdmittedContext::admit(plan, grant(), typed_atom_versions(), Tariff::ambyte_v2())
 }
 
-/// Admit under the effect profile; every parameter is a value of at most 8 logical bytes.
+/// Admit under the effect profile; every parameter is a value of at most 128 logical bytes (a typed address is 96).
 fn effects(plan: &Program) -> AdmittedContext {
     let inputs = plan
         .params
         .iter()
-        .map(|p| (p.clone(), Shape::Leaf(8)))
+        .map(|p| (p.clone(), Shape::Leaf(128)))
         .collect();
     AdmittedContext::admit_with_input_sizes(
         plan,

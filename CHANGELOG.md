@@ -8,6 +8,12 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: the oracle holds its profile boundaries. The typed-atom profile
+  refuses a record nested in a list constant or in an invocation argument; the
+  effect profile fails an ordering of `Bytes` or addresses as `OperandType`, as
+  the typed-atom profile does; and effect-profile operations keep their
+  `atom_reads` declarations, rule P7 coverage and the duplicate-sequence
+  refusal in settlement (#466).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
