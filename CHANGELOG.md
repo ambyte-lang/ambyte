@@ -8,6 +8,13 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: the draft language reference defines a span as whole bytes.
+  `range` takes bit offsets and returns `none` unless both are multiples of
+  8, so `len`, `wordAt`, `take`, `viewAs` and the other byte operations are
+  defined on every span, and `bitLen(s)` is `8 * len(s)`. The executable cost
+  model gains `range`, its tests cover each misaligned endpoint, and CI now
+  runs the cost model's tests (#471).
+
 - Fixed: the oracle's package translator refuses a map with keys out of
   canonical order, a lowering configuration other than
   `echo.operation-lowering-configuration/v1`, a read step whose
