@@ -1,10 +1,9 @@
 # Ambyte Name Decision
 
 Status: accepted decision. The rename is staged. Stage 1 (product prose) has
-landed on `main` through #460, and the repository move that follows it has
-happened: the repository is `ambyte-lang/ambyte`, and #456 updated the
-locators. Stages 2, 3 and 4 have not landed, so the repository still carries
-the old spellings listed under [What gets renamed](#what-gets-renamed).
+landed on `main` through #460. The repository has moved to
+`ambyte-lang/ambyte`, and #456 updated the locators. Stages 2, 3 and 4 have
+not landed, so the repository still carries the old spellings listed under [What gets renamed](#what-gets-renamed).
 
 This note is agent-written and has not had a human editorial pass.
 
