@@ -133,6 +133,32 @@ Echo by porting each conformance row (initial state, requests, expected
 outcome, support and resulting state) to Echo fixtures through the compiled
 profile; the row identifiers stay the same so results map one to one.
 
+**R9. Slot operations in source** (codex re-review queued). Source reaches
+slots through the `ambyte.collections@1` lawpack's effects, under R1. A place
+is a typed record `{owner, field, key}`: `owner` is the nominal owner path,
+`field` and `key` are typed, and nothing is concatenated. `get(place)` returns
+a reading `{seen, value}`, where `value` is `Option<Payload>` (present or
+absent) and `seen` is a nominal witness. A missing owner, unavailable authority
+and incomplete coverage are the read's failures `ownerMissing`, `unavailable`
+and `incomplete`, never absence (W1). `add`, `replace` and `remove` take the
+place and the `seen` of a `get` of that same place in the same operation, and
+declare only their per-site failures. A mutating operation closes with one
+top-level `commit` after its last mutation; `commit` alone declares
+`capacity`, `duplicateMutation` and `ownerSurvival` (decision 3). The compiler
+refuses two mutations of one statically equal place (`SlotPlaceAlias`), a
+witness that is not such a reading (`ForeignSlotReading`) and a missing or
+partial `commit` (`UndeclaredOperationFailures`); nominal `Owner`, `Seen` and
+`Description` types refuse payloads and copied descriptions in those
+positions (`TypeMismatch`). A place whose `let` chain is longer than 64
+steps refuses as `SlotPlaceAlias`. Places equal only at run time, including
+one place mutated on every iteration of a loop, are left to candidate
+normalization (`duplicateMutation` on `commit`). Rationale: every check uses the existing effect,
+failure-map and nominal-type machinery, and the witness makes each mutation's
+observation explicit in Core for #293 to lower into candidate support.
+Rejected: operation-level failures on the intent header (new syntax);
+mutations without a witness (a reading could not be tied to its basis).
+The specimens are in `fixtures/lang/collections-slot/`.
+
 ## Identity and state
 
 A canonical place is the tuple of owner identity, owning-collection field,

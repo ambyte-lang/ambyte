@@ -10,7 +10,10 @@ the `slot` feature's artifacts
 [`ambyte-collections-artifact.cddl`](../abi/ambyte-collections-artifact.cddl).
 `amblicit_syntax::collections_capability` admits a package's artifacts
 against a target's capability offer
-([#495](https://github.com/ambyte-lang/ambyte/issues/495)). Source lowering ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
+([#495](https://github.com/ambyte-lang/ambyte/issues/495)). Source compiles slot operations to Core
+([#499](https://github.com/ambyte-lang/ambyte/issues/499), see R9 in the
+[semantic contract](collections-reference-v1.md)). Target IR lowering and
+emission ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
 provider admission (Echo) are still to come. No current target advertises
 this contract.
 

@@ -26,6 +26,7 @@ mod byte_count;
 mod byte_length;
 mod byte_slice;
 mod byte_utf8;
+mod collections_slot;
 mod function_preconditions;
 mod integer_operations;
 mod list_literal;
@@ -96,6 +97,15 @@ pub enum CompilerErrorKind {
     IncompleteFailureMapping,
     /// A call does not establish one of its callee's `where` preconditions.
     UnprovenPrecondition,
+    /// Two slot mutations in one operation resolve to the same canonical place
+    /// (`ambyte.collections/v1`, ambyte-lang/ambyte#499).
+    SlotPlaceAlias,
+    /// A slot mutation is not witnessed by a reading of its own place taken in
+    /// this operation's basis.
+    ForeignSlotReading,
+    /// An operation mutates slots without declaring its operation-level
+    /// failures through one closing `commit`.
+    UndeclaredOperationFailures,
 }
 
 /// Deterministic signature and canonical identity for one imported pure helper.
@@ -538,6 +548,7 @@ pub fn compile_to_core(
     let resolved = resolve_module(module, context)?;
     let typed = type_check(&resolved)?;
     let core = lower_core(&typed)?;
+    collections_slot::check_collections_slots(context, &core)?;
     refuse_undeclared_effect_cost_catalog(context, &core)?;
     shared_read_budgets_fit(&resolved, &core)?;
     copying_effect_templates_fit(&resolved, &core)?;
@@ -6660,10 +6671,19 @@ fn imported_core_type_shape(
                 depth + 1,
             )?),
         },
+        // A slot reading's `Option<Payload>` value (ambyte-lang/ambyte#499): present is
+        // `some`, absent is `none`, under the compiler's `core.option/v1` encoding.
+        CoreType::Option { item } => TypeKind::Option(Box::new(imported_type_definition_shape(
+            &item,
+            type_shapes,
+            lawpack,
+            resolving,
+            None,
+            depth + 1,
+        )?)),
         CoreType::Unit
         | CoreType::Nominal { .. }
         | CoreType::Variant { .. }
-        | CoreType::Option { .. }
         | CoreType::Map { .. }
         | CoreType::CapabilityRef { .. } => return None,
     };
