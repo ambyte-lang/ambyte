@@ -15,6 +15,23 @@ versions still track specification maturity rather than a released product.
   model gains `range`, its tests cover each misaligned endpoint, and CI now
   runs the cost model's tests (#471).
 
+- Fixed: the oracle's package translator refuses a map with keys out of
+  canonical order, a lowering configuration other than
+  `echo.operation-lowering-configuration/v1`, a read step whose
+  `obstructionFailures` is not the array of its four obstruction arms, and an
+  artifact binding that takes a generated parameter or predicate name
+  (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
+- Fixed: the reference oracle no longer copies a fold's whole chain of
+  earlier round results into each round. Each round refers to the previous
+  round's result through a free handle, so a 10,000-round fold retains
+  bindings linear in its rounds instead of about 50 million gate layers. A
+  handle keeps a flat binding to the instance that produced the result, so a
+  fold that returns its accumulator retains a large initial value once, not
+  once per round. A body that returns a captured input still holds one copy
+  of that input per round, as on `main` before this change (#489).
+  The core settles each handle itself, outside the schedule, so every
+  schedule dispatches the same instances as before; charges, outcomes and
+  witnesses are unchanged (#468).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current

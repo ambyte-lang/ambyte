@@ -97,6 +97,14 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
 - **F5.** A charge above the admitted bound is reported with the full charge
   and no reads or proposal, even when the run read and staged a write
   ([ORACLE-REQ-009]).
+- **Fold memory.** Each fold round after round 0 refers to the previous
+  round's result through a free handle that resolves it once, so the bindings
+  the evaluator retains grow linearly with the number of rounds. The handle
+  charges nothing, is blocked when the result has no value, so a later round
+  is still not entered, and is settled by the core outside the schedule, so a
+  schedule dispatches the same instances as before ([ORACLE-REQ-021]). A body
+  that returns a captured input still copies it into each round's result
+  (ambyte-lang/ambyte#489).
 
 ## Admission rules and where the oracle enforces them
 
