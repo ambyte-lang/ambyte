@@ -162,8 +162,9 @@ The table has 28 physical rows; counting S1 to S8 separately gives 35 expanded r
   (with the dependency as evidence when undeclared). A witness that needs an
   atom to be present uses a test evaluator over an in-memory snapshot. No
   compiled package has been settled through the host.
-- Three behaviours are undecided and pinned by gap tests so a ruling must
-  change them: which of several violations is named, how a slot adapter whose
-  value contradicts its tag is classified, and how the host treats a repeated
-  sequence number. The specification's Table 11 lists them (test plan
-  ORACLE-TP-015 to ORACLE-TP-017).
+- Three formerly open behaviours were decided on 2026-12-05
+  (ambyte-lang/ambyte#474): several violations name the least root under
+  every schedule; a slot adapter whose value contradicts its tag is the
+  violation `AdapterMistaggedSlot`; a batch that repeats a sequence number is
+  refused before selection under every profile (test plan ORACLE-TP-015 to
+  ORACLE-TP-017).

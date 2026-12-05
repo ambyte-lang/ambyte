@@ -8,6 +8,14 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: three Table 11 open questions are decided (#474). When several
+  instances cannot fire, an evaluator names the root violation of least
+  instance identity, so the reported violation no longer depends on the
+  schedule; a charge overflow no longer stops the run before a root is found.
+  A slot whose value contradicts its tag is the new violation
+  `AdapterMistaggedSlot`. The reference harness refuses every tick whose batch
+  repeats a sequence number (`TickError::DuplicateSequence`), not only a tick
+  with a typed-atom candidate. The gap tests become acceptance tests.
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current

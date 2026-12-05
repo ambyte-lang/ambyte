@@ -177,12 +177,28 @@ pub(crate) fn gap_a_key_value_can_add_path_components() -> Result<(), String> {
     check_plan(&plan, &basis, &inv, &expected)
 }
 
-/// Open question: which violation is reported when several instances violate. Section 4.3 leaves it
-/// unspecified, and the oracle names the first one its schedule fires: Source names site 1, Reverse site 2.
-pub(crate) fn gap_violation_named_depends_on_the_schedule() -> Result<(), String> {
+/// The observation an evaluation reports under the Source and the Reverse schedules.
+fn under_both(
+    plan: &Program,
+    inv: &crate::context::Invocation,
+    basis: &crate::harness::MemoryBasis,
+) -> (Outcome, Outcome) {
     use crate::harness::MemoryIntrinsics;
-    use crate::observation::Violation;
     use crate::schedule::Standard;
+    let ctx = crate::tests::context(plan);
+    let run = |mut s: Standard| {
+        crate::evaluate(plan, inv, &ctx, basis, &MemoryIntrinsics, &mut s)
+            .outcome()
+            .clone()
+    };
+    (run(Standard::Source), run(Standard::Reverse))
+}
+
+/// Decided 2026-12-05 (#474, was the gap `gap_violation_named_depends_on_the_schedule`): when several
+/// instances cannot fire, the evaluator names the root violation of least instance identity, under every
+/// schedule. Source and Reverse both name site 1.
+pub(crate) fn violation_named_is_the_least_root_under_every_schedule() -> Result<(), String> {
+    use crate::observation::Violation;
     let plan = program(
         "two-bad-keys",
         &["s"],
@@ -195,33 +211,68 @@ pub(crate) fn gap_violation_named_depends_on_the_schedule() -> Result<(), String
         ),
     );
     let inv = invocation(&[("s", Value::Str(String::new()))], 0);
-    let ctx = crate::tests::context(&plan);
-    let named = |mut s: Standard| match crate::evaluate(
-        &plan,
-        &inv,
-        &ctx,
-        &memory(0, &[]),
-        &MemoryIntrinsics,
-        &mut s,
-    )
-    .outcome()
-    {
-        Outcome::Violation(Violation::MalformedPlan(m)) => m.clone(),
-        other => format!("{other:?}"),
-    };
-    let got = (named(Standard::Source), named(Standard::Reverse));
-    ensure(
-        got == (
-            n("key at site 1 is not a canonical slot"),
-            n("key at site 2 is not a canonical slot"),
-        ),
-        &format!("{got:?}"),
-    )
+    let site1 = Outcome::Violation(Violation::MalformedPlan(n(
+        "key at site 1 is not a canonical slot",
+    )));
+    let got = under_both(&plan, &inv, &memory(0, &[]));
+    ensure(got == (site1.clone(), site1), &format!("{got:?}"))
 }
 
-/// Open question: a basis adapter that tags a slot `U64` but holds a string. Whether that is `wrong_type` or a
-/// violation is undecided; the oracle trusts the tag and delivers the string.
-pub(crate) fn gap_a_mistagged_slot_delivers_its_value() -> Result<(), String> {
+/// Ruling #474, mixed kinds: site 1 reads a mistagged slot (an adapter fault) and site 2 renders a
+/// non-canonical key. Both schedules name the adapter fault at site 1, so the kind does not depend on the
+/// schedule either.
+pub(crate) fn violation_of_another_kind_is_named_by_identity() -> Result<(), String> {
+    use crate::ir::Site;
+    use crate::observation::Violation;
+    let plan = program(
+        "mistag-then-bad-key",
+        &["s"],
+        region(
+            vec![
+                step(1, "a", Op::Read(vec![text("x")], U64)),
+                step(2, "b", Op::Has(vec![text("buf/"), var("s")])),
+            ],
+            Some("a"),
+        ),
+    );
+    let inv = invocation(&[("s", Value::Str(String::new()))], 0);
+    let basis = memory(0, &[("x", U64, Value::Bool(true))]);
+    let want = Outcome::Violation(Violation::AdapterMistaggedSlot { site: Site(1) });
+    let got = under_both(&plan, &inv, &basis);
+    ensure(got == (want.clone(), want), &format!("{got:?}"))
+}
+
+/// Ruling #474: an instance that awaits a violated instance is violated itself, not a second root and not
+/// inactive. Site 2 consumes site 1's violated result and would itself be malformed; site 3 is an
+/// independent root. Both schedules name site 1.
+pub(crate) fn a_descendant_of_a_violation_is_not_a_second_root() -> Result<(), String> {
+    use crate::observation::Violation;
+    let plan = program(
+        "violated-descendant",
+        &["s"],
+        region(
+            vec![
+                step(1, "a", Op::Has(vec![text("buf/"), var("s")])),
+                step(2, "d", Op::Require(n("a"))),
+                step(3, "b", Op::Has(vec![text("buf/"), var("s")])),
+            ],
+            Some("a"),
+        ),
+    );
+    let inv = invocation(&[("s", Value::Str(String::new()))], 0);
+    let site1 = Outcome::Violation(Violation::MalformedPlan(n(
+        "key at site 1 is not a canonical slot",
+    )));
+    let got = under_both(&plan, &inv, &memory(0, &[]));
+    ensure(got == (site1.clone(), site1), &format!("{got:?}"))
+}
+
+/// Decided 2026-12-05 (#474, was the gap `gap_a_mistagged_slot_delivers_its_value`): an adapter that tags a
+/// slot `U64` but holds a string broke its port contract. The read is the violation `AdapterMistaggedSlot`,
+/// reported alone with charge 0, no reads and no proposal.
+pub(crate) fn a_mistagged_slot_is_an_adapter_violation() -> Result<(), String> {
+    use crate::ir::Site;
+    use crate::observation::Violation;
     let plan = program(
         "mistagged-read",
         &[],
@@ -232,18 +283,51 @@ pub(crate) fn gap_a_mistagged_slot_delivers_its_value() -> Result<(), String> {
     );
     let basis = memory(0, &[("x", U64, Value::Str(n("not a number")))]);
     let want = Expected {
-        outcome: Outcome::Value(Value::Str(n("not a number"))),
+        outcome: Outcome::Violation(Violation::AdapterMistaggedSlot { site: Site(1) }),
         proposal: vec![],
-        reads: vec![ReadDep::Slot(n("x"))],
-        charge: 5,
+        reads: vec![],
+        charge: 0,
     };
     check_plan(&plan, &basis, &invocation(&[], 0), &want)
 }
 
-/// Open question: two intents in one batch with one sequence number. Both are selected and the later
-/// observation overwrites the earlier, so the decision depends on completion order.
-pub(crate) fn gap_repeated_sequence_number_depends_on_completion_order() -> Result<(), String> {
-    use crate::harness::{default_evaluate, run_tick, CompletionOrder};
+/// Ruling #474: a consistent pair of another type is still the language failure `wrong_type`, and a presence
+/// check does not inspect the value, so `has` of a mistagged slot is `true`.
+pub(crate) fn a_consistent_pair_of_another_type_is_wrong_type_and_has_is_presence_only(
+) -> Result<(), String> {
+    use crate::observation::{FailureCode, Occurrence};
+    let read = program(
+        "wrong-type",
+        &[],
+        region(
+            vec![step(1, "v", Op::Read(vec![text("x")], U64))],
+            Some("v"),
+        ),
+    );
+    let consistent = memory(0, &[("x", crate::ir::Ty::Bool, Value::Bool(true))]);
+    let got = observe_outcome(&read, &consistent);
+    let wrong_type = matches!(&got, Outcome::Failures(f) if f.iter().map(|o: &Occurrence| &o.code).eq([&FailureCode::WrongType]));
+    let has = program(
+        "has-mistagged",
+        &[],
+        region(vec![step(1, "h", Op::Has(vec![text("x")]))], Some("h")),
+    );
+    let mistagged = memory(0, &[("x", U64, Value::Str(n("not a number")))]);
+    let present = observe_outcome(&has, &mistagged) == Outcome::Value(Value::Bool(true));
+    ensure(wrong_type && present, &format!("{got:?} {present}"))
+}
+
+fn observe_outcome(plan: &Program, basis: &crate::harness::MemoryBasis) -> Outcome {
+    super::observe(plan, basis, &invocation(&[], 0))
+        .outcome()
+        .clone()
+}
+
+/// Decided 2026-12-05 (#474, was the gap `gap_repeated_sequence_number_depends_on_completion_order`): a
+/// tick whose batch repeats a sequence number is refused before selection, under every profile and every
+/// completion order. Nothing is evaluated; the store and the status map are unchanged.
+pub(crate) fn a_repeated_sequence_number_refuses_the_tick() -> Result<(), String> {
+    use crate::harness::{default_evaluate, run_tick, CompletionOrder, TickError};
     let ok = operation(
         program("ok", &[], region(vec![step(1, "v", c(1))], Some("v"))),
         |_| key("A"),
@@ -257,37 +341,36 @@ pub(crate) fn gap_repeated_sequence_number_depends_on_completion_order() -> Resu
         |_| key("B"),
     );
     let ingress = [intent(0, &ok, &[]), intent(0, &failing, &[])];
-    let decided = |order| {
+    let mut results = Vec::new();
+    for order in [CompletionOrder::Ingress, CompletionOrder::Reversed] {
         let mut store = MemoryStore::new(BTreeMap::new());
-        run_tick(
-            &mut store,
-            &ingress,
-            &mut BTreeMap::new(),
-            8,
-            order,
-            &mut default_evaluate,
-        )
-        .expect("distinct ingress sequences")
-        .decisions
-    };
-    let got = (
-        decided(CompletionOrder::Ingress),
-        decided(CompletionOrder::Reversed),
+        let mut status = BTreeMap::new();
+        let mut calls = 0_u32;
+        let mut counting = |i: &crate::harness::Intent<'_>, b: &crate::harness::MemoryBasis| {
+            calls += 1;
+            default_evaluate(i, b)
+        };
+        let r = run_tick(&mut store, &ingress, &mut status, 8, order, &mut counting).err();
+        results.push((r, calls, status.is_empty(), store.parent()));
+    }
+    let refused = (
+        Some(TickError::DuplicateSequence { sequence: 0 }),
+        0,
+        true,
+        crate::ports::BasisId(0),
     );
-    let one = |d| [(0, d)].into_iter().collect::<BTreeMap<u64, Decision>>();
-    ensure(
-        got == (one(Decision::Failed), one(Decision::Committed)),
-        &format!("{got:?}"),
-    )
+    ensure(results == [refused, refused], &format!("{results:?}"))
 }
 
-/// The same open question, first-profile differential: two intents share sequence 0; the first writes `x`
-/// holding no key, the second holds the key `x` and its evaluation is void. Each candidate is settled
-/// against the surviving observation with its own keys, so the void intent's key covers the first's write
-/// and it commits (`Committed`, parent 0 to 1). Pinned so that a change to the first profile's handling has
-/// to change this test; a tick with a typed-atom candidate refuses a repeated sequence instead.
-pub(crate) fn gap_a_void_duplicate_lends_its_keys_under_the_first_profile() -> Result<(), String> {
-    use crate::harness::{run_tick, CompletionOrder, InfrastructureFault, Intent, MemoryBasis};
+/// Ruling #474, first-profile differential (was the gap `gap_a_void_duplicate_lends_its_keys_under_the_first_profile`):
+/// two intents share sequence 0; the first writes `x` holding no key, the second holds the key `x` and its
+/// evaluation would be void. The tick is refused, so the void intent's key can no longer cover the first's
+/// write: the parent stays 0, nothing is evaluated, and a sequence already terminal does not escape the
+/// check.
+pub(crate) fn a_void_duplicate_cannot_lend_its_keys() -> Result<(), String> {
+    use crate::harness::{
+        run_tick, CompletionOrder, InfrastructureFault, Intent, MemoryBasis, Status, TickError,
+    };
     let body = vec![
         step(1, "v", c(1)),
         step(2, "w", write(vec![text("x")], "v", &[])),
@@ -297,15 +380,17 @@ pub(crate) fn gap_a_void_duplicate_lends_its_keys_under_the_first_profile() -> R
     });
     let keyed = operation(programs::w1(), |_| key("x"));
     let ingress = [intent(0, &writer, &[]), intent(0, &keyed, &[])];
-    let mut store = MemoryStore::new(BTreeMap::new());
+    let mut calls = 0_u32;
     let mut evaluator = |i: &Intent<'_>, b: &MemoryBasis| {
+        calls += 1;
         if std::ptr::eq(i.op, std::ptr::from_ref(&keyed)) {
             Err(InfrastructureFault)
         } else {
             crate::harness::default_evaluate(i, b)
         }
     };
-    let r = run_tick(
+    let mut store = MemoryStore::new(BTreeMap::new());
+    let fresh = run_tick(
         &mut store,
         &ingress,
         &mut BTreeMap::new(),
@@ -313,11 +398,29 @@ pub(crate) fn gap_a_void_duplicate_lends_its_keys_under_the_first_profile() -> R
         CompletionOrder::Ingress,
         &mut evaluator,
     )
-    .expect("distinct ingress sequences");
+    .err();
+    // A repeated sequence whose status is already terminal is refused too, and the status is kept.
+    let mut status: BTreeMap<u64, Status> = [(0, Status::RefusedStale)].into();
+    let terminal = run_tick(
+        &mut store,
+        &ingress,
+        &mut status,
+        8,
+        CompletionOrder::Ingress,
+        &mut evaluator,
+    )
+    .err();
+    let refused = Some(TickError::DuplicateSequence { sequence: 0 });
     ensure(
-        r.decisions == [(0, Decision::Committed)].into()
-            && store.parent() == crate::ports::BasisId(1),
-        &format!("{:?} {:?}", r.decisions, store.parent()),
+        fresh == refused
+            && terminal == refused
+            && calls == 0
+            && status == [(0, Status::RefusedStale)].into()
+            && store.parent() == crate::ports::BasisId(0),
+        &format!(
+            "{fresh:?} {terminal:?} {calls} {status:?} {:?}",
+            store.parent()
+        ),
     )
 }
 
@@ -328,9 +431,49 @@ mod run {
         a_violation_aborts_the_whole_settlement,
         host_refuses_a_proposal_outside_its_keys,
         gap_a_key_value_can_add_path_components,
-        gap_violation_named_depends_on_the_schedule,
-        gap_a_mistagged_slot_delivers_its_value,
-        gap_repeated_sequence_number_depends_on_completion_order,
-        gap_a_void_duplicate_lends_its_keys_under_the_first_profile,
     );
+}
+
+/// The rulings of 2026-12-05 (#474), spelled out as test functions so the test plan can cite them.
+mod decided {
+    #[test]
+    fn violation_named_is_the_least_root_under_every_schedule() {
+        assert_eq!(
+            super::violation_named_is_the_least_root_under_every_schedule(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn violation_of_another_kind_is_named_by_identity() {
+        assert_eq!(
+            super::violation_of_another_kind_is_named_by_identity(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn a_descendant_of_a_violation_is_not_a_second_root() {
+        assert_eq!(
+            super::a_descendant_of_a_violation_is_not_a_second_root(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn a_mistagged_slot_is_an_adapter_violation() {
+        assert_eq!(super::a_mistagged_slot_is_an_adapter_violation(), Ok(()));
+    }
+    #[test]
+    fn a_consistent_pair_of_another_type_is_wrong_type_and_has_is_presence_only() {
+        assert_eq!(
+            super::a_consistent_pair_of_another_type_is_wrong_type_and_has_is_presence_only(),
+            Ok(())
+        );
+    }
+    #[test]
+    fn a_repeated_sequence_number_refuses_the_tick() {
+        assert_eq!(super::a_repeated_sequence_number_refuses_the_tick(), Ok(()));
+    }
+    #[test]
+    fn a_void_duplicate_cannot_lend_its_keys() {
+        assert_eq!(super::a_void_duplicate_cannot_lend_its_keys(), Ok(()));
+    }
 }
