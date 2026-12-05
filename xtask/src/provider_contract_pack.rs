@@ -195,7 +195,8 @@ fn publish_pack(root: &Path, cddl: &[u8], manifest: &[u8]) -> Result<(), String>
 /// `HEAD`'s history, not `--all`, is the record: it is what this checkout
 /// publishes and what its consumers can resolve; another branch's unmerged
 /// pack is that branch's to reconcile when it merges. Without a
-/// git repository at `root`, publication is refused rather than guessed.
+/// git repository at `root`, or with a shallow one, publication is refused
+/// rather than guessed.
 fn committed_pack(root: &Path, files: &[&str; 2]) -> Result<Option<[Option<Vec<u8>>; 2]>, String> {
     let git = |args: &[&str]| {
         Command::new("git")
@@ -223,6 +224,23 @@ fn committed_pack(root: &Path, files: &[&str; 2]) -> Result<Option<[Option<Vec<u
         .success()
     {
         return Ok(None);
+    }
+    // In a shallow repository a pack published and deleted before the shallow
+    // boundary leaves no trace in the log, so an empty result would not prove
+    // the identity unpublished. Refuse rather than guess.
+    let shallow = git(&["rev-parse", "--is-shallow-repository"])?;
+    if !shallow.status.success() {
+        return Err(format!(
+            "git rev-parse --is-shallow-repository failed: {}",
+            String::from_utf8_lossy(&shallow.stderr)
+        ));
+    }
+    if String::from_utf8_lossy(&shallow.stdout).trim() != "false" {
+        return Err(format!(
+            "{} is a shallow git repository; publication needs the complete history to know \
+             what is published, so nothing was written (run git fetch --unshallow)",
+            root.display()
+        ));
     }
     let directory = Path::new(files[0])
         .parent()

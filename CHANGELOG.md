@@ -8,6 +8,10 @@ versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Fixed: `cargo xtask provider-contract-pack --write` refuses publication in a
+  shallow repository. A pack published and deleted before the shallow
+  boundary leaves no trace in the log there, so an empty result no longer
+  counts as proof that the identity was never published (#473).
 - Changed: maintained documentation names the language and compiler Ambyte
   and links the renamed repositories (`ambyte-lang/ambyte`,
   `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
