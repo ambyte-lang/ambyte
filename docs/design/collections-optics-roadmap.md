@@ -3,7 +3,7 @@
 Posture: **planned**, recorded 2026-11-01. This page explains the boundaries of
 the implementation plan; it does not define landed language behavior. The live
 work owners, acceptance checks and dependency graph are in
-[roadmap #288](https://github.com/flyingrobots/amblicit/issues/288).
+[roadmap #288](https://github.com/ambyte-lang/ambyte/issues/288).
 
 Explore the recorded prerequisites in the [interactive task DAG](collections-optics-dag/index.html).
 The [artifact guide](collections-optics-dag/README.md) explains its snapshot and
@@ -12,12 +12,12 @@ rebuild boundary. The standalone page works offline.
 ## The result we want
 
 An author should be able to describe a bounded change to stored entities using
-places, observations and proposed changes. Amblicit checks and compiles that
+places, observations and proposed changes. Ambyte checks and compiles that
 description. Echo observes the required facts and admits the complete change
 only when its basis, authority, invariants and resource bounds hold.
 
 Jim's authored rope edit supplies a demanding concrete consumer. Its algorithm
-must remain in Amblicit; a native rope planner or a rope-specific Echo intrinsic
+must remain in Ambyte; a native rope planner or a rope-specific Echo intrinsic
 would not establish that the general authoring surface works.
 
 The roadmap includes the immediate authored-rope proof and the broader
@@ -30,11 +30,11 @@ rope operation through the existing generic surface.
 | `refines` | none |
 | `supersedes` | none |
 | `depends_on` | [Language and Core semantics](../SPEC_edict-language-v1.md), [Lawpack ABI](../SPEC_edict-lawpack-abi-v1.md), [Target profile ABI](../SPEC_edict-target-profile-abi-v1.md) |
-| `related` | [Live roadmap](https://github.com/flyingrobots/amblicit/issues/288), [Existing rope acceptance owner](https://github.com/flyingrobots/jedit/issues/296), [Future adapter composition](v2-obligation-closure.md) |
+| `related` | [Live roadmap](https://github.com/ambyte-lang/ambyte/issues/288), [Existing rope acceptance owner](https://github.com/flyingrobots/jim-editor/issues/296), [Future adapter composition](v2-obligation-closure.md) |
 
 ## Proposed contract constraints
 
-The design input is *Edict collections v2: places, payloads and witnessed
+The design input is *Ambyte collections v2: places, payloads and witnessed
 optics* (2026-10-22), SHA-256
 `fbc898f3237264f25fad1132aee7b05b9c23403cf72a7b64d5cdcb5f3b5aac28`.
 It supersedes the older collections proposal as a design input, not the current
@@ -105,11 +105,11 @@ These are dated inspection results, not fresh runtime validation:
 
 | Boundary | Evidence inspected | Consequence for the plan |
 | --- | --- | --- |
-| Public compiler | Amblicit `312e60e6a4b548cb70ae91a7020fa76c69569a1b`; `crates/amblicit-cli/src/application_build.rs` and compiler/provider invocation paths | Trace source closure, Core, Target, provider and separate verifier as distinct gates. |
-| Fold | [Amblicit #285](https://github.com/flyingrobots/amblicit/pull/285), [#286](https://github.com/flyingrobots/amblicit/pull/286), [Echo #944](https://github.com/flyingrobots/echo/pull/944) | Reuse landed first-order state fold; do not schedule it again. |
-| Structured effects | [Amblicit #272](https://github.com/flyingrobots/amblicit/pull/272); Echo candidate `a9eb33de3b06a45024b886349f5e07f304dc8dfe`, `crates/warp-core/src/edict_effects/execution.rs` and `instruction_relation.rs` | Compiler control flow exists; the inspected generic action path still accepts flat let/effect/require instructions. Add the consumer and public proof. |
-| Lists | Same Echo candidate; Amblicit bounded literal handling and byte-specific `len`/`at` routing | Publish list values and ordered-read judgments, then add bounded worklist operations. Native candidate evidence does not establish publication. |
-| Rope obligations | Jedit `5f8c44b0f4c400fe3c61e26db2c209b311b67419`, [DL-0159](https://github.com/flyingrobots/jedit/blob/5f8c44b0f4c400fe3c61e26db2c209b311b67419/docs/design/0159-edict-rope-representation.md#replacerange-acceptance-across-representations) | Preserve all 40 obligations, mapped as 28 carry and 12 counterpart; specify independent physical/outcome fixtures before claiming acceptance. |
+| Public compiler | Ambyte `312e60e6a4b548cb70ae91a7020fa76c69569a1b`; `crates/amblicit-cli/src/application_build.rs` and compiler/provider invocation paths | Trace source closure, Core, Target, provider and separate verifier as distinct gates. |
+| Fold | [Ambyte #285](https://github.com/ambyte-lang/ambyte/pull/285), [#286](https://github.com/ambyte-lang/ambyte/pull/286), [Echo #944](https://github.com/flyingrobots/echo/pull/944) | Reuse landed first-order state fold; do not schedule it again. |
+| Structured effects | [Ambyte #272](https://github.com/ambyte-lang/ambyte/pull/272); Echo candidate `a9eb33de3b06a45024b886349f5e07f304dc8dfe`, `crates/warp-core/src/edict_effects/execution.rs` and `instruction_relation.rs` | Compiler control flow exists; the inspected generic action path still accepts flat let/effect/require instructions. Add the consumer and public proof. |
+| Lists | Same Echo candidate; Ambyte bounded literal handling and byte-specific `len`/`at` routing | Publish list values and ordered-read judgments, then add bounded worklist operations. Native candidate evidence does not establish publication. |
+| Rope obligations | Jedit `5f8c44b0f4c400fe3c61e26db2c209b311b67419`, [DL-0159](https://github.com/flyingrobots/jim-editor/blob/5f8c44b0f4c400fe3c61e26db2c209b311b67419/docs/design/0159-edict-rope-representation.md#replacerange-acceptance-across-representations) | Preserve all 40 obligations, mapped as 28 carry and 12 counterpart; specify independent physical/outcome fixtures before claiming acceptance. |
 
 The Echo source pin is a retained list candidate, not a statement that the
 branch is reviewed or ready to merge. Refresh all source and component pins

@@ -2,7 +2,7 @@
 
 Status: current workflow contract.
 
-Edict's Rust standard protects claim integrity: compiler and validation code
+Ambyte's Rust standard protects claim integrity: compiler and validation code
 must make deterministic, inspectable claims through structured APIs and
 executable evidence. Strictness is useful only when it keeps public behavior,
 release artifacts, and documentation from drifting apart.

@@ -19,7 +19,7 @@ validated provider manifest
   -> sealed provider outcome or sealed replay observation
 ```
 
-Wasmtime is an enforcement mechanism, never an Edict authority source. The
+Wasmtime is an enforcement mechanism, never an Ambyte authority source. The
 validated manifest authorizes one digest and world. A resolver obtains bytes, but
 the host independently reproduces the digest before parsing them. Structural
 component compatibility does not prove the nominal contract: exactly one
@@ -36,7 +36,7 @@ present.
 
 ## Engine And Store
 
-`ProviderComponentHost` owns one Wasmtime 48.0.10 engine. The configuration
+`ProviderComponentHost` owns one Wasmtime 48.0.11 engine. The configuration
 enables the component model and fuel, disables epochs, SIMD, relaxed SIMD, tail
 calls, memory64, multi-memory, and copy-on-write initialization, canonicalizes
 NaNs, and fixes the maximum Wasm stack. Epoch interruption is absent, so this
@@ -89,7 +89,7 @@ The host keeps distinct limits because their units and replay meaning differ:
 | `max_wasm_memory_bytes` | Guest linear-memory allocation enforced by the store resource limiter. |
 | table/instance/memory counts | Store resource counts enforced by the resource limiter. |
 | `max_wasm_fuel` | Deterministic Wasm guest-work fuel shared by instantiation and the exported call. The application build sizes it from the input cap; see [Application-Build Fuel](#application-build-fuel). |
-| `max_hostcall_bytes` | Wasmtime host-call fuel for guest-to-host list/string lifting; approximately byte-scaled and separate from Edict logical accounting. |
+| `max_hostcall_bytes` | Wasmtime host-call fuel for guest-to-host list/string lifting; approximately byte-scaled and separate from Ambyte logical accounting. |
 | `max_host_diagnostic_bytes` | Maximum engine diagnostic bytes retained by the host-owned error adapter. |
 
 The pure response validator separately applies the request's exact output count,
@@ -283,7 +283,7 @@ xtask also pins the direct and resolved Wasmtime feature closure and rejects
 The modeled guest failure classes return stable host failures and leave later
 invocations and the compiler test process usable. This is an in-process native
 Wasmtime host, not an operating-system process sandbox: it does not claim
-containment from an implementation fault in Wasmtime or trusted Edict host code.
+containment from an implementation fault in Wasmtime or trusted Ambyte host code.
 There is also no manifest-backed resolver, package loader, mutable component
 cache, browser component runtime, Echo-owned production provider, target runtime
 execution, or admission execution in this crate.

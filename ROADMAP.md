@@ -1,6 +1,6 @@
-# Edict Roadmap
+# Ambyte Roadmap
 
-This roadmap is the current release schedule for Edict. GitHub milestones and
+This roadmap is the current release schedule for Ambyte. GitHub milestones and
 issues are the operational trackers; this file is the human-readable release
 plan that keeps those artifacts visible from the repository.
 
@@ -24,20 +24,20 @@ Execute the tasks in this sequence. Sequence does not imply a prerequisite edge.
 F02 is a tracking container. Its three children own all implementation work.
 F01 keeps required positive-fixture corrections with the compiler check, so its merge leaves the full gate runnable.
 
-- [ ] [F01: Enforce canonical return-size bounds for every intent](docs/plans/study-feedback/F01.md) — [#231](https://github.com/flyingrobots/edict/issues/231).
-- [ ] [F02A: Identify missing effect mappings and unknown exports](docs/plans/study-feedback/F02A.md) — [#238](https://github.com/flyingrobots/edict/issues/238).
-- [x] [F02B: Identify the incompatible field in effect signatures](docs/plans/study-feedback/F02B.md) — [#239](https://github.com/flyingrobots/edict/issues/239), [PR246](https://github.com/flyingrobots/edict/pull/246), main `e60411f`.
-- [ ] [F02C: Suppress errors that depend on failed compiler bindings](docs/plans/study-feedback/F02C.md) — [#240](https://github.com/flyingrobots/edict/issues/240).
-- [x] [F03: Emit structured compiler diagnostics for application builds](docs/plans/study-feedback/F03.md) — [#233](https://github.com/flyingrobots/edict/issues/233); [PR #245](https://github.com/flyingrobots/edict/pull/245), merged as `618aa4f84ff88a0873849f8d9cfa55e1f340ffb9`.
-- [x] [F04: Correct README safety guarantees and compiler/runtime status](docs/plans/study-feedback/F04.md) — [#229](https://github.com/flyingrobots/edict/issues/229); [PR #242](https://github.com/flyingrobots/edict/pull/242), merged as `392ecdc7ae1335a76f96106dad16893d75815a55`.
-- [x] [F05: Explain the lawpack import digest and digest-mismatch error](docs/plans/study-feedback/F05.md) — [#234](https://github.com/flyingrobots/edict/issues/234); [PR #244](https://github.com/flyingrobots/edict/pull/244), merged as `67adee201d9da9d8bae608f3906474a6f31314f9`.
-- [ ] [F06: Document a configurable Echo-executable causal-cell lawpack](docs/plans/study-feedback/F06.md) — [#235](https://github.com/flyingrobots/edict/issues/235).
-- [ ] [E01: Lower and verify projected compare-and-set Edict operations](docs/plans/study-feedback/E01.md) — [#763](https://github.com/flyingrobots/echo/issues/763).
-- [ ] [E02: Enforce declared Unicode key bounds in projected Edict operations](docs/plans/study-feedback/E02.md) — [#764](https://github.com/flyingrobots/echo/issues/764).
-- [ ] [F08: Preserve and enforce causal-cell key bounds at the Echo boundary](docs/plans/study-feedback/F08.md) — [#237](https://github.com/flyingrobots/edict/issues/237).
-- [ ] [F07: Add an executable causal-cell compare-and-set capability](docs/plans/study-feedback/F07.md) — [#236](https://github.com/flyingrobots/edict/issues/236).
+- [ ] [F01: Enforce canonical return-size bounds for every intent](docs/plans/study-feedback/F01.md) — [#231](https://github.com/ambyte-lang/ambyte/issues/231).
+- [ ] [F02A: Identify missing effect mappings and unknown exports](docs/plans/study-feedback/F02A.md) — [#238](https://github.com/ambyte-lang/ambyte/issues/238).
+- [x] [F02B: Identify the incompatible field in effect signatures](docs/plans/study-feedback/F02B.md) — [#239](https://github.com/ambyte-lang/ambyte/issues/239), [PR246](https://github.com/ambyte-lang/ambyte/pull/246), main `e60411f`.
+- [ ] [F02C: Suppress errors that depend on failed compiler bindings](docs/plans/study-feedback/F02C.md) — [#240](https://github.com/ambyte-lang/ambyte/issues/240).
+- [x] [F03: Emit structured compiler diagnostics for application builds](docs/plans/study-feedback/F03.md) — [#233](https://github.com/ambyte-lang/ambyte/issues/233); [PR #245](https://github.com/ambyte-lang/ambyte/pull/245), merged as `618aa4f84ff88a0873849f8d9cfa55e1f340ffb9`.
+- [x] [F04: Correct README safety guarantees and compiler/runtime status](docs/plans/study-feedback/F04.md) — [#229](https://github.com/ambyte-lang/ambyte/issues/229); [PR #242](https://github.com/ambyte-lang/ambyte/pull/242), merged as `392ecdc7ae1335a76f96106dad16893d75815a55`.
+- [x] [F05: Explain the lawpack import digest and digest-mismatch error](docs/plans/study-feedback/F05.md) — [#234](https://github.com/ambyte-lang/ambyte/issues/234); [PR #244](https://github.com/ambyte-lang/ambyte/pull/244), merged as `67adee201d9da9d8bae608f3906474a6f31314f9`.
+- [ ] [F06: Document a configurable Echo-executable causal-cell lawpack](docs/plans/study-feedback/F06.md) — [#235](https://github.com/ambyte-lang/ambyte/issues/235).
+- [ ] [E01: Lower and verify projected compare-and-set Ambyte operations](docs/plans/study-feedback/E01.md) — [#763](https://github.com/flyingrobots/echo/issues/763).
+- [ ] [E02: Enforce declared Unicode key bounds in projected Ambyte operations](docs/plans/study-feedback/E02.md) — [#764](https://github.com/flyingrobots/echo/issues/764).
+- [ ] [F08: Preserve and enforce causal-cell key bounds at the Echo boundary](docs/plans/study-feedback/F08.md) — [#237](https://github.com/ambyte-lang/ambyte/issues/237).
+- [ ] [F07: Add an executable causal-cell compare-and-set capability](docs/plans/study-feedback/F07.md) — [#236](https://github.com/ambyte-lang/ambyte/issues/236).
 
-The executable graph has twelve tasks: ten Edict tasks and two Echo prerequisites.
+The executable graph has twelve tasks: ten Ambyte tasks and two Echo prerequisites.
 F06 requires F01. F07 requires F01, E01, and E02. F08 requires E02.
 No other unconditional implementation edge exists. Shared files do not establish prerequisites.
 E01 and E02 must each preserve any contract already merged by the other.
@@ -74,14 +74,14 @@ deliberately changed.
 ## Current Frontier: Bounded Application Build Evidence
 
 The Provider Artifact Pipeline Alpha milestone is complete. Its
-[closed milestone](https://github.com/flyingrobots/edict/milestone/15) is
+[closed milestone](https://github.com/ambyte-lang/ambyte/milestone/15) is
 historical delivery evidence, not the current work queue. No new versioned
 release milestone is selected by this frontier update.
 
 The next acceptance boundary is the real Jedit-owned application build in
-[Jedit #296](https://github.com/flyingrobots/jedit/issues/296), with source and
-its authored lawpack in [Jedit #302](https://github.com/flyingrobots/jedit/pull/302).
-Edict [#192](https://github.com/flyingrobots/edict/issues/192) is closed; its
+[Jedit #296](https://github.com/flyingrobots/jim-editor/issues/296), with source and
+its authored lawpack in [Jedit #302](https://github.com/flyingrobots/jim-editor/pull/302).
+Ambyte [#192](https://github.com/ambyte-lang/ambyte/issues/192) is closed; its
 bounded compiler foundation is landed. GitHub carries current checklists and PR state;
 the topic shelves describe implemented contracts.
 
@@ -96,18 +96,18 @@ Delivered compiler and library foundations:
 - Public application-owned lawpack authoring:
   [lawpack authoring](docs/topics/lawpack-authoring/README.md).
 - The curated Rust facade requested in
-  [#189](https://github.com/flyingrobots/edict/issues/189):
+  [#189](https://github.com/ambyte-lang/ambyte/issues/189):
   [public Rust API](docs/topics/public-rust-api/README.md).
 
 Remaining work:
 
 1. Preserve the deterministic public compiler, independent verifier and runtime
    package witness for the real consumer. Authenticated source modules,
-   byte literals and UTF-8 validation landed through Edict
-   [#250](https://github.com/flyingrobots/edict/pull/250),
-   [#252](https://github.com/flyingrobots/edict/pull/252) through
-   [#256](https://github.com/flyingrobots/edict/pull/256), and
-   [#258](https://github.com/flyingrobots/edict/pull/258).
+   byte literals and UTF-8 validation landed through Ambyte
+   [#250](https://github.com/ambyte-lang/ambyte/pull/250),
+   [#252](https://github.com/ambyte-lang/ambyte/pull/252) through
+   [#256](https://github.com/ambyte-lang/ambyte/pull/256), and
+   [#258](https://github.com/ambyte-lang/ambyte/pull/258).
 2. Continue the full application acceptance in Jedit #296. The merged Jedit
    #302 now implements a pure flat-text replacement reference with compiler,
    verifier and runtime evidence. It does not complete the persistent rope,
@@ -119,17 +119,17 @@ Remaining work:
    implementation and resource limits remain subject to acceptance. Package
    acceptance alone does not establish stateful execution.
 3. Prove the facade's independent package closure in
-   [#204](https://github.com/flyingrobots/edict/issues/204), without publication.
+   [#204](https://github.com/ambyte-lang/ambyte/issues/204), without publication.
 
 The separate complete-lawpack-closure dependency remains
 [Echo #693](https://github.com/flyingrobots/echo/issues/693) for
-[Edict #171](https://github.com/flyingrobots/edict/issues/171).
+[Ambyte #171](https://github.com/ambyte-lang/ambyte/issues/171).
 The pure-helper call-graph follow-up
-[#203](https://github.com/flyingrobots/edict/issues/203) is closed; it does not
+[#203](https://github.com/ambyte-lang/ambyte/issues/203) is closed; it does not
 reopen merged PR #201.
 
 Automated comparison of frontier references with GitHub state is planned in
-[#205](https://github.com/flyingrobots/edict/issues/205). This correction does
+[#205](https://github.com/ambyte-lang/ambyte/issues/205). This correction does
 not claim that enforcement exists. Runtime execution, admission, registry
 publication, and release tagging require their own evidence and decisions.
 
@@ -352,7 +352,7 @@ Milestone: `v0.7.0-alpha.1` (#8)
 
 Primary issues: #59 (closed)
 
-Release: <https://github.com/flyingrobots/edict/releases/tag/v0.7.0-alpha.1>
+Release: <https://github.com/ambyte-lang/ambyte/releases/tag/v0.7.0-alpha.1>
 
 Tag: `v0.7.0-alpha.1` peels to
 `6f9c731b4f36d3283dcb448b14761832ab916b07`.
@@ -410,7 +410,7 @@ Milestone: `v0.8.0-alpha.1` (#9)
 
 Primary issue: #62 (closed)
 
-Release: <https://github.com/flyingrobots/edict/releases/tag/v0.8.0-alpha.1>
+Release: <https://github.com/ambyte-lang/ambyte/releases/tag/v0.8.0-alpha.1>
 
 Tag: `v0.8.0-alpha.1` peels to
 `c6a166ccea0fcb61fff9b8d76bfb5d51d613e2eb`.
@@ -461,7 +461,7 @@ Milestone: `v0.9.0-alpha.1` (#10)
 
 Primary issues: #66, #68, #70 (closed)
 
-Release: <https://github.com/flyingrobots/edict/releases/tag/v0.9.0-alpha.1>
+Release: <https://github.com/ambyte-lang/ambyte/releases/tag/v0.9.0-alpha.1>
 
 Tag: `v0.9.0-alpha.1` peels to
 `81bacc5a240bd3ea50af934a3611ce6b3f505043`.
@@ -508,7 +508,7 @@ Milestone: `v0.10.0-alpha.1` (#11)
 
 Primary issues: #75, #76 (closed)
 
-Release: <https://github.com/flyingrobots/edict/releases/tag/v0.10.0-alpha.1>
+Release: <https://github.com/ambyte-lang/ambyte/releases/tag/v0.10.0-alpha.1>
 
 Tag: `v0.10.0-alpha.1` peels to
 `622834138af249e70d717d6b7a940e4b01e23f4d`.
@@ -552,7 +552,7 @@ Milestone: `v0.11.0-alpha.1` (#12)
 
 Primary issues: #105, #106, #109
 
-Release: <https://github.com/flyingrobots/edict/releases/tag/v0.11.0-alpha.1>
+Release: <https://github.com/ambyte-lang/ambyte/releases/tag/v0.11.0-alpha.1>
 
 Tag: `v0.11.0-alpha.1` peels to
 `3eb71f6127e31b68ea4e0bb766623930ce24ae46`.
@@ -599,7 +599,7 @@ Non-goals:
   spine.
 - Canonical `ContractBundleManifest` bytes.
 
-## v0.12.0-alpha.1 - Edict Admission Workflow Harness Alpha
+## v0.12.0-alpha.1 - Ambyte Admission Workflow Harness Alpha
 
 Target date: TBD
 
@@ -669,7 +669,7 @@ Exit gates:
   claims.
 - Conflicting or silently revised authority facts fail loudly with stable
   structured diagnostics.
-- The Edict/Continuum boundary is explicit: Edict validates provenance shape and
+- The Ambyte/Continuum boundary is explicit: Ambyte validates provenance shape and
   evidence binding; Continuum and participants decide acceptance policy.
 
 Non-goals:
@@ -747,7 +747,7 @@ Non-goals:
 
 ## Parallel Design Track: Authority Fact Governance
 
-Edict's file-backed fact model creates a new trust surface. Once lawpacks and
+Ambyte's file-backed fact model creates a new trust surface. Once lawpacks and
 target profiles can supply operation profiles, budgets, write classes, effect
 facts, obligations, adapter facts, and target capabilities, the project must
 define how those facts are authored, reviewed, revised, audited, and trusted.
@@ -766,10 +766,10 @@ Open questions:
 - How are lawpack and target-profile revisions recorded?
 - How are write-class changes detected and explained?
 - How are conflicting fact owners rejected or selected?
-- Which provenance checks belong to Edict, and which acceptance decisions belong
+- Which provenance checks belong to Ambyte, and which acceptance decisions belong
   to Continuum or participants?
 
-Edict owns deterministic validation of fact provenance, digest binding, review
+Ambyte owns deterministic validation of fact provenance, digest binding, review
 references, and artifact shape. Continuum and participants own trust policy,
 identity, delegation, revocation, and acceptance decisions.
 
@@ -786,11 +786,11 @@ precedes Hello Echo's first bounded workspace observation:
 
 ```text
 Echo #694 durable request and settlement protocol
-  -> Edict #172 typed request values
+  -> Ambyte #172 typed request values
   -> Hello Echo #10 observed workspace settlement proof
 ```
 
-Edict owns deterministic request construction, exact operation/schema/law
+Ambyte owns deterministic request construction, exact operation/schema/law
 identity, capability closure, and non-callable Core/Target IR representation.
 Echo owns request admission, durability, adapter coordination, settlement,
 recovery, and replay. Adapters alone own external authority.

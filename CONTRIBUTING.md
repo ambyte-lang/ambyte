@@ -1,6 +1,6 @@
 # Contributing
 
-Edict treats tests and fixtures as contract evidence. Before changing behavior,
+Ambyte treats tests and fixtures as contract evidence. Before changing behavior,
 public APIs, schemas, release workflow, validation rules, compiler stages, or
 other durable project contracts, read the testing workflow topic:
 

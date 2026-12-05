@@ -1,13 +1,27 @@
 # Changelog
 
-All notable changes to the Edict specifications are documented here.
+All notable changes to the Ambyte specifications are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Edict now has executable Rust implementation slices alongside the design specs;
+Ambyte now has executable Rust implementation slices alongside the design specs;
 versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
+- Changed: maintained documentation names the language and compiler Ambyte
+  and links the renamed repositories (`ambyte-lang/ambyte`,
+  `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
+  names. Format identifiers, package names, generated files and historical
+  records keep their old spellings (#458).
+- Fixed: the capability-denied provider host moves from Wasmtime 48.0.10 to
+  48.0.11 for RUSTSEC-2026-0648 (GHSA-fc7q-w4mv-833p), with the same enabled
+  features and no advisory exception. The `provider-runtime-dependencies`
+  guard now pins 48.0.11 (#457).
+- Changed: the repository moves to `ambyte-lang/ambyte` and Jim's editor to
+  `flyingrobots/jim-editor` (flyingrobots/jim-warpspace#31). Package metadata, editor
+  extension and grammar metadata, the consumer witness clone URL, the roadmap
+  and maintained topic links name the new locations. Contract identity
+  strings, package names and historical release records are unchanged.
 - Changed: Table 10's W9 row (Ambyte core semantics) names every commit in
   full and records the latest witness: Echo `main` at
   `83a7aaf8991dfc7dd04732a3cdeab26b5f20b5e8`, oracle pinned at

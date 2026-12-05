@@ -92,7 +92,7 @@ current in the same change; chat, memory, and PR prose do not replace that owner
 
 ## RED/GREEN Testing Discipline
 
-Edict uses RED/GREEN test-driven development for nontrivial changes. The shared
+Ambyte uses RED/GREEN test-driven development for nontrivial changes. The shared
 contract lives in [docs/topics/tests/](docs/topics/tests/README.md).
 
 For behavior, contract, workflow, release, schema, validation, or public-surface

@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 \
 WORKDIR /edict
 COPY . /edict
 WORKDIR /consumer-source
-RUN git init && git remote add origin https://github.com/flyingrobots/jedit.git \
+RUN git init && git remote add origin https://github.com/flyingrobots/jim-editor.git \
     && git fetch --depth=1 origin 19edb6fba94a8fea2dea63aa2f05cffc3e084f97 \
     && git archive FETCH_HEAD edict/replace-range-probes/state-read | tar -x
 WORKDIR /echo-source

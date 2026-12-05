@@ -1,5 +1,5 @@
 ---
-title: "SPEC - Edict Language v1"
+title: "SPEC - Ambyte Language v1"
 legend: "SPEC|TRANSMUTE|PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -13,7 +13,7 @@ updated: "2026-09-03"
 
 <!-- markdownlint-disable MD025 -->
 
-# SPEC - Edict Language v1
+# SPEC - Ambyte Language v1
 
 <!-- markdownlint-enable MD025 -->
 
@@ -23,7 +23,7 @@ updated: "2026-09-03"
 
 ## Source Material
 
-This specification distills the Edict language plan from:
+This specification distills the Ambyte language plan from:
 
 - [Design Baseline](./DESIGN_runtime-neutral-edict-sha-lock-assurance.md)
 - `~/git/blog/continuum-yolo-edict-runtime-neutral-design.md`
@@ -39,18 +39,18 @@ runtime-neutral packet. Issue #611 is the active implementation tracker.
 
 ## Normative Surface Map
 
-This packet now splits the Edict proposal into focused specifications. This
+This packet now splits the Ambyte proposal into focused specifications. This
 document is only the language and Core IR specification. The adjacent specs own
 the boundaries that must not leak back into language meaning:
 
-- [SPEC - Edict Language v1](./SPEC_edict-language-v1.md): source syntax, type
+- [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md): source syntax, type
   system, effect rules, Core IR, and language-level canonical value semantics.
   Canonical schemas: `abi/edict-common.cddl`, `abi/edict-core.cddl`.
-- [SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
+- [SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
   manifest and dependency graph, exported types/constants, pure helper and
   semantic effect signatures, proof-only vs runtime-materialized classification,
   typed obstruction payloads, footprint/cost obligations, and target adapters.
-- [SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
+- [SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
   intrinsic signatures (pure vs effect), effect signatures, target lowering,
   application model, verifier ABI, footprint algebra, and cost algebra. Canonical
   schemas: `abi/edict-target-profile.cddl`, `abi/edict-target-provider.wit`.
@@ -60,7 +60,7 @@ the boundaries that must not leak back into language meaning:
 - [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md):
   participant descriptors, policy epochs, admission requests, admission
   receipts, capability receipts, and participant-specific decisions.
-- [GUIDE - Edict Assurance And Transparency](./GUIDE_edict-assurance-transparency.md):
+- [GUIDE - Ambyte Assurance And Transparency](./GUIDE_edict-assurance-transparency.md):
   HOLMES, Watson, Moriarty, transparency logs, nutrition labels, profile diffs,
   relapse fuzzing, the hash ladder, the Aperture Ledger, and the two-lowerer
   trial.
@@ -69,7 +69,7 @@ the boundaries that must not leak back into language meaning:
 
 ## Specification Maintenance
 
-This document is Edict's formal language specification. Its language and Core
+This document is Ambyte's formal language specification. Its language and Core
 semantics are normative even while the v1 design status remains `draft`;
 `draft` permits reviewed evolution and does not permit implementation behavior
 to supersede the written contract silently.
@@ -86,29 +86,29 @@ language specification.
 
 ## Decision Summary
 
-Edict v1 is a restricted deterministic source language for lawful optics over
-witnessed causal history. An Edict intent is an optic-shaped operation
+Ambyte v1 is a restricted deterministic source language for lawful optics over
+witnessed causal history. An Ambyte intent is an optic-shaped operation
 specification: it declares a bounded aperture, typed input and output, imported
 law and target authorities, inferred effects, proof obligations, obstruction
 mappings, support posture, and target-owned application requirements.
 
-Edict compiles to Edict Core IR, a runtime-neutral canonical optic IR with
-explicit target imports and analyzable effects. Edict Core does not contain
+Ambyte compiles to Ambyte Core IR, a runtime-neutral canonical optic IR with
+explicit target imports and analyzable effects. Ambyte Core does not contain
 graph, commit, SQL, KV, event-log, filesystem, network, clock, random, or host
 callback primitives. Runtime target profiles provide target intrinsics,
 footprint algebra, target IR lowering, verifier rules, obstruction taxonomy,
 and atomic application semantics.
 
-Wesley should compile Edict through a source-profile adapter and canonical IR
+Wesley should compile Ambyte through a source-profile adapter and canonical IR
 pipeline, but Wesley must not become the owner of Continuum participant policy,
-Echo DPO, or target admission. The primary Edict language implementation should
+Echo DPO, or target admission. The primary Ambyte language implementation should
 eventually live in its own repository, with Wesley consuming it as a compiler
 component and with Echo, Continuum, and other runtimes owning their target
 profiles.
 
 ## Observer Geometry And WARP Optics
 
-Edict inherits its motivating shape from Observer Geometry and WARP optics:
+Ambyte inherits its motivating shape from Observer Geometry and WARP optics:
 
 - observation is a structured projection, not a value read;
 - every projection has a basis, aperture, accumulation posture, and degeneracy;
@@ -120,7 +120,7 @@ Edict inherits its motivating shape from Observer Geometry and WARP optics:
   lowers it under an admissibility law, and retains a holographic boundary
   shell.
 
-Therefore an Edict intent is not only a typed function from input to output. It
+Therefore an Ambyte intent is not only a typed function from input to output. It
 is an authored optic candidate:
 
 ```text
@@ -128,7 +128,7 @@ basis + aperture + law + target profile + support obligations
   -> reading | receipt | proposed suffix | obstruction
 ```
 
-Edict v1 expresses that optic shape through typed inputs and outputs, bounded
+Ambyte v1 expresses that optic shape through typed inputs and outputs, bounded
 footprints, budgets, imported lawpacks, imported target profiles, atomic guards,
 obstruction mappings, canonical Core IR, and bundle evidence. Future syntax may
 make basis, aperture, support ledgers, degeneracy posture, and holographic
@@ -144,7 +144,7 @@ Intent classes:
 - **semantic lawpack optic:** storage-neutral intent that lowers through a
   digest-locked lawpack into a concrete target profile.
 
-Target profiles interpret Edict Core optics into runtime-owned execution
+Target profiles interpret Ambyte Core optics into runtime-owned execution
 categories. A valid interpretation must preserve the Observer Geometry
 structure: basis, aperture, projection or affect boundary, footprint
 independence, support posture, atomic guards, cost bounds, obstruction classes,
@@ -152,7 +152,7 @@ and canonical artifact identity.
 
 ## Autonomous Operation Lane Terminology
 
-The formal Edict/Continuum assurance lane for checked autonomous execution is
+The formal Ambyte/Continuum assurance lane for checked autonomous execution is
 `lawful-autonomous`. The canonical identifier is:
 
 ```text
@@ -160,7 +160,7 @@ continuum.lane.lawful-autonomous/v1
 ```
 
 Some design packets and human-facing materials may use the codename **YOLO**,
-expanded as **You Only Lawfully Operate**, to contrast Edict's model with common
+expanded as **You Only Lawfully Operate**, to contrast Ambyte's model with common
 agent "YOLO mode" behavior. The codename is non-authoritative. Provenance
 records, contract bundles, admission receipts, target profiles, canonical
 coordinates, and canonical hashes use the formal lane identifier, not the
@@ -208,14 +208,14 @@ identifier, or hash input, so it does not violate the codename invariant.
 
 ### Primary Home
 
-Create a dedicated Edict repository for the language specification, parser,
-AST, Edict Core IR, canonicalization rules, conformance fixtures, and
+Create a dedicated Ambyte repository for the language specification, parser,
+AST, Ambyte Core IR, canonicalization rules, conformance fixtures, and
 runtime-neutral compiler tests.
 
 Recommended eventual repository:
 
 ```text
-flyingrobots/edict
+ambyte-lang/ambyte
 ```
 
 ### Wesley Role
@@ -225,10 +225,10 @@ adapters while the language hardens. Its durable role should be:
 
 - GraphQL SDL to Shape IR.
 - `weslaw` to Law IR.
-- `graphql-wesley@1` source-profile facts for Edict compilation.
+- `graphql-wesley@1` source-profile facts for Ambyte compilation.
 - Source-profile adapter plumbing, canonical hashing, manifests, and generic
   compiler evidence.
-- Integration tests proving Edict source can consume Wesley Shape IR and Law IR
+- Integration tests proving Ambyte source can consume Wesley Shape IR and Law IR
   without making Wesley own runtime behavior.
 
 Wesley must not own Echo operation IDs, Echo DPO semantics, Continuum agent
@@ -246,8 +246,8 @@ Continuum should own participant protocol:
 - bundle preflight and registration APIs;
 - admission receipts and obstruction classes.
 
-Continuum should not own the Edict compiler as hidden runtime policy. It should
-accept SHA-locked Edict bundles and verify them against participant policy.
+Continuum should not own the Ambyte compiler as hidden runtime policy. It should
+accept SHA-locked Ambyte bundles and verify them against participant policy.
 
 ### Echo Role
 
@@ -260,45 +260,45 @@ Echo should own `echo.dpo@1`:
 - Echo DPO verifier;
 - Echo operation IDs and registration artifacts.
 
-Echo must not define Edict Core. Making Echo the language home would relapse
+Echo must not define Ambyte Core. Making Echo the language home would relapse
 into graph-shaped Continuum.
 
-### Why Not Put Edict Primarily In Wesley
+### Why Not Put Ambyte Primarily In Wesley
 
-Wesley is the GraphQL-to-compiler-evidence substrate. Edict is a new lawful
+Wesley is the GraphQL-to-compiler-evidence substrate. Ambyte is a new lawful
 optic language that may be authored without GraphQL and may target runtimes that
-do not use Wesley Shape IR. Putting Edict primarily in Wesley would blur the
+do not use Wesley Shape IR. Putting Ambyte primarily in Wesley would blur the
 domain-empty boundary and pressure Wesley core to own Continuum and runtime
 target semantics.
 
-### Why Not Put Edict Primarily In Continuum
+### Why Not Put Ambyte Primarily In Continuum
 
 Continuum is the participant protocol and lawful self-extension workflow.
 Bundling the compiler into Continuum would make participant policy and language
-semantics harder to version independently. Edict should be a participant-
+semantics harder to version independently. Ambyte should be a participant-
 discoverable source profile, not the Continuum protocol itself.
 
-### Why Not Put Edict Primarily In Echo
+### Why Not Put Ambyte Primarily In Echo
 
 Echo is the first concrete target profile, not the universal storage model.
-Putting Edict in Echo would make graph DPO doctrine look like the semantic
+Putting Ambyte in Echo would make graph DPO doctrine look like the semantic
 core and would contradict the packet rule: no universal store, universal law
 shape.
 
 ## Language Layers
 
-Edict has four separable layers.
+Ambyte has four separable layers.
 
-### 1. Edict Source
+### 1. Ambyte Source
 
 Human and agent authored syntax. It declares packages, imports, types, pure
 functions, intents, assertions, and target intrinsic calls. Migration and
 projection syntax is reserved for future versions; v1 expresses migrations as
 ordinary intents with a migration profile.
 
-### 2. Edict Core IR
+### 2. Ambyte Core IR
 
-Canonical runtime-neutral IR produced from Edict Source or another accepted
+Canonical runtime-neutral IR produced from Ambyte Source or another accepted
 source profile. It records typed declarations, normalized expressions,
 effectful operation bodies, imports, law/profile references, and inferred
 abstract effects.
@@ -320,7 +320,7 @@ bundle digest.
 
 ## Partial Lowerability
 
-Edict does not guarantee that every Core module lowers to every target profile.
+Ambyte does not guarantee that every Core module lowers to every target profile.
 Target lowering is a **partial, semantics-preserving relation**
 (`EDICT-LOWERABILITY-PARTIAL-001`).
 
@@ -344,12 +344,12 @@ distinct failure class from admission rejection (a participant decision) and fro
 a runtime obstruction (a domain result at execution time); see I-012.
 
 General `composite` / chained adapter classification is future v2 design work.
-Edict v1 lowerability accepts native target support or exactly one direct
+Ambyte v1 lowerability accepts native target support or exactly one direct
 adapter for a semantic effect; unresolved adapter chains remain `unsupported`.
 
 ## Threat Model
 
-Edict exists because agents and applications should be able to author lawful
+Ambyte exists because agents and applications should be able to author lawful
 operations without receiving raw runtime authority. The spec must therefore
 defend against semantic substitution, supply-chain substitution, and authority
 laundering before it defends syntax comfort.
@@ -408,7 +408,7 @@ compiler must define:
 - imported type identity;
 - source-profile type alias identity.
 
-Edict v1 should separate abstract value semantics from review rendering:
+Ambyte v1 should separate abstract value semantics from review rendering:
 
 ```text
 edict.canonical-value/v1  # abstract typed value model
@@ -417,7 +417,7 @@ edict.canonical-json/v1   # review/debug rendering
 ```
 
 `edict.canonical-cbor/v1` is the recommended authoritative hash input because
-Edict needs typed cryptographic material, deterministic map ordering, explicit
+Ambyte needs typed cryptographic material, deterministic map ordering, explicit
 integer widths, bytes, and a way to avoid JSON number ambiguity. JSON may still
 be emitted as a canonical review form, but full-width `I64` and `U64` values
 must not rely on plain JSON number semantics.
@@ -498,7 +498,7 @@ or other runtime mutation, it is not read-only.
 
 ## Effect Evaluation Order
 
-Edict v1 uses A-normal effect form. Effectful calls may appear only as:
+Ambyte v1 uses A-normal effect form. Effectful calls may appear only as:
 
 ```amblicit
 let x = importedEffect(...);
@@ -538,7 +538,7 @@ nodes, and loop cardinality bounds.
 ### Conditional Effect Values
 
 A-normal effect form still needs a source construct for optional and conditional
-effects. Edict v1 permits effectful branch expressions only in `let` binding
+effects. Ambyte v1 permits effectful branch expressions only in `let` binding
 position:
 
 ```amblicit
@@ -570,7 +570,7 @@ Rules:
 
 ## Lawpack Semantic Effects
 
-Portable semantic Edict is still effectful when it emits semantic facts. A
+Portable semantic Ambyte is still effectful when it emits semantic facts. A
 lawpack semantic effect may lower to different target effects on different
 profiles, but Core must record the imported lawpack authority and the semantic
 effect coordinate.
@@ -635,7 +635,7 @@ canonical, hashable, and powerless on its own: it grants nothing until an
 imported effect that accepts it is called, and the participant has admitted the
 referenced capability receipt. The full capability receipt (scope, basis,
 bounds, revocation, expiry, policy epoch) is a Continuum Admission artifact and
-stays external to Edict Core (see
+stays external to Ambyte Core (see
 [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md)).
 
 The carried receipt digest is the value's canonical payload and is
@@ -698,7 +698,7 @@ require currentHead == expectedHead
 
 The target profile owns the low-level failure taxonomy and the typed,
 **bounded** payload schema for each obstruction (see
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and the Target
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and the Target
 Profile ABI). An obstruction payload whose fields are not typed and bounded is
 rejected — "typed obstruction payload" is not ceremonial paperwork. The compiler
 checks every written payload, in a mapping arm, an `attempt` arm or a terminal
@@ -1029,7 +1029,7 @@ Cost is split into three layers so the portable Core does not own
 target-specific cost dimensions:
 
 ```text
-coreEvaluationBudget:        # portable, owned by Edict Core
+coreEvaluationBudget:        # portable, owned by Ambyte Core
   maxSteps
   maxAllocatedBytes
   maxOutputBytes
@@ -1099,7 +1099,7 @@ target-cost-algebra dimensions, not portable Core dimensions; they live in
 `targetBudget`, owned by the Target Profile ABI. A portable lawpack may declare
 an abstract `targetBudget` obligation that its adapter translates into the
 selected target's cost algebra (see
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)). Participant
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)). Participant
 policy may only **lower** the admitted ceiling; it never supplies a missing Core
 budget (see [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md)).
 
@@ -1148,10 +1148,10 @@ identity.
 Bundle provenance, attestation envelopes, signature roles, admission requests,
 admission receipts, transparency readiness, capability receipts, explanation
 artifacts, and nutrition labels are platform artifacts. They are intentionally
-outside the Edict language and Core hash surface. See
+outside the Ambyte language and Core hash surface. See
 [SPEC - Continuum Contract Bundle v1](./SPEC_continuum-contract-bundle-v1.md),
 [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md), and
-[GUIDE - Edict Assurance And Transparency](./GUIDE_edict-assurance-transparency.md).
+[GUIDE - Ambyte Assurance And Transparency](./GUIDE_edict-assurance-transparency.md).
 
 ## Query And Observer Operations
 
@@ -1165,7 +1165,7 @@ with a read-only source claim. The read-only claim remains inferential: writes,
 appends, runtime-materialized semantic records, unbounded reads, or unchecked
 costs reject the bundle.
 
-Capability receipts are Continuum Admission artifacts, not Edict language
+Capability receipts are Continuum Admission artifacts, not Ambyte language
 values. Explanation artifacts and nutrition labels are platform assurance
 artifacts, not parser prerequisites; their fields are defined by the admission
 spec and assurance guide.
@@ -1174,7 +1174,7 @@ spec and assurance guide.
 
 ### I-001 Runtime Neutral Core
 
-Edict Core contains no storage-native primitives. The following names are not
+Ambyte Core contains no storage-native primitives. The following names are not
 core built-ins:
 
 - graph node, edge, attachment, span, DPO rule;
@@ -1227,7 +1227,7 @@ admitted basis, or capability presentation.
 
 ### I-004 Total Bounded Evaluation
 
-Pure Edict functions are total and cost-bounded over valid inputs, except that
+Pure Ambyte functions are total and cost-bounded over valid inputs, except that
 a function may end with one of the failures it declares (see Typed Function
 Failures). It cannot fail in any other way. Loops must
 be over finite collections with statically known or type-bounded maximum
@@ -1253,7 +1253,7 @@ admission and scheduling precision.
 
 ### I-007 FIDLAR Rejection
 
-An Edict intent must not receive raw runtime mutation authority in the
+An Ambyte intent must not receive raw runtime mutation authority in the
 lawful-autonomous lane. Privileged/native host extensions must use a separate
 trust lane and must not claim compile-time footprint honesty unless they lower
 to checked target IR with inferred effects.
@@ -1275,7 +1275,7 @@ used in Core IR hashes.
 
 Core IR hash input excludes source locations, comments, formatting, import
 alias spelling, and nondeterministic map order. It also excludes derived indices
-and packaging fields (see Edict Core IR): the flat `preconditions`/
+and packaging fields (see Ambyte Core IR): the flat `preconditions`/
 `postconditions` arrays, `verifiedOperationMode`, `diagnosticPolicy`, and
 lowerer/verifier component digests. It includes all authoritative semantics:
 resolved coordinates, type signatures, expressions, operation bodies (including
@@ -1286,13 +1286,13 @@ trees, imports, profile references, and effect model references
 
 ### I-011 Target Lowering Is Profile-Owned
 
-Wesley or the Edict compiler may orchestrate target lowering, but the meaning
+Wesley or the Ambyte compiler may orchestrate target lowering, but the meaning
 of the lowering is owned by the target profile and lawpack. Echo Span IR is
 valid only for profiles that adopt Echo DPO semantics.
 
 ### I-012 Failure Class Separation
 
-Edict preserves three failure classes:
+Ambyte preserves three failure classes:
 
 - compiler error: invalid source, invalid Core IR, invalid lowering;
 - registration/admission error: unsupported, stale, tampered, unsigned, or
@@ -1418,10 +1418,10 @@ atomicity semantics.
 
 ### I-031 Intent Optic Structure
 
-Every Edict intent is an optic-shaped lawful operation specification. Core
+Every Ambyte intent is an optic-shaped lawful operation specification. Core
 carries a **minimal normative optic contract** — `opticKind`, `basis`,
 `boundaryKind` (`projection`/`affect`), aperture/footprint requirement,
-`supportPolicy`, and `lossDisposition` (see Optic Contract under Edict Core IR).
+`supportPolicy`, and `lossDisposition` (see Optic Contract under Ambyte Core IR).
 The compiler and target profile must preserve these fields plus cost bounds,
 guards, obstruction mappings, and canonical artifact identity through lowering.
 
@@ -1437,7 +1437,7 @@ wish.
 
 ## Syntax Overview
 
-An Edict source file declares one package and zero or more imports and
+An Ambyte source file declares one package and zero or more imports and
 declarations:
 
 ```amblicit
@@ -1484,7 +1484,7 @@ intent recordGitWarpImportBatch(input: RecordGitWarpImportBatchInput)
 }
 ```
 
-Portable semantic Edict can target a lawpack instead of a concrete runtime:
+Portable semantic Ambyte can target a lawpack instead of a concrete runtime:
 
 ```amblicit
 package graft.structural_history@1;
@@ -1539,7 +1539,7 @@ matched type disambiguates.
 
 ## Lexical Rules
 
-Edict source is UTF-8. Keywords and punctuation are ASCII. Identifiers use a
+Ambyte source is UTF-8. Keywords and punctuation are ASCII. Identifiers use a
 restricted portable subset in v1.
 
 ```ebnf
@@ -1962,7 +1962,7 @@ Semantic grammar rules:
 
 ## Core Types
 
-Edict v1 defines a small deterministic type universe.
+Ambyte v1 defines a small deterministic type universe.
 
 ### Source aliases and declaration dependencies
 
@@ -2050,7 +2050,7 @@ normalized (`EDICT-LANG-BYTES-NOCANON-001`).
 
 `Bytes<exact=N>` is the closed structural interval `min=N,max=N` in Core. It is
 application-neutral: lawpacks may assign nominal coordinates such as `HeadId`
-or `BlobId`, while Edict owns only the exact byte-length invariant.
+or `BlobId`, while Ambyte owns only the exact byte-length invariant.
 
 Boundedness is expressible **everywhere** a type appears: intent parameters,
 return types, type aliases, record fields, function parameters and returns, and
@@ -2084,12 +2084,12 @@ they must not be silently measured in byte units instead.
 
 ### Fixed-Point Numeric Authority
 
-Bunny is the normative authority for Edict fixed-point arithmetic
-(`EDICT-LANG-FIXED-NUMERIC-001`). Edict's integration profile
+Bunny is the normative authority for Ambyte fixed-point arithmetic
+(`EDICT-LANG-FIXED-NUMERIC-001`). Ambyte's integration profile
 `bunny.q32_32.checked/v1` selects the **checked** Q32.32 subset of
 [`bunny-num` 0.6.0's Numeric Constitution](https://github.com/flyingrobots/bunny/blob/9bf43600d08ff8e2a0ab888713948b409e386513/docs/NUMERIC_CONSTITUTION.md).
 The dependency is pinned exactly; an unreviewed newer Bunny release does not
-change this profile. This Edict integration identifier is distinct from Bunny's
+change this profile. This Ambyte integration identifier is distinct from Bunny's
 SDL scalar profile name `q32.32`.
 
 The adopted rules are:
@@ -2126,8 +2126,8 @@ its accepted representation and capability must be explicit and hash-bound.
 Compiler and runtime conformance must agree on literal raw-result vectors,
 structured failures and canonical artifact bytes. Bunny's generated
 [`i64-le-q32.32` wire profile](https://github.com/flyingrobots/bunny/blob/9bf43600d08ff8e2a0ab888713948b409e386513/generated/bunny-graphics.manifest.json)
-is an eight-byte little-endian raw representation; it is not an existing Edict
-canonical-CBOR fixed-point tag. A future Edict schema must specify how it binds
+is an eight-byte little-endian raw representation; it is not an existing Ambyte
+canonical-CBOR fixed-point tag. A future Ambyte schema must specify how it binds
 this raw representation and the profile identity without silently repurposing
 integer values. No such wire extension is implemented by this foundation.
 
@@ -2207,8 +2207,8 @@ A `String` map key must carry an explicit canonicalization policy (see Refined
 Scalar Types, e.g. `String<max=128, canonical=nfc>` or a `type` alias of that
 form). An imported type is a legal map key only when its source profile or
 lawpack declares canonical map-key semantics for it via the relevant ABI (see
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)).
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md) and
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)).
 
 Recursive value types are rejected in v1 unless every recursive path carries an
 explicit maximum depth in the resolved source-profile or lawpack facts. Imported
@@ -2217,7 +2217,7 @@ lawful-autonomous locked bundle.
 
 ## Expressions
 
-Edict expressions are pure unless the expression is an imported effect call
+Ambyte expressions are pure unless the expression is an imported effect call
 in A-normal effect position inside an intent body. Pure expressions may:
 
 - construct records, variants, lists, and maps;
@@ -2301,7 +2301,7 @@ three constructs have non-overlapping roles (`EDICT-LANG-REQUIRE-ELSE-001`):
   belong in `assert`.
 - **`guarantee`** is a postcondition. A precommit (runtime-checked) guarantee
   carries a typed `else`; a guarantee discharged by the verifier is a proof
-  obligation (see CoreProofObligation under Edict Core IR), not a runtime guard,
+  obligation (see CoreProofObligation under Ambyte Core IR), not a runtime guard,
   and carries no `else`.
 - **`assert`** is always proof-only: it never carries `else`, never becomes a
   runtime obstruction, and fails compilation if it cannot be proven.
@@ -2612,7 +2612,7 @@ reference fixture, refusals and measured work.
 
 ## Standard Functions
 
-The Edict Core prelude is intentionally small:
+The Ambyte Core prelude is intentionally small:
 
 - `fold(initial, step, N)` is the reserved first-order state-iteration form
   described above. It is not a function value. Source declarations, parameters
@@ -2840,7 +2840,7 @@ be a string literal so digest domains are stable and reviewable.
 
 ## External-Action Requests
 
-Edict expresses an external boundary crossing as deterministic data, not as an
+Ambyte expresses an external boundary crossing as deterministic data, not as an
 effect performed by the compiler, lowerer, provider, or model
 (`EDICT-LANG-EXTERNAL-REQUEST-001`).
 
@@ -2865,7 +2865,7 @@ fixed `awaitingSettlement` and `schemaRequired` posture. The exact operation
 resource remains in the digest-bound capability closure. Target lowering must
 not translate the request into a callable target intrinsic or provider import.
 
-Execution is outside Edict. Echo admits a durable request before an authorized
+Execution is outside Ambyte. Echo admits a durable request before an authorized
 adapter touches the world, admits a schema-valid settlement afterward, and
 resumes deterministic interpretation from history. Waiting is explicit program
 state keyed by request identity; no native stack, continuation, callback, or
@@ -2973,14 +2973,14 @@ coordinate: history.optics@1.entry.record
 
 ## Target Profiles
 
-A runtime target profile declares the imported effects that Edict Core may use
+A runtime target profile declares the imported effects that Ambyte Core may use
 and the target-owned rules for lowering those effects. The normative ABI is
 defined in
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md).
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md).
 A target profile must at least declare:
 
 - profile identity, version, and digest;
-- accepted Edict Core ABI versions;
+- accepted Ambyte Core ABI versions;
 - target intrinsic namespace;
 - type signatures for every intrinsic;
 - effect signatures for every intrinsic;
@@ -3006,7 +3006,7 @@ The manifest states the contract; the lowerer and verifier code satisfy it.
 
 The canonical target profile manifest, its full field set, and the executable
 lowerer/verifier plugin boundary are defined **once** in
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)
 and its machine schemas (`abi/edict-target-profile.cddl`,
 `abi/edict-target-provider.wit`). This document intentionally does not duplicate
 the manifest JSON; duplicate normative manifests are forbidden
@@ -3046,11 +3046,11 @@ lawpack rules, footprint bounds, and cost bounds.
 
 Bundle profile, assurance lane, admission class, participant policy, and
 admission evidence are packaging and admission fields. They are not
-hash-significant Edict Core operation semantics.
+hash-significant Ambyte Core operation semantics.
 
 Operation modes are verifier predicates over inferred effects. The **normative**
 definition of each predicate lives in the Operation Mode Predicates section of
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md); the
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md); the
 summary below mirrors it for convenience and must not diverge
 (`EDICT-OPMODE-AUTHORITY-001`):
 
@@ -3069,9 +3069,9 @@ summary below mirrors it for convenience and must not diverge
 analysis, but it is compatible with `createOnly` when the target profile
 declares idempotent ensure semantics.
 
-## Edict Core IR
+## Ambyte Core IR
 
-Edict Core IR is the canonical compiler output before target lowering. It is
+Ambyte Core IR is the canonical compiler output before target lowering. It is
 not source syntax and not target IR.
 
 > [!NOTE]
@@ -3206,7 +3206,7 @@ named-ref-char = ? any Unicode scalar other than whitespace, "<", ">", ",", ":",
 `uint` uses canonical unsigned decimal spelling: `0` or a nonzero digit followed
 by digits, with no leading zero. A `Bytes<min=M,max=N>` reference requires
 `M <= N`; equal bounds render as `Bytes<exact=N>`. Record field names use the
-Edict identifier shape and MUST appear once each in ascending canonical field
+Ambyte identifier shape and MUST appear once each in ascending canonical field
 order. Structural children recurse under the same rules, with a maximum type
 reference depth of 128. For every accepted intrinsic or structural reference
 `x`, rendering its parsed Core type MUST reproduce `x` byte-for-byte.
@@ -3347,8 +3347,8 @@ The **operation-profile optic template** is the owner of `opticKind`,
 template. Its single canonical shape (`operation-profile` / `optic-template`) is
 defined in [`abi/edict-common.cddl`](./abi/edict-common.cddl) and may be exported
 by target profiles and lawpacks; the normative ABI surface is
-[SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md) and
-[SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)
+[SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md) and
+[SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md)
 (`EDICT-OPTIC-TEMPLATE-OWNER-001`).
 
 `apertureRequirement` is a **typed reference** (`footprintCeiling` or
@@ -3516,7 +3516,7 @@ is explicitly wrapped.
 
 ## Wesley Compilation To IR
 
-Wesley should compile Edict through a source-profile boundary, not by adding
+Wesley should compile Ambyte through a source-profile boundary, not by adding
 Continuum or Echo policy to `wesley-core`.
 
 ### Compiler Surfaces
@@ -3527,12 +3527,12 @@ Recommended bootstrap crate boundaries:
 - `edict-core`: AST, type model, Core IR, canonicalization, hash fixtures.
 - `edict-compile`: type checking, determinism checking, effect extraction.
 - `wesley-edict-profile`: Wesley integration that consumes Shape IR and Law IR
-  and invokes Edict compiler components.
+  and invokes Ambyte compiler components.
 - target profile crates outside Wesley core, for example `echo-edict-target`.
 
 If these crates temporarily live in the Wesley workspace, they should carry an
 explicit extraction note and must not be imported by `wesley-core` in a way that
-makes Edict, Continuum, or Echo part of generic GraphQL lowering.
+makes Ambyte, Continuum, or Echo part of generic GraphQL lowering.
 
 ### Implemented Effect Diagnostic Boundary
 
@@ -3574,13 +3574,13 @@ no authenticated export signatures, the diagnostic reports missing information
 rather than asserting an empty lawpack export surface. Dependent-error
 recovery remains a separate compiler behavior.
 
-### Edict Source Pipeline
+### Ambyte Source Pipeline
 
 ```text
-Edict source
+Ambyte source
   -> lex and parse
   -> build concrete syntax tree with source spans
-  -> lower to typed Edict AST
+  -> lower to typed Ambyte AST
   -> resolve imports by identity/version/digest
   -> resolve optional Wesley Shape IR and Law IR facts
   -> typecheck
@@ -3624,16 +3624,16 @@ weslaw/v1
   -> law facts
 
 shape facts + law facts + source profile mapping
-  -> Edict Core declarations or imports
+  -> Ambyte Core declarations or imports
 ```
 
 This bridge is useful for migration and generated artifact continuity. It must
-not make GraphQL the Continuum protocol or require every Edict source to start
+not make GraphQL the Continuum protocol or require every Ambyte source to start
 as GraphQL.
 
 `graphql-wesley@1` must also supply bounds before a locked lawful-autonomous
 bundle can be produced. Any imported GraphQL field of type `String`, `Bytes`,
-list, or nested input object must resolve to Edict bounds through Shape IR, Law
+list, or nested input object must resolve to Ambyte bounds through Shape IR, Law
 IR, digest-locked source-profile configuration, digest-locked lawpack constants,
 or compile options included in the compilation identity. Unbounded imported
 GraphQL text, bytes, lists, nested input graphs, or output fields reject
@@ -3701,51 +3701,51 @@ Initial diagnostic families:
 Target profiles may define target-specific diagnostics, but they must preserve
 the compiler/registration/obstruction split.
 
-## What Makes Edict Different
+## What Makes Ambyte Different
 
 ### Compared To GraphQL
 
-GraphQL defines shape, query, mutation, and subscription surfaces. Edict
+GraphQL defines shape, query, mutation, and subscription surfaces. Ambyte
 defines the bounded lawful optic body behind such surfaces: basis, aperture,
 effects, support posture, obstruction mappings, and target verification
-obligations. GraphQL may be an Edict source profile input, but GraphQL does not
+obligations. GraphQL may be an Ambyte source profile input, but GraphQL does not
 provide target footprint inference, support-ledger tracking, or target IR
 verification by itself.
 
 ### Compared To SQL And Stored Procedures
 
-SQL assumes a relational storage model. Edict has no built-in storage model.
+SQL assumes a relational storage model. Ambyte has no built-in storage model.
 Runtime target profiles provide the state model and verifier semantics.
 
 ### Compared To Solidity And Smart Contract VMs
 
-Solidity targets a global VM and chain execution model. Edict targets no
+Solidity targets a global VM and chain execution model. Ambyte targets no
 universal runtime. It compiles to participant-supported target IRs and binds
 all evidence into SHA-locked bundles.
 
 ### Compared To Policy Languages
 
 Policy languages such as Rego decide whether something should be allowed.
-Edict defines the optic body, its typed effects, its footprint template,
+Ambyte defines the optic body, its typed effects, its footprint template,
 support obligations, obstruction mappings, and the artifacts needed to register
 and invoke it. Admission policy remains separate.
 
 ### Compared To Workflow Languages
 
 Workflow languages orchestrate external steps and often rely on opaque task
-implementations. Edict rejects opaque raw callbacks in the lawful-autonomous
+implementations. Ambyte rejects opaque raw callbacks in the lawful-autonomous
 lane. Effects must be visible through imported intrinsics.
 
 ### Compared To IDLs And ABI Languages
 
-IDLs define callable shape. Edict defines shape plus lawful effect semantics,
+IDLs define callable shape. Ambyte defines shape plus lawful effect semantics,
 target lowering obligations, verifier evidence, and bundle hashes.
 
 ### Compared To Echo DPO
 
-Echo DPO is a target semantics for typed graph rewrite. Edict Core is the
+Echo DPO is a target semantics for typed graph rewrite. Ambyte Core is the
 runtime-neutral language that can lower to Echo DPO or to non-graph targets.
-Span IR is Echo target IR, not Edict Core IR.
+Span IR is Echo target IR, not Ambyte Core IR.
 
 ## Language Versus Implementation Profile
 
@@ -3802,7 +3802,7 @@ separate implementation gates.
 
 ### Phase 0: Spec And Fixtures
 
-- Land this Edict v1 language spec under packet `0021`.
+- Land this Ambyte v1 language spec under packet `0021`.
 - Define `edict.canonical-value/v1`.
 - Define `edict.canonical-cbor/v1` as the authoritative hash input.
 - Define `edict.canonical-json/v1` as review/debug rendering.
@@ -3842,9 +3842,9 @@ separate implementation gates.
   nested inputs, and outputs.
 - Add agent-readable repair metadata to diagnostics.
 
-### Phase 3: Edict Core IR
+### Phase 3: Ambyte Core IR
 
-- Lower typed AST to Edict Core IR.
+- Lower typed AST to Ambyte Core IR.
 - Define canonical CBOR encoding plus canonical JSON review rendering.
 - Compute stable Core IR hashes.
 - Alpha-normalize local binders in hash-significant Core.
@@ -3866,7 +3866,7 @@ separate implementation gates.
 ### Phase 5: Echo DPO Target
 
 - Implement `echo.dpo@1` in the Echo-owned target lane.
-- Lower a narrow runtime-native Edict fixture to Echo Span IR.
+- Lower a narrow runtime-native Ambyte fixture to Echo Span IR.
 - Verify graph footprint inference and DPO side-condition diagnostics.
 - Generate Echo-specific registration metadata outside Wesley core.
 
@@ -3884,13 +3884,13 @@ separate implementation gates.
 
 - Add `graphql-wesley@1` profile facts from Shape IR.
 - Add `weslaw@1` profile facts from Law IR.
-- Prove GraphQL and weslaw can feed Edict Core without becoming required for
-  all Edict sources.
+- Prove GraphQL and weslaw can feed Ambyte Core without becoming required for
+  all Ambyte sources.
 
 ### Phase 8: Extraction Decision
 
 - If bootstrap work started in Wesley, extract language crates and fixtures to
-  `flyingrobots/edict` before treating Edict as a public product surface.
+  `ambyte-lang/ambyte` before treating Ambyte as a public product surface.
 - Leave Wesley with adapter crates and integration tests.
 - Leave Echo with `echo.dpo@1`.
 - Leave Continuum with participant protocol and admission flow.
@@ -3909,7 +3909,7 @@ These are important but are not parser or language freeze prerequisites:
 
 ## Acceptance Criteria
 
-- Edict Core has no graph built-ins.
+- Ambyte Core has no graph built-ins.
 - Source syntax can import `echo.dpo@1` and a non-Echo target profile.
 - Formatting-only source changes do not alter Core IR hash.
 - Import alias changes do not alter Core IR hash.
@@ -3938,7 +3938,7 @@ These are important but are not parser or language freeze prerequisites:
 - Echo Span IR is documented and tested as Echo target IR only.
 - A toy non-Echo target proves the architecture is not graph-bound.
 - Wesley GraphQL/weslaw bridge emits source-profile facts without making
-  GraphQL required by Edict.
+  GraphQL required by Ambyte.
 - GraphQL source-profile imports without digest-locked bounds reject
   locked-bundle production. Participant policy cannot supply missing Core type
   bounds.
@@ -3960,7 +3960,7 @@ These are important but are not parser or language freeze prerequisites:
 - Full-buffer text snapshot without maximum bound rejects.
 - Shape import without digest may parse in development mode but cannot produce
   a locked bundle without lockfile resolution.
-- Lawpack helper implemented outside Edict must be digest-locked, sandboxed,
+- Lawpack helper implemented outside Ambyte must be digest-locked, sandboxed,
   deterministic, fuel-bounded, and cost-bounded.
 - Cross-bundle `invoke` is rejected in v1.
 - Runtime stale-basis assumptions lower to target guards, not local assertions
@@ -4031,14 +4031,14 @@ These are important but are not parser or language freeze prerequisites:
 
 ## Relapse Checks
 
-- Do not put Echo graph operations in Edict Core.
+- Do not put Echo graph operations in Ambyte Core.
 - Do not let Wesley core own Continuum participant policy.
 - Do not let Continuum admission policy define language semantics.
-- Do not describe Span IR as universal Edict or Continuum IR.
+- Do not describe Span IR as universal Ambyte or Continuum IR.
 - Do not trust declared footprints without inferred effects.
 - Do not let privileged host callbacks pass as lawful-autonomous
   operations.
-- Do not require GraphQL for native Edict authoring.
+- Do not require GraphQL for native Ambyte authoring.
 - Do not make HOLMES, Watson, or Moriarty runtime authorities.
 
 ## Appendix A: jedit Intent Stress Test
@@ -4107,7 +4107,7 @@ language requirements and negative fixtures:
 - Content-addressed values need explicit `ensure` semantics. `TextBlob` ids
   derived from bytes should not use absence-only `create`.
 - Current jedit SDL still uses `String` for `initialText` and `insertText`.
-  The Edict design's determinism posture still recommends future raw editor
+  The Ambyte design's determinism posture still recommends future raw editor
   text migrate to `Bytes` or a lawpack-defined raw text scalar so Unicode
   normalization cannot corrupt buffer content.
 - Product-facing optic APIs need opaque capability handles. `ReadBasisHandle`
@@ -4119,7 +4119,7 @@ language requirements and negative fixtures:
 - Query operations are not second-class. `worldlineSnapshot` and `textWindow`
   need the same SHA-lock, profile, target, and assurance posture as mutations.
 
-### Installed Rope Package As Edict
+### Installed Rope Package As Ambyte
 
 The following source is intentionally written as a near-v1 stress sketch, not as
 a committed parser fixture. It uses branch-yield conditional effects,
@@ -4441,7 +4441,7 @@ guard on the checkpoint creation or on the operation as a whole.
 
 The product-facing optic surface is not just a target operation. It creates and
 uses opaque `ReadBasisHandle` capabilities over the installed rope package.
-This stresses whether Edict v1 needs cross-capability invocation syntax, or
+This stresses whether Ambyte v1 needs cross-capability invocation syntax, or
 whether such composition should be expressed as a lawpack lowering.
 
 The following `invoke` sketch is intentionally rejected for v1. The preferred
@@ -4533,7 +4533,7 @@ as the rope package without an explicit capability call in source.
 ### Structural History Sketch
 
 The structural-history contract is semantic and storage-neutral in shape. It is
-a good fit for portable Edict because it can be expressed first as history facts
+a good fit for portable Ambyte because it can be expressed first as history facts
 and then lowered to Echo, git-warp, KV, or event-log targets through lawpacks.
 
 ```amblicit
@@ -4666,7 +4666,7 @@ intent textHistorySnapshot(input: historyShape.TextHistorySnapshotInput)
 }
 ```
 
-The structural-history sketch is the strongest argument for keeping Edict in a
+The structural-history sketch is the strongest argument for keeping Ambyte in a
 dedicated language repository. It is not Echo-shaped, but it should still lower
 to Echo when an Echo target lawpack exists. It may also lower naturally to an
 event-log target without graph semantics.

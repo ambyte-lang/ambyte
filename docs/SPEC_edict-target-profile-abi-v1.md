@@ -1,5 +1,5 @@
 ---
-title: "SPEC - Edict Target Profile ABI v1"
+title: "SPEC - Ambyte Target Profile ABI v1"
 legend: "SPEC|TRANSMUTE|PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -13,14 +13,14 @@ updated: "2026-07-12"
 
 <!-- markdownlint-disable MD025 -->
 
-# SPEC - Edict Target Profile ABI v1
+# SPEC - Ambyte Target Profile ABI v1
 
 <!-- markdownlint-enable MD025 -->
 
 ## Purpose
 
-This specification defines the runtime target profile ABI used by Edict Core
-lowering. Edict Language v1 owns source syntax and Core IR. A target profile owns
+This specification defines the runtime target profile ABI used by Ambyte Core
+lowering. Ambyte Language v1 owns source syntax and Core IR. A target profile owns
 runtime intrinsics, target IR, footprint algebra, cost algebra, obstruction
 taxonomy, application semantics, lowering, and verification.
 
@@ -236,7 +236,7 @@ externally visible target state unchanged.
 
 ## Runtime Effect Domain
 
-An Edict intent may lower to effects owned by at most one runtime target profile.
+An Ambyte intent may lower to effects owned by at most one runtime target profile.
 Lawpack semantic effects may lower into that same target. Cross-target
 application requires a composite target profile that explicitly owns
 coordination, obstruction classification, and atomicity semantics.

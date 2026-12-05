@@ -1,7 +1,7 @@
-# Amblicit VS Code Extension
+# Ambyte VS Code Extension
 
 This package registers `.amblicit` files for VS Code-compatible editors and maps
-them to the Amblicit TextMate grammar. The language id is `amblicit` and the
+them to the Ambyte TextMate grammar. The language id is `amblicit` and the
 grammar scope is `source.amblicit`.
 
 ## Local Install

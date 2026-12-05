@@ -4,7 +4,7 @@ Status: future design note. This is not a topic shelf contract for landed
 behavior, and no trusted lawpack or target-profile authorship workflow is
 implemented in HEAD.
 
-Edict's file-backed fact model creates a trust surface. Once lawpacks and target
+Ambyte's file-backed fact model creates a trust surface. Once lawpacks and target
 profiles can supply operation profiles, budgets, write classes, effect facts,
 obligations, adapter facts, and target capabilities, the compiler can prove only
 against those supplied facts. The hard question is who authored those facts, who
@@ -18,28 +18,28 @@ workflow into executable validation in a later alpha.
 
 ## Boundary
 
-Edict owns deterministic validation of fact provenance, artifact shape, digest
+Ambyte owns deterministic validation of fact provenance, artifact shape, digest
 binding, review references, compatibility markers, and explainable structured
 diagnostics.
 
 Continuum and participants own trust policy, identity, delegation, revocation,
 and final acceptance decisions.
 
-In other words, Edict may prove:
+In other words, Ambyte may prove:
 
 ```text
 This lawpack was authored, reviewed, versioned, digest-bound, and evidence-linked
 according to its declared process.
 ```
 
-Edict must not decide:
+Ambyte must not decide:
 
 ```text
 This participant accepts that author, reviewer, identity system, trust root, or
 policy.
 ```
 
-That boundary keeps Edict as the authority-fact validation layer rather than a
+That boundary keeps Ambyte as the authority-fact validation layer rather than a
 global governance or identity system.
 
 ## Fact Classes That Need Provenance
@@ -79,7 +79,7 @@ Each fact class needs enough metadata to answer:
 - How are conflicting fact owners rejected or selected without ambient trust?
 - How does a participant require specific provenance before admission?
 - How are disputes, corrections, and withdrawn claims represented?
-- Which provenance checks belong to Edict, and which acceptance decisions belong
+- Which provenance checks belong to Ambyte, and which acceptance decisions belong
   to Continuum or participants?
 
 ## Planned Alpha Shape
@@ -144,5 +144,5 @@ visible and digest-bound
 ```
 
 That means v1 must fail loudly for untrusted, ambiguous, stale, or conflicting
-authority facts. Without that requirement, Edict would only prove claims made by
+authority facts. Without that requirement, Ambyte would only prove claims made by
 arbitrary input files.

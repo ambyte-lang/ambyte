@@ -1,4 +1,4 @@
-# Edict Specifications
+# Ambyte Specifications
 
 The current specification set is:
 
@@ -11,8 +11,8 @@ The current specification set is:
   fixture reuse, and local verification workflow.
 - [v2 Design Topic](./topics/v2-design/): current HEAD boundary for future
   adapter composition work.
-- [Amblicit Name Decision](./design/amblicit-name.md): the rename from Edict to
-  Amblicit, its stages, and the current and planned names.
+- [Ambyte Name Decision](./design/amblicit-name.md): the renames from Edict to
+  Amblicit and then Ambyte, its stages, and the current and planned names.
 - [Ambyte Name Decision](./design/ambyte-name.md): the name is Ambyte, for the
   language, the compiler and everything else; the rename stages are planned
   and none has landed.
@@ -126,13 +126,13 @@ The current specification set is:
   stable JSON Schema artifact for `edict.cli.info/v1` `--help`/`--version` records.
 - [Syntax Topic](./topics/syntax/): current contract and verification matrix for
   the Phase 1 `amblicit-syntax` lexer/parser.
-- [SPEC - Edict Language v1](./SPEC_edict-language-v1.md): source syntax, type
+- [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md): source syntax, type
   system, effect rules, Core IR, and language-level canonical value semantics.
-- [SPEC - Edict Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
+- [SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
   manifest and dependency graph, exported types/constants, pure helper and
   semantic effect signatures, proof-only vs runtime-materialized classification,
   typed obstruction payloads, footprint/cost obligations, and target adapters.
-- [SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
+- [SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md):
   intrinsic signatures, effect signatures, target lowering, application model,
   verifier ABI, footprint algebra, and cost algebra. Canonical schemas live in
   [`abi/`](./abi/) (`edict-target-profile.cddl`, `edict-authority-facts.cddl`,
@@ -143,20 +143,20 @@ The current specification set is:
 - [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md):
   participant descriptors, policy epochs, admission requests, admission
   receipts, capability receipts, and participant-specific decisions.
-- [GUIDE - Edict Assurance and Transparency](./GUIDE_edict-assurance-transparency.md):
+- [GUIDE - Ambyte Assurance and Transparency](./GUIDE_edict-assurance-transparency.md):
   HOLMES, Watson, Moriarty, transparency logs, nutrition labels, profile diffs,
   relapse fuzzing, the hash ladder, the Aperture Ledger, and the two-lowerer
   trial.
 - [REQUIREMENTS - Fixture Constitution](./REQUIREMENTS.md): every normative
   requirement ID, its owner spec, and its positive/negative/golden fixtures.
 - [Design Baseline](./DESIGN_runtime-neutral-edict-sha-lock-assurance.md):
-  original runtime-neutral Edict/SHA-lock design packet retained as
+  original runtime-neutral Ambyte/SHA-lock design packet retained as
   non-normative context.
-- [EXPLAINER - Inside Edict](./EXPLAINER_inside-edict.md): a zero-familiarity
+- [EXPLAINER - Inside Ambyte](./EXPLAINER_inside-edict.md): a zero-familiarity
   walkthrough of the toolchain as implemented in `crates/`, following the
   `hello-echo` fixture from source through Core IR, Target IR, digests, and the
   provider sandbox, recorded at `e4fa81dd`. Draft; non-normative.
-- [Audit - Inside Edict claims](./audit/2026-09-10_inside-edict-claims-audit.md):
+- [Audit - Inside Ambyte claims](./audit/2026-09-10_inside-edict-claims-audit.md):
   the explainer's companion, a dated ledger of where the README's claims ran
   ahead of the code at `e4fa81dd`, how that was measured, and acceptance
   criteria for closing each gap. Draft; non-normative.
