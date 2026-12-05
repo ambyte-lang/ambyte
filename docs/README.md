@@ -11,8 +11,8 @@ The current specification set is:
   fixture reuse, and local verification workflow.
 - [v2 Design Topic](./topics/v2-design/): current HEAD boundary for future
   adapter composition work.
-- [Ambyte Name Decision](./design/amblicit-name.md): the renames from Edict to
-  Amblicit and then Ambyte, its stages, and the current and planned names.
+- [Amblicit Name Decision](./design/amblicit-name.md): the rename from Edict to
+  Amblicit, its stages, and the current and planned names.
 - [Ambyte Name Decision](./design/ambyte-name.md): the name is Ambyte, for the
   language, the compiler and everything else; the rename stages are planned
   and none has landed.
