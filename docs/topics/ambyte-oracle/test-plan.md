@@ -38,7 +38,7 @@ from the event inventory; no test computes an expectation with the tariff.
 | ORACLE-REQ-017 | implemented | The typed-atom profile's run-time rules (call arguments, unsupported comparisons, the loop join) apply only under that profile; under the first profile the evaluator keeps its earlier results, also when a mistagged slot delivers a value of a new kind. | docs/SPEC_ambyte-core-semantics-v0.md |
 | ORACLE-REQ-018 | implemented | `AdmittedContext::admit` is the checked admission; `AdmittedContext::with_bound_unchecked` performs none of its checks, and an evaluation entered through it with a plan the static checks refuse is outside the admitted path (specification Section 1.5, "Unchecked entry"). | docs/SPEC_ambyte-core-semantics-v0.md |
 | ORACLE-REQ-019 | implemented | Typed-atom admission tracks names by the evaluator's own binding rule (a `require` binds nothing; every other step binds its name, even an empty one), and refuses a `require` that carries a name, which Section 2.2's step form does not give it. | docs/SPEC_ambyte-core-semantics-v0.md |
-| ORACLE-REQ-021 | implemented | A fold's rounds refer to the previous round's result through a stable handle instead of a copy of its gate chain, so retained bindings are linear in rounds; the handle is free and keeps a later round blocked when the result has no value. | ambyte-lang/ambyte#468 |
+| ORACLE-REQ-021 | implemented | A fold's rounds refer to the previous round's result through a stable handle instead of a copy of its gate chain, so retained bindings are linear in rounds; the handle is free and keeps a later round blocked when the result has no value (issue #468). | crates/ambyte-oracle/src/evaluator/structure.rs |
 
 ## Test Cases
 

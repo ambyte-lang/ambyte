@@ -307,7 +307,11 @@ mod tests {
         // The smaller size fails first when retention is quadratic, before the larger one is built.
         for rounds in [1_000_u32, 10_000] {
             let (value, retained) = identity_fold(rounds);
-            assert_eq!(value, Some(Value::U64(7)), "{rounds} rounds keep the initial value");
+            assert_eq!(
+                value,
+                Some(Value::U64(7)),
+                "{rounds} rounds keep the initial value"
+            );
             let budget = NODES_PER_ROUND * rounds as usize;
             assert!(
                 retained <= budget,
