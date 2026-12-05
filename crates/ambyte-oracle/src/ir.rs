@@ -259,10 +259,12 @@ impl Shape {
             ) => Some(Shape::List {
                 max: (*m).max(*n),
                 item: Box::new(x.join(y)?),
-                // Each side's bytes are within its own cap; an uncapped side leaves the join uncapped.
-                cap: match (cap_a, cap_b) {
-                    (Some(left), Some(right)) => Some((*left).max(*right)),
-                    _ => None,
+                // Each side's bytes are within its own bytes bound, so the larger of the two caps the join; with
+                // neither side capped, max items of the joined item already covers both.
+                cap: if cap_a.is_some() || cap_b.is_some() {
+                    Some(self.bytes()?.max(other.bytes()?))
+                } else {
+                    None
                 },
             }),
             (a, b) => Some(Shape::Leaf(a.bytes()?.max(b.bytes()?))),

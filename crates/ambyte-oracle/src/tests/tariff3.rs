@@ -855,3 +855,48 @@ fn a_branch_over_heterogeneous_list_constants_keeps_main_s_bound() {
     assert_eq!(delivered(&plan), (rec1("xs", mixed()), 40));
     assert_eq!(bound(&plan), Ok(40));
 }
+
+/// A branch joining a heterogeneous list constant with an uncapped empty collecting loop keeps the
+/// constant's logical bytes: condition 6, select 6, the costlier arm (the constant) 14, record 5 + 9 = 14
+/// and write 5 + 9 = 14: 54, as on `main`.
+#[test]
+fn a_branch_joining_a_list_constant_with_a_collecting_loop_keeps_main_s_bound() {
+    let then_arm = region(vec![step(3, "a", Op::Const(mixed()))], Some("a"));
+    let else_arm = region(
+        vec![step(
+            4,
+            "e",
+            Op::Loop {
+                rounds: 0,
+                index: n("j"),
+                body: region(vec![step(5, "b", Op::Const(Value::Bool(true)))], Some("b")),
+                fold: None,
+            },
+        )],
+        Some("e"),
+    );
+    let plan = program(
+        "branch-collect",
+        &[],
+        region(
+            vec![
+                step(1, "c", Op::Const(Value::Bool(true))),
+                step(2, "l", Op::If(n("c"), then_arm, else_arm)),
+                step(6, "r", Op::RecordLit(vec![(n("xs"), n("l"))])),
+                step(
+                    7,
+                    "w",
+                    Op::Write {
+                        key: vec![text("b")],
+                        value: n("r"),
+                        ty: Ty::Record,
+                        after: vec![],
+                    },
+                ),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(run_effects(&plan).charge(), 54);
+    assert_eq!(bound(&plan), Ok(54));
+}

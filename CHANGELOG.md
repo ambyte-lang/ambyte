@@ -16,7 +16,9 @@ versions still track specification maturity rather than a released product.
   whose body outgrows a structured accumulator item-wise keeps the byte
   bound it had before. A list constant's shape is capped at its logical
   bytes, so the constant and every later event over it are charged and
-  bounded as before, not at its item count times its largest item (#467).
+  bounded as before, not at its item count times its largest item. The
+  fold fallback also widens a record accumulator the body outgrows field by
+  field to its byte bound, so it admits some folds `main` refused (#467).
 - Fixed: the reference oracle no longer copies a fold's whole chain of
   earlier round results into each round. Each round refers to the previous
   round's result through a free handle, so a 10,000-round fold retains
