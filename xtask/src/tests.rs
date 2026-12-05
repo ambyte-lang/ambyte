@@ -506,6 +506,74 @@ fn provider_contract_pack_write_sees_a_pack_reverted_on_a_merged_branch() {
     fs::remove_dir_all(root).ok();
 }
 
+/// Clone `source` into a fresh temporary root, passing `depth` to `git clone`
+/// when given; `file://` makes git honour `--depth` for a local source.
+fn clone_of(source: &Path, name: &str, depth: Option<&str>) -> PathBuf {
+    let clone = temp_root(name);
+    fs::remove_dir_all(&clone).ok();
+    let url = format!("file://{}", source.display());
+    let mut args = vec!["clone", "--quiet"];
+    if let Some(depth) = depth {
+        args.extend(["--depth", depth]);
+    }
+    args.extend([url.as_str(), clone.to_str().expect("UTF-8 path")]);
+    git_in(source, &args);
+    clone
+}
+
+/// A depth-1 clone cannot see a pack published and deleted before its shallow
+/// boundary, so an empty log there proves nothing: `--write` refuses the
+/// shallow checkout and writes nothing. A full clone of the same history sees
+/// the deletion and refuses it as published, and a full clone of a history
+/// that never published the pack still publishes.
+#[test]
+fn provider_contract_pack_write_refuses_a_shallow_checkout() {
+    let root = provider_contract_pack_sources("provider-contract-pack-shallow-source");
+    commit_all(&root);
+    provider_contract_pack(&root, ProviderContractPackMode::Write).expect("publish");
+    commit_all(&root);
+    let pack = root
+        .join(CONTRACT_PACK_CDDL)
+        .parent()
+        .expect("pack")
+        .to_path_buf();
+    git_in(
+        &root,
+        &["rm", "-r", "--quiet", pack.to_str().expect("UTF-8 path")],
+    );
+    git_in(
+        &root,
+        &["commit", "--quiet", "--no-verify", "-m", "delete the pack"],
+    );
+    fs::write(root.join("unrelated.txt"), b"moves on\n").expect("unrelated change");
+    commit_all(&root);
+
+    let shallow = clone_of(&root, "provider-contract-pack-shallow", Some("1"));
+    let error = provider_contract_pack(&shallow, ProviderContractPackMode::Write)
+        .expect_err("a shallow checkout cannot prove the pack unpublished");
+    assert!(error.contains("shallow"), "{error}");
+    assert!(
+        !shallow.join(CONTRACT_PACK_CDDL).exists(),
+        "nothing is written"
+    );
+
+    let full = clone_of(&root, "provider-contract-pack-shallow-full", None);
+    let error = provider_contract_pack(&full, ProviderContractPackMode::Write)
+        .expect_err("the full history shows the deleted pack");
+    assert!(error.contains("committed in git history"), "{error}");
+
+    let fresh = provider_contract_pack_sources("provider-contract-pack-full-fresh");
+    commit_all(&fresh);
+    let fresh_clone = clone_of(&fresh, "provider-contract-pack-full-fresh-clone", None);
+    provider_contract_pack(&fresh_clone, ProviderContractPackMode::Write)
+        .expect("a full clone that never published the pack publishes it");
+    assert!(fresh_clone.join(CONTRACT_PACK_CDDL).exists());
+
+    for dir in [root, shallow, full, fresh, fresh_clone] {
+        fs::remove_dir_all(dir).ok();
+    }
+}
+
 /// An interrupted manifest write leaves a complete CDDL beside a truncated
 /// manifest in a pack that is not committed: it is reported as an uncommitted,
 /// possibly interrupted publication, not as published drift.
