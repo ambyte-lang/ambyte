@@ -783,3 +783,75 @@ fn a_heterogeneous_list_constant_is_bounded_by_its_logical_bytes() {
     assert_eq!(delivered(&plan).1, 14);
     assert_eq!(bound(&plan), Ok(14));
 }
+
+fn mixed() -> Value {
+    Value::List(vec![Value::Bool(true), Value::U64(7)])
+}
+
+/// Every later event over a heterogeneous list constant is charged and bounded by its logical bytes (9),
+/// as on `main` before list constants had a list shape: writing `{xs: [true, 7u64]}` is const 5 + 9 = 14
+/// and write 5 + 9 = 14: 28.
+#[test]
+fn writing_a_heterogeneous_list_constant_keeps_main_s_bound() {
+    let plan = program(
+        "write-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "r", Op::Const(rec1("xs", mixed()))),
+                step(
+                    2,
+                    "w",
+                    Op::Write {
+                        key: vec![text("b")],
+                        value: n("r"),
+                        ty: Ty::Record,
+                        after: vec![],
+                    },
+                ),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(run_effects(&plan).charge(), 28);
+    assert_eq!(bound(&plan), Ok(28));
+}
+
+/// Projecting the list out of `{xs: [true, 7u64]}`: const 14, project 5 + 9 (whole) + 9 (field) = 23: 37.
+#[test]
+fn projecting_a_heterogeneous_list_constant_keeps_main_s_bound() {
+    let plan = program(
+        "project-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "r", Op::Const(rec1("xs", mixed()))),
+                step(2, "xs", Op::Project(n("r"), n("xs"))),
+            ],
+            Some("xs"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (mixed(), 37));
+    assert_eq!(bound(&plan), Ok(37));
+}
+
+/// A branch whose arms are heterogeneous list constants, wrapped in a record: condition 6, select
+/// 5 + 1 = 6, arm 14, record 5 + 9 = 14: 40.
+#[test]
+fn a_branch_over_heterogeneous_list_constants_keeps_main_s_bound() {
+    let arm = || region(vec![step(3, "a", Op::Const(mixed()))], Some("a"));
+    let plan = program(
+        "branch-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "c", Op::Const(Value::Bool(true))),
+                step(2, "l", Op::If(n("c"), arm(), arm())),
+                step(4, "r", Op::RecordLit(vec![(n("xs"), n("l"))])),
+            ],
+            Some("r"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (rec1("xs", mixed()), 40));
+    assert_eq!(bound(&plan), Ok(40));
+}

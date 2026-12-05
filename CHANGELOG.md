@@ -14,8 +14,9 @@ versions still track specification maturity rather than a released product.
   of refused as unsized. A list constant's item shape starts from its first
   item, so items of records or lists keep their fields and items; a fold
   whose body outgrows a structured accumulator item-wise keeps the byte
-  bound it had before. A constant is still charged its logical bytes, not
-  its shape's maximum (#467).
+  bound it had before. A list constant's shape is capped at its logical
+  bytes, so the constant and every later event over it are charged and
+  bounded as before, not at its item count times its largest item (#467).
 - Fixed: the reference oracle no longer copies a fold's whole chain of
   earlier round results into each round. Each round refers to the previous
   round's result through a free handle, so a 10,000-round fold retains

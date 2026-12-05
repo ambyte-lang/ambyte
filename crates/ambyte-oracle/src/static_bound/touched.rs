@@ -130,6 +130,7 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
                     init.unwrap_or(Shape::List {
                         max: 0,
                         item: Box::new(leaf(0)),
+                        cap: None,
                     }),
                 ));
             }
@@ -166,6 +167,7 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
                 None => Shape::List {
                     max: n,
                     item: Box::new(result),
+                    cap: None,
                 },
             };
             (
@@ -231,6 +233,7 @@ fn event(op: &Op, sizes: &Sizes, price: ReadCoefficients) -> Result<(Bound, Shap
             let s = Shape::List {
                 max: *max_items,
                 item: Box::new(item.clone()),
+                cap: None,
             };
             (priced(price, bytes(&s)?, 1)?, s)
         }
