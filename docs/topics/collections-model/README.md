@@ -11,7 +11,23 @@ removal and child insertion. Payload replacement preserves structural ownership;
 whole-candidate validation rejects missing owners and orphaned children.
 Observation, normalization, admission, and copying share an operation work
 budget. Traversals share a scan limit; incomplete coverage cannot establish
-absence. It has no production compiler consumers.
+absence. The model crate has no production compiler consumers. Separately,
+the compiler's `collections_artifact` module encodes, decodes and digests the
+`slot` feature's artifacts and refuses malformed, unsupported or
+unreconstructible ones; it grants no authority. The `collections_capability`
+module admits a package's artifacts only when its requirement equals their
+use and the target's capability offer agrees; an admitted package is the
+intended emission path, though the artifact encoder stays public and no
+compiler caller exists yet. No target offers the
+capability, so slot-using packages refuse. Source can name a slot place
+(`{ owner, field, key }`, typed by the `ambyte.collections@1` lawpack) and
+compile witnessed `get`, `add`, `replace` and `remove` to ordinary Core
+effects. Each mutation carries the reading of its own place from a `get` in
+the same operation, and a mutating operation closes with one `commit` that
+maps the operation-level failures. The compiler refuses aliased places,
+unwitnessed or foreign readings and a missing `commit` with stable kinds;
+nominal lawpack types keep payloads and descriptions out of place, owner and
+witness positions. Lowering these effects to Target IR is still to come.
 Snapshots and candidates retain a private world origin. Admission refuses
 cross-world evidence even when numeric versions match; snapshot copies keep
 their origin. This is an in-process model boundary, not a persisted identity.
@@ -44,6 +60,13 @@ The [artifact contract](../../design/collections-wire-v1.md) fixes the wire
 records and consumer rejection obligations. Production codecs, schema
 registration, and capability advertisement belong to downstream compiler and
 provider issues; the metadata checker does not implement them.
+
+`PayloadFocus` is an inert description of one member's payload. Its `get`
+and `replace` are the existing `Get` and `Replace` requests, both naming the
+focused slot (plus its owner's liveness for a nested place) as their
+observations; a same-value replace is still a write. The
+flat `ReplaceRange` read corresponds to one such `get`, and compiling it still
+produces the same Core read and Target IR bytes (#292).
 
 The crate's [public reference](../../../crates/amblicit-collections-model/src/lib.rs)
 documents its in-memory boundaries and includes executable examples for

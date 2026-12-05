@@ -133,6 +133,45 @@ Echo by porting each conformance row (initial state, requests, expected
 outcome, support and resulting state) to Echo fixtures through the compiled
 profile; the row identifiers stay the same so results map one to one.
 
+**R9. Slot operations in source** (codex re-review queued). Source reaches
+slots through the `ambyte.collections@1` lawpack's effects, under R1. A place
+is a typed record `{owner, field, key}`: `owner` is the nominal owner path,
+`field` and `key` are typed, and nothing is concatenated. `get(place)` returns
+a reading `{seen, value}`, where `value` is `Option<Payload>` (present or
+absent) and `seen` is a nominal witness. A missing owner, unavailable authority
+and incomplete coverage are the read's failures `ownerMissing`, `unavailable`
+and `incomplete`, never absence (W1). `add`, `replace` and `remove` take the
+place and the `seen` of a `get` of that same place in the same operation, and
+declare only their per-site failures. A mutating operation closes with one
+top-level `commit` after its last mutation; `commit` alone declares
+`capacity`, `duplicateMutation` and `ownerSurvival` (decision 3). The compiler
+refuses two mutations of one statically equal place (`SlotPlaceAlias`), a
+witness that is not such a reading (`ForeignSlotReading`) and a missing or
+partial `commit` (`UndeclaredOperationFailures`); nominal `Owner`, `Seen` and
+`Description` types refuse payloads and copied descriptions in those
+positions (`TypeMismatch`). A place whose `let` chain is longer than 64
+steps refuses as `SlotPlaceAlias`. Places equal only at run time, including
+one place mutated on every iteration of a loop, are left to candidate
+normalization (`duplicateMutation` on `commit`). Rationale: every check uses the existing effect,
+failure-map and nominal-type machinery, and the witness makes each mutation's
+observation explicit in Core for #293 to lower into candidate support
+(ruling W6 in [the artifact contract](collections-wire-v1.md)).
+Rejected: operation-level failures on the intent header (new syntax);
+mutations without a witness (a reading could not be tied to its basis).
+The specimens are in `fixtures/lang/collections-slot/`.
+
+**R10. The first description is a model value over existing requests**
+(codex re-review queued; #292). The smallest description form is
+`PayloadFocus`, a plain-data value in the reference model naming one member's
+payload. Its `get` and `replace` are the model's existing `Get` and `Replace`
+requests, and both laws name the same observations: the focused slot and,
+for a nested place, its owner's liveness, which keeps the root context. It has no
+source syntax, Core node, Target IR field or provider ABI. Rationale: R1 keeps
+collection meaning out of Core, and a specimen that only renames existing
+requests cannot add a read or authority by construction. Rejected: source
+syntax for descriptions (decides the surface before the laws are tested); a
+general optic type with composition (excluded by #292).
+
 ## Identity and state
 
 A canonical place is the tuple of owner identity, owning-collection field,
@@ -283,6 +322,36 @@ Immutable and mutable proposals are validated and charged before either is
 published. A failure in either namespace preserves the entire world. These
 fixtures establish model behavior only; the production identity law remains
 owned by issue #260.
+
+### Payload focus description
+
+A `PayloadFocus` names one member's payload. It is inert: building, copying or
+comparing it reads nothing, proposes nothing and carries no world origin, so
+it is not bound to the world it was built beside and grants no authority.
+Interpretation happens only in `prepare` and `admit`.
+
+| Description operation | Model request | Observation named | Laws |
+| --- | --- | --- | --- |
+| `get()` | `Get(place)` | `Slot(place)`, plus `Owner(owner)` when nested | Reads the basis snapshot, also after a buffered write in the same operation |
+| `replace(v)` | `Replace(place, v)` | `Slot(place)`, plus `Owner(owner)` when nested | put-get: the next snapshot reads `v`; get-put: writing back the value read is still a write that advances the slot's version and makes older readings stale |
+
+Pure payload equality never erases a write. Two puts through one description
+(or a copy of it) are two exclusive mutations and refuse.
+
+**Interpretation of the flat text operation.** The existing flat
+`ReplaceRange` source (`fixtures/lang/bounded-read`, copied from Echo) reads
+one stored fact with the lawpack effect `text.readFact(input.address)` and
+compares it with the expected bytes. As a description, that is one
+`PayloadFocus` on the root-level fact at `input.address`, used only through `get`: its one
+observation corresponds to that one lawpack read, whose support is the read's
+own footprint. The description lowers to nothing new. The compiler still emits
+the same Core and the same Target IR bytes (golden
+`fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor`), so the
+result, bounds and observed read set are unchanged. The correspondence itself
+is documented, not tested: the tests separately guard the flat Target IR bytes
+and one Core read, and the model's single observation for a root focus. It is
+not a compiler pass, and it makes
+no claim about persistent-rope correctness.
 
 ### Structural envelope
 

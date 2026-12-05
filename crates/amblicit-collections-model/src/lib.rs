@@ -93,11 +93,13 @@ mod content;
 mod content_closure;
 pub mod contract;
 mod failure;
+mod focus;
 mod origin;
 mod preparation;
 
 pub use content::{Content, ContentId, ContentKind, ContentRef};
 pub use failure::{Failure, FailureKind, FailureSubject};
+pub use focus::PayloadFocus;
 pub use preparation::prepare;
 
 /// A tuple path: each component is an owning-collection field and storage key.
