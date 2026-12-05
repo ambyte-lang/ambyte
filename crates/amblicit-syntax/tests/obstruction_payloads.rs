@@ -16,7 +16,8 @@ use amblicit_syntax::{
     author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
     lower_to_target_ir, parse_module, prepare_lawpack_compilation, CompilerError,
     CompilerErrorKind, CoreExpr, CoreModule, CoreNode, LawpackArtifactKind,
-    LawpackAuthoringDefinition, TargetIrLoweringFacts, TargetLoweringReport, TargetLoweringStatus,
+    LawpackAuthoringDefinition, TargetIrLoweringFacts, TargetLoweringFailureKind,
+    TargetLoweringReport, TargetLoweringStatus,
 };
 
 const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
@@ -410,7 +411,9 @@ fn a_payload_with_an_unbound_name_reports_only_that_cause() {
 /// expression in the effect input would.
 #[test]
 fn target_lowering_checks_arm_payloads_of_a_supplied_core() {
-    for forged in [
+    // Each forged payload with the intent the failure names and a supplementary detail fragment.
+    let fold = (Some("link"), "fold-capable Core work is unestablished");
+    for (forged, (intent, detail)) in [
         CoreExpr::Local {
             reference: amblicit_syntax::LocalRef {
                 id: "local.99".to_owned(),
@@ -423,16 +426,26 @@ fn target_lowering_checks_arm_payloads_of_a_supplied_core() {
             type_args: Vec::new(),
             args: Vec::new(),
         },
+    ]
+    .into_iter()
+    .zip([fold, fold])
+    .chain([
         // An undeclared typed failure, and a subtraction that can underflow (Codex round 2).
-        CoreExpr::Fail {
-            failure: "undeclared".to_owned(),
-        },
-        CoreExpr::Call {
-            callee: "core.integer.subtract".to_owned(),
-            type_args: vec!["U64".to_owned()],
-            args: vec![u64_const("0"), u64_const("1")],
-        },
-    ] {
+        (
+            CoreExpr::Fail {
+                failure: "undeclared".to_owned(),
+            },
+            (None, "intents.link.body.nodes[0]"),
+        ),
+        (
+            CoreExpr::Call {
+                callee: "core.integer.subtract".to_owned(),
+                type_args: vec!["U64".to_owned()],
+                args: vec![u64_const("0"), u64_const("1")],
+            },
+            (Some("link"), "not proven total"),
+        ),
+    ]) {
         let facts = {
             let (mut core, report) = compile(&paid_arms(), "").expect_err_free();
             assert_eq!(report.status, TargetLoweringStatus::Lowered);
@@ -451,6 +464,22 @@ fn target_lowering_checks_arm_payloads_of_a_supplied_core() {
             (core, facts)
         };
         let report = lower_to_target_ir(&facts.0, &facts.1);
+        let shape: Vec<_> = report
+            .failures
+            .iter()
+            .map(|f| (f.kind, f.intent.as_deref()))
+            .collect();
+        assert_eq!(
+            shape,
+            [(TargetLoweringFailureKind::InvalidCoreIdentity, intent)],
+            "{forged:?}: {:?}",
+            report.failures
+        );
+        assert!(
+            report.failures[0].detail.contains(detail),
+            "{:?}",
+            report.failures
+        );
         assert_ne!(
             report.status,
             TargetLoweringStatus::Lowered,
@@ -485,7 +514,13 @@ fn an_ordered_artifact_with_an_unbound_arm_payload_does_not_encode() {
             },
         },
     );
-    assert!(amblicit_syntax::encode_target_ir_artifact(&artifact).is_err());
+    let error = amblicit_syntax::encode_target_ir_artifact(&artifact)
+        .expect_err("an unbound arm payload reference is refused");
+    assert_eq!(
+        error.kind(),
+        amblicit_syntax::CanonicalErrorKind::UnsupportedValue,
+        "{error}"
+    );
 }
 
 /// flyingrobots/amblicit#452: the Core and Target IR that `link` with paid arms encodes to, kept as

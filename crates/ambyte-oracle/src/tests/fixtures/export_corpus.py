@@ -26,6 +26,7 @@ out = []
 for p in corpus():
     obs = evaluate(p, BASIS, {}, source_order)
     o = {"kind": obs.outcome[0], "charge": obs.charge}
+    if obs.outcome[0] == "value": assert obs.outcome[1] is None or type(obs.outcome[1]) is int; o["value"] = obs.outcome[1]
     if obs.outcome[0] == "failures": o["failures"] = [[x.site, list(x.path), list(x.iters), x.code] for x in obs.outcome[1]]
     out.append({"name": p.name, "body": region(p.body), "python_strict": o})
 json.dump({"seed": CORPUS_SEED, "programs": out}, sys.stdout, sort_keys=True, separators=(",", ":"))

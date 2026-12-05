@@ -13,8 +13,9 @@ use amblicit_syntax::effect_keys::{
     EffectKeyClass, EffectKeyComponent, EffectKeyMode, EffectKeyTemplate,
 };
 use amblicit_syntax::{
-    author_lawpack, decode_lawpack_adapter, decode_lawpack_bundle, LawpackArtifactKind,
-    LawpackAuthoringDefinition,
+    author_lawpack, decode_lawpack_adapter, decode_lawpack_bundle, LawpackAdapterFailureKind,
+    LawpackArtifactKind, LawpackAuthoringDefinition, LawpackAuthoringFailureCause,
+    LawpackAuthoringFailureKind,
 };
 
 const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
@@ -106,46 +107,91 @@ fn an_adapter_without_templates_still_decodes() {
     assert!(effects.values().all(|e| e.key_templates.is_none()));
 }
 
-fn refused(edit: impl FnOnce(&mut serde_json::Value)) -> String {
+/// The structured shape of a refusal: each failure's kind and path, and the adapter validator's
+/// kind and path when it is the cause. Diagnostic text is returned separately and only supplements it.
+type Shape = Vec<(
+    LawpackAuthoringFailureKind,
+    String,
+    Option<(LawpackAdapterFailureKind, String)>,
+)>;
+
+fn refused(edit: impl FnOnce(&mut serde_json::Value)) -> (Shape, String) {
     let definition = definition(edit);
-    format!(
-        "{:?}",
-        author_lawpack(&definition, &[]).expect_err("refused")
-    )
+    let failures = author_lawpack(&definition, &[]).expect_err("refused");
+    let shape = failures
+        .iter()
+        .map(|f| {
+            let cause = match &f.cause {
+                Some(LawpackAuthoringFailureCause::Adapter(a)) => Some((a.kind, a.path.clone())),
+                _ => None,
+            };
+            (f.kind, f.path.clone(), cause)
+        })
+        .collect();
+    (shape, format!("{failures:?}"))
+}
+
+const TEMPLATES: &str = "consumer.links@1.outgoing.keyTemplates";
+
+/// The authoring document's own shape check refuses the templates before any adapter is emitted.
+fn definition_refusal() -> Shape {
+    vec![(
+        LawpackAuthoringFailureKind::InvalidDefinition,
+        format!("targetAdapters.0.effectImplementations.{TEMPLATES}"),
+        None,
+    )]
+}
+
+/// The emitted adapter fails its owning validator, which names the templates.
+fn adapter_refusal(kind: LawpackAdapterFailureKind) -> Shape {
+    vec![(
+        LawpackAuthoringFailureKind::InvalidAdapter,
+        format!("targetAdapters.consumer.links.echo-adapter/v1.adapter.effectImplementations.{TEMPLATES}"),
+        Some((kind, format!("adapter.effectImplementations.{TEMPLATES}"))),
+    )]
 }
 
 #[test]
 fn a_read_effect_cannot_declare_a_write_key() {
-    let why = refused(|effects| {
+    let (why_shape, why) = refused(|effects| {
         effects["consumer.links@1.outgoing"]["keyTemplates"][0]["mode"] = "write".into();
     });
+    assert_eq!(
+        why_shape,
+        adapter_refusal(LawpackAdapterFailureKind::InvalidShape),
+        "{why}"
+    );
     assert!(why.contains("read effect"), "{why}");
 }
 
 #[test]
 fn malformed_templates_are_refused() {
-    let unknown_class = refused(|effects| {
+    let (unknown_class_shape, unknown_class) = refused(|effects| {
         effects["consumer.links@1.outgoing"]["keyTemplates"][0]["class"] = "slot".into();
     });
+    assert_eq!(unknown_class_shape, definition_refusal(), "{unknown_class}");
     assert!(unknown_class.contains("class"), "{unknown_class}");
-    let sub_on_node = refused(|effects| {
+    let (sub_on_node_shape, sub_on_node) = refused(|effects| {
         effects["consumer.links@1.outgoing"]["keyTemplates"][0]["sub"] =
             serde_json::json!({"input": ["edgeType"]});
     });
+    assert_eq!(sub_on_node_shape, definition_refusal(), "{sub_on_node}");
     assert!(sub_on_node.contains("sub"), "{sub_on_node}");
-    let duplicate = refused(|effects| {
+    let (duplicate_shape, duplicate) = refused(|effects| {
         let templates = effects["consumer.links@1.outgoing"]["keyTemplates"]
             .as_array_mut()
             .unwrap();
         templates.push(templates[0].clone());
     });
+    assert_eq!(duplicate_shape, definition_refusal(), "{duplicate}");
     assert!(duplicate.contains("duplicate"), "{duplicate}");
     // C019: an attachment `sub` is a constant plane, never an input path.
-    let input_plane = refused(|effects| {
+    let (input_plane_shape, input_plane) = refused(|effects| {
         effects["consumer.links@1.outgoing"]["keyTemplates"][0]["class"] = "nodeAttachment".into();
         effects["consumer.links@1.outgoing"]["keyTemplates"][0]["sub"] =
             serde_json::json!({"input": ["edgeType"]});
     });
+    assert_eq!(input_plane_shape, definition_refusal(), "{input_plane}");
     assert!(input_plane.contains("plane"), "{input_plane}");
 }
 
