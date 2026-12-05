@@ -100,8 +100,9 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
 - **Fold memory.** Each fold round after round 0 refers to the previous
   round's result through a free handle that resolves it once, so the bindings
   the evaluator retains grow linearly with the number of rounds. The handle
-  charges nothing and is blocked when the result has no value, so a later
-  round is still not entered ([ORACLE-REQ-021]).
+  charges nothing, is blocked when the result has no value, so a later round
+  is still not entered, and is settled by the core outside the schedule, so a
+  schedule dispatches the same instances as before ([ORACLE-REQ-021]).
 
 ## Admission rules and where the oracle enforces them
 

@@ -49,6 +49,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 state: State::Pending,
                 join: None,
                 round: false,
+                handle: false,
             });
             let me = self.insts.len().saturating_sub(1);
             if step.op.binds_name() {
@@ -115,6 +116,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                     state: State::Pending,
                     join: None,
                     round: true,
+                    handle: false,
                 });
                 let entry = core.insts.len().saturating_sub(1);
                 let r = core.instantiate(body, e, path, &it, &[entry])?;
@@ -122,7 +124,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                     // A fold round's result is wrapped in the gates of every round before it. The next round
                     // refers to it through a free handle that resolves it once, instead of a copy of the whole
                     // chain (issue #468). The handle is blocked when the result has no value, so a later round
-                    // is still not entered.
+                    // is still not entered. The core settles handles itself; the schedule never sees one.
                     core.insts.push(Inst {
                         step,
                         id: Identity {
@@ -139,6 +141,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                             collect: false,
                         }),
                         round: false,
+                        handle: true,
                     });
                     prev = Some(Binding::Inst(core.insts.len().saturating_sub(1)));
                 } else {
@@ -318,6 +321,60 @@ mod tests {
                 "{rounds} rounds retain {retained} binding nodes, over the budget of {budget}"
             );
         }
+    }
+
+    /// A schedule that picks the first ready instance and counts its picks.
+    struct Counting(usize);
+
+    impl crate::schedule::Schedule for Counting {
+        fn pick(&mut self, _ready: usize, _failures: usize) -> crate::schedule::Pick {
+            self.0 += 1;
+            crate::schedule::Pick::Index(0)
+        }
+    }
+
+    #[test]
+    fn fold_handles_are_not_dispatched_by_the_schedule() {
+        // Oracle, by hand: `zero`, the loop, round 0's entry, round 1's entry and the loop's join are the
+        // five dispatches of a two-round identity fold before this change. A handle the schedule could pick
+        // would shift every later pick, and with it what a stopping schedule leaves unrun under a fault.
+        let lp = Op::Loop {
+            rounds: 2,
+            index: n("i"),
+            body: region(Vec::new(), Some("acc")),
+            fold: Some(Fold {
+                acc: n("acc"),
+                init: n("zero"),
+            }),
+        };
+        let body = region(
+            vec![step(1, "zero", Op::Const(Value::U64(7))), step(2, "r", lp)],
+            Some("r"),
+        );
+        let basis = MemoryBasis::new(BasisId(1), std::collections::BTreeMap::new());
+        let tariff = Tariff::oracle_v1();
+        let mut core = Core {
+            profile: Profile::First,
+            basis: &basis,
+            intrinsics: &MemoryIntrinsics,
+            tariff: &tariff,
+            insts: Vec::new(),
+            charge: 0,
+            failures: Vec::new(),
+            reads: Vec::new(),
+            proposal: Vec::new(),
+        };
+        let mut schedule = Counting(0);
+        let outcome = core.run(&body, Env::new(), &mut schedule, u64::MAX);
+        assert_eq!(
+            outcome,
+            Ok(crate::observation::Outcome::Value(Value::U64(7)))
+        );
+        assert_eq!(
+            schedule.0, 5,
+            "the schedule dispatched {} instances",
+            schedule.0
+        );
     }
 
     #[test]

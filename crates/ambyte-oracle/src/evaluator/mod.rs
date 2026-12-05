@@ -63,6 +63,9 @@ struct Inst<'p> {
     /// round. A fold round after round 0 consumes the previous round's result, so it is entered only if that
     /// result is done (owner ruling 2026-11-29, decision 3).
     round: bool,
+    /// A fold round's result handle (issue #468): a free join the core settles as soon as the round's result
+    /// is final, outside the schedule, so it changes no dispatch a schedule sees.
+    handle: bool,
 }
 
 /// Evaluate a plan for one invocation against one pinned basis under a schedule.
@@ -193,6 +196,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 Pick::Index(i) => i % ready.len(),
             };
             self.fire(ready.get(index).copied().unwrap_or(0))?;
+            self.settle_handles();
             if fault::active(Fault::CancelSiblings) && !self.failures.is_empty() {
                 self.insts
                     .iter_mut()
@@ -249,13 +253,38 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         }
     }
 
-    /// Ready instances, in canonical identity order.
+    /// Settle every fold-round handle whose round result is final. Handles are pushed in round order and
+    /// each refers only to earlier instances, so one pass in index order settles a chain completely.
+    fn settle_handles(&mut self) {
+        for i in 0..self.insts.len() {
+            let Some(x) = self.insts.get(i) else {
+                continue;
+            };
+            if !x.handle || x.state != State::Pending {
+                continue;
+            }
+            let Some(join) = &x.join else {
+                continue;
+            };
+            if !join.results.iter().all(|b| self.is_final(b)) {
+                continue;
+            }
+            let state = match join.results.first().and_then(|b| self.value(b)) {
+                Some(v) => State::Done(v),
+                None => State::Blocked,
+            };
+            self.set(i, state);
+        }
+    }
+
+    /// Ready instances, in canonical identity order. A fold-round handle is never offered to the schedule.
     fn ready(&self) -> Vec<InstId> {
         let mut out: Vec<InstId> = (0..self.insts.len())
             .filter(|i| {
                 self.insts.get(*i).is_some_and(|x| {
                     let awaited = x.join.as_ref().map_or(&x.inputs, |j| &j.results);
                     x.state == State::Pending
+                        && !x.handle
                         && awaited.iter().all(|b| self.is_final(b))
                         && x.guards.iter().all(|g| self.is_final(&Binding::Inst(*g)))
                 })
