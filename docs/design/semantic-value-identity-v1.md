@@ -83,7 +83,8 @@ to the candidate. The outcomes are distinct:
 | `Malformed(DigestMismatch)` | Bytes decode but re-digest to a different digest |
 | `WrongType` | Content verified, but its type differs from the link's expected type |
 
-Resolution never follows links transitively; a reader that needs a child
+Resolution never follows links transitively. No witnessed read of a mutable
+name exists in this version; that read belongs to the collections operations; a reader that needs a child
 resolves its link explicitly. Mutable names (place names, keys) inside a
 payload are inert data: no resolution or closure step reads them, and an
 absent mutable target does not affect identity, resolution or closure.
@@ -126,11 +127,14 @@ in practice cycles and conflicting definitions only arise from content that
 arrives with a claimed digest (`ensure_stored`), never from values the
 compiler digests itself (`ensure`).
 
-Bounds: at most 64 requests (so at most 64 obligations), 16 links per value (Echo's
+Bounds: at most 64 requests (so at most 64 obligations), 256 distinct nodes
+visited by one closure (obligations plus basis, which also bounds its depth),
+16 links per value (Echo's
 outgoing-edge ceiling) and 1,048,576 stored bytes per value (Echo's atom
 ceiling). Exceeding one refuses with `BoundExceeded` before the work it
 bounds. A compiler value that cannot be canonically encoded refuses with
 `Unencodable`, also before any charge; a refused request is not recorded.
+Bound, work and encoding failures name no subject.
 
 The normalized result keeps:
 
@@ -191,6 +195,13 @@ No vector compares a semantic digest with an Echo `ContentAddressV1`: that ID
 is computed by Echo's intrinsic over a different preimage, and equality of
 the two would be a coincidence, not a property. Rejected: a cross-vector that
 proves only that two hash preimages differ.
+
+**V7. Closure is bounded by visited nodes** (codex re-review queued). One
+closure visits at most 256 distinct nodes and refuses `BoundExceeded`
+beyond that. Rationale: basis content can be an arbitrarily deep chain, and
+work limits are caller-declared, so only a fixed bound keeps the walk from
+exhausting the stack. Rejected: relying on the work limit alone (a large
+declared limit still overflowed the stack in review).
 
 **V4. Work schedule** (codex re-review queued). `1 + links` per compiler
 ensure (one for imported content), then one unit per request plus one per

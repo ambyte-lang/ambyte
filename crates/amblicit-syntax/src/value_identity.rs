@@ -28,6 +28,8 @@ pub const MAX_LINKS_PER_VALUE: usize = 16;
 pub const MAX_STORED_BYTES: usize = 1_048_576;
 /// Maximum ensure requests in one candidate.
 pub const MAX_REQUESTS: usize = 64;
+/// Maximum distinct nodes (obligations plus basis) one closure visits.
+pub const MAX_CLOSURE_NODES: usize = 256;
 
 /// Target-independent SHA-256 identity of a semantic value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -527,7 +529,7 @@ impl EnsureCandidate {
     ) -> Result<(), CandidateFailure> {
         self.admit_request()?;
         if stored.len() > MAX_STORED_BYTES {
-            return Err(self.fail(CandidateFailureKind::BoundExceeded, Some(claimed)));
+            return Err(self.fail(CandidateFailureKind::BoundExceeded, None));
         }
         self.charge(1)?;
         self.requests.push(Request {
@@ -633,6 +635,10 @@ impl EnsureCandidate {
         }
         if active.contains(&node) {
             return Err(self.fail(CandidateFailureKind::Cycle, Some(node)));
+        }
+        // Bounds the recursion depth and the active-path scan as well.
+        if done.len() + active.len() >= MAX_CLOSURE_NODES {
+            return Err(self.fail(CandidateFailureKind::BoundExceeded, None));
         }
         let value = self.lookup(node, obligations, basis)?;
         active.push(node);

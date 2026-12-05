@@ -8,7 +8,8 @@
 use amblicit_syntax::value_identity::{
     lower_ensures, resolve, CandidateFailureKind, ContentBasis, EnsureCandidate, MalformedReason,
     ResolveFailure, SemanticDigest, SemanticValue, TargetCapabilities, TypedLink, ValueError,
-    MAX_LINKS_PER_VALUE, VALUE_IDENTITY_CAPABILITY, VALUE_IDENTITY_DOMAIN,
+    MAX_CLOSURE_NODES, MAX_LINKS_PER_VALUE, MAX_REQUESTS, MAX_STORED_BYTES,
+    VALUE_IDENTITY_CAPABILITY, VALUE_IDENTITY_DOMAIN,
 };
 use amblicit_syntax::{digest_canonical_artifact, CanonicalValue as V};
 
@@ -484,4 +485,121 @@ fn an_unencodable_value_refuses_before_any_work() {
     assert_eq!(failure.kind, CandidateFailureKind::Unencodable);
     assert_eq!(failure.work_spent, 0);
     assert_eq!(candidate.request_count(), 0);
+}
+
+#[test]
+fn the_request_bound_refuses_the_next_request_unrecorded() {
+    let mut candidate = EnsureCandidate::new(u64::MAX);
+    for _ in 0..MAX_REQUESTS {
+        candidate.ensure("a", &leaf()).unwrap();
+    }
+    let failure = candidate.ensure("a", &leaf()).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
+    assert_eq!(failure.subject, None);
+    assert_eq!(failure.work_spent, 64);
+    let failure = candidate
+        .ensure_stored("s", claimed(1), leaf().stored_bytes().unwrap())
+        .unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
+    assert_eq!(candidate.request_count(), MAX_REQUESTS);
+}
+
+#[test]
+fn oversized_stored_forms_refuse_before_any_work() {
+    let big = SemanticValue::new("t", V::Bytes(vec![0; MAX_STORED_BYTES]), Vec::new()).unwrap();
+    let mut candidate = EnsureCandidate::new(100);
+    let failure = candidate.ensure("b", &big).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
+    assert_eq!(failure.work_spent, 0);
+    let failure = candidate
+        .ensure_stored("s", claimed(1), vec![0; MAX_STORED_BYTES + 1])
+        .unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
+    assert_eq!(failure.subject, None);
+    assert_eq!(failure.work_spent, 0);
+    assert_eq!(candidate.request_count(), 0);
+}
+
+fn basis_chain(length: usize) -> (ContentBasis, SemanticValue) {
+    let mut basis = ContentBasis::new();
+    let mut top = leaf();
+    for _ in 0..length {
+        let digest = top.digest().unwrap();
+        basis.insert(digest, top.stored_bytes().unwrap());
+        top = SemanticValue::new(
+            "c",
+            V::Null,
+            vec![TypedLink::new(top.type_name(), digest).unwrap()],
+        )
+        .unwrap();
+    }
+    (basis, top)
+}
+
+#[test]
+fn a_deep_basis_chain_refuses_at_the_closure_node_bound() {
+    // One obligation plus a basis chain longer than the bound: refused, not
+    // a stack overflow.
+    let (basis, top) = basis_chain(MAX_CLOSURE_NODES);
+    let mut candidate = EnsureCandidate::new(u64::MAX);
+    candidate.ensure("t", &top).unwrap();
+    let failure = candidate.normalize(&basis).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
+
+    // At the bound exactly (the obligation plus 255 basis nodes) it closes.
+    let (basis, top) = basis_chain(MAX_CLOSURE_NODES - 1);
+    let mut candidate = EnsureCandidate::new(u64::MAX);
+    candidate.ensure("t", &top).unwrap();
+    // Request 2, decode 1, one unit per edge: 255 edges.
+    assert_eq!(
+        candidate.normalize(&basis).unwrap().work_spent(),
+        2 + 1 + 255
+    );
+}
+
+#[test]
+fn closure_charges_each_edge_before_checking_it() {
+    // A missing child: request 2, decode 1, the edge charged before lookup.
+    let mut missing = EnsureCandidate::new(100);
+    missing
+        .ensure("p", &node_over("rope.Leaf", claimed(6)))
+        .unwrap();
+    let failure = missing.normalize(&ContentBasis::new()).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::Unavailable);
+    assert_eq!(failure.work_spent, 4);
+
+    // With exactly three units the edge cannot be paid for.
+    let mut short = EnsureCandidate::new(3);
+    short
+        .ensure("p", &node_over("rope.Leaf", claimed(6)))
+        .unwrap();
+    let failure = short.normalize(&ContentBasis::new()).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
+    assert_eq!(failure.work_spent, 3);
+}
+
+#[test]
+fn imported_content_pays_its_edges_at_closure() {
+    let child = leaf();
+    let parent = node_over("rope.Leaf", child.digest().unwrap());
+    let mut candidate = EnsureCandidate::new(100);
+    candidate
+        .ensure_stored(
+            "p",
+            parent.digest().unwrap(),
+            parent.stored_bytes().unwrap(),
+        )
+        .unwrap();
+    candidate
+        .ensure_stored("c", child.digest().unwrap(), child.stored_bytes().unwrap())
+        .unwrap();
+    assert_eq!(candidate.work_spent(), 2);
+    // Two decodes and one edge.
+    assert_eq!(
+        candidate
+            .normalize(&ContentBasis::new())
+            .unwrap()
+            .work_spent(),
+        5
+    );
 }
