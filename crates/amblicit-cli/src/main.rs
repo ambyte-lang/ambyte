@@ -1459,6 +1459,13 @@ fn target_ir_intent_review(intent: &TargetIrIntent) -> Value {
             .as_deref()
             .map(target_ir_order_review),
     );
+    insert_optional_review_field(
+        &mut review,
+        "semanticBound",
+        intent
+            .semantic_bound
+            .map(|bound| json!({ "tariff": bound.tariff.identifier(), "units": bound.units })),
+    );
     if !intent.pure_bindings.is_empty() {
         insert_optional_review_field(
             &mut review,
@@ -1796,10 +1803,19 @@ fn core_obstruction_reason_review(reason: &CoreObstructionReason) -> Value {
 }
 
 fn obstruction_arm_review(arm: &CoreObstructionArm) -> Value {
-    json!({
+    let mut review = json!({
         "binder": local_ref_review(&arm.binder),
         "value": core_expr_review(&arm.value),
-    })
+    });
+    if !arm.payload.is_empty() {
+        review["payload"] = arm
+            .payload
+            .iter()
+            .map(|(name, expr)| (name.clone(), core_expr_review(expr)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    review
 }
 
 fn local_ref_review(reference: &amblicit_syntax::LocalRef) -> Value {
@@ -1968,6 +1984,7 @@ fn target_lowering_failure_kind_name(kind: TargetLoweringFailureKind) -> &'stati
         TargetLoweringFailureKind::UndigestedCoreImport => "UndigestedCoreImport",
         TargetLoweringFailureKind::InvalidCoreIdentity => "InvalidCoreIdentity",
         TargetLoweringFailureKind::NoTargetSteps => "NoTargetSteps",
+        TargetLoweringFailureKind::InvalidBound => "InvalidBound",
     }
 }
 

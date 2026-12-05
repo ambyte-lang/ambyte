@@ -90,8 +90,17 @@ dependencies = [
 name = "amblicit-syntax"
 version = "0.11.0-alpha.1"
 dependencies = [
+ "ambyte-oracle",
  "bunny-num",
  "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "ambyte-oracle"
+version = "0.0.0"
+dependencies = [
  "serde_json",
  "sha2",
 ]

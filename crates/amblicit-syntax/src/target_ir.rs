@@ -10,8 +10,10 @@ mod byte_count;
 mod byte_length;
 mod byte_slice;
 mod byte_utf8;
+mod effect_bound;
 pub(crate) mod effect_costs;
 pub(crate) mod effect_parameters;
+pub(crate) mod emitted_bound;
 pub(crate) mod execution_order;
 pub(crate) mod fold_work;
 mod function_preconditions;
@@ -19,12 +21,22 @@ mod integer_operations;
 mod list_operations;
 mod option_operations;
 mod pure_intrinsics;
+mod semantic_bound;
 mod state_fold;
 mod totality;
 mod unsigned_addition;
 mod unsigned_subtraction;
 mod variant_constructors;
 mod variant_matches;
+
+pub use effect_bound::{EffectBound, EffectBoundError, EffectKeyFact, EFFECT_TARIFF};
+pub use emitted_bound::{
+    classify_lowering_configuration, LoweringConfigurationError, ProgramKindFact, SemanticBound,
+    SemanticBoundTariff, UnsupportedTariff,
+};
+pub use semantic_bound::{
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, SemanticBoundError,
+};
 
 mod unsigned_arithmetic {
     pub(super) use super::unsigned_subtraction::type_coordinate;
@@ -297,6 +309,8 @@ pub struct TargetEffectSignatureFact {
     type_closure: BTreeMap<String, CoreType>,
     /// The provider's cost template for the intrinsic this effect lowers to.
     cost: Option<effect_costs::TargetEffectCostFact>,
+    /// Whether the effect writes, and its adapter key templates (the `ambyte-tariff/3` decision, rule 4).
+    keys: EffectKeyFact,
 }
 
 pub(crate) struct TargetEffectSignatureShape {
@@ -324,7 +338,15 @@ impl TargetEffectSignatureFact {
             failure_payload_types: shape.failure_payload_types,
             type_closure,
             cost: None,
+            keys: EffectKeyFact::default(),
         }
+    }
+
+    /// This signature with the adapter's write class and key templates for the effect.
+    #[must_use]
+    pub(crate) fn with_keys(mut self, keys: EffectKeyFact) -> Self {
+        self.keys = keys;
+        self
     }
 }
 
@@ -449,6 +471,59 @@ fn selected_native_effect_lowerings(report: &LowerabilityReport) -> Vec<TargetEf
     lowerings
 }
 
+/// Write a typed read's `semanticBound` (rulings C012, C015), or record why the calculation refused it.
+fn attach_semantic_bound(
+    core: &CoreModule,
+    kind: ProgramKindFact,
+    intent_name: &str,
+    lowered: &mut TargetIrIntent,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    match emitted_bound::intent_semantic_bound(core, lowered, kind) {
+        Ok(bound) => lowered.semantic_bound = bound,
+        Err(error) => failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::InvalidBound,
+            intent: Some(intent_name.to_owned()),
+            node_index: None,
+            // The calculation's own `InvalidBound` wording, which names
+            // the subreason; Core carries no source span, so none is kept.
+            detail: error
+                .to_compiler_error(crate::token::Span::new(0, 0))
+                .message,
+        }),
+    }
+}
+
+/// Write an effect intent's `effectBound` and `effectKeys` (Echo ruling C022), or record why it has
+/// none when it must.
+fn attach_effect_profile(
+    core: &CoreModule,
+    facts: &TargetIrLoweringFacts,
+    intent_name: &str,
+    intent: &CoreIntent,
+    lowered: &mut TargetIrIntent,
+    failures: &mut Vec<TargetLoweringFailure>,
+) {
+    let effect_keys = facts
+        .effect_signatures
+        .iter()
+        .map(|s| (s.source_coordinate.clone(), s.keys.clone()))
+        .collect();
+    match effect_bound::effect_profile(core, &facts.pure_functions, intent, &effect_keys) {
+        Ok(Some((bound, keys))) => {
+            lowered.effect_bound = Some(bound);
+            lowered.effect_keys = Some(keys);
+        }
+        Ok(None) => {}
+        Err(error) => failures.push(TargetLoweringFailure {
+            kind: TargetLoweringFailureKind::InvalidBound,
+            intent: Some(intent_name.to_owned()),
+            node_index: None,
+            detail: error.to_string(),
+        }),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetLoweringStatus {
     Lowered,
@@ -474,6 +549,12 @@ pub enum TargetLoweringFailureKind {
     UndigestedCoreImport,
     InvalidCoreIdentity,
     NoTargetSteps,
+    /// The typed read's bound `U` could not be given: its read maximum lies
+    /// outside D3's range (`UnsupportedConstruct (OneRead)`), or the
+    /// calculation refused a program inside the domain (`Overflow`,
+    /// `MissingPrice`). A program outside the domain carries no bound and is
+    /// not refused (Echo ruling C015).
+    InvalidBound,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -535,6 +616,17 @@ pub struct TargetIrIntent {
     pub steps: Vec<TargetIrStep>,
     pub external_action_requests: Vec<TargetIrExternalActionRequest>,
     pub result: CoreExpr,
+    /// The typed read's bound `U` (`semanticBound`): present exactly when the
+    /// build's lowering configuration selects a kind that requires it (Echo
+    /// ruling C012) and the program is inside the bound's domain (Echo ruling
+    /// C015); absent in every other intent. A program of such a kind whose
+    /// read maximum lies outside D3's range is refused, not emitted.
+    pub semantic_bound: Option<SemanticBound>,
+    /// An effect intent's static bound under `ambyte-tariff/3` (`effectBound`, Echo ruling C022):
+    /// present, with `effect_keys`, exactly when every effect the intent calls has adapter key templates.
+    pub effect_bound: Option<EffectBound>,
+    /// The canonical bytes of the intent's C019 key declaration (`effectKeys`).
+    pub effect_keys: Option<Vec<u8>>,
 }
 
 /// One entry of an ordered or structured execution order.
@@ -635,6 +727,21 @@ pub fn lower_to_target_ir(
     core: &CoreModule,
     facts: &TargetIrLoweringFacts,
 ) -> TargetLoweringReport {
+    lower_to_target_ir_for_program_kind(core, facts, ProgramKindFact::NoConfiguration)
+}
+
+/// Lower like [`lower_to_target_ir`], for a build whose selected lowering
+/// configuration was classified as `kind` (ruling C012). An intent of a kind
+/// that must carry `semanticBound` gets the computed bound when its program
+/// is inside the bound's domain and no field when it is outside (ruling
+/// C015); when the calculation refuses a program inside the domain, lowering
+/// refuses with [`TargetLoweringFailureKind::InvalidBound`] and no artifact.
+#[must_use]
+pub fn lower_to_target_ir_for_program_kind(
+    core: &CoreModule,
+    facts: &TargetIrLoweringFacts,
+    kind: ProgramKindFact,
+) -> TargetLoweringReport {
     let target_selection = match validate_target_selection(facts) {
         Ok(target_selection) => target_selection,
         Err(failures) => return unsupported(failures),
@@ -688,11 +795,20 @@ pub fn lower_to_target_ir(
     let mut intents = BTreeMap::new();
 
     for (intent_name, intent) in &core.intents {
-        let lowered = lower_intent(
+        let mut lowered = lower_intent(
             intent_name,
             intent,
             &operation_profiles,
             &context,
+            &mut failures,
+        );
+        attach_semantic_bound(core, kind, intent_name, &mut lowered, &mut failures);
+        attach_effect_profile(
+            core,
+            facts,
+            intent_name,
+            intent,
+            &mut lowered,
             &mut failures,
         );
         intents.insert(intent_name.clone(), lowered);
@@ -1606,6 +1722,21 @@ fn block_local_identities_are_valid(block: &CoreBlock, depth: usize) -> bool {
     })
 }
 
+/// An effect arm's payload fields read earlier bindings and the arm binder
+/// (flyingrobots/amblicit#448).
+fn arm_payload_has_closed_authority(
+    core: &CoreModule,
+    pure_functions: &[TargetPureFunctionFact],
+    arm: &CoreObstructionArm,
+    available: &BTreeMap<&str, &LocalRef>,
+) -> bool {
+    let mut scope = available.clone();
+    scope.insert(arm.binder.id.as_str(), &arm.binder);
+    arm.payload
+        .values()
+        .all(|payload| expression_has_closed_authority(core, pure_functions, payload, &scope))
+}
+
 fn node_expressions_have_closed_authority(
     core: &CoreModule,
     pure_functions: &[TargetPureFunctionFact],
@@ -1669,6 +1800,7 @@ fn node_expressions_have_closed_authority(
                         &arm.value,
                         available,
                     )
+                    && arm_payload_has_closed_authority(core, pure_functions, arm, available)
             })
         }
         CoreNode::ExternalActionRequest {
@@ -2769,9 +2901,13 @@ fn node_has_empty_aggregate(node: &CoreNode, depth: usize) -> bool {
             ..
         } => {
             expression_has_empty_aggregate(input, depth + 1)
-                || obstruction_map
-                    .values()
-                    .any(|arm| expression_has_empty_aggregate(&arm.value, depth + 1))
+                || obstruction_map.values().any(|arm| {
+                    expression_has_empty_aggregate(&arm.value, depth + 1)
+                        || arm
+                            .payload
+                            .values()
+                            .any(|payload| expression_has_empty_aggregate(payload, depth + 1))
+                })
         }
         CoreNode::ExternalActionRequest {
             input,
@@ -3055,6 +3191,10 @@ fn node_comparisons_admissible<'a>(
                     let mut scope = available.clone();
                     scope.insert(arm.binder.id.as_str(), &arm.binder);
                     expression(&arm.value, &scope)
+                        && arm
+                            .payload
+                            .values()
+                            .all(|payload| expression(payload, &scope))
                 })
         }
         CoreNode::ExternalActionRequest { .. } => true,
@@ -3490,6 +3630,9 @@ fn lower_intent(
         steps: state.steps,
         external_action_requests: state.external_action_requests,
         result: intent.body.result.clone(),
+        semantic_bound: None,
+        effect_bound: None,
+        effect_keys: None,
     }
 }
 
@@ -4106,6 +4249,9 @@ mod tests {
                     steps: Vec::new(),
                     external_action_requests: Vec::new(),
                     result: CoreExpr::Const(CoreValue::Null),
+                    semantic_bound: None,
+                    effect_bound: None,
+                    effect_keys: None,
                 },
             )]),
         }

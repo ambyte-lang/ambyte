@@ -1,6 +1,7 @@
 #![allow(clippy::print_stderr)]
 #![allow(clippy::print_stdout)]
 
+mod bounded_read_golden;
 mod contract_check;
 mod effect_cost_cddl;
 mod goldens;
@@ -10,6 +11,7 @@ mod provider_contract_pack;
 mod provider_dependencies;
 mod release_dates;
 mod release_prep;
+mod typed_read_ceilings;
 mod util;
 
 #[cfg(test)]
@@ -95,6 +97,14 @@ fn run() -> Result<(), String> {
             }
             target_ir_goldens(&repo_root()?, mode)
         }
+        Some("lowering-capture-goldens") => {
+            let write = match args.next().as_deref() {
+                Some("--write") => true,
+                Some("--check") | None => false,
+                Some(flag) => return Err(format!("unknown lowering-capture-goldens flag `{flag}`")),
+            };
+            bounded_read_golden::bounded_two_reads_capture_goldens(&repo_root()?, write)
+        }
         Some("lawpack-goldens") => run_lawpack_goldens(&mut args),
         Some("release-prep") => run_release_prep(&mut args),
         Some("provider-component-fixtures") => {
@@ -127,7 +137,7 @@ fn run() -> Result<(), String> {
         Some("verify") => verify(&repo_root()?),
         Some(cmd) => Err(format!("unknown xtask command `{cmd}`")),
         None => Err(
-            "usage: cargo xtask <verify|contract-check|release-dates|authority-facts-goldens|target-profile-resource-goldens|core-goldens|bundle-goldens|cli-goldens|target-ir-goldens|lawpack-goldens|provider-component-fixtures|provider-contract-pack|provider-runtime-dependencies|release-prep [--date YYYY-MM-DD]>"
+            "usage: cargo xtask <verify|contract-check|release-dates|authority-facts-goldens|target-profile-resource-goldens|core-goldens|bundle-goldens|cli-goldens|target-ir-goldens|lowering-capture-goldens|lawpack-goldens|provider-component-fixtures|provider-contract-pack|provider-runtime-dependencies|release-prep [--date YYYY-MM-DD]>"
                 .into(),
         ),
     }
@@ -232,6 +242,7 @@ fn verify(root: &Path) -> Result<(), String> {
     target_profile_resource_goldens(root, TargetProfileResourceGoldenMode::Check)?;
     core_goldens(root, CoreGoldenMode::Check)?;
     target_ir_goldens(root, TargetIrGoldenMode::Check)?;
+    bounded_read_golden::bounded_two_reads_capture_goldens(root, false)?;
     lawpack_goldens(root, LawpackGoldenMode::Check)?;
     bundle_goldens(root, BundleGoldenMode::Check)?;
     cli_goldens(root, CliGoldenMode::Check)?;

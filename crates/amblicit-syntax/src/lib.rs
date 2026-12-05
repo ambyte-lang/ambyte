@@ -77,6 +77,7 @@ pub mod compiler;
 pub mod contract_bundle;
 pub mod core_ir;
 mod cost_schedule;
+pub mod effect_keys;
 pub mod highlight;
 pub mod lawpack;
 pub mod lawpack_adapter;
@@ -239,21 +240,23 @@ pub use target_intrinsics::{
     admit_target_effect_costs, admit_target_pure_intrinsics, digest_target_intrinsics_catalog,
     RequiredPureIntrinsic, TargetPureIntrinsicFact, TargetPureIntrinsicFailure,
     TargetPureIntrinsicFailureKind, TARGET_INTRINSICS_API_VERSION,
-    TARGET_INTRINSICS_EFFECT_COST_API_VERSION,
 };
 pub use target_ir::effect_costs::{
     TargetEffectCostFact, TargetEffectCostRule, TARGET_EFFECT_COST_MAX_DEPTH,
     TARGET_EFFECT_COST_MAX_SUM_TERMS,
 };
 pub use target_ir::{
-    lower_to_target_ir, TargetEffectLowering, TargetEffectSignatureFact, TargetIrArtifact,
+    classify_lowering_configuration, lower_to_target_ir, lower_to_target_ir_for_program_kind,
+    typed_read_semantic_bound, BoundDomainRule, ChargedEvent, EffectBound, EffectBoundError,
+    EffectKeyFact, LoweringConfigurationError, ProgramKindFact, SemanticBound, SemanticBoundError,
+    SemanticBoundTariff, TargetEffectLowering, TargetEffectSignatureFact, TargetIrArtifact,
     TargetIrBranchEntry, TargetIrExternalActionRequest, TargetIrForEntry, TargetIrIntent,
     TargetIrLoweringFacts, TargetIrOrderEntry, TargetIrPureBinding, TargetIrRequireFailure,
     TargetIrRequirement, TargetIrSemanticClosure, TargetIrStep, TargetLoweringFailure,
     TargetLoweringFailureKind, TargetLoweringReport, TargetLoweringStatus, TargetPureFunctionFact,
-    ECHO_DPO_2_TARGET_PROFILE, ECHO_DPO_TARGET_PROFILE, ECHO_ORDERED_SPAN_IR_DOMAIN,
-    ECHO_SPAN_IR_DOMAIN, ECHO_STRUCTURED_SPAN_IR_DOMAIN, GITWARP_COMMIT_REDUCER_IR_DOMAIN,
-    GITWARP_REF_CRDT_TARGET_PROFILE,
+    UnsupportedTariff, ECHO_DPO_2_TARGET_PROFILE, ECHO_DPO_TARGET_PROFILE,
+    ECHO_ORDERED_SPAN_IR_DOMAIN, ECHO_SPAN_IR_DOMAIN, ECHO_STRUCTURED_SPAN_IR_DOMAIN,
+    EFFECT_TARIFF, GITWARP_COMMIT_REDUCER_IR_DOMAIN, GITWARP_REF_CRDT_TARGET_PROFILE,
 };
 pub use target_profile::{
     validate_target_profile_manifest, TargetProfileConformanceFailure,

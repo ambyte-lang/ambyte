@@ -129,9 +129,12 @@ fn node_is_total(
             ..
         } => {
             expression_is_total_at_depth(core, input, constraints, depth)
-                && obstruction_map
-                    .values()
-                    .all(|arm| expression_is_total_at_depth(core, &arm.value, constraints, depth))
+                && obstruction_map.values().all(|arm| {
+                    expression_is_total_at_depth(core, &arm.value, constraints, depth)
+                        && arm.payload.values().all(|payload| {
+                            expression_is_total_at_depth(core, payload, constraints, depth)
+                        })
+                })
         }
         CoreNode::ExternalActionRequest {
             input,

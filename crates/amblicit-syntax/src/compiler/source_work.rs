@@ -130,6 +130,8 @@ impl TypeChecker<'_> {
             else {
                 return self.function_bound_failure(span);
             };
+            // A built payload (flyingrobots/amblicit#448) is metered with its handler, by
+            // `helper_cost_for_binding`'s costliest arm; the frame keeps the annotation only.
             if !type_args.is_empty() || !args.is_empty() {
                 return self.function_bound_failure(span);
             }

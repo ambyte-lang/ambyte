@@ -22,6 +22,130 @@ versions still track specification maturity rather than a released product.
   extension and grammar metadata, the consumer witness clone URL, the roadmap
   and maintained topic links name the new locations. Contract identity
   strings, package names and historical release records are unchanged.
+- Changed: Table 10's W9 row (Ambyte core semantics) names every commit in
+  full and records the latest witness: Echo `main` at
+  `83a7aaf8991dfc7dd04732a3cdeab26b5f20b5e8`, oracle pinned at
+  `34d56fcb7747a28a14a96fea3f534f3d9b32ed8d`, Echo CI run 47483393434, with
+  no frontier remaining (2026-12-05 UTC). The scope now includes the compiler's two-read
+  program through Echo's public tick, which the row previously listed as
+  unwitnessed. The status stays "Conformance established for a scope", and
+  the limits state what is not covered (N > 2 reads; the Jim-issued run is
+  single-read only).
+
+- Fixed: under the shared-read schedule, an effect body's `branch` is no
+  longer charged its arms' block results (a statement block's `null`, one
+  value cell of 2 steps and 64 bytes), matching Echo's lowerer and verifier
+  and warp-core's shared executor (#454, flyingrobots/echo#1326). Jim's
+  ReplaceRange has one such branch, so its bound is expected to fall from
+  62,392,118 steps and 139,937,694 bytes to Echo's 62,392,116 and
+  139,937,630; flyingrobots/echo#1334 checks this against Echo.
+
+- Added: `docs/abi/edict-core.cddl` admits the optional `payload` map on
+  `obstruction-arm` (`? payload: { + tstr => core-expr }`), which Core and
+  Target IR carry since #448, so a schema validator no longer refuses an arm
+  that builds a payload (#452). Published as the new contract pack
+  `arm-payloads-v1` (CDDL `642f6cde…`, manifest `0e7fa6b1…`); it is `effect-bound-v1`
+  plus that one field. `effect-bound-v1` is frozen (pinned in
+  `frozen_contract_packs`) and, with every earlier pack, is reproduced from
+  the retained Core schema `fixtures/core/pre-arm-payload-core.cddl`. Goldens
+  of `link` with paid arms (`fixtures/lang/effect-link-arm-payload/`) are
+  validated against both packs.
+
+- Added: an effect's failure-mapping arm can build a typed obstruction payload,
+  `missing(query) => text.FactMissing({ check: b"buffer-presence" })`, reading
+  the arm binder and values bound before the effect (#448). Core and Target IR
+  carry it as the arm's `payload`, omitted when empty, so packages whose arms
+  are bare coordinates keep their bytes. Every written obstruction payload, in
+  an effect arm, an `attempt` arm or a terminal `require`, is now checked
+  against the lawpack's `payloadSchema` for its coordinate and refused unless
+  it matches exactly. A bare coordinate is still admitted against any schema
+  (#450). Under `ambyte-tariff/3` an effect node adds its costliest arm's
+  payload, as an `attempt` does. `link` keeps 2,674 (tested); Jim's
+  `ReplaceRange` has only bare arms and payload-free reasons, so its bytes and
+  bound are unchanged by construction (not rebuilt here).
+
+- Fixed: the `ambyte-tariff/3` effect bound now prices a failing guard's
+  payload (#446). A `require` adds its reason's payload fields after its
+  predicate and guard, and an `attempt` adds its costliest failure arm's
+  payload, with any fold inside at its certified rounds. A list literal of
+  records or lists keeps its element shape, so `core.list.at([{x: 1u8}],
+  0u64).x` prices instead of failing as unsized. `link` (2,674) and Jim's
+  `ReplaceRange` (50,516,401,070) are unchanged.
+  An intent whose payload field the meter cannot size or price (a value
+  with no static maximum, an unsupported call) now fails lowering with
+  `InvalidBound` instead of being emitted with an unpriced payload; no
+  published package has such a field.
+- Added: oracle cases for a call, branch or fold result sized by its type
+  under `ambyte-tariff/3` (25 / 32 / 42), and the `ambyte-tariff/3` decision
+  now states the charges it was silent on, from the oracle's behaviour
+  (echo#1268): an absent `checked*` result touches only its operands; a fold
+  round has no call-overhead event; a failed `attempt` keeps its call
+  overhead and has no guard event; a terminal reason's payload is no event;
+  and a false or blocked guard blocks the rest of its region. `U` is
+  unchanged and still bounds every such charge.
+- Changed: `effectBound` and `effectKeys` now cover an effect intent built
+  from source helpers, such as Jim's `ReplaceRange` (#439). `U` prices a helper
+  call as one call-overhead event plus the helper's body, priced once at its
+  parameter types' maxima; a fold as its initial value plus, per round, a
+  loop-round event, a call-overhead event and the step's body; a match as its
+  scrutinee, a selection event touching the scrutinee and its costliest arm; a
+  variant as the value built; an attempt as its call plus a guard; and any
+  other call (prelude operation or target pure intrinsic) as one event touching
+  its operands and its result at their types' maxima. External actions and
+  input constraints are still refused. A key template's path is now followed
+  into a helper's result, its parameters resolving to the call's arguments, so
+  a write built by a helper keeps an input-derived key; a path that reaches
+  graph data or anything other than records, lets, projections and helper
+  results is still refused. `link` is unchanged (2,674). Jim's `ReplaceRange`
+  (jedit `cb32456`, with the `jedit.text@2` key templates recorded on #439)
+  lowers with `U` = 50,516,401,070 `ambyte-tariff/3` units; its step-meter
+  bound stays 62,392,118 steps and 139,937,694 allocated bytes, a separate
+  quantity.
+
+- Added: the compiler emits `effectBound` (`{tariff: "ambyte-tariff/3", form:
+  "constant", units}`) and `effectKeys` (the canonical bytes of the intent's
+  Echo C019 key declaration) on an effect intent whose every effect has adapter
+  `keyTemplates` (Echo ruling C022; field names agreed on
+  flyingrobots/echo#1258). `U` counts one event per Core node at `5 + t`, reads
+  at their output type's maximum, branches at their costliest arm and loops at
+  their literal bound; source helper calls, folds, matches, variants, attempts,
+  external actions and input constraints are refused rather than priced. The
+  declaration rewrites each template's effect-input path through the effect's
+  input expression into an invocation-input path, and refuses a path that
+  reaches graph-derived data. Templates on only some of an intent's effects
+  are refused. For Echo's `link` the bound is 2,674 (the oracle's own `link`
+  plan agrees) and the declaration equals Echo's `link_declaration()`. The
+  Target IR schema change is published as the `effect-bound-v1` provider
+  contract pack; `effect-key-templates-v1` stays frozen. Intents without
+  templates keep their bytes (#428, flyingrobots/echo#1259).
+
+- Added: a lawpack adapter effect may declare `keyTemplates`, Echo C019 key
+  templates over the effect's input paths (`effect_keys` module;
+  `LawpackAdapterEffect::key_templates`). Authoring JSON names the mode
+  (`read`/`write`) and class (`node`, `edge`, `nodeAttachment`,
+  `edgeAttachment`, `outgoingRange`); the adapter encodes C019's integers. A
+  read effect may declare read keys only. The adapter schema change is published
+  as the `effect-key-templates-v1` provider contract pack; `catalog-v3-only-v1`
+  stays frozen. An adapter without the field keeps its bytes and digest (#427).
+
+- Added: the oracle charges `ambyte-tariff/3` (`Tariff::ambyte_v3`): every
+  event costs `5 + t` for the logical bytes it touches, and the static bound
+  counts each event at the most bytes it can touch. A plan with an operand of
+  no static maximum size (a parameter, text read from a slot) is refused with
+  the new `BoundError::Unsized`; `BoundError` is no longer `Copy`.
+  `ambyte-tariff/2` and `ambyte-oracle-tariff/1` charge as before. A new
+  effect profile (`Profile::Effects`) pins tariff/3 and adds records,
+  projections, list length and index, edge scans and record writes, so Echo's
+  `link` runs in the oracle (bound 2,674; 2,247 with one edge) (#426).
+
+- Added: the `ambyte-tariff/3` decision
+  (`docs/design/ambyte-tariff-3-decision.md`). Every charged event costs
+  `a + b*t` for the `t` logical bytes it touches (`a = 5`, `b = 1`), so edge
+  scans, list operations, projections, record literals and graph writes are
+  priced; `ambyte-tariff/2` stays as published. The lawpack adapter maps each
+  graph intrinsic's operand paths to Echo C019 key templates, from which the
+  compiler builds an effect intent's key declaration (flyingrobots/echo#1259).
+
 - Changed: `amblicit build` reads application artifacts (configs, lawpack
   files, provider manifests and provider components) up to 4 MiB, was 1 MiB.
   Echo's provider components grew to 1,180,486 bytes (lowerer) and 1,234,483
@@ -54,6 +178,7 @@ versions still track specification maturity rather than a released product.
   operand's full bytes, about 4,500 steps on a 4,352-byte atom, although
   neither reads those bytes. Echo's evaluator, lowerer and verifier charge
   the same constants. The copying schedule is unchanged (issue #423).
+
 - Changed: the application build gives each provider lowerer and verifier
   call 17,179,869,184 Wasm fuel, its 1 MiB input cap times 16,384 fuel per
   input byte (was 4,096, 4,294,967,296 fuel). Echo's lowerer needs
@@ -100,11 +225,328 @@ versions still track specification maturity rather than a released product.
   build whose program invokes an effect without declaring the catalog is
   refused with `TargetIntrinsicCatalogUndeclared`, naming the pinned catalog.
   A declaration with an uncalled requirement gives the same minimum as the
-  catalog-only form. Copying-schedule output, `/v1` and `/v2` catalogs, Core
-  and Target IR goldens and the provider contract packs are unchanged.
+  catalog-only form. Copying-schedule output, Core and Target IR goldens and
+  the provider contract packs are unchanged (on main, `/v1` and `/v2`
+  catalogs were too; on this branch `/v2` is refused, see the #374 entry).
   Closes #341 on the Amblicit side; the run against Echo's lowerer at the
   exact minimum (echo#1029) is tracked in #409.
 
+- Added: the two-read lawpack declares the ceilings its program needs, derived
+  from the program by the evaluator's charging rule (`cargo xtask
+  lowering-capture-goldens`): 2,097,152 read bytes and 18,884,412 allocation
+  bytes, so Echo admits the package (its operational requirement fits). The
+  one-read lawpack and its goldens are byte-identical.
+- Added: the emitted bound `U` covers a straight-line sequence of N >= 1 typed
+  reads of distinct declared atoms, each compared once (`U = sum(5 + M_i) +
+  3N`, unscaled). The two-read fixture `fixtures/lang/bounded-two-reads/` has
+  `U = 2,097,168` and a compiler-produced Target IR golden; the single-read
+  golden is byte-identical. The oracle gains the two-read vectors. Echo's
+  lowerer, verifier and installation still price one read. Membership
+  resolves each read and requirement pair by id along `executionOrder`, and a
+  read compared with itself is outside the domain.
+
+- Added (historical; the `catalog-v3-only-v1` entry below makes a newer pack
+  current): the contract pack `typed-failures-bound-v1`
+  (`fixtures/provider-contracts/typed-failures-bound-v1/`).
+  It is the pack Echo pins today, `typed-failures-v1`, plus the Target IR's
+  `? semanticBound` arm and its `semantic-bound` rule (16 CDDL lines) and
+  nothing else: its catalog root still admits only
+  `edict.target-profile.intrinsics/v2` catalogs. CDDL SHA-256
+  `3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d`, manifest
+  `f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2`.
+  `cargo xtask provider-contract-pack` has two modes. By default it checks:
+  the committed pair and the generated effect-cost block of
+  `docs/abi/edict-target-profile.cddl` must equal what it generates, and it
+  writes nothing. With `--write` it publishes, and never rewrites a published
+  pack. The published record is git history: when a commit reachable from
+  `HEAD` ever touched the pack directory (`git log -1 --full-history --
+  <directory>`, so no merge parent is skipped), the
+  generated pair must equal that commit's bytes or the command refuses, even
+  if the directory is absent from the checkout; without a git repository it
+  refuses to publish. In the checkout it writes nothing to a pack directory that holds the generated CDDL
+  and manifest byte for byte and at most a `README.md` (all regular files), and
+  refuses on changed bytes, any other entry, or a missing file: a committed
+  pack's checkout is to be restored from git, and for a pack not in git
+  history such a mismatch is reported as
+  an uncommitted, possibly interrupted publication, to be checked, removed and
+  run again; another read failure is reported as itself.
+  It publishes a new pack by exclusive creation (`create_dir`, then
+  `create_new` for each file), removing what it created if a write fails.
+  Only after the pack is checked or published does it rewrite the ABI
+  source's effect-cost block, and only when the bytes differ, through a
+  temporary file (a fresh random name, created exclusively) renamed over the
+  source. At that publication the command built this pair
+  from the retained typed-failures target-profile schema
+  (`fixtures/target-profile/pre-effect-cost-target-profile.cddl`) and the
+  current Target IR schema; it still checks the generated effect-cost block of
+  `docs/abi/edict-target-profile.cddl`. The command now embeds the live
+  `docs/abi/edict-target-profile.cddl` instead (the `catalog-v3-only-v1` entry
+  below), and the compiler, which then admitted `/v2` and `/v3` catalogs,
+  admits only `/v3`.
+- Fixed: `effect-cost-catalog-v1` is restored byte for byte to its selected
+  frozen revision at `aa8c7cbf` (CDDL `ca33e999…`, which a consumer head pins;
+  the pack already existed at `a21de8c2` with other bytes, a change that
+  predates the publication convention),
+  undoing two in-place rewrites (`d04403e7…` at `75f78f51`, which added
+  `semanticBound`, and a superseded candidate `d7745547…`). No older pack
+  identity carries the `semanticBound` arm. The publication convention:
+  regenerate a pack in place only before publication, or when regeneration
+  reproduces the published bytes exactly; any byte change, including a CDDL
+  comment, needs a new identity. `frozen_contract_packs_keep_their_bytes`
+  pins every file of every frozen pack directory by SHA-256, and a frozen
+  directory may hold no other file.
+- Changed: one intrinsic catalog wire version (#374). The compiler admits only
+  `edict.target-profile.intrinsics/v3` catalogs: `TARGET_INTRINSICS_API_VERSION`
+  is now `/v3`, `TARGET_INTRINSICS_EFFECT_COST_API_VERSION` is removed, and pure
+  and effect-cost admission refuse a `/v2` catalog as `MalformedCatalog`. The
+  ABI root `intrinsics-document` in `docs/abi/edict-target-profile.cddl` admits
+  only `intrinsics-document-v3`; the v2 document rule and its `intrinsic` and
+  `effect-intrinsic` rules are removed. A new contract pack,
+  `fixtures/provider-contracts/catalog-v3-only-v1/`, carries that root and the
+  Target IR's `? semanticBound`; it is the current pack. The previous current
+  pack, `typed-failures-bound-v1`, and `effect-cost-catalog-v1` stay frozen at
+  their published bytes, and a test pins every file of every frozen pack by
+  SHA-256. Every positive current-version test catalog moves to `/v3`; the `/v2` catalogs that remain are negative fixtures. No
+  Target IR golden changes. A real migration does change bytes. The catalog
+  digest changes, so the target profile that embeds it is repinned. For an
+  application that uses only pure intrinsics, instructions and costs are
+  equal: only the profile pin in Core and Target IR and the Target IR's Core
+  digest differ (`catalog_migration_changes_only_the_profile_identity`,
+  against Core and Target IR produced at `75f78f51` from a `/v2` catalog). An
+  application that selects an effect intrinsic also changes cost: a `/v2`
+  catalog admitted no templates, and a `/v3` effect must carry one, which the
+  compiler charges. Under the copying schedule the required minimum may rise,
+  by exactly the template's charge: a zero template adds nothing, and a
+  nonzero one makes a budget at the old minimum fail
+  (`effect_catalog_migration_raises_the_required_minimum_by_the_template`
+  shows both).
+- Changed (amends the emission rule of the next entry): under a bounded-read configuration without `graphReads`, a program
+  outside the typed read bound's domain now lowers and builds with no
+  `semanticBound`, in place of failing with `InvalidBound` (Echo ruling C015,
+  which amends C012 rule 4). Membership is the bound calculation's domain
+  check (D1, D2, D3's type shape, D4 to D8) and never depends on a carried
+  field. `InvalidBound` remains for a read maximum outside D3's range
+  `1..=67,108,864` on any read whose type resolves by C013 V2's two
+  named-type cases (other reads have no maximum the compiler can check and are
+  left to Echo's decoders), a validity condition checked before membership
+  even for a program outside the domain, and for a
+  calculation refusal of a program inside the domain (`Overflow`,
+  `MissingPrice`), the last two not reachable from
+  emission under `ambyte-tariff/2`. The in-domain program's Target IR bytes
+  are unchanged (`echo-bounded-read` golden). The `semantic-bound` comment in
+  `docs/abi/edict-target-ir.cddl` states the new rule; the current contract
+  pack, `typed-failures-bound-v1` (above), publishes it.
+- Changed: rule P7 of the Ambyte specification now states the coverage relation
+  Echo's ruling C014 requires. An `atom` or `atom_absent` dependency is covered
+  exactly when its (warp, node) pair is one of the candidate's atom-read
+  declarations, which the host supplies with the invocation (for the Echo host
+  profile, the accepted read aperture); slot keys, the root key included, never
+  cover one; the declarations reserve nothing under D3. When every atom
+  dependency of a successful observation is declared, the declarations satisfy the atom portion of the coverage check: no atom dependency of the observation causes `RefusedOutsideKeys`; the candidate passes the coverage check only if its slot dependencies and proposed writes also pass the slot-key check, and its disposition is then decided by the remaining checks of settlement, as for any other candidate. If settlement reaches the
+  coverage check, an uncovered atom dependency of a successful observation
+  causes `RefusedOutsideKeys`, before D8 and capacity. A failed observation keeps the disposition settlement
+  gives it, with its uncovered atom dependencies recorded beside it. Section 7.3 states what W9 still needs.
+- BREAKING (`ambyte-oracle` public API): the reference oracle follows rule
+  P7. `Operation` gains the field `atom_reads` (`no_atom_reads` declares
+  none), `TickReport` gains `uncovered`, `run_tick` returns
+  `Result<TickReport, TickError>`, and `key_soundness` returns
+  `Result<Vec<KeyDefect>, NotFirstProfile>`. `run_tick` compares the basis
+  before it calls the key function (Table 8, D2); `KeyFn` and `AtomReadsFn`
+  document their contract (deterministic, side-effect-free), and for such
+  functions first-profile results are unchanged. `run_tick` refuses, before
+  selection and evaluation, a tick in which two candidates share an ingress
+  sequence and any candidate is a typed-atom operation
+  (`TickError::DuplicateSequence { sequence }`): a precondition of the
+  reference harness, not a rule of the language. An all-first-profile tick
+  keeps the documented duplicate-sequence behaviour. `key_soundness` refuses
+  a typed-atom operation as `NotFirstProfile`. Migration: add
+  `atom_reads: no_atom_reads` to every `Operation` literal (or a declaration
+  function for typed-atom operations); handle the `Result` of `run_tick`
+  (an all-first-profile tick always returns `Ok`) and of `key_soundness` (a
+  first-profile pair always returns `Ok`); give every candidate of a tick
+  with a typed-atom operation a distinct sequence number.
+- Added: lowering writes the typed read's bound `U` into the Target IR intent
+  as `semanticBound`, a map of exactly `tariff` (`"ambyte-tariff/2"`) and
+  `units` (Echo ruling C008, Table 55), in the one current schema:
+  `docs/abi/edict-target-ir.cddl` gains `? semanticBound` in
+  `target-ir-intent-common`, published in the current contract pack
+  `typed-failures-bound-v1` (it was first written into
+  `effect-cost-catalog-v1` in place, which is now restored to its bytes at
+  `aa8c7cbf`). An intent of a build whose selected configuration is the
+  bounded-read kind and declares no `graphReads` carries the field when its
+  program is valid and inside the bound's domain. As first written, every such
+  intent had to carry it and any calculation refusal prevented emission; the
+  C015 entry above supersedes that rule: a program outside the domain lowers
+  without the field. A calculation refusal of a program inside the domain, or
+  an invalid read maximum, fails lowering with the new
+  `TargetLoweringFailureKind::InvalidBound`, naming the subreason, and emits no
+  artifact. Which intents carry it follows Echo ruling C012: the application
+  build classifies its selected, digest-checked lowering configuration
+  (`classify_lowering_configuration`) and lowers with that fact
+  (`lower_to_target_ir_for_program_kind`); only the bounded-read kind
+  (`compiler-produced-bounded-read/v1` under `echo.dpo@1`) without
+  `graphReads` carries the field, for a program inside the domain whose
+  V2-resolved read maximum is in `1..=67,108,864` (C008 D3; a V2-resolved
+  maximum outside it refuses with `InvalidBound`),
+  effect programs and configuration-free paths carry none and do not run the
+  calculation, external-action builds are not classified, a malformed
+  Echo configuration fails a build that proceeds to provider lowering with
+  `TargetConfigurationInvalid`, and a bounded-read configuration declaring
+  `graphReads` carries no bound (the owner's decision on proposal N2,
+  flyingrobots/echo#1097). The `project` command's Target IR review can
+  render `semanticBound`, but `project` has no configuration, so its output
+  never carries the field. The tariff is the constant `SemanticBoundTariff::AmbyteTariff2`;
+  `SemanticBoundTariff::from_identifier` refuses any other identifier, such as
+  `ambyte-oracle-tariff/1`, with `UnsupportedTariff`. The retained
+  `node-atom-read` source, copied from Echo into `fixtures/lang/bounded-read/`,
+  compiles to an intent whose entry is the 49 bytes written out in the ruling,
+  and becomes the eighth Target IR golden (`echo-bounded-read`). The seven
+  earlier Target IR goldens and their digests are byte-identical, and the
+  provider component inventory, its source digest and the five component
+  digests are unchanged. The frozen typed-failures-v1 pack, whose bytes Echo
+  publishes, refuses the field: until Echo replaces its schema, a bounded read
+  built through Echo's published provider fails its schema check (Echo ruling
+  C010). That pack now reassembles from
+  `fixtures/target-ir/pre-semantic-bound-target-ir.cddl`. Refs #359.
+  The bound calculation follows the council's ruling on #394 and
+  flyingrobots/echo#1100: it no longer validates the read's
+  `obstructionFailures` list (V1), and it prices a read only for an
+  unqualified name defined once, or a name qualified by exactly one imported
+  coordinate other than the consuming Core's, whose definition is `Bytes`
+  with `max` and no `min` (V2). So in v0 no inline structural read type and no
+  explicit minimum carries a bound; such a read is outside the domain. The
+  emission also requires C008 D3's range `1..=67,108,864` for every
+  V2-resolved read maximum. Closes #394.
+
+- Changed: witness W9 (Section 7.3 of the Ambyte core semantics
+  specification), by the owner's decision of 2026-11-30. Its charge assertion
+  is `C_oracle = C_Echo = C_specified <= U_compiler <= B`, where `C_specified`
+  is derived from the tariff independently of both runtimes: 13 for the
+  retained program's five-byte success, 8 for an empty success, 5 for each
+  read failure, and the bound 1,048,584. Its successful read must also settle
+  and commit in Echo's full tick. While rule P7 stands, a successful typed
+  read cannot settle, so W9 cannot yet be met; the resolution is an open
+  decision (flyingrobots/echo#1102). W9's status is unchanged. The typed-atom
+  amendment lands specification-first under the owner's exception to the
+  executable-evidence rule; flyingrobots/amblicit#390 lists every known gap
+  between the oracle and the rules. Refs #386.
+
+- Changed: the reference oracle follows the typed-atom rules adopted in #386,
+  each change written test-first. Admission of a typed-atom plan applies
+  checks S1 to S8 of rule P1 (module `roles`, refusal
+  `AdmissionError::Role`). A loop join that would collect a `Bytes` value or a
+  typed address is a violation. A `Bytes` value and a typed address are
+  permitted call arguments. Under rule P2, an ordering comparison (`<`, `<=`)
+  of `Bytes` or of an address is the language failure `operand_type`, which
+  replaces the violation the oracle gave before; the test that asserted that
+  violation now asserts `operand_type`. Equality on addresses already gave
+  `operand_type` through the comparison intrinsic; the typed-atom profile now
+  gives it directly, with the same result. New witnesses cover rule P4's
+  operands, rule P5's fully pinned mixed version set, rule P7 under the single
+  root key, and TA-Cap's four owed cases (ORACLE-TP-020 to ORACLE-TP-023).
+  Typed-atom admission and the evaluator share one rule for which steps bind
+  a name, and admission refuses a `require` that carries a name.
+  Branch witnesses cover S1 for a slot write, S3 for an `if` condition and S8
+  for an address in a list literal; the role-walk branches still without a
+  witness are named in P1's rule record and in #390.
+  The typed-atom run-time rules apply only under that profile; under the first
+  profile the evaluator keeps its earlier results, also for a value a
+  mistagged slot delivers. `AdmittedContext::admit` enforces rule P5's tariff
+  pin (`AdmissionError::TariffNotInProfile`). Tests that cost a plan under a
+  synthetic tariff use a test-only fixture route. `AdmittedContext::with_bound`
+  is renamed `with_bound_unchecked` and documented as an unchecked interface,
+  and Section 1.5 states that an evaluation entered through it is outside the
+  admitted path. Existing expectations changed, each required by a rule: `<` on
+  two `Bytes` arguments is `operand_type` (P2); a typed-atom plan under tariff 1
+  is refused as `TariffNotInProfile` (P5). Not implemented: every
+  known gap is listed in flyingrobots/amblicit#390, and the oracle topic
+  shelf's table "Admission rules and where the oracle enforces them" gives each
+  admission rule with the place the oracle enforces it (35 expanded rows, one a host evidence row; 18 known
+  gaps; not claimed complete). P6
+  is Echo's rule and has no oracle witness. Refs #386.
+
+- Changed: Section 1.2 of the Ambyte core semantics specification now applies
+  Sections 2 to 7 to the typed-atom profile except where the new Section 1.5
+  lists a stated difference (owner decision 2026-11-30, option (a) of #386).
+  The laws and the L1 proof stay stated for the first profile; Section 1.5
+  lists each claim that rests on them, wherever the inherited text states it,
+  as not established for the profile, including D8's cross-candidate
+  guarantee and D6's composition. A typed-atom context pins `ambyte-tariff/2`.
+  Table 1b classifies every section, and Table 1r lists every new violation,
+  failure and refusal and where it is raised.
+  - Adopted by the owner's decision: TA-Scope, TA-Values (`Bytes`, typed
+    addresses, `=` and `!=` on `Bytes`, zero or one attachment per node),
+    E-ReadAtom (the typed atom read, each clause cited to Table 6b, Appendix
+    A.1 or the `ambyte-tariff/2` decision), TA-Obs (`too_large`, atom
+    dependencies, encoding 1, F4's counting rule) and TA-Viol (an adapter
+    that delivers more than `M`).
+  - Adopted 2026-11-30 by Claude under the owner's delegation, after
+    independent counsel (codex) approved them in a third round with no MUST
+    outstanding; the owner may overrule them: P1 to P7, on the roles of the
+    new values, comparison, the basis domain, a non-address read operand,
+    version sets, a bound that is too low (citing Echo ruling C008 as a
+    host-profile rule) and key coverage of atom dependencies. P1's admission
+    checks are S1 to S8, each read from the plan alone.
+  - Changed after the council's rounds, on independent review of #392, under
+    the same delegation: Table 1j overrides, for the two new kinds only, each
+    inherited sentence that restricts arguments to scalars; and P1 was
+    narrowed so that neither new kind may be an element of a list (check S8,
+    and a violation when a loop's join would collect one), because a loop can
+    return values of different kinds in different rounds.
+  - Inherited text: TA-Cap's sentence saying Section 1.2 stays as written is
+    corrected; Section 7.4's reference to owner decision 5 now says O10
+    superseded it; Section 7.2's oracle test count is a historical note.
+  - Records: every new rule record says "tested" only for what a named test
+    asserts as ruled, with a "Limit:" clause for the rest. The oracle test
+    plan's ORACLE-TP-011 now points to rule P3.
+  No price, encoding, first-profile rule or L1 proof text changes. Refs #386.
+
+- Added: rule TA-Cap, Section 1.4 of the Ambyte core semantics
+  specification, adopted 2026-11-30. Ruled by Claude under the owner's
+  delegation after independent counsel (codex) over two rounds, the first
+  blind; the owner may overrule it. A plan of the typed-atom profile that
+  contains a typed atom read needs an atom-read capability, granted
+  independently of the slot read capability; without it the evaluation is a
+  violation decided for the whole plan before any step, with charge 0, no
+  reads and no proposal. A host may refuse such a plan at admission but need
+  not. Runtimes compare the violation's kind and the missing capability, never
+  a digest. The rule does not extend Sections 2 to 7 to the profile and does
+  not decide basis mismatch or any order among violations (#386). Table 10
+  records one tested case; the oracle test plan lists four owed witnesses
+  (ORACLE-TP-020 to ORACLE-TP-023). Refs #382.
+
+- Added: the compiler computes the semantic bound `U` of a bounded typed read
+  under `ambyte-tariff/2` (`typed_read_semantic_bound`): `(5 + M) + 2 + 1`,
+  added event by event with checked `u64` arithmetic, over the domain of Echo
+  ruling C008, including the read's failure table and obstruction arms,
+  which must be argument-free coordinate calls. Anything outside the domain refuses with `UnsupportedConstruct`,
+  never priced as zero; overflow refuses with `Overflow` and the event. The
+  retained `node-atom-read` shape gives 1,048,584, equal to the reference
+  oracle's bound. `U` is not emitted: the emitted language artifacts checked by
+  the target IR goldens and the five retained provider components are
+  byte-identical. The provider component inventory's source digest changes,
+  because the lock file is one of its sources.
+  Refs #378.
+
+- Added: Appendix A.1 of the Ambyte core semantics specification lists five
+  typed-atom test vectors of observation encoding 1 (Table 15): a five-byte
+  value, an empty value, and the failures `missing`, `wrong_type` and
+  `too_large`, each with its bytes, length and SHA-256 digest. The vectors are
+  derived from the written rules and checked by
+  `scripts/check-typed-atom-vectors.py`, which shares no code with the oracle;
+  the oracle test `typed_atom_observation_vectors_match_the_specification`
+  reproduces all five byte for byte, and CI runs the script. Refs #380.
+- Added: the Ambyte reference oracle (`crates/ambyte-oracle`) prices plans
+  under the published `ambyte-tariff/2`: the twelve prices of
+  `ambyte-oracle-tariff/1` unchanged and a typed atom read at `5 + n` tariff
+  units, bound `5 + M` (`Tariff::ambyte_v2`). A stored atom of the right type
+  longer than its declared maximum is now the language failure `too_large`
+  (failure tag `06` of observation encoding 1) with the lookup charge, not a
+  violation; an adapter that delivers more than the maximum is the violation
+  `AdapterExceededBound`; an attachment that is not an atom is `wrong_type`.
+  The specification gains the tariff table, the reworded C1 and the tag.
+  `ambyte-oracle-tariff/1` and the first profile's digest vectors are
+  unchanged. Refs #358.
 - Fixed: under the shared-read schedule with a `/v3` intrinsics catalog, an
   effect with a provider cost template whose input was written as a record
   literal (or a conditional of literals) could not be costed: the build
@@ -746,7 +1188,6 @@ versions still track specification maturity rather than a released product.
 
 - Correct the retained study validation helper to remove staged deletions and old rename paths from copied validation snapshots.
 
-
 - Signature mismatch spans identify exactly the effect call, excluding its enclosing binding and failure handler.
 
 - Add typed first-difference detail to explicit effect signature `TypeMismatch` diagnostics, retaining the kind and call span. Build diagnostics expose optional `signatureMismatch` metadata; strict schema consumers must update their schema. `edict-syntax::CompilerError` struct-literal users must initialize its new optional field.
@@ -783,7 +1224,6 @@ versions still track specification maturity rather than a released product.
   regenerated their dependent digest closures. Old producer locks remain
   frozen; new compiler/old lawpack combinations can reject impossible results.
   No runtime input-validation or complete allocation claim is added.
-
 
 - Application builds emit individual structured parser and compiler diagnostics
   with byte spans and separate source file/line/scalar-column locations. Existing

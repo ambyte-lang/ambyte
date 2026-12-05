@@ -43,7 +43,22 @@ lawpack-adapter-effect = {
   footprintObligation: tstr,
   costObligation: tstr,
   failureMappings: { * failure-ident => tstr },
+  ? keyTemplates: [* effect-key-template],
 }
+
+; Echo ruling C019 key templates over the effect's input paths (the
+; ambyte-tariff/3 decision, rule 4). At most 256, no duplicates; a read effect
+; declares read keys only. `local` needs `class`; `sub` needs `local` and a
+; class of 2, 3 or 4.
+effect-key-template = {
+  mode: 0 / 1,              ; 0 read, 1 write
+  warp: effect-key-component,
+  ? class: 0 / 1 / 2 / 3 / 4, ; node, edge, node attachment, edge attachment, outgoing range
+  ? local: effect-key-component,
+  ? sub: effect-key-component,
+}
+
+effect-key-component = { input: [1*8 tstr] } / { const: bstr .size 32 }
 
 ; Keys are canonical exported cost-obligation coordinates.
 lawpack-adapter-budget = {

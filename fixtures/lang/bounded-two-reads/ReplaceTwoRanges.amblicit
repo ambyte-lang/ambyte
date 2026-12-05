@@ -1,0 +1,31 @@
+package jedit.text.replace_two_ranges@1;
+use lawpack jedit.text@1 digest "sha256:5f946eabbeb811de697f6dfe55b6e4f73cbc306737b96482e13d85904ba1bcf1" as text;
+type Input = {
+  first: text.FactAddress,
+  firstExpected: text.FactBytes,
+  second: text.FactAddress,
+  secondExpected: text.FactBytes,
+};
+intent replaceRange(input: Input) returns text.FactBytes
+  profile text.replaceRange
+  basis input.first.nodeId
+  budget <= text.replaceRangeBudget
+{
+  let firstActual: text.FactBytes = text.readFact(input.first)
+    else {
+      missing(address) => text.FactMissing,
+      typeMismatch(address) => text.FactMalformed,
+      notAtom(address) => text.FactMalformed,
+      tooLarge(address) => text.FactMalformed,
+    };
+  require firstActual == input.firstExpected else text.BasisNotCanonical;
+  let secondActual: text.FactBytes = text.readFact(input.second)
+    else {
+      missing(address) => text.FactMissing,
+      typeMismatch(address) => text.FactMalformed,
+      notAtom(address) => text.FactMalformed,
+      tooLarge(address) => text.FactMalformed,
+    };
+  require secondActual == input.secondExpected else text.BasisNotCanonical;
+  return secondActual;
+}

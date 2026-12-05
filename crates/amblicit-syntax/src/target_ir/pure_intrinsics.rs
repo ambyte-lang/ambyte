@@ -10,7 +10,7 @@ use super::{
     TargetIrLoweringFacts, TargetLoweringFailure, TargetLoweringFailureKind,
     TargetPureFunctionFact,
 };
-use crate::core_ir::{CoreBlock, CoreBound, MAX_CORE_GRAPH_DEPTH};
+use crate::core_ir::{CoreBlock, CoreBound, CoreObstructionArm, MAX_CORE_GRAPH_DEPTH};
 
 /// An admitted intrinsic must belong to exactly the lowering target profile.
 pub(super) fn foreign_target(facts: &TargetIrLoweringFacts) -> Option<TargetLoweringFailure> {
@@ -137,11 +137,7 @@ impl<'a> Meter<'a> {
                 } => {
                     let mut steps = self.expression(input, available, depth + 1)?;
                     for arm in obstruction_map.values() {
-                        steps = steps.checked_add(self.expression(
-                            &arm.value,
-                            available,
-                            depth + 1,
-                        )?)?;
+                        steps = steps.checked_add(self.arm(arm, available, depth)?)?;
                     }
                     steps
                 }
@@ -225,6 +221,24 @@ impl<'a> Meter<'a> {
                 .expression(left, available, depth + 1)?
                 .checked_add(self.expression(right, available, depth + 1)?),
         }
+    }
+
+    /// An effect arm: its value, then its payload fields, which read earlier
+    /// bindings and the arm binder (#448). At most one arm runs, but this
+    /// check sums every charged intrinsic, so payload fields count too.
+    fn arm(
+        &mut self,
+        arm: &'a CoreObstructionArm,
+        available: &BTreeMap<&str, &LocalRef>,
+        depth: usize,
+    ) -> Option<u64> {
+        let mut steps = self.expression(&arm.value, available, depth + 1)?;
+        let mut scope = available.clone();
+        scope.insert(arm.binder.id.as_str(), &arm.binder);
+        for payload in arm.payload.values() {
+            steps = steps.checked_add(self.expression(payload, &scope, depth + 1)?)?;
+        }
+        Some(steps)
     }
 
     fn expression(

@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 #[path = "provider_contract_pack/ordered_records.rs"]
 mod ordered_records;
+#[path = "provider_contract_pack/semantic_bound.rs"]
+mod semantic_bound;
 
 use cddl_cat::flatten::flatten_from_str;
 
@@ -50,7 +52,10 @@ const PRE_TYPED_FAILURE_TARGET_IR_CDDL: &[u8] =
 const PRE_PRECONDITION_CORE_CDDL: &[u8] =
     include_bytes!("../../../fixtures/core/pre-precondition-core.cddl");
 const LAWPACK_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-lawpack.cddl");
-const LAWPACK_ADAPTER_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+/// The adapter schema before `keyTemplates` (#427), which every frozen pack
+/// assembled here embeds.
+const LAWPACK_ADAPTER_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/lawpack/pre-key-templates-lawpack-adapter.cddl");
 const TARGET_PROFILE_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-target-profile.cddl");
 const PRE_CATALOG_V2_TARGET_PROFILE_CDDL: &[u8] =
     include_bytes!("../../../fixtures/target-profile/pre-catalog-v2-target-profile.cddl");
@@ -663,14 +668,16 @@ fn structured_iterable_schema_refuses_empty_aggregates() {
 #[test]
 fn published_target_ir_binding_constructs_the_production_registry_and_validates_v3() {
     const PUBLISHED_CDDL: &[u8] = include_bytes!(
-        "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
+        "../../../fixtures/provider-contracts/arm-payloads-v1/edict-provider-contracts.cddl"
     );
     const PUBLISHED_MANIFEST: &[u8] =
-        include_bytes!("../../../fixtures/provider-contracts/effect-cost-catalog-v1/manifest.json");
+        include_bytes!("../../../fixtures/provider-contracts/arm-payloads-v1/manifest.json");
 
     // The in-memory pack is exactly the published publication, so its typed
     // manifest carries the published domain bindings.
-    let pack = assemble(canonical_target_profile_contract_resources());
+    let mut current = input(canonical_target_profile_contract_resources());
+    current.lawpack_adapter_cddl = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+    let pack = assemble_provider_contract_pack(current).expect("current pack assembles");
     assert_eq!(pack.cddl_bytes(), PUBLISHED_CDDL);
     assert_eq!(pack.manifest_bytes(), PUBLISHED_MANIFEST);
     let binding = pack
@@ -1559,6 +1566,9 @@ fn representative_target_ir(coordinate: &str) -> TargetIrArtifact {
                 steps: Vec::new(),
                 external_action_requests: Vec::new(),
                 result: CoreExpr::Const(CoreValue::Null),
+                semantic_bound: None,
+                effect_bound: None,
+                effect_keys: None,
             },
         )]),
     }
@@ -1652,7 +1662,7 @@ fn target_profile_manifest() -> CanonicalValue {
 
 fn intrinsics_document() -> CanonicalValue {
     map(vec![
-        ("apiVersion", text("edict.target-profile.intrinsics/v2")),
+        ("apiVersion", text("edict.target-profile.intrinsics/v3")),
         ("intrinsics", map(vec![])),
     ])
 }
@@ -2126,4 +2136,88 @@ fn precondition_contract_requires_new_schema_selection() {
         current.validate_domain(CORE_MODULE_DIGEST_DOMAIN, &empty),
         Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
     );
+}
+
+/// `link` with failure arms that carry payloads (`fixtures/lang/effect-link-arm-payload`, produced by
+/// `paid_arms_encode_to_the_reviewed_goldens` in amblicit-syntax), flyingrobots/amblicit#452.
+const ARM_PAYLOAD_CORE_FIXTURE: &[u8] =
+    include_bytes!("../../../fixtures/lang/effect-link-arm-payload/link.core.cbor");
+const ARM_PAYLOAD_TARGET_IR_FIXTURE: &[u8] =
+    include_bytes!("../../../fixtures/lang/effect-link-arm-payload/link.target-ir.cbor");
+
+/// The current pack admits an obstruction arm carrying `payload`, at the Core and the Target IR
+/// roots, and still refuses an arm with any other extra key or an empty payload map.
+#[test]
+fn current_pack_admits_obstruction_arm_payloads() {
+    let mut current = input(canonical_target_profile_contract_resources());
+    current.lawpack_adapter_cddl = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+    let pack = assemble_provider_contract_pack(current).expect("current pack assembles");
+    let core = decode_canonical_cbor(ARM_PAYLOAD_CORE_FIXTURE).expect("canonical Core golden");
+    pack.validate_domain(CORE_MODULE_DIGEST_DOMAIN, &core)
+        .expect("a Core arm with a payload satisfies the current Core root");
+    let target =
+        decode_canonical_cbor(ARM_PAYLOAD_TARGET_IR_FIXTURE).expect("canonical Target IR golden");
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target)
+        .expect("a Target IR arm with a payload satisfies the current Target IR root");
+
+    // The frozen `effect-bound-v1` publication, built from the Core schema before the field,
+    // refuses the same arms: the payload is the only difference.
+    let mut frozen = input(canonical_target_profile_contract_resources());
+    frozen.lawpack_adapter_cddl = include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl");
+    frozen.core_cddl = include_bytes!("../../../fixtures/core/pre-arm-payload-core.cddl");
+    let frozen = assemble_provider_contract_pack(frozen).expect("frozen pack assembles");
+    assert_eq!(
+        frozen.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    for (domain, value) in [
+        (CORE_MODULE_DIGEST_DOMAIN, &core),
+        (TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target),
+    ] {
+        assert_eq!(
+            frozen.validate_domain(domain, value),
+            Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch),
+            "{domain}: effect-bound-v1 predates arm payloads"
+        );
+    }
+
+    for (name, change) in [
+        (
+            "an unknown arm key",
+            Box::new(|arm: &mut CanonicalValue| {
+                let CanonicalValue::Map(entries) = arm else {
+                    panic!("arm is a map")
+                };
+                entries.push((text("extra"), CanonicalValue::Null));
+            }) as Box<dyn Fn(&mut CanonicalValue)>,
+        ),
+        (
+            "an empty payload",
+            Box::new(|arm: &mut CanonicalValue| {
+                *map_value_mut(arm, "payload") = map(vec![]);
+            }),
+        ),
+    ] {
+        let mut invalid = target.clone();
+        change(source_missing_arm_mut(&mut invalid));
+        assert_eq!(
+            pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &invalid),
+            Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch),
+            "{name} must be refused"
+        );
+    }
+}
+
+/// The `edgeSourceMissing` arm of `link`'s first step in a Target IR value.
+fn source_missing_arm_mut(value: &mut CanonicalValue) -> &mut CanonicalValue {
+    let intents = map_value_mut(value, "intents");
+    let steps = map_value_mut(map_value_mut(intents, "link"), "steps");
+    let CanonicalValue::Array(steps) = steps else {
+        panic!("steps is an array")
+    };
+    let arms = map_value_mut(&mut steps[0], "obstructionArms");
+    map_value_mut(arms, "edgeSourceMissing")
 }

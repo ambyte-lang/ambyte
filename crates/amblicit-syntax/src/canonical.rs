@@ -885,6 +885,31 @@ fn target_ir_intent_value(intent: &TargetIrIntent) -> Result<CanonicalValue, Can
     if let Some(basis) = &intent.basis {
         entries.push(("basis", core_expr_value(basis)?));
     }
+    if let Some(bound) = &intent.semantic_bound {
+        // Ruling C008, Table 55: exactly `tariff` and `units`.
+        entries.push((
+            "semanticBound",
+            map([
+                ("tariff", text(bound.tariff.identifier())),
+                ("units", uint(bound.units)),
+            ]),
+        ));
+    }
+    if let Some(bound) = &intent.effect_bound {
+        // Echo ruling C022 and the field names agreed on flyingrobots/echo#1258: the lowerer moves
+        // `tariff` to `effect_profile.tariff` and writes the rest as `effect_profile.bound`.
+        entries.push((
+            "effectBound",
+            map([
+                ("tariff", text(&bound.tariff)),
+                ("form", text("constant")),
+                ("units", uint(bound.units)),
+            ]),
+        ));
+    }
+    if let Some(keys) = &intent.effect_keys {
+        entries.push(("effectKeys", CanonicalValue::Bytes(keys.clone())));
+    }
     if !intent.pure_bindings.is_empty() {
         entries.push((
             "pureBindings",
@@ -1215,7 +1240,7 @@ fn resource_ref_value(resource: &ResourceRef) -> Result<CanonicalValue, Canonica
     Ok(map(entries))
 }
 
-fn digest_value(digest: &str) -> Result<CanonicalValue, CanonicalError> {
+pub(crate) fn digest_value(digest: &str) -> Result<CanonicalValue, CanonicalError> {
     let Some(hex) = digest.strip_prefix("sha256:") else {
         return Err(CanonicalError::new(
             CanonicalErrorKind::InvalidDigest,
@@ -1559,10 +1584,22 @@ fn core_obstruction_reason_value(
 }
 
 fn core_obstruction_arm_value(arm: &CoreObstructionArm) -> Result<CanonicalValue, CanonicalError> {
-    Ok(map([
+    let mut fields = vec![
         ("binder", local_ref_value(&arm.binder)),
         ("value", core_expr_value(&arm.value)?),
-    ]))
+    ];
+    // A bare coordinate's arm keeps its two-key encoding (flyingrobots/amblicit#448).
+    if !arm.payload.is_empty() {
+        fields.push((
+            "payload",
+            string_map_results(
+                arm.payload
+                    .iter()
+                    .map(|(name, expr)| Ok((name.as_str(), core_expr_value(expr)?))),
+            )?,
+        ));
+    }
+    Ok(map(fields))
 }
 
 fn core_expr_value(expr: &CoreExpr) -> Result<CanonicalValue, CanonicalError> {

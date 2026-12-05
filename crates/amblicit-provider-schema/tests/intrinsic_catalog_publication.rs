@@ -19,7 +19,7 @@ use amblicit_syntax::{
     decode_canonical_cbor, digest_target_intrinsics_catalog, encode_canonical_cbor,
     encode_core_module, parse_module, CanonicalValue as V, CompilerContext, CompilerErrorKind,
     CoreBudget, CoreExpr, CoreNode, RequiredPureIntrinsic, ResourceRef, TargetPureIntrinsicFact,
-    TargetPureIntrinsicFailureKind, CORE_MODULE_DIGEST_DOMAIN,
+    TargetPureIntrinsicFailureKind, CORE_MODULE_DIGEST_DOMAIN, TARGET_IR_ARTIFACT_DIGEST_DOMAIN,
 };
 use amblicit_syntax::{
     bind_target_provider_manifest, ProviderArtifactKind, ProviderArtifactRef,
@@ -122,7 +122,9 @@ fn catalog_v1() -> V {
     ])
 }
 
-/// A v2 catalog: the same intrinsics, the pure one with a complete contract.
+/// A `/v2` catalog, the superseded version: the same intrinsics, the pure one
+/// with a complete contract. Current-version fixtures derive from it
+/// (`catalog_v3`); as itself it is a negative fixture.
 fn catalog_v2() -> V {
     let mut pure = pure_fields();
     pure.push(("contractVersion", text(VERSION)));
@@ -177,21 +179,46 @@ fn compiler_admission(
 /// Core schema as published before function `preconditions`.
 const PRE_PRECONDITION_CORE_CDDL: &[u8] =
     include_bytes!("../../../fixtures/core/pre-precondition-core.cddl");
+/// Core schema as published before the obstruction arm's `payload`
+/// (flyingrobots/amblicit#452); every pack before `arm-payloads-v1` embeds it.
+const PRE_ARM_PAYLOAD_CORE_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/core/pre-arm-payload-core.cddl");
 /// Current Core schema.
 const CORE_CDDL: &[u8] = include_bytes!("../../../docs/abi/edict-core.cddl");
 
-/// A contract pack assembled from the authoritative ABI sources, except for
-/// the Core and target-profile schemas, which the caller selects.
+/// The lawpack adapter schema as published before `keyTemplates`
+/// (flyingrobots/amblicit#427); every frozen pack was assembled from it.
+const PRE_KEY_TEMPLATES_ADAPTER_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/lawpack/pre-key-templates-lawpack-adapter.cddl");
+
+/// A frozen contract pack: the authoritative ABI sources, except for the
+/// Core, target-profile and Target IR schemas, which the caller selects, and
+/// the adapter schema from before `keyTemplates`.
 fn pack_with(
     core_cddl: &'static [u8],
     target_profile_cddl: &'static [u8],
     target_ir_cddl: &'static [u8],
 ) -> ProviderContractPack {
+    pack_with_adapter(
+        core_cddl,
+        target_profile_cddl,
+        target_ir_cddl,
+        PRE_KEY_TEMPLATES_ADAPTER_CDDL,
+    )
+}
+
+/// [`pack_with`] with the caller's adapter schema.
+fn pack_with_adapter(
+    core_cddl: &'static [u8],
+    target_profile_cddl: &'static [u8],
+    target_ir_cddl: &'static [u8],
+    lawpack_adapter_cddl: &'static [u8],
+) -> ProviderContractPack {
     assemble_provider_contract_pack(ProviderContractPackInput {
         common_cddl: include_bytes!("../../../docs/abi/edict-common.cddl"),
         core_cddl,
         lawpack_cddl: include_bytes!("../../../docs/abi/edict-lawpack.cddl"),
-        lawpack_adapter_cddl: include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+        lawpack_adapter_cddl,
         target_profile_cddl,
         authority_facts_cddl: include_bytes!("../../../docs/abi/edict-authority-facts.cddl"),
         result_projection_cddl: include_bytes!("../../../docs/abi/edict-result-projection.cddl"),
@@ -262,7 +289,7 @@ fn pure_intrinsic_catalog_publication_is_reproduced_from_frozen_failure_inputs()
         common_cddl: include_bytes!("../../../docs/abi/edict-common.cddl"),
         core_cddl: PRE_TYPED_FAILURE_CORE_CDDL,
         lawpack_cddl: include_bytes!("../../../docs/abi/edict-lawpack.cddl"),
-        lawpack_adapter_cddl: include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+        lawpack_adapter_cddl: PRE_KEY_TEMPLATES_ADAPTER_CDDL,
         target_profile_cddl: PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
         authority_facts_cddl: include_bytes!("../../../docs/abi/edict-authority-facts.cddl"),
         result_projection_cddl: include_bytes!("../../../docs/abi/edict-result-projection.cddl"),
@@ -290,19 +317,19 @@ fn pure_intrinsic_catalog_publication_is_reproduced_from_frozen_failure_inputs()
     );
 }
 
-/// Each frozen v1-catalog pack refuses a v2 catalog that compiler admission
+/// Each frozen v1-catalog pack refuses a catalog that compiler admission
 /// accepts.
 #[test]
 fn frozen_packs_refuse_the_catalog_the_compiler_admits() {
-    let catalog = catalog_v2();
-    let facts = compiler_admission(&catalog).expect("compiler admits the v2 catalog");
+    let catalog = catalog_v3();
+    let facts = compiler_admission(&catalog).expect("compiler admits the v3 catalog");
     assert_eq!(facts.len(), 1, "one required pure intrinsic is admitted");
 
     for (name, pack) in frozen_v1_catalog_packs() {
         assert_eq!(
             pack.validate_contract(CATALOG_CONTRACT, &catalog),
             Err(ProviderContractInstanceValidationErrorKind::SchemaMismatch),
-            "{name} must not admit a v2 catalog"
+            "{name} must not admit a v3 catalog"
         );
     }
 }
@@ -315,7 +342,7 @@ fn frozen_packs_admit_the_v1_catalog_the_compiler_refuses() {
     assert_eq!(
         compiler_admission(&catalog),
         Err(vec![TargetPureIntrinsicFailureKind::MalformedCatalog]),
-        "the compiler admits pure intrinsics only from a v2 catalog"
+        "the compiler admits pure intrinsics only from a v3 catalog"
     );
 
     for (name, pack) in frozen_v1_catalog_packs() {
@@ -327,14 +354,15 @@ fn frozen_packs_admit_the_v1_catalog_the_compiler_refuses() {
     }
 }
 
-// --- The catalog v2 publication ---------------------------------------------
+// --- The current catalog publication (`/v3` only) ---------------------------------------------
 
 /// The current publication, assembled from the authoritative ABI sources.
-fn catalog_v2_pack() -> ProviderContractPack {
-    pack_with(
+fn current_docs_pack() -> ProviderContractPack {
+    pack_with_adapter(
         CORE_CDDL,
         include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
         include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
     )
 }
 
@@ -365,21 +393,21 @@ fn pure_contract_mut(catalog: &mut V) -> &mut V {
     field_mut(field_mut(catalog, "intrinsics"), CONTENT_ADDRESS)
 }
 
-/// The current pack admits the v2 catalog that compiler admission accepts.
+/// The current pack admits the v3 catalog that compiler admission accepts.
 #[test]
-fn catalog_v2_pack_admits_the_catalog_the_compiler_admits() {
-    let pack = catalog_v2_pack();
-    let catalog = catalog_v2();
-    compiler_admission(&catalog).expect("compiler admits the v2 catalog");
+fn current_docs_pack_admits_the_catalog_the_compiler_admits() {
+    let pack = current_docs_pack();
+    let catalog = catalog_v3();
+    compiler_admission(&catalog).expect("compiler admits the v3 catalog");
 
     pack.validate_contract(CATALOG_CONTRACT, &catalog)
-        .expect("the current pack admits a v2 catalog");
+        .expect("the current pack admits a v3 catalog");
 }
 
 /// The current pack refuses a v1 catalog.
 #[test]
-fn catalog_v2_pack_refuses_a_v1_catalog() {
-    let pack = catalog_v2_pack();
+fn current_docs_pack_refuses_a_v1_catalog() {
+    let pack = current_docs_pack();
 
     assert_eq!(
         pack.validate_contract(CATALOG_CONTRACT, &catalog_v1()),
@@ -391,11 +419,11 @@ fn catalog_v2_pack_refuses_a_v1_catalog() {
 /// Any non-empty contract text that admission accepts, including line breaks,
 /// whitespace and non-ASCII characters, is also accepted by the current pack.
 #[test]
-fn catalog_v2_pack_admits_any_nonempty_contract_text() {
-    let pack = catalog_v2_pack();
+fn current_docs_pack_admits_any_nonempty_contract_text() {
+    let pack = current_docs_pack();
     for field in ["contractVersion", "footprintTemplate", "costTemplate"] {
         for value in ["\n", " ", "a\nb", "\u{e9}"] {
-            let mut catalog = catalog_v2();
+            let mut catalog = catalog_v3();
             *field_mut(pure_contract_mut(&mut catalog), field) = text(value);
             let mut required_version = VERSION;
             if field == "contractVersion" {
@@ -427,13 +455,13 @@ fn catalog_v2_pack_admits_any_nonempty_contract_text() {
 /// Thirteen single-field corruptions that admission refuses are refused by the
 /// current pack too. Type resolution is not among them: admission owns it.
 #[test]
-fn catalog_v2_pack_refuses_contracts_the_compiler_refuses() {
+fn current_docs_pack_refuses_contracts_the_compiler_refuses() {
     use TargetPureIntrinsicFailureKind as K;
     type Mutation = fn(&mut V);
     // Each row breaks one requirement the compiler's admission API reads.
     let cases: [(&str, Mutation, &[K]); 13] = [
         (
-            "v1 api version with v2 contracts",
+            "v1 api version with complete contracts",
             |v| *field_mut(v, "apiVersion") = text("edict.target-profile.intrinsics/v1"),
             &[K::MalformedCatalog],
         ),
@@ -514,10 +542,10 @@ fn catalog_v2_pack_refuses_contracts_the_compiler_refuses() {
             &[K::UnresolvedType, K::InvalidProviderType],
         ),
     ];
-    let pack = catalog_v2_pack();
+    let pack = current_docs_pack();
 
     for (case, mutate, compiler_refusal) in cases {
-        let mut catalog = catalog_v2();
+        let mut catalog = catalog_v3();
         mutate(&mut catalog);
         assert_eq!(
             compiler_admission(&catalog),
@@ -534,10 +562,10 @@ fn catalog_v2_pack_refuses_contracts_the_compiler_refuses() {
 
 /// The current pack refuses a catalog with an incomplete uncalled pure entry.
 #[test]
-fn catalog_v2_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
-    // Publication rule: every pure intrinsic in a v2 catalog carries a
+fn current_docs_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
+    // Publication rule: every pure intrinsic in a v3 catalog carries a
     // complete monomorphic contract, whether or not a consumer requires it.
-    let pack = catalog_v2_pack();
+    let pack = current_docs_pack();
     let generic = {
         let mut fields = pure_fields();
         fields.retain(|(key, _)| *key != "typeParameters");
@@ -556,7 +584,7 @@ fn catalog_v2_pack_requires_complete_contracts_for_uncalled_pure_intrinsics() {
         ("generic pure constructor", generic),
         ("v1-shaped pure intrinsic", map(pure_fields())),
     ] {
-        let mut catalog = catalog_v2();
+        let mut catalog = catalog_v3();
         let V::Map(intrinsics) = field_mut(&mut catalog, "intrinsics") else {
             panic!("intrinsics map")
         };
@@ -601,15 +629,15 @@ fn source_fixture_does_not_compile_without_catalog_facts() {
     assert_eq!(errors, [CompilerErrorKind::UnresolvedFunction]);
 }
 
-/// Source calling a pure intrinsic from a published v2 catalog compiles to
+/// Source calling a pure intrinsic from a published v3 catalog compiles to
 /// Core that the current pack accepts.
 #[test]
-fn source_calling_a_catalog_v2_pure_intrinsic_compiles_to_core() {
-    let pack = catalog_v2_pack();
-    let catalog = catalog_v2();
+fn source_calling_a_catalog_v3_pure_intrinsic_compiles_to_core() {
+    let pack = current_docs_pack();
+    let catalog = catalog_v3();
     pack.validate_contract(CATALOG_CONTRACT, &catalog)
         .expect("the current pack admits the catalog the source is compiled against");
-    let facts = compiler_admission(&catalog).expect("compiler admits the v2 catalog");
+    let facts = compiler_admission(&catalog).expect("compiler admits the v3 catalog");
     let mut context = fixture_context();
     for fact in facts {
         context = context.with_target_pure_intrinsic(fact);
@@ -650,12 +678,13 @@ fn echo_v3_catalog() -> V {
     decode_canonical_cbor(ECHO_V3_CATALOG).expect("vendored Echo catalog is canonical CBOR")
 }
 
-/// The typed-failures publication, reproduced from its frozen inputs.
+/// The typed-failures publication, reproduced from its frozen inputs. Its
+/// Target IR schema is the one before `semanticBound`.
 fn typed_failures_pack() -> ProviderContractPack {
     let pack = pack_with(
-        CORE_CDDL,
+        PRE_ARM_PAYLOAD_CORE_CDDL,
         PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
-        include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        include_bytes!("../../../fixtures/target-ir/pre-semantic-bound-target-ir.cddl"),
     );
     assert_eq!(
         pack.cddl_bytes(),
@@ -715,10 +744,44 @@ fn typed_failures_publication_refuses_a_v3_catalog() {
     );
 }
 
-/// A v2 catalog is admitted unchanged by the current pack.
+/// Echo's published contract pack has exactly these bytes (SHA-256 `ed60e6ad…`,
+/// Echo ruling C010), so until Echo replaces its schema a typed read emitted
+/// with `semanticBound` fails its schema check, which runs before the lowerer;
+/// the same Target IR without the field passes.
 #[test]
-fn current_pack_still_admits_a_v2_catalog() {
-    assert!(current_pack_admits(&catalog_v2()));
+fn typed_failures_publication_refuses_an_emitted_semantic_bound() {
+    let pack = typed_failures_pack();
+    let mut target_ir = decode_canonical_cbor(include_bytes!(
+        "../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor"
+    ))
+    .expect("canonical Target IR golden");
+    assert_eq!(
+        pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target_ir),
+        Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
+    );
+    remove_field(
+        field_mut(field_mut(&mut target_ir, "intents"), "replaceRange"),
+        "semanticBound",
+    );
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &target_ir)
+        .expect("without the field the published schema accepts the typed read");
+}
+
+/// One catalog wire version (#374): the current pack's root refuses a `/v2`
+/// catalog, the superseded version, even one that is otherwise well formed.
+#[test]
+fn current_pack_refuses_a_v2_catalog() {
+    assert!(!current_pack_admits(&catalog_v2()));
+}
+
+/// The compiler admits only `/v3` catalogs (#374): a `/v2` catalog is
+/// malformed.
+#[test]
+fn compiler_admission_refuses_a_v2_catalog() {
+    assert_eq!(
+        compiler_admission(&catalog_v2()),
+        Err(vec![TargetPureIntrinsicFailureKind::MalformedCatalog])
+    );
 }
 
 #[test]
@@ -955,16 +1018,18 @@ fn current_catalog_registry() -> &'static ProviderArtifactSchemaRegistry {
     })
 }
 
-/// The published current pack, as a provider package vendors it.
+/// The published catalog-v3 pack, `effect-cost-catalog-v1` (frozen at its
+/// first publication), as a provider package vendors it. Its catalog root is
+/// the one the target-profile ABI source states: `/v2` or `/v3`.
 const CURRENT_PACK_CDDL: &[u8] = include_bytes!(
-    "../../../fixtures/provider-contracts/effect-cost-catalog-v1/edict-provider-contracts.cddl"
+    "../../../fixtures/provider-contracts/arm-payloads-v1/edict-provider-contracts.cddl"
 );
 
 /// What the current pack decides for `catalog`. Direct CDDL validation and
 /// the registry must agree, and a refusal from either must be a schema
 /// mismatch, not an unknown contract or an unsupported domain.
 fn current_pack_admits(catalog: &V) -> bool {
-    let direct = catalog_v2_pack().validate_contract(CATALOG_CONTRACT, catalog);
+    let direct = current_docs_pack().validate_contract(CATALOG_CONTRACT, catalog);
     let registry = current_catalog_registry().validate_canonical_value(V3_CATALOG_DOMAIN, catalog);
     match (direct, registry) {
         (Ok(()), Ok(())) => true,
@@ -982,7 +1047,7 @@ fn current_pack_admits(catalog: &V) -> bool {
 /// registry. Oracle: the pack manifest lists the roots a provider may bind.
 #[test]
 fn registry_loads_every_root_of_the_current_pack() {
-    let pack = catalog_v2_pack();
+    let pack = current_docs_pack();
     assert_eq!(
         pack.cddl_bytes(),
         CURRENT_PACK_CDDL,
@@ -1112,4 +1177,257 @@ fn current_pack_refuses_an_unused_effect_nested_past_the_limit() {
     ]);
     intrinsics.push((text("echo.dpo@1.unused-effect"), unused));
     assert!(!current_pack_admits(&catalog));
+}
+
+// --- The bound pack (typed-failures-bound-v1) --------------------------------
+
+/// The published bound pack: `typed-failures-v1` plus the `semanticBound` arm.
+const BOUND_PACK_CDDL: &[u8] = include_bytes!(
+    "../../../fixtures/provider-contracts/typed-failures-bound-v1/edict-provider-contracts.cddl"
+);
+const BOUND_PACK_MANIFEST: &[u8] =
+    include_bytes!("../../../fixtures/provider-contracts/typed-failures-bound-v1/manifest.json");
+/// The current Target IR schema, which carries `? semanticBound`.
+/// The Target IR schema before `effectBound` and `effectKeys` (#428), which every frozen pack embeds.
+const TARGET_IR_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/target-ir/pre-effect-bound-target-ir.cddl");
+/// The Target IR schema as published before `semanticBound`.
+const PRE_SEMANTIC_BOUND_TARGET_IR_CDDL: &[u8] =
+    include_bytes!("../../../fixtures/target-ir/pre-semantic-bound-target-ir.cddl");
+
+/// The bound pack, reproduced from its inputs (the retained typed-failures
+/// target-profile schema and the current Target IR schema) and checked
+/// against its published bytes.
+fn bound_pack() -> ProviderContractPack {
+    let pack = pack_with(
+        PRE_ARM_PAYLOAD_CORE_CDDL,
+        PRE_EFFECT_COST_TARGET_PROFILE_CDDL,
+        TARGET_IR_CDDL,
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        BOUND_PACK_CDDL,
+        "its inputs no longer reproduce the published typed-failures-bound-v1 schema"
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        BOUND_PACK_MANIFEST,
+        "its inputs no longer reproduce the published typed-failures-bound-v1 manifest"
+    );
+    pack
+}
+
+/// The lines `new` adds to `old`, in order, when `old` is a subsequence of
+/// `new`'s lines. Panics when `new` removes or changes a line of `old`.
+fn added_lines<'a>(old: &str, new: &'a str) -> Vec<&'a str> {
+    let mut old_lines = old.lines().peekable();
+    let mut added = Vec::new();
+    for line in new.lines() {
+        if old_lines.peek() == Some(&line) {
+            old_lines.next();
+        } else {
+            added.push(line);
+        }
+    }
+    assert_eq!(
+        old_lines.next(),
+        None,
+        "the newer schema removes or changes a line"
+    );
+    added
+}
+
+fn utf8(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).expect("UTF-8 schema")
+}
+
+/// Oracle: the pack Echo `main` pins (`typed-failures-v1`, frozen; CDDL
+/// `ed60e6ad…`) plus exactly the lines the Target IR schema gained with
+/// `semanticBound` (the diff of the two Target IR schema fragments), and
+/// nothing else; its manifest differs only in the embedded schema and its
+/// digest. The two SHA-256 values were computed independently, by the
+/// generator at compiler commit `da1574f1` with only the Target IR fragment
+/// replaced by the bound's (Echo #1052 decision evidence, Fact 3).
+#[test]
+fn bound_pack_is_typed_failures_v1_plus_only_the_semantic_bound_arm() {
+    use sha2::Digest as _;
+    let pack = bound_pack();
+    let typed_failures = typed_failures_pack();
+
+    let schema_added = added_lines(
+        utf8(PRE_SEMANTIC_BOUND_TARGET_IR_CDDL),
+        utf8(TARGET_IR_CDDL),
+    );
+    assert_eq!(schema_added.len(), 16, "{schema_added:#?}");
+    assert!(schema_added.contains(&"  ? semanticBound: semantic-bound,"));
+    assert!(schema_added.contains(&"semantic-bound = {"));
+    assert_eq!(
+        added_lines(utf8(typed_failures.cddl_bytes()), utf8(pack.cddl_bytes())),
+        schema_added
+    );
+
+    let strip = |manifest: &amblicit_provider_schema::ProviderContractPackManifest| {
+        let mut manifest = manifest.clone();
+        manifest.schema_bytes.clear();
+        manifest.schema_sha256 = [0; 32];
+        manifest
+    };
+    assert_eq!(strip(pack.manifest()), strip(typed_failures.manifest()));
+
+    assert_eq!(
+        format!("{:x}", sha2::Sha256::digest(BOUND_PACK_CDDL)),
+        "3eec1bffc4bd1533d25e12cf0bdb1d3a3393c2d402ea66ff5f0ab0d6fa0bfb4d"
+    );
+    assert_eq!(
+        format!("{:x}", sha2::Sha256::digest(BOUND_PACK_MANIFEST)),
+        "f81f529c4abaf20e383b7158b049cce918cb933543a4335917d9f6f4c94daaf2"
+    );
+}
+
+/// The bound pack admits a typed read with `semanticBound` (the retained
+/// in-domain golden) and the same intent without it (the shape of a graph
+/// read or a program outside the domain, which carry none), and an effect
+/// program, which carries none; it refuses a malformed bound.
+#[test]
+fn bound_pack_admits_intents_with_and_without_the_semantic_bound() {
+    let pack = bound_pack();
+    let golden = decode_canonical_cbor(include_bytes!(
+        "../../../fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor"
+    ))
+    .expect("canonical Target IR golden");
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &golden)
+        .expect("the in-domain typed read with its bound");
+
+    let mut without = golden.clone();
+    remove_field(
+        field_mut(field_mut(&mut without, "intents"), "replaceRange"),
+        "semanticBound",
+    );
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &without)
+        .expect("the same intent without the field");
+
+    let effectful = decode_canonical_cbor(include_bytes!(
+        "../../../fixtures/target-ir/canonical/echo-effectful.target-ir.cbor"
+    ))
+    .expect("canonical Target IR golden");
+    pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &effectful)
+        .expect("an effect program carries no bound");
+
+    let mut malformed = golden;
+    *field_mut(
+        field_mut(
+            field_mut(field_mut(&mut malformed, "intents"), "replaceRange"),
+            "semanticBound",
+        ),
+        "units",
+    ) = text("1048584");
+    assert_eq!(
+        pack.validate_domain(TARGET_IR_ARTIFACT_DIGEST_DOMAIN, &malformed),
+        Err(ProviderArtifactSchemaValidationErrorKind::SchemaMismatch)
+    );
+}
+
+/// The bound pack decides every catalog exactly as `typed-failures-v1` does:
+/// it admits a `/v2` catalog and refuses `/v1` and `/v3` ones.
+#[test]
+fn bound_pack_decides_catalogs_as_typed_failures_v1() {
+    let pack = bound_pack();
+    let typed_failures = typed_failures_pack();
+    pack.validate_contract(CATALOG_CONTRACT, &catalog_v2())
+        .expect("the bound pack admits a /v2 catalog");
+    for (case, catalog) in [
+        ("v1", catalog_v1()),
+        ("v2", catalog_v2()),
+        ("v3", catalog_v3()),
+        ("Echo v3", echo_v3_catalog()),
+    ] {
+        assert_eq!(
+            pack.validate_contract(CATALOG_CONTRACT, &catalog),
+            typed_failures.validate_contract(CATALOG_CONTRACT, &catalog),
+            "{case}"
+        );
+    }
+    assert_eq!(
+        pack.validate_contract(CATALOG_CONTRACT, &catalog_v3()),
+        Err(ProviderContractInstanceValidationErrorKind::SchemaMismatch)
+    );
+}
+
+/// The `catalog-v3-only-v1` publication stays an exact frozen pair after
+/// `effect-key-templates-v1` adds `keyTemplates` to the adapter schema
+/// (flyingrobots/amblicit#427): its inputs are today's sources with the
+/// adapter schema from before that field.
+#[test]
+fn catalog_v3_only_publication_is_reproduced_from_frozen_adapter_inputs() {
+    let pack = pack_with(
+        PRE_ARM_PAYLOAD_CORE_CDDL,
+        include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
+        TARGET_IR_CDDL,
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/catalog-v3-only-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        include_bytes!("../../../fixtures/provider-contracts/catalog-v3-only-v1/manifest.json")
+            .as_slice()
+    );
+}
+
+/// The `effect-key-templates-v1` publication stays an exact frozen pair after
+/// `effect-bound-v1` adds `effectBound` and `effectKeys` to the Target IR
+/// schema (#428): today's adapter schema with the Target IR schema before
+/// those fields.
+#[test]
+fn effect_key_templates_publication_is_reproduced_from_frozen_target_ir() {
+    let pack = pack_with_adapter(
+        PRE_ARM_PAYLOAD_CORE_CDDL,
+        include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
+        TARGET_IR_CDDL,
+        include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-key-templates-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-key-templates-v1/manifest.json"
+        )
+        .as_slice()
+    );
+}
+
+/// The `effect-bound-v1` publication stays an exact frozen pair after
+/// `arm-payloads-v1` adds the obstruction arm's `payload` to the Core schema
+/// (#452): today's adapter and Target IR schemas with the Core schema before
+/// that field.
+#[test]
+fn effect_bound_publication_is_reproduced_from_frozen_core() {
+    let pack = pack_with_adapter(
+        PRE_ARM_PAYLOAD_CORE_CDDL,
+        include_bytes!("../../../docs/abi/edict-target-profile.cddl"),
+        include_bytes!("../../../docs/abi/edict-target-ir.cddl"),
+        include_bytes!("../../../docs/abi/edict-lawpack-adapter.cddl"),
+    );
+    assert_eq!(
+        pack.cddl_bytes(),
+        include_bytes!(
+            "../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"
+        )
+        .as_slice()
+    );
+    assert_eq!(
+        pack.manifest_bytes(),
+        include_bytes!("../../../fixtures/provider-contracts/effect-bound-v1/manifest.json")
+            .as_slice()
+    );
 }

@@ -125,6 +125,13 @@ pub(crate) struct EffectSignatureFact {
     pub(crate) domain_mappable_failures: BTreeSet<String>,
 }
 
+/// The payload schema a lawpack declares for one of its obstructions (flyingrobots/amblicit#448).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ObstructionSchemaFact {
+    pub(crate) lawpack: ResourceRef,
+    pub(crate) payload_schema: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct AuthenticatedEffectExports {
     lawpack: ResourceRef,
@@ -177,6 +184,8 @@ pub struct CompilerContext {
     operation_profile_budgets: BTreeMap<String, String>,
     effect_write_classes: BTreeMap<String, WriteClass>,
     effect_signatures: BTreeMap<String, EffectSignatureFact>,
+    obstruction_schemas: BTreeMap<String, ObstructionSchemaFact>,
+    unchecked_obstruction_payloads: bool,
     authenticated_effect_exports: BTreeMap<String, AuthenticatedEffectExports>,
     pure_functions: BTreeMap<String, PureFunctionFact>,
     pure_helper_costs: BTreeMap<String, PureHelperCostFact>,
@@ -314,6 +323,30 @@ impl CompilerContext {
         self
     }
 
+    /// Build obstruction payloads without checking them against the lawpack,
+    /// as a context made without lawpack facts already does. For cost tests
+    /// whose payloads are shaped to exercise the meter rather than a schema;
+    /// it grants nothing a caller cannot get by omitting the lawpack facts.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn without_obstruction_payload_checks(mut self) -> Self {
+        self.obstruction_schemas.clear();
+        self.unchecked_obstruction_payloads = true;
+        self
+    }
+
+    /// Record the payload schema of an obstruction under its source coordinate.
+    #[must_use]
+    pub(crate) fn with_obstruction_schema(
+        mut self,
+        source_obstruction_coordinate: impl Into<String>,
+        fact: ObstructionSchemaFact,
+    ) -> Self {
+        self.obstruction_schemas
+            .insert(source_obstruction_coordinate.into(), fact);
+        self
+    }
+
     #[must_use]
     pub fn with_pure_function(
         mut self,
@@ -398,6 +431,8 @@ pub struct ResolvedModule {
     pub imports: Vec<CoreImport>,
     pub effect_write_classes: BTreeMap<String, WriteClass>,
     pub(crate) effect_signatures: BTreeMap<String, EffectSignatureFact>,
+    pub(crate) obstruction_schemas: BTreeMap<String, ObstructionSchemaFact>,
+    pub(crate) unchecked_obstruction_payloads: bool,
     authenticated_effect_exports: BTreeMap<String, AuthenticatedEffectExports>,
     pub pure_functions: BTreeMap<String, PureFunctionFact>,
     pub pure_helper_costs: BTreeMap<String, PureHelperCostFact>,
@@ -709,6 +744,8 @@ pub fn resolve_module(
             imports,
             effect_write_classes: context.effect_write_classes.clone(),
             effect_signatures: context.effect_signatures.clone(),
+            obstruction_schemas: context.obstruction_schemas.clone(),
+            unchecked_obstruction_payloads: context.unchecked_obstruction_payloads,
             authenticated_effect_exports: context.authenticated_effect_exports.clone(),
             pure_functions: context.pure_functions.clone(),
             pure_helper_costs: context.pure_helper_costs.clone(),
@@ -3093,6 +3130,29 @@ impl<'a> TypeChecker<'a> {
         if self.reject_capability_obstruction_root(&target.coordinate, target.span) {
             return None;
         }
+        let kind = path_key(&target.coordinate);
+        if let Some(fact) = self.resolved.obstruction_schemas.get(&kind).cloned() {
+            let payload = self.check_schema_payload(&kind, &fact, target, env)?;
+            return Some(CoreObstructionReason { kind, payload });
+        }
+        // Under a lawpack import, a payload needs the schema of an exported
+        // obstruction to be checked against (flyingrobots/amblicit#448).
+        if target.payload.is_some()
+            && !self.resolved.unchecked_obstruction_payloads
+            && target.coordinate.first().is_some_and(|root| {
+                self.resolved
+                    .authenticated_effect_exports
+                    .contains_key(root)
+            })
+        {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::MissingContextFact,
+                format!("obstruction `{kind}` has no payload schema in its lawpack, so it cannot carry a payload"),
+                target.span,
+            ));
+            return None;
+        }
         let payload = match &target.payload {
             Some(Expr::Record { entries, .. }) => {
                 self.check_reason_payload(entries, env, ReasonPayloadMode::PreserveReasonField)?
@@ -3112,6 +3172,91 @@ impl<'a> TypeChecker<'a> {
             kind: path_key(&target.coordinate),
             payload,
         })
+    }
+
+    /// A payload for an obstruction whose lawpack declares its `payloadSchema`
+    /// (flyingrobots/amblicit#448): a record of exactly the schema's fields
+    /// and types, or a bare coordinate (the empty record, admitted for now).
+    fn check_schema_payload(
+        &mut self,
+        kind: &str,
+        fact: &ObstructionSchemaFact,
+        target: &ObstructionTarget,
+        env: &LocalEnvironment,
+    ) -> Option<BTreeMap<String, CoreExpr>> {
+        // A bare coordinate builds the empty record and stays admitted against
+        // any schema: every published lawpack (`hello.echo`, `example.cell`,
+        // `consumer.links`, Jim's `jedit.text@1`) maps failures to obstructions
+        // with a non-empty schema by bare coordinate. Refusing that is
+        // flyingrobots/amblicit#450, after those lawpacks migrate.
+        let Some(payload) = &target.payload else {
+            return Some(BTreeMap::new());
+        };
+        let schema = &fact.payload_schema;
+        let Some(shape) = self.shape_for_helper_coordinate(schema, &fact.lawpack) else {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::UnresolvedType,
+                format!(
+                    "obstruction `{kind}` payload schema `{schema}` is outside its exact exported type closure"
+                ),
+                target.span,
+            ));
+            return None;
+        };
+        let mismatch = |detail: &str| {
+            error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::TypeMismatch,
+                format!("obstruction `{kind}` declares payload schema `{schema}`; {detail}"),
+                target.span,
+            )
+        };
+        let Expr::Record { entries, .. } = payload else {
+            self.errors.push(error(
+                CompilerStage::TypeCheck,
+                CompilerErrorKind::UnsupportedSourceShape,
+                "obstruction payloads must be record values",
+                target.span,
+            ));
+            return None;
+        };
+        let mut names = BTreeSet::new();
+        for entry in entries {
+            if let RecordEntry::Field { name, .. } | RecordEntry::Shorthand { name, .. } = entry {
+                if !names.insert(name) {
+                    self.errors.push(error(
+                        CompilerStage::TypeCheck,
+                        CompilerErrorKind::DuplicateObstructionPayloadField,
+                        format!("obstruction reason payload repeats field `{name}`"),
+                        target.span,
+                    ));
+                    return None;
+                }
+            }
+        }
+        let errors_before = self.errors.len();
+        let value = self.check_expr_with_expected(payload, env, Some(&shape));
+        let fields = match value {
+            Some(TypedValue {
+                expr: CoreExpr::Record { fields },
+                ty,
+            }) if compatible(&shape, &ty) => Some(fields),
+            _ => None,
+        };
+        if fields.is_none() {
+            // A payload that failed only on types gets one diagnostic naming
+            // the schema in place of its type mismatches. Any other cause (an
+            // unbound name, say) is reported as it is, with nothing added.
+            let only_types = self.errors[errors_before..]
+                .iter()
+                .all(|inner| inner.kind == CompilerErrorKind::TypeMismatch);
+            if only_types {
+                self.errors.truncate(errors_before);
+                self.errors.push(mismatch("the payload does not match it"));
+            }
+        }
+        fields
     }
 
     fn check_reason_kind(
@@ -3826,17 +3971,17 @@ impl<'a> TypeChecker<'a> {
         let profile_matches = self.check_effect_profile(intent, stmt.value, stmt.span);
         let Some(binding_shape) = self.effect_binding_shape(stmt.ty, stmt.span) else {
             self.check_effect_input(stmt.value, env, stmt.span);
-            self.check_failed_effect_handler(&stmt, handler, state);
+            self.check_failed_effect_handler(&stmt, handler, env, state);
             return;
         };
         let Some((effect, input)) =
             self.check_effect_call(stmt.value, env, &binding_shape, stmt.span)
         else {
-            self.check_failed_effect_handler(&stmt, handler, state);
+            self.check_failed_effect_handler(&stmt, handler, env, state);
             return;
         };
         if !profile_matches {
-            self.check_failed_effect_handler(&stmt, handler, state);
+            self.check_failed_effect_handler(&stmt, handler, env, state);
             return;
         }
         let local = next_local(&mut state.local_index, binding_shape.coord.clone());
@@ -3844,6 +3989,7 @@ impl<'a> TypeChecker<'a> {
         let Some(obstruction_map) = self.check_obstruction_handler(
             handler,
             &effect,
+            env,
             &mut state.obstruction_index,
             locals,
             stmt.span,
@@ -3889,6 +4035,7 @@ impl<'a> TypeChecker<'a> {
         &mut self,
         stmt: &LetStatement<'_>,
         handler: &ObstructionHandler,
+        env: &LocalEnvironment,
         state: &BodyState,
     ) {
         let Some(effect) = effect_coordinate(stmt.value) else {
@@ -3906,6 +4053,7 @@ impl<'a> TypeChecker<'a> {
         self.check_obstruction_handler(
             handler,
             &effect,
+            env,
             &mut obstruction_index,
             &mut diagnostic_locals,
             stmt.span,
@@ -4083,6 +4231,7 @@ impl<'a> TypeChecker<'a> {
         &mut self,
         handler: &ObstructionHandler,
         effect: &str,
+        env: &LocalEnvironment,
         obstruction_index: &mut usize,
         locals: &mut Vec<LocalRef>,
         span: Span,
@@ -4118,7 +4267,7 @@ impl<'a> TypeChecker<'a> {
             // overwritten duplicates) without allocating locals or publishing
             // a recovered obstruction map.
             for arm in arms {
-                let _ = self.check_obstruction_arm(effect, arm, *obstruction_index);
+                let _ = self.check_obstruction_arm(effect, arm, env, *obstruction_index);
             }
             return None;
         }
@@ -4126,7 +4275,7 @@ impl<'a> TypeChecker<'a> {
         let mut out = BTreeMap::new();
         for arm in arms_by_failure.values() {
             let Some((failure, obstruction_arm)) =
-                self.check_obstruction_arm(effect, arm, *obstruction_index)
+                self.check_obstruction_arm(effect, arm, env, *obstruction_index)
             else {
                 continue;
             };
@@ -4145,6 +4294,7 @@ impl<'a> TypeChecker<'a> {
         &mut self,
         effect: &str,
         arm: &ObstructionArm,
+        env: &LocalEnvironment,
         obstruction_index: usize,
     ) -> Option<(String, CoreObstructionArm)> {
         if arm.binder.is_none() {
@@ -4156,6 +4306,7 @@ impl<'a> TypeChecker<'a> {
             ));
             return None;
         }
+        let mut binder_shape = None;
         let binder_type = if let Some(signature) =
             self.resolved.effect_signatures.get(effect).cloned()
         {
@@ -4187,6 +4338,7 @@ impl<'a> TypeChecker<'a> {
                 return None;
             };
             self.record_source_obstruction_frame(&payload_shape, arm.span)?;
+            binder_shape = Some(payload_shape.clone());
             payload_shape.value_type_coord()
         } else {
             // Legacy facts carry no failure-payload authority and this source
@@ -4206,28 +4358,25 @@ impl<'a> TypeChecker<'a> {
             alpha_name: format!("$obstruction{obstruction_index}"),
             ty: binder_type,
         };
-        let value = self.check_obstruction_target(&arm.target)?;
-        Some((arm.failure.clone(), CoreObstructionArm { binder, value }))
-    }
-
-    fn check_obstruction_target(&mut self, target: &ObstructionTarget) -> Option<CoreExpr> {
-        if self.reject_capability_obstruction_root(&target.coordinate, target.span) {
-            return None;
+        // The payload reads values bound before the effect and, when the
+        // failure has an authenticated payload type, the arm binder.
+        let mut arm_env = env.clone();
+        if let (Some(name), Some(shape)) = (&arm.binder, binder_shape) {
+            arm_env.insert(name.clone(), (binder.clone(), shape));
         }
-        if target.payload.is_some() {
-            self.errors.push(error(
-                CompilerStage::TypeCheck,
-                CompilerErrorKind::UnsupportedSourceShape,
-                "obstruction payload expressions are outside the first effectful Core subset",
-                target.span,
-            ));
-            return None;
-        }
-        Some(CoreExpr::Call {
-            callee: path_key(&target.coordinate),
-            type_args: Vec::new(),
-            args: Vec::new(),
-        })
+        let reason = self.check_terminal_require_reason(&arm.target, &arm_env)?;
+        Some((
+            arm.failure.clone(),
+            CoreObstructionArm {
+                binder,
+                value: CoreExpr::Call {
+                    callee: reason.kind,
+                    type_args: Vec::new(),
+                    args: Vec::new(),
+                },
+                payload: reason.payload,
+            },
+        ))
     }
 
     fn reject_capability_obstruction_root(&mut self, coordinate: &[String], span: Span) -> bool {

@@ -83,7 +83,7 @@ fn fixture_with_profile(
     change_profile: impl FnOnce(&mut C),
 ) -> PathBuf {
     let config = write_external_action_application(root);
-    let mut catalog = json!({"apiVersion":"edict.target-profile.intrinsics/v2", "intrinsics": {
+    let mut catalog = json!({"apiVersion":"edict.target-profile.intrinsics/v3", "intrinsics": {
         "echo.dpo@1.identity": {"intrinsicClass":"pure", "typeParameters":[],
             "argumentTypes":["Bytes<max=32>"], "returnType":"Bytes<max=32>",
             "guardSupport":false, "footprintTemplate":"empty", "costTemplate":"identity",

@@ -458,6 +458,49 @@ fn project_exposes_ordered_effect_binding_and_guard_without_hoisting() {
     assert_eq!(intent["requirements"][0]["id"], "replaceThing.require.0");
 }
 
+/// Echo ruling C012, witness W7: the public `project` command has no lowering
+/// configuration, so even a one-read, one-equality intent calling
+/// `echo.dpo@1.node-atom-read` is projected with no `semanticBound`. This does
+/// not certify that the program is of another kind.
+#[test]
+fn project_without_a_configuration_emits_no_semantic_bound() {
+    let source = ECHO_SOURCE
+        .replace(
+            "type Input = { id: String<max=16>, basis: String<max=128>, };",
+            "type Input = { id: String<max=16>, basis: String<max=128>, expected: Bytes<max=8>, };",
+        )
+        .replace("  returns Output", "  returns Bytes<max=8>")
+        .replace("budget <= p.tiny", "budget <= hello.tinyBudget")
+        .replace(
+            "  let receipt: Receipt = target.replace(input.id)",
+            "  let actual: Bytes<max=8> = target.replace(input.id)",
+        )
+        .replace(
+            "  return { id: input.id };",
+            "  require actual == input.expected else domain.WriteRejected;\n  return actual;",
+        );
+    let mut settings = projection_settings(["targetIr"]);
+    settings["target"]["irDomain"] = json!("echo.span-ir/v2");
+    settings["target"]["effectLowerings"][0]["targetIntrinsic"] =
+        json!("echo.dpo@1.node-atom-read");
+    let output = run_edict(&jsonl([
+        settings,
+        json!({
+            "schema": "edict.compiler.input/v1", "type": "compilerInput",
+            "kind": "source", "name": "read.amblicit", "source": source,
+        }),
+    ]));
+    let stdout = assert_successful_projection_output(&output);
+    let target = record_of_type(&stdout, "targetIr");
+    assert_eq!(target["state"], "available", "{target}");
+    let intent = &target["review"]["intents"]["replaceThing"];
+    assert_eq!(
+        intent["steps"][0]["targetIntrinsic"],
+        "echo.dpo@1.node-atom-read"
+    );
+    assert_eq!(intent.get("semanticBound"), None, "{intent}");
+}
+
 #[test]
 fn project_lowers_echo_dpo_2_to_ordered_target_ir() {
     let source = ECHO_SOURCE.replace(

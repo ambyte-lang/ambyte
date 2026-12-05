@@ -151,7 +151,7 @@ echo#1016.
 
 ### Catalog
 
-`edict.target-profile.intrinsics/v3`: every `effect`-class entry carries a required `effectCostRule`. Pure `costRule` is unchanged. `/v2` catalogs and frozen packs stay admissible byte for byte. Without a template, Ambyte charges effects exactly as today, so v1 goldens are unchanged.
+`edict.target-profile.intrinsics/v3`: every `effect`-class entry carries a required `effectCostRule`. Pure `costRule` is unchanged. Frozen packs stay admissible byte for byte. `/v2` catalogs were admitted until #374 made `/v3` the one catalog version. Without a template, Ambyte charges effects exactly as today, so v1 goldens are unchanged.
 
 ### Shape
 
