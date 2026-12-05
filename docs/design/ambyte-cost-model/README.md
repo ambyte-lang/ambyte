@@ -335,7 +335,7 @@ Python 3.9+, standard library only. From this directory:
 
 ```sh
 python3 report.py                 # bound, breakdown, closure terms, sensitivity, runtime (~3 s)
-python3 -m unittest               # 95 tests
+python3 -m unittest               # 96 tests
 AMBYTE_LONG=1 python3 -m unittest # 4x the fan-out 16 edits, 10x the fan-out 8 edits (~1 min)
 AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 ```

@@ -5,14 +5,16 @@ without exceeding the static bound, and a program `Concrete` refuses must not pa
 """
 from __future__ import annotations
 
+import random
 import unittest
 from typing import Dict
 
 import effects as E
 import layout as L
+import ropeutil as U
 import store as S
 from machine import SYM, BoundDrift, Concrete, LinearityError, SSpan, SView, Static, _plain
-from rope import Config
+from rope import Config, selector
 
 
 class Utf8Cuts(unittest.TestCase):
@@ -59,6 +61,18 @@ class ConcreteReadMaxima(unittest.TestCase):
         rows = E.outgoing(m, _one_edge_store(), b"s" * 32, b"e" * 32, 1, 4)
         with self.assertRaises(ValueError):
             m.lst_append(rows, {"edgeType": b"e" * 32, "to": b"z" * 32})
+
+    def test_appending_past_a_closure_reads_maximum_is_refused(self) -> None:
+        env = U.load(Config(), b"hello\nworld\n" * 600, random.Random(5), leaf_sizes=(500, 900))
+        spec = env.spec()
+        guide = {"lo": 0, "onS": True, "onE": True, "start": 0, "end": 0}
+        rows = E.closure(Concrete(), env.store, U.canonical(env), spec, env.kinds, selector, guide)
+        m = Concrete(ceilings={d: 2**62 for d in ("steps", "read", "built")})
+        assert isinstance(rows, list)
+        while len(rows) < spec.max_occurrences:
+            rows = m.lst_append(rows, rows[0])
+        with self.assertRaises(ValueError):
+            m.lst_append(rows, rows[0])
 
 
 INNER = L.Struct("Inner", (("a", L.U8),))
