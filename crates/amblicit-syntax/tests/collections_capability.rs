@@ -254,3 +254,26 @@ fn each_artifact_must_bind_the_package_semantics() {
         (None, K::ArtifactSemanticsMismatch)
     );
 }
+
+#[test]
+fn feature_order_and_recognition_are_checked_entry_by_entry() {
+    // The reference negotiator meets the out-of-order `content` before `bogus`.
+    assert_eq!(
+        refusal(
+            &header(&["slot", "content", "bogus"]),
+            &[slot_candidate()],
+            None
+        ),
+        (Some(ContractSide::Requirement), K::NonCanonicalFeatures)
+    );
+}
+
+#[test]
+fn an_artifact_cannot_claim_a_feature_the_package_did_not_declare() {
+    let mut claiming = description();
+    claiming.features = vec![CollectionsFeature::Slot];
+    assert_eq!(
+        refusal(&header(&[]), &[claiming], None),
+        (None, K::UndeclaredFeature)
+    );
+}

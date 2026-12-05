@@ -15,8 +15,10 @@ absence. The model crate has no production compiler consumers. Separately,
 the compiler's `collections_artifact` module encodes, decodes and digests the
 `slot` feature's artifacts and refuses malformed, unsupported or
 unreconstructible ones; it grants no authority. The `collections_capability`
-module emits a package's artifacts only after its requirement equals their
-use and the target's capability offer agrees. No target offers the
+module admits a package's artifacts only when its requirement equals their
+use and the target's capability offer agrees; an admitted package is the
+intended emission path, though the artifact encoder stays public and no
+compiler caller exists yet. No target offers the
 capability, so slot-using packages refuse.
 Snapshots and candidates retain a private world origin. Admission refuses
 cross-world evidence even when numeric versions match; snapshot copies keep

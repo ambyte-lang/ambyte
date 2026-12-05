@@ -11,7 +11,7 @@ the `slot` feature's artifacts
 `amblicit_syntax::collections_capability` admits a package's artifacts
 against a target's capability offer
 ([#495](https://github.com/ambyte-lang/ambyte/issues/495)). Source lowering ([#293](https://github.com/ambyte-lang/ambyte/issues/293)) and
-and provider admission (Echo) are still to come. No current target advertises
+provider admission (Echo) are still to come. No current target advertises
 this contract.
 
 ## Envelope and identity
@@ -272,7 +272,11 @@ current target refuses a slot-using package with `unsupportedFeature`.
 Admission checks the requirement header, then that every artifact is valid
 and binds the requirement's semantic digest, then that the requirement equals
 the features the artifacts use (`UndeclaredFeature`, `OverdeclaredFeature`),
-then the offer. Only an admitted package can emit bytes. Rationale: it keeps
+then the offer. An admitted package is the intended emission path and a
+refusal returns no bytes; the artifact encoder stays public, and no compiler
+emission path exists until #293. Each artifact's own declared features must be
+within the requirement. Feature use is derived from the artifacts; derivation
+from lowered programs arrives with #293. Rationale: it keeps
 the manifest ABI and its goldens stable while no target offers collections,
 and mirrors how intrinsics are admitted. Rejected: a new manifest field (a v1
 manifest ABI change and golden churn for a capability nothing ships yet).

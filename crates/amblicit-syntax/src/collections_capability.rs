@@ -11,8 +11,12 @@
 //! agreement: the requirement header is checked first, then the use derived
 //! from every artifact must equal the declared requirement, then the offer is
 //! checked, the semantic digests must match, and every required feature must
-//! be offered. Only an [`AdmittedCollectionsPackage`] can emit bytes, so a
-//! refused package emits nothing. Admission grants no runtime authority.
+//! be offered. An [`AdmittedCollectionsPackage`] is the intended emission
+//! path, and a refusal returns no bytes. The plain artifact encoder stays
+//! public, so this is a gate for callers, not an enforced one; no compiler
+//! emission path calls it until source lowering (#293). Feature use is
+//! derived from the package's artifacts; derivation from lowered programs
+//! arrives with #293. Admission grants no runtime authority.
 
 use std::fmt;
 
@@ -180,17 +184,24 @@ fn check_header(
     if header.features.len() > FEATURES.len() {
         return Err(fail(K::TooManyFeatures));
     }
-    let mut features = Vec::with_capacity(header.features.len());
-    for name in &header.features {
+    // Entry by entry, as the reference negotiator does: an entry that is out
+    // of order is reported before a later unknown name.
+    let mut features: Vec<CollectionsFeature> = Vec::with_capacity(header.features.len());
+    for (index, name) in header.features.iter().enumerate() {
+        if index > 0
+            && header
+                .features
+                .get(index - 1)
+                .is_some_and(|prior| prior >= name)
+        {
+            return Err(fail(K::NonCanonicalFeatures));
+        }
         let feature = FEATURES
             .iter()
             .find(|(_, known)| known == name)
             .map(|(feature, _)| *feature)
             .ok_or_else(|| fail(K::UnknownFeature))?;
         features.push(feature);
-    }
-    if header.features.windows(2).any(|w| w[0] >= w[1]) {
-        return Err(fail(K::NonCanonicalFeatures));
     }
     if features.contains(&CollectionsFeature::Traversal)
         && !features.contains(&CollectionsFeature::Slot)
@@ -249,6 +260,17 @@ pub fn admit_collections_package(
                 None,
                 K::ArtifactSemanticsMismatch,
             ));
+        }
+        // An artifact's own header claims must stay within the agreement too.
+        if let Some(feature) = artifact
+            .features
+            .iter()
+            .find(|f| !required.features.contains(f))
+        {
+            return Err(CollectionsCapabilityFailure {
+                feature: Some(*feature),
+                ..CollectionsCapabilityFailure::new(None, K::UndeclaredFeature)
+            });
         }
         for feature in used_features(artifact) {
             if !used.contains(&feature) {
