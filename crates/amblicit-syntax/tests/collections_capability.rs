@@ -139,7 +139,7 @@ fn a_target_without_the_capability_refuses_a_slot_package_before_emission() {
 fn a_target_without_the_capability_still_admits_a_package_that_uses_no_feature() {
     let admitted = admit_collections_package(&header(&[]), &[description()], None)
         .expect("inert description needs no capability");
-    assert!(admitted.features().is_empty());
+    assert_eq!(admitted.features(), &[] as &[CollectionsFeature]);
     assert_eq!(admitted.encode().expect("emits").len(), 1);
 }
 
