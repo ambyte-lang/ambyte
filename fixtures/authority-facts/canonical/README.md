@@ -10,7 +10,7 @@ This directory freezes the first `edict.authority-facts/v1` canonical artifact:
 
 The fixture supplies one runtime-neutral operation profile, its allowed write
 classes, one semantic effect write class, and one Core evaluation budget. It is
-compatibility evidence for the generic Edict authority-facts ABI, not a
+compatibility evidence for the generic Ambyte authority-facts ABI, not a
 deployable provider artifact.
 
 Check the fixture with:

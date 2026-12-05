@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This shelf describes Edict's authority-facts loading and canonical byte
+This shelf describes Ambyte's authority-facts loading and canonical byte
 boundary. An authority-facts document is a deterministic, digest-bound input
 that can provide the first compiler facts already modeled by `CompilerContext`:
 operation profiles, profile write-class allowances, effect write classes, and

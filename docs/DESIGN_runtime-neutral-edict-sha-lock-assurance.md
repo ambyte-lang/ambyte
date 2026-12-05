@@ -1,5 +1,5 @@
 ---
-title: "PLATFORM - Continuum YOLO, Runtime-Neutral Edict, and SHA-lock Assurance"
+title: "PLATFORM - Continuum YOLO, Runtime-Neutral Ambyte, and SHA-lock Assurance"
 legend: "PLATFORM"
 lane: "design"
 packet: "0021-continuum-yolo-runtime-neutral-edict-sha-lock-assurance"
@@ -17,7 +17,7 @@ updated: "2026-06-18"
 
 <!-- markdownlint-disable MD025 -->
 
-# PLATFORM - Continuum YOLO, Runtime-Neutral Edict, and SHA-lock Assurance
+# PLATFORM - Continuum YOLO, Runtime-Neutral Ambyte, and SHA-lock Assurance
 
 <!-- markdownlint-enable MD025 -->
 
@@ -25,7 +25,7 @@ updated: "2026-06-18"
 > **NON-NORMATIVE HISTORICAL BASELINE.**
 > This document is retained as design context for the original packet `0021`.
 > Where it conflicts with any `SPEC_*` document, **the SPEC document wins**.
-> Source examples in this file may not conform to Edict Language v1. In
+> Source examples in this file may not conform to Ambyte Language v1. In
 > particular, older examples use `assert` for runtime/relational checks; under
 > the v1 specs `assert` is a compiler/verifier proof obligation only, and
 > runtime relational checks belong in `require`/`guarantee`. Do not cite this
@@ -37,11 +37,11 @@ updated: "2026-06-18"
 
 ## Supporting Specifications
 
-- [SPEC - Edict Language v1](./SPEC_edict-language-v1.md)
-- [SPEC - Edict Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)
+- [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md)
+- [SPEC - Ambyte Target Profile ABI v1](./SPEC_edict-target-profile-abi-v1.md)
 - [SPEC - Continuum Contract Bundle v1](./SPEC_continuum-contract-bundle-v1.md)
 - [SPEC - Continuum Admission v1](./SPEC_continuum-admission-v1.md)
-- [GUIDE - Edict Assurance and Transparency](./GUIDE_edict-assurance-transparency.md)
+- [GUIDE - Ambyte Assurance and Transparency](./GUIDE_edict-assurance-transparency.md)
 
 ## Decision Summary
 
@@ -74,12 +74,12 @@ FIDLAR = Footprints Ignored; Developer Lies About Risk
 The major correction in this revision is:
 
 ```text
-Edict Core is not a graph scripting language.
-Edict Core is a deterministic lawful-effect language.
+Ambyte Core is not a graph scripting language.
+Ambyte Core is a deterministic lawful-effect language.
 Storage primitives come from imported runtime target profiles.
 ```
 
-For Echo, an Edict operation may lower to Echo DPO / Span IR with graph footprints. For git-warp, an Edict operation may lower to commit/ref/CRDT plans with ref/path/reducer footprints. For a KV runtime, it may lower to transactions and compare-and-swap effects. For an event-log runtime, it may lower to append/reducer plans. Continuum standardizes the lawful operation envelope, discovery, SHA-lock posture, and assurance workflow, not one universal storage model.
+For Echo, an Ambyte operation may lower to Echo DPO / Span IR with graph footprints. For git-warp, an Ambyte operation may lower to commit/ref/CRDT plans with ref/path/reducer footprints. For a KV runtime, it may lower to transactions and compare-and-swap effects. For an event-log runtime, it may lower to append/reducer plans. Continuum standardizes the lawful operation envelope, discovery, SHA-lock posture, and assurance workflow, not one universal storage model.
 
 The governing rule remains:
 
@@ -115,8 +115,8 @@ By the end of this campaign, a Continuum participant can advertise accepted sour
 
 1. discover the participant's accepted profiles and lawpacks;
 2. decide whether to invoke an existing capability or author a new one;
-3. write an Edict operation or compatible source contract;
-4. compile it into Edict Core IR and then into a target-specific operation IR;
+3. write an Ambyte operation or compatible source contract;
+4. compile it into Ambyte Core IR and then into a target-specific operation IR;
 5. receive compiler errors for unlawful effects, nondeterminism, invalid target rewrites, alias hazards, footprint lies, schema incompatibility, or unsupported profiles;
 6. generate target-specific Rust/TypeScript/client/registration artifacts;
 7. SHA-lock all source, IR, lawpack, compiler, target, verifier, generated artifact, and assurance evidence;
@@ -134,8 +134,8 @@ By the end of this campaign, a Continuum participant can advertise accepted sour
 | Continuum              | Runtime-neutral lawful self-extension and participant protocol. Does not define an official storage runtime.                                                                               |
 | YOLO                   | Non-authoritative codename: You Only Lawfully Operate. Formal artifacts use `continuum.lane.lawful-autonomous/v1`.                                                                         |
 | FIDLAR                 | Anti-pattern: Footprints Ignored; Developer Lies About Risk.                                                                                                                               |
-| Edict                  | Restricted deterministic source language for lawful operations.                                                                                                                            |
-| Edict Core             | Runtime-neutral typed/effectful core language and canonical IR. Contains no graph-native built-ins.                                                                                        |
+| Ambyte                  | Restricted deterministic source language for lawful operations.                                                                                                                            |
+| Ambyte Core             | Runtime-neutral typed/effectful core language and canonical IR. Contains no graph-native built-ins.                                                                                        |
 | Source Profile         | An accepted authoring syntax/profile, for example `edict@1`, `graphql-wesley@1`, or future LawSDL.                                                                                         |
 | Lawpack                | Public versioned compiler/verifier semantics package. Defines domain law, directives or syntax extensions, target lowerings, law profiles, and conformance fixtures.                       |
 | Runtime Target Profile | A participant-supported storage/execution profile, for example `echo.dpo@1`, `gitwarp.ref_crdt@1`, `kv.transactional@1`, or `eventlog.append@1`.                                           |
@@ -143,7 +143,7 @@ By the end of this campaign, a Continuum participant can advertise accepted sour
 | Target IR              | Runtime-specific compiled operation IR. Echo's DPO target IR is Span IR. Other runtimes define their own IRs.                                                                              |
 | Span IR                | Echo DPO target IR representing typed `L <- K -> R` graph rewrite rules, graph footprint templates, and DPO side conditions. Not universal Continuum IR.                                   |
 | Footprint Algebra      | Runtime-target-specific effect model: graph reads/writes for Echo, ref/path writes for git-warp, key/range reads for KV, stream appends for event logs, etc.                               |
-| Contract Bundle        | Participant-neutral SHA-locked artifact containing source artifact provenance, semantic facts, Edict Core IR, target IR, manifests, generated artifacts, footprints, and verifier reports. |
+| Contract Bundle        | Participant-neutral SHA-locked artifact containing source artifact provenance, semantic facts, Ambyte Core IR, target IR, manifests, generated artifacts, footprints, and verifier reports. |
 | SHA-lock               | Canonical content-addressed lock tying source artifacts, semantic facts, IR, lawpacks, runtime profiles, compilers, generated artifacts, and assurance reports to exact hashes.            |
 | HOLMES                 | Assurance engine over exact SHA-locked bundles and generated evidence.                                                                                                                     |
 | Watson                 | Explainer/remediator for compiler, verifier, HOLMES, and Moriarty findings.                                                                                                                |
@@ -155,14 +155,14 @@ By the end of this campaign, a Continuum participant can advertise accepted sour
 Continuum has no graph.
 Continuum has lawful operation bundles.
 
-Edict Core has no graph.
-Edict Core has deterministic effects and target imports.
+Ambyte Core has no graph.
+Ambyte Core has deterministic effects and target imports.
 
 Echo has a graph.
-Echo lowers Edict to DPO / Span IR.
+Echo lowers Ambyte to DPO / Span IR.
 
 Other runtimes have other state models.
-They lower Edict to their own lawful target IRs.
+They lower Ambyte to their own lawful target IRs.
 ```
 
 Short form:
@@ -184,12 +184,12 @@ The old trusted-callback architecture is FIDLAR-shaped:
 
 This is unacceptable for agent-authored capabilities. It is also unacceptable for deterministic causal systems.
 
-The first revision of this design correctly rejected FIDLAR, but it overfit the replacement path to Echo DPO. That would accidentally make graph primitives part of Edict Core and make Span IR look like universal Continuum IR. That is wrong. Echo DPO is one runtime target profile.
+The first revision of this design correctly rejected FIDLAR, but it overfit the replacement path to Echo DPO. That would accidentally make graph primitives part of Ambyte Core and make Span IR look like universal Continuum IR. That is wrong. Echo DPO is one runtime target profile.
 
 The corrected problem statement:
 
 - normal lawful-autonomous operations must not receive raw runtime callbacks;
-- Edict Core must be runtime-neutral;
+- Ambyte Core must be runtime-neutral;
 - every target profile must define its own storage intrinsics, footprint algebra, target IR, verifier, and bundle profile;
 - Continuum participants must advertise what they accept;
 - agents must compile against declared target profiles, not assume a global graph.
@@ -198,11 +198,11 @@ The corrected problem statement:
 
 This campaign includes:
 
-- defining Edict Core as a deterministic, runtime-neutral lawful-effect language;
-- keeping graph operations out of Edict Core;
+- defining Ambyte Core as a deterministic, runtime-neutral lawful-effect language;
+- keeping graph operations out of Ambyte Core;
 - importing storage operations only through target profiles/lawpacks;
-- supporting runtime-native Edict, where authors target a concrete profile such as `echo.dpo@1`;
-- supporting portable semantic Edict, where authors target abstract lawpacks that may lower to multiple runtime profiles;
+- supporting runtime-native Ambyte, where authors target a concrete profile such as `echo.dpo@1`;
+- supporting portable semantic Ambyte, where authors target abstract lawpacks that may lower to multiple runtime profiles;
 - inferring effects and footprints in the selected target's footprint algebra;
 - lowering to target-specific IR: Echo Span IR, git-warp Commit/CRDT IR, KV transaction IR, event-log append/reducer IR, or future profiles;
 - rejecting invalid target operations at compile time;
@@ -232,12 +232,12 @@ Privileged/native extensions may exist, but they must use a separate trusted-hos
 | Layer                       | Owns                                                                                                                                                          | Must Not Own                                                                                                   |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Continuum                   | Participant discovery, capability catalogs, lawpack discovery, runtime profile discovery, bundle registration protocol, receipts, lawful-autonomous workflow. | Official storage model, Echo graph doctrine, runtime-specific rewrite semantics hard-coded into core.          |
-| Edict Core                  | Deterministic expressions, types, operation declarations, law/profile references, assertions, target imports, effect framework, canonical core IR.            | `graph.node`, `graph.edge`, commits, SQL tables, KV primitives, event streams, or any storage-native built-in. |
-| Source Frontends            | Edict syntax, GraphQL/Wesley profile, weslaw sidecars, future LawSDL frontends.                                                                               | Runtime authority or target-specific semantics outside declared lawpacks.                                      |
+| Ambyte Core                  | Deterministic expressions, types, operation declarations, law/profile references, assertions, target imports, effect framework, canonical core IR.            | `graph.node`, `graph.edge`, commits, SQL tables, KV primitives, event streams, or any storage-native built-in. |
+| Source Frontends            | Ambyte syntax, GraphQL/Wesley profile, weslaw sidecars, future LawSDL frontends.                                                                               | Runtime authority or target-specific semantics outside declared lawpacks.                                      |
 | Wesley / Compiler Substrate | Parsing, normalization, Shape IR/Law IR where applicable, canonicalization, source-profile compiler facts.                                                    | Echo dispatch IDs, Echo DPO semantics, Continuum agent policy, privileged runtime authority.                   |
 | Lawpacks                    | Domain law, target lowerings, source extensions, verifier profiles, conformance fixtures, compatibility matrices.                                             | Ambient/unversioned semantics or hidden compiler behavior.                                                     |
 | Runtime Target Profile      | Target intrinsics, footprint algebra, target IR, verifier rules, bundle profile, obstruction taxonomy.                                                        | Universal Continuum semantics.                                                                                 |
-| Echo Target                 | Echo DPO/Span IR, graph footprints, Echo op IDs, Echo registration artifacts, Echo generated bindings.                                                        | Generic Edict Core or all Continuum storage.                                                                   |
+| Echo Target                 | Echo DPO/Span IR, graph footprints, Echo op IDs, Echo registration artifacts, Echo generated bindings.                                                        | Generic Ambyte Core or all Continuum storage.                                                                   |
 | git-warp Target             | commit/ref/CRDT plan IR, ref/path/reducer footprints, convergence/idempotence checks.                                                                         | Echo DPO or graph footprints unless explicitly modeled by a lawpack.                                           |
 | Participant Runtime         | Preflight, admission, registration, execution, receipts, obstructions, capability catalog.                                                                    | Trusting unverified generated artifacts or raw callbacks in the lawful-autonomous lane.                        |
 | HOLMES                      | Assurance over exact SHA-locked evidence and generated artifacts.                                                                                             | Runtime authority or policy override.                                                                          |
@@ -248,14 +248,14 @@ Privileged/native extensions may exist, but they must use a separate trusted-hos
 
 ```text
 Author / Agent Source
-  Edict / GraphQL-Wesley / weslaw / future LawSDL
+  Ambyte / GraphQL-Wesley / weslaw / future LawSDL
         |
         v
 Source Frontend
   parse, normalize, typecheck, canonicalize
         |
         v
-Edict Core IR / Continuum Law IR
+Ambyte Core IR / Continuum Law IR
   deterministic expressions, operation declarations,
   abstract effects, law/profile references, target imports
         |
@@ -298,9 +298,9 @@ Participant Runtime Preflight + Registration
   verify bundle, register capability, emit receipt or obstruction
 ```
 
-## Runtime-Neutral Edict Core
+## Runtime-Neutral Ambyte Core
 
-Edict Core is the shared deterministic language substrate. It provides:
+Ambyte Core is the shared deterministic language substrate. It provides:
 
 - type declarations;
 - input/output/receipt/obstruction declarations;
@@ -317,7 +317,7 @@ Edict Core is the shared deterministic language substrate. It provides:
 - schema migration/projection declarations;
 - generated return values and receipts.
 
-Edict Core must not provide:
+Ambyte Core must not provide:
 
 - graph nodes or edges;
 - commits or refs;
@@ -392,9 +392,9 @@ The compiler does not assign universal meaning to these names. The target profil
 
 ## Authoring Modes
 
-### Runtime-Native Edict
+### Runtime-Native Ambyte
 
-Runtime-native Edict targets a concrete runtime profile directly.
+Runtime-native Ambyte targets a concrete runtime profile directly.
 
 ```edict
 contract graft.structural_history v1 {
@@ -430,9 +430,9 @@ contract graft.structural_history v1 {
 
 This operation is intentionally Echo-specific. It lowers to Echo Span IR and graph footprints.
 
-### Portable Semantic Edict
+### Portable Semantic Ambyte
 
-Portable semantic Edict targets an abstract lawpack and can lower to multiple runtime profiles if compatible lowerings exist.
+Portable semantic Ambyte targets an abstract lawpack and can lower to multiple runtime profiles if compatible lowerings exist.
 
 ```edict
 contract graft.structural_history v1 {
@@ -471,7 +471,7 @@ Only targets with lawpack-provided lawful lowerings are accepted.
 A target profile declares:
 
 - profile identity and version;
-- accepted Edict Core ABI;
+- accepted Ambyte Core ABI;
 - importable target intrinsics;
 - footprint algebra;
 - target IR format;
@@ -940,7 +940,7 @@ A lawpack declares:
 
 - identity, version, digest;
 - source profiles it supports;
-- Edict Core ABI compatibility;
+- Ambyte Core ABI compatibility;
 - runtime target profiles it can lower to;
 - directive or syntax extensions, if any;
 - semantic law profiles;
@@ -995,7 +995,7 @@ GraphQL may remain useful for:
 - generated API documentation;
 - compatibility with existing tooling.
 
-Edict/weslaw/LawSDL may eventually define shape directly. The canonical artifact is the contract bundle, not the GraphQL source text.
+Ambyte/weslaw/LawSDL may eventually define shape directly. The canonical artifact is the contract bundle, not the GraphQL source text.
 
 ## Schema Evolution
 
@@ -1034,7 +1034,7 @@ Every compiled contract bundle must bind at least:
 - source profile ID/version;
 - source artifact descriptors and digests as provenance;
 - source-profile semantic facts digest;
-- Edict Core IR hash;
+- Ambyte Core IR hash;
 - lawpack IDs/versions/digests;
 - target runtime profile ID/version;
 - target lowering compiler identity and digest;
@@ -1113,7 +1113,7 @@ Moriarty produces evidence. Runtime admission remains with the participant runti
 
 ## Determinism Posture
 
-Edict Core and target profiles must define deterministic semantics.
+Ambyte Core and target profiles must define deterministic semantics.
 
 Allowed only when deterministic and profile-defined:
 
@@ -1194,7 +1194,7 @@ Registration must not grant scheduler tick authority to app/agent code unless th
 ## Acceptance Criteria
 
 - Continuum design text explicitly states that Continuum has no official storage runtime.
-- Edict Core contains no graph-native built-ins.
+- Ambyte Core contains no graph-native built-ins.
 - Echo graph primitives are available only through an imported Echo runtime target profile.
 - Span IR is documented as Echo DPO target IR, not universal Continuum IR.
 - Runtime target profiles define their own footprint algebra.
@@ -1237,7 +1237,7 @@ Registration must not grant scheduler tick authority to app/agent code unless th
 
 1. Land this runtime-neutral design revision.
 2. Update terminology: `Span IR` becomes `Echo Span IR` or `Echo DPO Span IR` where needed.
-3. Split Edict Core from Echo target intrinsics in docs and prototypes.
+3. Split Ambyte Core from Echo target intrinsics in docs and prototypes.
 4. Define the first target profile manifest shape.
 5. Define `echo.dpo@1` as the first concrete target profile.
 6. Move Echo graph primitives behind `use target echo.dpo@1`.
@@ -1252,7 +1252,7 @@ Registration must not grant scheduler tick authority to app/agent code unless th
 
 ## Risks
 
-- Over-generalizing too early may slow the first Echo use case. Mitigation: make `echo.dpo@1` the first concrete target while keeping Edict Core clean.
+- Over-generalizing too early may slow the first Echo use case. Mitigation: make `echo.dpo@1` the first concrete target while keeping Ambyte Core clean.
 - Under-specifying target profiles may let hidden runtime semantics leak into compilers. Mitigation: require target profiles to declare intrinsics, effects, footprints, target IR, verifier ABI, and conformance fixtures.
 - Calling everything an optic may blur lawful lens/traversal/profile distinctions. Mitigation: use operation profiles and target verifier certificates precisely.
 - Lawpack dependency resolution may become supply-chain risk. Mitigation: SHA-lock, signatures, reproducible builds, conformance fixtures, and revocation channels.
@@ -1262,7 +1262,7 @@ Registration must not grant scheduler tick authority to app/agent code unless th
 ## Relapse Checks
 
 - Do not describe Continuum as having a global graph.
-- Do not put Echo graph primitives in Edict Core.
+- Do not put Echo graph primitives in Ambyte Core.
 - Do not make Span IR the only possible compiled target.
 - Do not assume all lawful operations are DPO rewrites.
 - Do not require non-Echo participants to implement Echo's footprint algebra.
@@ -1278,7 +1278,7 @@ Approved north star:
 
 ```text
 Continuum standardizes lawful operation, not storage.
-Edict Core standardizes deterministic effects, not graph primitives.
+Ambyte Core standardizes deterministic effects, not graph primitives.
 Runtime target profiles define storage interpretation, footprint algebra, and verifier rules.
 Participant runtimes admit SHA-locked bundles.
 ```

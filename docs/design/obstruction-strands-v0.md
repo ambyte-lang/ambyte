@@ -10,7 +10,7 @@ compiler-spine, Target IR, and obstruction-strands topic shelves.
 
 ## Problem
 
-Current Edict `require ... else <obstruction>` syntax parses as a source
+Current Ambyte `require ... else <obstruction>` syntax parses as a source
 statement with a predicate and obstruction target. The planned terminal meaning
 is that, if the predicate is false, the success path stops and returns a typed
 domain obstruction. That remains the correct default for optimistic concurrency
@@ -70,9 +70,9 @@ Each PR may claim only its own layer.
 
 | Layer | First artifact | Authority |
 | --- | --- | --- |
-| Source syntax | PR 1 | Edict parser |
-| Core meaning | PR 2 | Edict Core |
-| Target IR lowering | PR 3 | Edict target lowerer |
+| Source syntax | PR 1 | Ambyte parser |
+| Core meaning | PR 2 | Ambyte Core |
+| Target IR lowering | PR 3 | Ambyte target lowerer |
 | Echo receipt | PR 4 | Echo runtime |
 | Projection display | PR 5B/5C | Graft/jedit display only |
 
@@ -129,7 +129,7 @@ not admitted = did not run
 ```
 
 The scheduler/runtime authority owns whether a candidate was considered,
-selected, or left unselected. Edict source syntax, Core lowering, and Target IR
+selected, or left unselected. Ambyte source syntax, Core lowering, and Target IR
 artifact emission do not create not-admitted counterfactuals. Graft and jedit
 may display such records only after an authority emits them.
 
@@ -137,7 +137,7 @@ may display such records only after an authority emits them.
 
 An admitted obstructed strand is an accepted/evaluated attempt whose guard or
 runtime condition continued into an obstruction outcome instead of producing a
-success-path write. In the first corridor, the Edict source/Core/Target IR
+success-path write. In the first corridor, the Ambyte source/Core/Target IR
 contract makes the obstruction disposition explicit, and Echo can emit an
 in-memory receipt that binds the Target IR digest.
 
@@ -295,7 +295,7 @@ Already verified in the Target IR slice for issue #131:
 
 Already verified in the Echo receipt bridge for flyingrobots/echo#641:
 
-- Echo accepts the Edict Echo Target IR obstruction fixture shape as an
+- Echo accepts the Ambyte Echo Target IR obstruction fixture shape as an
   acceptance phase separate from execution;
 - invalid domain, digest, requirement-count, requirement-disposition, and
   requirement-predicate shapes reject with stable acceptance failures before an

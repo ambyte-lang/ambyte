@@ -10,7 +10,7 @@ admission claim. The separate authority-facts loader can load first compiler
 context facts from digest-bound files whose source kind is `targetProfile`, but
 that is not full target-profile manifest loading.
 
-Edict also publishes the five runtime-neutral contract resources it owns in
+Ambyte also publishes the five runtime-neutral contract resources it owns in
 every target profile: canonical encoding, component sandbox, fuel accounting,
 diagnostics, and deterministic execution. These are canonical authority
 artifacts with exact repository sources and domain-framed digests, not names
@@ -37,14 +37,14 @@ operation-profile facts consumed by the compiler context. [TPROF-REQ-008]
 `canonical_target_profile_contract_resources` returns the complete reviewed
 resource set as explicit in-memory values.
 `validate_target_profile_contract_resources` compares coordinate, provenance,
-canonical bytes, and digest against Edict's compiled authority and returns
+canonical bytes, and digest against Ambyte's compiled authority and returns
 `ValidatedTargetProfileContractResources` only for a complete exact set.
 `bind_manifest` on that sealed value applies the five exact references to a
 runtime-owned `TargetProfileManifest`. [TPROF-REQ-010] [TPROF-REQ-011]
 [TPROF-REQ-012]
 
 Provider manifest validation can carry generated target-profile and
-authority-facts artifact references without making Edict runtime-aware.
+authority-facts artifact references without making Ambyte runtime-aware.
 [TPROF-REQ-009]
 
 The canonical artifact shape for `edict.target-profile/v1` is named in
@@ -102,7 +102,7 @@ The canonical artifact shape for `edict.target-profile/v1` is named in
 
 ```text
 caller-supplied bytes + expected digests + review provenance
-  -> complete five-coordinate validation against Edict authority
+  -> complete five-coordinate validation against Ambyte authority
   -> sealed ValidatedTargetProfileContractResources
   -> exact ResourceRef values in a runtime-owned target profile
 ```

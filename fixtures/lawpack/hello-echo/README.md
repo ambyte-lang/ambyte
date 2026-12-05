@@ -60,7 +60,7 @@ compiler derives Core and `echo.span-ir/v1` facts from that closure without a
 handwritten compiler context. The golden command compiles and lowers the source
 before reproducing the reviewed Core, Target IR, and result-projection bytes
 and identities. This fixture does not yet bind the projected result during
-Echo execution. Edict corroborates the target-configuration reference but
+Echo execution. Ambyte corroborates the target-configuration reference but
 deliberately leaves its Echo-specific semantics and runtime evaluation to the
 Echo-owned target provider.
 

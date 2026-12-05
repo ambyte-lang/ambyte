@@ -1,6 +1,6 @@
 # Bounded descent and rebuild
 
-This shelf owns how an Edict author walks and rebuilds a depth-bounded tree,
+This shelf owns how an Ambyte author walks and rebuilds a depth-bounded tree,
 such as Jedit's AVL rope, without recursive types or recursive functions
 ([EDICT-LANG-DESCENT-001]). It is the v1 answer to
 [issue #262](https://github.com/ambyte-lang/ambyte/issues/262) under the

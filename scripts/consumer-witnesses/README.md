@@ -1,6 +1,6 @@
 # Jim state-read boundary witness
 
-This Docker-only integration witness builds the current Edict source and
+This Docker-only integration witness builds the current Ambyte source and
 fetches two exact public inputs: Jim's authored state-read probe at
 `19edb6fba94a8fea2dea63aa2f05cffc3e084f97` and Echo's existing provider at
 `49e9efb68001dfd78563d18bac9359a87671e431`.
@@ -30,7 +30,7 @@ docker run --rm --read-only --cpus=4 --memory=12g --pids-limit=512 \
   edict-consumer-witness
 ```
 
-No Cargo output is baked into the image. Docker compiles Edict at runtime and
+No Cargo output is baked into the image. Docker compiles Ambyte at runtime and
 runs both public JSONL
 lawpack/application builds in temporary container storage. The first build
 retains Jim's original v1 adapter and reproduces `TargetLoweringFailed`. The

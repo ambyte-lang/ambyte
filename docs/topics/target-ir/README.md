@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This chapter describes Edict's target IR generation boundary. Target IR is the
+This chapter describes Ambyte's target IR generation boundary. Target IR is the
 first target-owned artifact after typed Core. It is selected by an explicit
 target profile and remains participant-neutral: producing Target IR does not
 execute a runtime, admit a bundle, or mutate participant state.
@@ -211,7 +211,7 @@ triggers. [TIR-REQ-067] [TIR-REQ-080]
 A public application build whose lawpack adapter accepts `echo.dpo@2` lowers
 through Target and hands `echo.span-ir/v2`, or `echo.span-ir/v3` when the
 adapter accepts it, to the selected provider. Whether that provider accepts it
-is the provider's contract; Amblicit ships no `echo.dpo@2` provider components.
+is the provider's contract; Ambyte ships no `echo.dpo@2` provider components.
 Provider support for v3 under `echo.dpo@2` is tracked by
 flyingrobots/echo#947. [TIR-REQ-067]
 
@@ -352,7 +352,7 @@ into provider inputs. As of Echo `089c849f`, Echo's provider checks the Target
 IR domain exactly and admits only v1 and v2, so a public build of a structured
 operation still fails at the provider; structured support is tracked by Echo
 #947. This is compiler evidence only, with no runtime loop or branch execution.
-Issue #267 asks that the loop bound be charged against an effect budget; Edict
+Issue #267 asks that the loop bound be charged against an effect budget; Ambyte
 declares no effect budget today (`targetBudget` is unimplemented), so the bound
 is preserved as Core data and the Core step budget is unchanged. [TIR-REQ-060]
 

@@ -18,14 +18,14 @@ validated workspace patch request
 sidecars [claim:workspace-patch-resources, confidence:1.00].
 `apply-validated-patch.amblicit` pins those identities rather than sentinel
 strings. A public external-action application supplies the exact three artifact
-paths through `externalActionResources`; Edict recomputes and validates the
+paths through `externalActionResources`; Ambyte recomputes and validates the
 complete closure before publishing Core or Target IR.
 
 The closure grants no callable write effect
 [claim:workspace-patch-request-only, confidence:1.00]. Its operation profile
 has empty `semanticEffects`, its adapter has empty `effectImplementations`, and
 generated Target IR contains one external-action request with zero callable
-steps. Edict constructs request data; it does not open, validate, or mutate a
+steps. Ambyte constructs request data; it does not open, validate, or mutate a
 workspace.
 
 Artifacts are owned by:

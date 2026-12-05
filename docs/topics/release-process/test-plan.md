@@ -1,6 +1,6 @@
 # Release Process Test Plan
 
-Status: current verification design for Edict release automation.
+Status: current verification design for Ambyte release automation.
 
 ## Scope
 

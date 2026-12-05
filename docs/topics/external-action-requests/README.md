@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-Edict can construct a typed request for one external operation without
+Ambyte can construct a typed request for one external operation without
 performing that operation. The request is deterministic compiler data. Echo
 later admits and records it, an authorized adapter performs the boundary
 crossing, and a schema-validated settlement may resume the program. This topic
@@ -145,7 +145,7 @@ remain free of filesystem access.
 
 The request binding and Target IR request id identify explicit
 `awaitingSettlement` program state. No native stack, continuation, callback, or
-`async` host frame is serialized. This Edict slice does not define settlement
+`async` host frame is serialized. This Ambyte slice does not define settlement
 execution or resumption; Echo owns durable request, claim, settlement, recovery,
 and replay semantics.
 

@@ -7,7 +7,7 @@ compatibility seam, external component transport ABI, pure invocation-envelope
 validator, concrete schema registry, and capability-denied component host that
 exist today, including deterministic replay and cross-invocation isolation. A
 target provider package is an assembled collection of generated artifacts plus
-provider-owned components. Edict can validate provider manifests and invocation
+provider-owned components. Ambyte can validate provider manifests and invocation
 values, invoke the existing in-tree Echo and git-warp lowerers through an
 explicit migration adapter, and execute resolver-supplied lowerer or verifier
 component bytes through the frozen WIT contract. It does not resolve provider
@@ -90,7 +90,7 @@ memoizes rule/depth results and stops at the validation depth boundary, so
 shared schema rule graphs do not expand into an exponential path walk.
 [PROVIDERS-REQ-031]
 
-For a specialized root, Edict looks up each required discriminator directly in
+For a specialized root, Ambyte looks up each required discriminator directly in
 the current map before any whole-value walk, without depending on CDDL
 declaration order or encoded map-entry order. Missing, duplicate, unknown, or
 mismatching dispatch therefore rejects without recursively visiting an
@@ -98,7 +98,7 @@ unselected child. Map-key predicates are checked as finite scalar rules by the
 exact pinned native validator, preserving controls such as `.regexp`; only an
 admitted key is literalized into the ephemeral rule. The specialized rule must
 contain no remaining rule reference. The selected path and then the complete
-value cross Edict's exact 50-container nesting gate, canonical encoding rejects
+value cross Ambyte's exact 50-container nesting gate, canonical encoding rejects
 duplicate keys, and only then does exact `cddl-cat 0.7.1` validation begin.
 For a fixed admitted schema, specialization is input-linear over the explicit
 value and has no private content-dependent validity cutoff. The registry
@@ -194,7 +194,7 @@ assembly nor validation discovers repository files, registries, or networks;
 the `xtask` command is the explicit repository adapter that reads source files
 and writes or checks the reviewed artifacts. Pack instance validation is
 generation-time conformance evidence, not a substitute for the production
-manifest-bound schema registry. The trusted Edict pack's productive recursive
+manifest-bound schema registry. The trusted Ambyte pack's productive recursive
 Core rules satisfy the same guarded structural-descent policy applied to every
 provider schema. [PROVIDERS-REQ-030, PROVIDERS-REQ-031]
 
@@ -357,7 +357,7 @@ The shared canonical decoder rejects malformed or noncanonical CBOR and pins a
 maximum nesting depth of 128. After decoding, the explicit host validator must
 accept the value as an instance of the immutable schema named by its domain.
 Unsupported domains and schema mismatches remain distinct structured host
-failures. Edict does not implement Echo, lawpack, target-profile, generated
+failures. Ambyte does not implement Echo, lawpack, target-profile, generated
 artifact, review, or verifier-report semantics inside this generic envelope
 module; the host-supplied validator owns those schema checks. The trait contract
 requires total, deterministic, side-effect-free, in-memory behavior. The
@@ -392,8 +392,8 @@ bytes. The built-in compatibility adapter delegates to the existing target
 lowerers without adding semantic interpretation.
 
 For example, an Echo provider may supply an Echo lawpack, Echo target profile,
-Echo authority facts, Echo lowerer, and Echo verifier. Edict can validate that
-those artifacts are explicitly identified and digest-locked. Edict does not
+Echo authority facts, Echo lowerer, and Echo verifier. Ambyte can validate that
+those artifacts are explicitly identified and digest-locked. Ambyte does not
 decide whether Echo graph DPO semantics are correct.
 
 ## Fixtures
