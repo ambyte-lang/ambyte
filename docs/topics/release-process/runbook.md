@@ -68,11 +68,13 @@ python3 scripts/changelog_sections.py release <previous-tag> HEAD vX.Y.Z-alpha.N
 
 It reads each merged PR's description with `gh`, puts the entries first under
 the scaffolded `## [vX.Y.Z-alpha.N]` heading, and names on stderr every PR that
-lacks a valid section; PRs opened before `EDIT_CUTOFF` wrote their entries
-directly and are expected there. Run it once, with the same `--date` as
-the scaffold: it refuses a heading with another date and entries it already
-wrote. Edit the result as release notes; do not
-delete entries without cutting the matching scope.
+lacks a valid section. PRs opened before `EDIT_CUTOFF` wrote their entries
+into Unreleased directly, and the scaffold already moved those under the
+release heading; a PR that did both appears twice, so merge the pair by hand.
+Run the generator once, with the same `--date` as the scaffold: it refuses a
+heading with another date and an exact repeat of its own entries. Edit the
+result as release notes; do not delete entries without cutting the matching
+scope.
 
 Update these artifacts together:
 
