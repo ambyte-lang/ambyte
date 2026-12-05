@@ -242,7 +242,8 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         match b {
             Binding::Bound(v) => Some(v.clone()),
             Binding::Inst(i) => match self.insts.get(*i) {
-                // A settled handle holds a flat binding to its round's result, never a copy of the value.
+                // A settled handle holds a flat binding to its round's result: the producing instance, or a
+                // captured value (issue #489). Its own state holds no value.
                 Some(x) if x.handle => match (&x.state, &x.join) {
                     (State::Done(_), Some(join)) => {
                         join.results.first().and_then(|b| self.value(b))
