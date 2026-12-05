@@ -86,7 +86,31 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         };
         let init = args.first().cloned();
         self.expand(i, |core, env, path, iters| {
-            let mut prev = init.map(Binding::Bound);
+            // A fold's initial value is held once, by a settled handle the rounds refer to (issue #468).
+            let mut prev = match (fold, init) {
+                (Some(_), Some(v)) => {
+                    core.insts.push(Inst {
+                        step,
+                        id: Identity {
+                            path: path.to_vec(),
+                            site: step.site,
+                            iters: iters.to_vec(),
+                        },
+                        inputs: Vec::new(),
+                        guards: Vec::new(),
+                        env: Env::new(),
+                        state: State::Done(Value::Unit),
+                        join: Some(Join {
+                            results: vec![Binding::Bound(v)],
+                            collect: false,
+                        }),
+                        round: false,
+                        handle: true,
+                    });
+                    Some(Binding::Inst(core.insts.len().saturating_sub(1)))
+                }
+                (_, v) => v.map(Binding::Bound),
+            };
             let mut results = Vec::new();
             for round in 0..*rounds {
                 let mut e = env.clone();
@@ -237,14 +261,17 @@ pub(super) fn lookup(env: &Env, name: &str) -> Result<Binding, Violation> {
 #[cfg(test)]
 mod tests {
     //! Issue ambyte-lang/ambyte#468: a fold's rounds refer to the previous round's result through a stable
-    //! handle, so the bindings the evaluator retains grow linearly with the number of rounds.
+    //! handle, so what the evaluator retains grows linearly with the number of rounds, and the schedule sees
+    //! the same dispatches as before.
 
-    use super::super::{Binding, Core, Env};
+    use super::super::{Binding, Core, Env, State};
+    use crate::fault::{self, Fault};
     use crate::harness::{MemoryBasis, MemoryIntrinsics};
-    use crate::ir::{Fold, Op, Value};
+    use crate::ir::{CmpOp, Fold, Op, Region, Value};
+    use crate::observation::{Outcome, Violation};
     use crate::ports::BasisId;
     use crate::profile::Profile;
-    use crate::schedule::Standard;
+    use crate::schedule::{Pick, Schedule, Standard};
     use crate::tariff::Tariff;
     use crate::tests::{n, region, step};
 
@@ -252,28 +279,39 @@ mod tests {
     /// and a gated result of two or three nodes, so a constant of 8 leaves room without admitting growth.
     const NODES_PER_ROUND: usize = 8;
 
-    fn nodes(b: &Binding) -> usize {
-        match b {
-            Binding::Inst(_) | Binding::Bound(_) => 1,
-            Binding::Gated(inner, _) => 1 + nodes(inner),
+    fn fold(rounds: u32, init: &str, body: Region) -> Op {
+        Op::Loop {
+            rounds,
+            index: n("i"),
+            body,
+            fold: Some(Fold {
+                acc: n("acc"),
+                init: n(init),
+            }),
         }
     }
 
-    /// Run `zero = 7; r = fold rounds from zero { acc }` and return its result and the retained nodes.
-    fn identity_fold(rounds: u32) -> (Option<Value>, usize) {
-        let lp = Op::Loop {
-            rounds,
-            index: n("i"),
-            body: region(Vec::new(), Some("acc")),
-            fold: Some(Fold {
-                acc: n("acc"),
-                init: n("zero"),
-            }),
-        };
-        let body = region(
-            vec![step(1, "zero", Op::Const(Value::U64(7))), step(2, "r", lp)],
+    /// `zero = init; r = fold rounds from zero { acc }`.
+    fn identity_fold(rounds: u32, init: Value) -> Region {
+        region(
+            vec![
+                step(1, "zero", Op::Const(init)),
+                step(
+                    2,
+                    "r",
+                    fold(rounds, "zero", region(Vec::new(), Some("acc"))),
+                ),
+            ],
             Some("r"),
-        );
+        )
+    }
+
+    /// Run `body` from a fresh core; return the outcome, the charge and the core's retained instances.
+    fn run(
+        body: &Region,
+        schedule: &mut impl Schedule,
+        inspect: impl FnOnce(&[super::super::Inst<'_>]),
+    ) -> (Result<Outcome, Violation>, u64) {
         let basis = MemoryBasis::new(BasisId(1), std::collections::BTreeMap::new());
         let tariff = Tariff::oracle_v1();
         let mut core = Core {
@@ -287,33 +325,58 @@ mod tests {
             reads: Vec::new(),
             proposal: Vec::new(),
         };
-        let value = match core.run(&body, Env::new(), &mut Standard::Source, u64::MAX) {
-            Ok(crate::observation::Outcome::Value(v)) => Some(v),
-            _ => None,
-        };
-        let retained = core
-            .insts
-            .iter()
-            .flat_map(|x| {
-                x.inputs
-                    .iter()
-                    .chain(x.env.values())
-                    .chain(x.join.iter().flat_map(|j| j.results.iter()))
-            })
-            .map(nodes)
-            .sum();
-        (value, retained)
+        let outcome = core.run(body, Env::new(), schedule, u64::MAX);
+        inspect(&core.insts);
+        (outcome, core.charge)
+    }
+
+    fn nodes(b: &Binding) -> usize {
+        match b {
+            Binding::Inst(_) | Binding::Bound(_) => 1,
+            Binding::Gated(inner, _) => 1 + nodes(inner),
+        }
+    }
+
+    /// Payload bytes of a value: its `Bytes` and `Text`-free contents, 8 for every scalar.
+    fn payload(v: &Value) -> usize {
+        match v {
+            Value::Bytes(b) => b.len(),
+            Value::List(items) => items.iter().map(payload).sum(),
+            _ => 8,
+        }
+    }
+
+    fn bound_payload(b: &Binding) -> usize {
+        match b {
+            Binding::Inst(_) => 0,
+            Binding::Bound(v) => payload(v),
+            Binding::Gated(inner, _) => bound_payload(inner),
+        }
+    }
+
+    fn bindings<'a>(insts: &'a [super::super::Inst<'_>]) -> impl Iterator<Item = &'a Binding> {
+        insts.iter().flat_map(|x| {
+            x.inputs
+                .iter()
+                .chain(x.env.values())
+                .chain(x.join.iter().flat_map(|j| j.results.iter()))
+        })
     }
 
     #[test]
     fn identity_fold_retains_bindings_linear_in_rounds() {
         // The smaller size fails first when retention is quadratic, before the larger one is built.
         for rounds in [1_000_u32, 10_000] {
-            let (value, retained) = identity_fold(rounds);
+            let mut retained = 0;
+            let (outcome, _) = run(
+                &identity_fold(rounds, Value::U64(7)),
+                &mut Standard::Source,
+                |insts| retained = bindings(insts).map(nodes).sum(),
+            );
             assert_eq!(
-                value,
-                Some(Value::U64(7)),
-                "{rounds} rounds keep the initial value"
+                outcome,
+                Ok(Outcome::Value(Value::U64(7))),
+                "{rounds} rounds"
             );
             let budget = NODES_PER_ROUND * rounds as usize;
             assert!(
@@ -323,62 +386,128 @@ mod tests {
         }
     }
 
-    /// A schedule that picks the first ready instance and counts its picks.
-    struct Counting(usize);
-
-    impl crate::schedule::Schedule for Counting {
-        fn pick(&mut self, _ready: usize, _failures: usize) -> crate::schedule::Pick {
-            self.0 += 1;
-            crate::schedule::Pick::Index(0)
-        }
-    }
-
     #[test]
-    fn fold_handles_are_not_dispatched_by_the_schedule() {
-        // Oracle, by hand: `zero`, the loop, round 0's entry, round 1's entry and the loop's join are the
-        // five dispatches of a two-round identity fold before this change. A handle the schedule could pick
-        // would shift every later pick, and with it what a stopping schedule leaves unrun under a fault.
-        let lp = Op::Loop {
-            rounds: 2,
-            index: n("i"),
-            body: region(Vec::new(), Some("acc")),
-            fold: Some(Fold {
-                acc: n("acc"),
-                init: n("zero"),
-            }),
-        };
-        let body = region(
-            vec![step(1, "zero", Op::Const(Value::U64(7))), step(2, "r", lp)],
-            Some("r"),
+    fn identity_fold_of_a_large_value_retains_it_a_bounded_number_of_times() {
+        // Budget: the 1,000-byte value at most four times (the constant, the initial handle, the loop's
+        // result and the run's answer), plus 64 bytes of scalars per round. One copy per round is 1,000,000.
+        let (rounds, size) = (1_000_u32, 1_000_usize);
+        let value = Value::Bytes(vec![0xAB; size]);
+        let mut retained = 0;
+        let (outcome, _) = run(
+            &identity_fold(rounds, value.clone()),
+            &mut Standard::Source,
+            |insts| {
+                let states: usize = insts
+                    .iter()
+                    .map(|x| match &x.state {
+                        State::Done(v) => payload(v),
+                        _ => 0,
+                    })
+                    .sum();
+                retained = states + bindings(insts).map(bound_payload).sum::<usize>();
+            },
         );
-        let basis = MemoryBasis::new(BasisId(1), std::collections::BTreeMap::new());
-        let tariff = Tariff::oracle_v1();
-        let mut core = Core {
-            profile: Profile::First,
-            basis: &basis,
-            intrinsics: &MemoryIntrinsics,
-            tariff: &tariff,
-            insts: Vec::new(),
-            charge: 0,
-            failures: Vec::new(),
-            reads: Vec::new(),
-            proposal: Vec::new(),
-        };
-        let mut schedule = Counting(0);
-        let outcome = core.run(&body, Env::new(), &mut schedule, u64::MAX);
-        assert_eq!(
-            outcome,
-            Ok(crate::observation::Outcome::Value(Value::U64(7)))
-        );
-        assert_eq!(
-            schedule.0, 5,
-            "the schedule dispatched {} instances",
-            schedule.0
+        assert_eq!(outcome, Ok(Outcome::Value(value)));
+        let budget = 4 * size + 64 * rounds as usize;
+        assert!(
+            retained <= budget,
+            "retained {retained} payload bytes, over the budget of {budget}"
         );
     }
 
     #[test]
     fn zero_round_fold_keeps_the_initial_value() {
-        assert_eq!(identity_fold(0).0, Some(Value::U64(7)));
+        let (outcome, _) = run(
+            &identity_fold(0, Value::U64(7)),
+            &mut Standard::Source,
+            |_| {},
+        );
+        assert_eq!(outcome, Ok(Outcome::Value(Value::U64(7))));
+    }
+
+    /// A schedule that varies its picks, stops once a failure is recorded, and records what it was offered.
+    struct Tracing(Vec<(usize, usize)>);
+
+    impl Schedule for Tracing {
+        fn pick(&mut self, ready: usize, failures: usize) -> Pick {
+            self.0.push((ready, failures));
+            if failures > 0 {
+                return Pick::Stop;
+            }
+            // Canonical order puts the fold before `boom`: run nine picks from the front, then the back.
+            Pick::Index(if self.0.len() <= 9 {
+                0
+            } else {
+                ready.saturating_sub(1)
+            })
+        }
+    }
+
+    /// `zero = 7; one = 1; r = fold 3 from zero { c = i < one; t = if c { acc } else { acc }; t };
+    /// boom = fail x`: a fold with a nested branch and a competing step that fails.
+    fn fold_beside_a_failure() -> Region {
+        let arm = || region(Vec::new(), Some("acc"));
+        let body = region(
+            vec![
+                step(4, "c", Op::Cmp(CmpOp::Lt, n("i"), n("one"))),
+                step(5, "t", Op::If(n("c"), arm(), arm())),
+            ],
+            Some("t"),
+        );
+        region(
+            vec![
+                step(1, "zero", Op::Const(Value::U64(7))),
+                step(2, "one", Op::Const(Value::U64(1))),
+                step(3, "r", fold(3, "zero", body)),
+                step(6, "boom", Op::Fail(n("x"))),
+            ],
+            Some("r"),
+        )
+    }
+
+    #[test]
+    fn fold_handles_leave_the_schedule_trace_unchanged() {
+        // Oracle: each expected trace, outcome and charge was recorded by running this test on the evaluator
+        // before handles existed (origin/main at 186b5861), where a round referred to the gate chain itself.
+        let body = fold_beside_a_failure();
+        for (fault, want_trace, want) in expected() {
+            let mut schedule = Tracing(Vec::new());
+            let got = match fault {
+                Some(f) => fault::with_fault(f, || run(&body, &mut schedule, |_| {})),
+                None => run(&body, &mut schedule, |_| {}),
+            };
+            assert_eq!(schedule.0, want_trace, "trace under {fault:?}");
+            assert_eq!(format!("{got:?}"), want, "observation under {fault:?}");
+        }
+    }
+
+    type Case = (Option<Fault>, Vec<(usize, usize)>, &'static str);
+
+    fn expected() -> Vec<Case> {
+        let front = vec![(3, 0), (3, 0)];
+        let fold = |k: usize, ready: usize| std::iter::repeat_n((ready, 0), k);
+        let tail = |k: usize| std::iter::repeat_n((1, 1), k);
+        vec![
+            (
+                None,
+                front.iter().copied().chain(fold(8, 2)).chain(tail(7)).collect(),
+                "(Ok(Failures([Occurrence { id: Identity { path: [], site: Site(6), iters: [] }, code: Declared(\"x\") }])), 18)",
+            ),
+            (
+                Some(Fault::ChargePhysical),
+                front.iter().copied().chain(fold(8, 2)).chain(tail(1)).collect(),
+                "(Ok(Failures([Occurrence { id: Identity { path: [], site: Site(6), iters: [] }, code: Declared(\"x\") }])), 11)",
+            ),
+            (
+                Some(Fault::CancelSiblings),
+                front.iter().copied().chain(fold(8, 2)).collect(),
+                "(Ok(Failures([Occurrence { id: Identity { path: [], site: Site(6), iters: [] }, code: Declared(\"x\") }])), 11)",
+            ),
+            (
+                Some(Fault::DemandDriven),
+                vec![(2, 0), (2, 0)].into_iter().chain(fold(14, 1)).collect(),
+                "(Ok(Value(U64(7))), 17)",
+            ),
+        ]
     }
 }

@@ -241,9 +241,19 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
     fn value(&self, b: &Binding) -> Option<Value> {
         match b {
             Binding::Bound(v) => Some(v.clone()),
-            Binding::Inst(i) => match self.insts.get(*i).map(|x| &x.state) {
-                Some(State::Done(v)) => Some(v.clone()),
-                _ => None,
+            Binding::Inst(i) => match self.insts.get(*i) {
+                // A settled handle holds a flat binding to its round's result, never a copy of the value.
+                Some(x) if x.handle => match (&x.state, &x.join) {
+                    (State::Done(_), Some(join)) => {
+                        join.results.first().and_then(|b| self.value(b))
+                    }
+                    _ => None,
+                },
+                Some(x) => match &x.state {
+                    State::Done(v) => Some(v.clone()),
+                    _ => None,
+                },
+                None => None,
             },
             Binding::Gated(inner, guards) => guards
                 .iter()
@@ -255,6 +265,10 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
 
     /// Settle every fold-round handle whose round result is final. Handles are pushed in round order and
     /// each refers only to earlier instances, so one pass in index order settles a chain completely.
+    ///
+    /// A settled handle keeps a flat binding to whatever produced the round's result: the producing
+    /// instance, or the handle holding the fold's initial value. It never copies the value, so a fold that
+    /// keeps returning one large value retains it once, and resolving any handle takes at most two steps.
     fn settle_handles(&mut self) {
         for i in 0..self.insts.len() {
             let Some(x) = self.insts.get(i) else {
@@ -263,17 +277,47 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             if !x.handle || x.state != State::Pending {
                 continue;
             }
-            let Some(join) = &x.join else {
+            let Some(result) = x.join.as_ref().and_then(|j| j.results.first()) else {
                 continue;
             };
-            if !join.results.iter().all(|b| self.is_final(b)) {
+            if !self.is_final(result) {
                 continue;
             }
-            let state = match join.results.first().and_then(|b| self.value(b)) {
-                Some(v) => State::Done(v),
-                None => State::Blocked,
+            let settled = match self.value(result) {
+                Some(_) => Some(self.flat(result)),
+                None => None,
             };
-            self.set(i, state);
+            if let Some(x) = self.insts.get_mut(i) {
+                match settled {
+                    Some(b) => {
+                        x.join = Some(Join {
+                            results: vec![b],
+                            collect: false,
+                        });
+                        x.state = State::Done(Value::Unit);
+                    }
+                    None => {
+                        x.join = None;
+                        x.state = State::Blocked;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The binding a settled handle keeps for a result that has a value: its gates (which all passed) are
+    /// dropped, and a settled handle is followed to its own target unless that target is a value.
+    fn flat(&self, b: &Binding) -> Binding {
+        match b {
+            Binding::Gated(inner, _) => self.flat(inner),
+            Binding::Inst(h) => match self.insts.get(*h) {
+                Some(x) if x.handle => match x.join.as_ref().and_then(|j| j.results.first()) {
+                    Some(Binding::Inst(target)) => Binding::Inst(*target),
+                    _ => Binding::Inst(*h),
+                },
+                _ => Binding::Inst(*h),
+            },
+            Binding::Bound(v) => Binding::Bound(v.clone()),
         }
     }
 
