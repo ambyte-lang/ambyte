@@ -57,9 +57,9 @@ fn get_records_exactly_the_named_observation_and_no_other_read() {
 
     let candidate = prepare(&world.snapshot(), &[focus.get()], Limits::default()).unwrap();
 
-    assert_eq!(focus.observation(), Support::Slot(place.clone()));
-    let facts: Vec<&Support> = candidate.support().keys().collect();
-    assert_eq!(facts, vec![&focus.observation()]);
+    assert_eq!(focus.observations(), vec![Support::Slot(place.clone())]);
+    let facts: Vec<Support> = candidate.support().keys().cloned().collect();
+    assert_eq!(facts, focus.observations());
     // Request visit, slot observation and copied payload (contract, "Reference
     // work units"): exactly the cost of the plain request, so the description
     // adds no work.
@@ -81,7 +81,9 @@ fn replace_names_the_same_observation_as_get() {
     )
     .unwrap();
 
-    assert!(candidate.support().contains_key(&focus.observation()));
+    for fact in focus.observations() {
+        assert!(candidate.support().contains_key(&fact));
+    }
 }
 
 #[test]
@@ -145,4 +147,25 @@ fn two_puts_through_one_description_are_two_exclusive_mutations() {
     )
     .unwrap_err();
     assert_eq!(failure.kind, FailureKind::DuplicateMutation);
+}
+
+#[test]
+fn a_nested_focus_names_its_owner_and_slot_observations() {
+    // Root context is part of the observation: a nested get also observes
+    // its owner's liveness, and the description names both facts.
+    let owner = Place::root(0, 1);
+    let place = owner.child(0, 2).unwrap();
+    let world = World::new(
+        4,
+        [(owner.clone(), Payload(1)), (place.clone(), Payload(5))],
+    )
+    .unwrap();
+    let focus = PayloadFocus::new(place.clone());
+
+    let candidate = prepare(&world.snapshot(), &[focus.get()], Limits::default()).unwrap();
+
+    let expected = vec![Support::Slot(place), Support::Owner(owner)];
+    assert_eq!(focus.observations(), expected);
+    let facts: Vec<Support> = candidate.support().keys().cloned().collect();
+    assert_eq!(facts, expected);
 }

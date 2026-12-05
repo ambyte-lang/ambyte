@@ -11,7 +11,7 @@ use crate::{Action, Payload, Place, Support};
 ///
 /// Its `get` and `replace` are the model's existing [`Action::Get`] and
 /// [`Action::Replace`]; the description adds no observation or work. Both
-/// name the same observation, [`PayloadFocus::observation`]. A replace is
+/// name the same observations, [`PayloadFocus::observations`]. A replace is
 /// always a write, even when it stores the value already present.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PayloadFocus {
@@ -31,10 +31,16 @@ impl PayloadFocus {
         &self.place
     }
 
-    /// The observation that the get and put laws name: the focused slot.
+    /// The observations the get and put laws name, in support order: the
+    /// focused slot, then, for a nested place, its owner's liveness. The
+    /// owner fact keeps the focus's root context in the observation.
     #[must_use]
-    pub fn observation(&self) -> Support {
-        Support::Slot(self.place.clone())
+    pub fn observations(&self) -> Vec<Support> {
+        let mut facts = vec![Support::Slot(self.place.clone())];
+        if let Some(owner) = self.place.collection.owner_place() {
+            facts.push(Support::Owner(owner));
+        }
+        facts
     }
 
     /// The request that reads the focused payload from the basis snapshot.

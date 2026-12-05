@@ -14,4 +14,3 @@ workspace = true
 [features]
 # Test-only guard faults used by tests/calibration.rs.
 calibration = []
-

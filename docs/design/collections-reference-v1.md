@@ -137,7 +137,8 @@ profile; the row identifiers stay the same so results map one to one.
 (codex re-review queued; #292). The smallest description form is
 `PayloadFocus`, a plain-data value in the reference model naming one member's
 payload. Its `get` and `replace` are the model's existing `Get` and `Replace`
-requests, and both laws name one observation, the focused slot. It has no
+requests, and both laws name the same observations: the focused slot and,
+for a nested place, its owner's liveness, which keeps the root context. It has no
 source syntax, Core node, Target IR field or provider ABI. Rationale: R1 keeps
 collection meaning out of Core, and a specimen that only renames existing
 requests cannot add a read or authority by construction. Rejected: source
@@ -304,8 +305,8 @@ Interpretation happens only in `prepare` and `admit`.
 
 | Description operation | Model request | Observation named | Laws |
 | --- | --- | --- | --- |
-| `get()` | `Get(place)` | `Slot(place)` | Reads the basis snapshot, also after a buffered write in the same operation |
-| `replace(v)` | `Replace(place, v)` | `Slot(place)` | put-get: the next snapshot reads `v`; get-put: writing back the value read is still a write that advances the slot's version and makes older readings stale |
+| `get()` | `Get(place)` | `Slot(place)`, plus `Owner(owner)` when nested | Reads the basis snapshot, also after a buffered write in the same operation |
+| `replace(v)` | `Replace(place, v)` | `Slot(place)`, plus `Owner(owner)` when nested | put-get: the next snapshot reads `v`; get-put: writing back the value read is still a write that advances the slot's version and makes older readings stale |
 
 Pure payload equality never erases a write. Two puts through one description
 (or a copy of it) are two exclusive mutations and refuse.
@@ -314,13 +315,15 @@ Pure payload equality never erases a write. Two puts through one description
 `ReplaceRange` source (`fixtures/lang/bounded-read`, copied from Echo) reads
 one stored fact with the lawpack effect `text.readFact(input.address)` and
 compares it with the expected bytes. As a description, that is one
-`PayloadFocus` on the fact at `input.address`, used only through `get`: its one
+`PayloadFocus` on the root-level fact at `input.address`, used only through `get`: its one
 observation corresponds to that one lawpack read, whose support is the read's
 own footprint. The description lowers to nothing new. The compiler still emits
 the same Core and the same Target IR bytes (golden
 `fixtures/target-ir/canonical/echo-bounded-read.target-ir.cbor`), so the
-result, bounds and observed read set are unchanged. This is a correspondence
-the tests check by count and by bytes; it is not a compiler pass, and it makes
+result, bounds and observed read set are unchanged. The correspondence itself
+is documented, not tested: the tests separately guard the flat Target IR bytes
+and one Core read, and the model's single observation for a root focus. It is
+not a compiler pass, and it makes
 no claim about persistent-rope correctness.
 
 ### Structural envelope
