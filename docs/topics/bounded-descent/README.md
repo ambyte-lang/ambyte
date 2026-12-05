@@ -3,9 +3,9 @@
 This shelf owns how an Edict author walks and rebuilds a depth-bounded tree,
 such as Jedit's AVL rope, without recursive types or recursive functions
 ([EDICT-LANG-DESCENT-001]). It is the v1 answer to
-[issue #262](https://github.com/flyingrobots/amblicit/issues/262) under the
+[issue #262](https://github.com/ambyte-lang/ambyte/issues/262) under the
 owner ruling of 2026-10-21 on
-[issue #261](https://github.com/flyingrobots/amblicit/issues/261).
+[issue #261](https://github.com/ambyte-lang/ambyte/issues/261).
 
 The construct adds no syntax, no Core node and no Target node. A tree is a
 bounded list of node records, a walk is a first-order bounded `fold` over an
