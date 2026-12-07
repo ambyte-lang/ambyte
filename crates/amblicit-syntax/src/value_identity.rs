@@ -37,7 +37,7 @@ pub const BYTES_PER_WORK_UNIT: u64 = 1024;
 /// Which declared resource ceiling a refusal names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ceiling {
-    /// Distinct nodes visited by one closure.
+    /// Distinct nodes visited across all roots of one candidate's closure.
     ClosureNodes,
     /// Longest active link path of one closure.
     ClosureDepth,
@@ -60,7 +60,7 @@ impl ResourceCeilings {
         }
     }
 
-    /// Declare the most distinct nodes one closure may visit.
+    /// Declare the most distinct nodes one candidate's closure may visit.
     #[must_use]
     pub const fn with_closure_nodes(mut self, limit: usize) -> Self {
         self.closure_nodes = Some(limit);

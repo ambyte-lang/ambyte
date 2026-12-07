@@ -148,7 +148,7 @@ bounds. A compiler value that cannot be canonically encoded refuses with
 Bound, work and encoding failures name no subject.
 
 Resource ceilings. No universal limit on closure size exists. A target may
-declare `ResourceCeilings`: the most distinct nodes one closure visits and
+declare `ResourceCeilings`: the most distinct nodes the closure of one candidate visits (counted across all its roots) and
 the longest active link path. The ceilings are deterministic, readable from
 `TargetCapabilities::ceilings` and `EnsureCandidate::ceilings`, and exceeding
 one refuses with `CeilingExceeded(ClosureNodes | ClosureDepth)`. Nothing is
