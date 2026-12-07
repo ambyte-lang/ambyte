@@ -6,9 +6,9 @@
 //! existed; the Rust code is never used to produce an expectation here.
 
 use amblicit_syntax::value_identity::{
-    lower_ensures, resolve, CandidateFailureKind, ContentBasis, EnsureCandidate, MalformedReason,
+    lower_ensures, resolve, Ceiling, CandidateFailureKind, ContentBasis, EnsureCandidate, MalformedReason,
     ResolveFailure, SemanticDigest, SemanticValue, TargetCapabilities, TypedLink, ValueError,
-    MAX_CLOSURE_NODES, MAX_LINKS_PER_VALUE, MAX_REQUESTS, MAX_STORED_BYTES,
+    ResourceCeilings, BYTES_PER_WORK_UNIT, MAX_LINKS_PER_VALUE, MAX_REQUESTS, MAX_STORED_BYTES,
     VALUE_IDENTITY_CAPABILITY, VALUE_IDENTITY_DOMAIN,
 };
 use amblicit_syntax::{digest_canonical_artifact, CanonicalValue as V};
@@ -202,8 +202,8 @@ fn equal_ensures_emit_once_but_are_charged_twice() {
     candidate.ensure("b", &leaf()).unwrap();
     assert_eq!(candidate.work_spent(), 2);
     let normalized = candidate.normalize(&ContentBasis::new()).unwrap();
-    // Two request units plus two normalization units; no edges.
-    assert_eq!(normalized.work_spent(), 4);
+    // Two request units, two decodes, one verification; no edges.
+    assert_eq!(normalized.work_spent(), 5);
     assert_eq!(normalized.obligations().len(), 1);
     let caps = TargetCapabilities::new([VALUE_IDENTITY_CAPABILITY]);
     let emitted = lower_ensures(&normalized, &caps).unwrap();
@@ -239,8 +239,9 @@ fn a_new_parent_may_link_a_new_child_in_either_order() {
         }
         let normalized = candidate.normalize(&ContentBasis::new()).unwrap();
         assert_eq!(normalized.obligations().len(), 2);
-        // Requests: 1 + 2 = 3; normalization: two requests plus one edge.
-        assert_eq!(normalized.work_spent(), 6);
+        // Requests: 1 + 2 = 3; normalization: two decodes, one edge, two
+        // verifications.
+        assert_eq!(normalized.work_spent(), 8);
     }
 }
 
@@ -536,25 +537,119 @@ fn basis_chain(length: usize) -> (ContentBasis, SemanticValue) {
     (basis, top)
 }
 
+const CHAIN_NODES: usize = 300;
+
 #[test]
-fn a_deep_basis_chain_refuses_at_the_closure_node_bound() {
-    // One obligation plus a basis chain longer than the bound: refused, not
-    // a stack overflow.
-    let (basis, top) = basis_chain(MAX_CLOSURE_NODES);
+fn no_universal_closure_cap_remains() {
+    // A chain longer than the old 256-node cap closes by default; only the
+    // work limit and any declared ceiling bound it.
+    let (basis, top) = basis_chain(CHAIN_NODES);
     let mut candidate = EnsureCandidate::new(u64::MAX);
+    candidate.ensure("t", &top).unwrap();
+    assert!(candidate.normalize(&basis).is_ok());
+}
+
+#[test]
+fn a_declared_node_ceiling_refuses_with_its_type_one_over_and_passes_at_it() {
+    // The obligation plus `length` basis nodes are CHAIN visits.
+    let ceilings = ResourceCeilings::unbounded().with_closure_nodes(10);
+    let (basis, top) = basis_chain(10);
+    let mut candidate = EnsureCandidate::new(u64::MAX).with_ceilings(ceilings);
     candidate.ensure("t", &top).unwrap();
     let failure = candidate.normalize(&basis).unwrap_err();
-    assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
-
-    // At the bound exactly (the obligation plus 255 basis nodes) it closes.
-    let (basis, top) = basis_chain(MAX_CLOSURE_NODES - 1);
-    let mut candidate = EnsureCandidate::new(u64::MAX);
-    candidate.ensure("t", &top).unwrap();
-    // Request 2, decode 1, one unit per edge: 255 edges.
     assert_eq!(
-        candidate.normalize(&basis).unwrap().work_spent(),
-        2 + 1 + 255
+        failure.kind,
+        CandidateFailureKind::CeilingExceeded(Ceiling::ClosureNodes)
     );
+
+    let (basis, top) = basis_chain(9);
+    let mut candidate = EnsureCandidate::new(u64::MAX).with_ceilings(ceilings);
+    candidate.ensure("t", &top).unwrap();
+    assert!(candidate.normalize(&basis).is_ok());
+}
+
+#[test]
+fn a_declared_depth_ceiling_refuses_with_its_type_one_over_and_passes_at_it() {
+    let ceilings = ResourceCeilings::unbounded().with_closure_depth(10);
+    let (basis, top) = basis_chain(10);
+    let mut candidate = EnsureCandidate::new(u64::MAX).with_ceilings(ceilings);
+    candidate.ensure("t", &top).unwrap();
+    let failure = candidate.normalize(&basis).unwrap_err();
+    assert_eq!(
+        failure.kind,
+        CandidateFailureKind::CeilingExceeded(Ceiling::ClosureDepth)
+    );
+
+    let (basis, top) = basis_chain(9);
+    let mut candidate = EnsureCandidate::new(u64::MAX).with_ceilings(ceilings);
+    candidate.ensure("t", &top).unwrap();
+    assert!(candidate.normalize(&basis).is_ok());
+}
+
+#[test]
+fn ceilings_are_inspectable_and_a_target_declares_them() {
+    assert_eq!(ResourceCeilings::unbounded().closure_nodes(), None);
+    assert_eq!(ResourceCeilings::unbounded().closure_depth(), None);
+    let ceilings = ResourceCeilings::unbounded()
+        .with_closure_nodes(7)
+        .with_closure_depth(3);
+    assert_eq!(ceilings.closure_nodes(), Some(7));
+    assert_eq!(ceilings.closure_depth(), Some(3));
+    let target = TargetCapabilities::new([VALUE_IDENTITY_CAPABILITY]).with_ceilings(ceilings);
+    assert_eq!(target.ceilings(), ceilings);
+    let candidate = EnsureCandidate::for_target(5, &target);
+    assert_eq!(candidate.ceilings(), ceilings);
+}
+
+fn big_leaf() -> SemanticValue {
+    SemanticValue::new("big", V::Bytes(vec![7; 600_000]), Vec::new()).unwrap()
+}
+
+/// A parent whose `links` links all reach one large basis node.
+fn parent_of_shared_big(links: usize) -> (ContentBasis, SemanticValue) {
+    let big = big_leaf();
+    let digest = big.digest().unwrap();
+    let mut basis = ContentBasis::new();
+    basis.insert(digest, big.stored_bytes().unwrap());
+    let link = TypedLink::new("big", digest).unwrap();
+    let parent = SemanticValue::new("p", V::Null, vec![link; links]).unwrap();
+    (basis, parent)
+}
+
+#[test]
+fn shared_basis_content_is_charged_for_its_bytes_once() {
+    let links = MAX_LINKS_PER_VALUE;
+    let (basis, parent) = parent_of_shared_big(links);
+    let stored = u64::try_from(big_leaf().stored_bytes().unwrap().len()).unwrap();
+    let verify = stored.div_ceil(BYTES_PER_WORK_UNIT);
+    let mut candidate = EnsureCandidate::new(u64::MAX);
+    candidate.ensure("p", &parent).unwrap();
+    let ensure = candidate.work_spent();
+    let spent = candidate.normalize(&basis).unwrap().work_spent();
+    // decode 1, one unit per edge, the shared node verified once by size, the
+    // obligation verified once.
+    let links = u64::try_from(links).unwrap();
+    assert_eq!(spent - ensure, 1 + links + verify + 1);
+}
+
+#[test]
+fn verification_work_is_charged_before_it_is_done() {
+    let (basis, parent) = parent_of_shared_big(1);
+    let mut candidate = EnsureCandidate::new(100);
+    candidate.ensure("p", &parent).unwrap();
+    let failure = candidate.normalize(&basis).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
+    assert!(failure.work_spent <= 100);
+}
+
+#[test]
+fn verifying_an_obligation_is_charged() {
+    // Two equal leaves: ensure 2, decode 2, one verification of the single
+    // obligation.
+    let mut candidate = EnsureCandidate::new(100);
+    candidate.ensure("a", &leaf()).unwrap();
+    candidate.ensure("b", &leaf()).unwrap();
+    assert_eq!(candidate.normalize(&ContentBasis::new()).unwrap().work_spent(), 5);
 }
 
 #[test]
@@ -594,12 +689,12 @@ fn imported_content_pays_its_edges_at_closure() {
         .ensure_stored("c", child.digest().unwrap(), child.stored_bytes().unwrap())
         .unwrap();
     assert_eq!(candidate.work_spent(), 2);
-    // Two decodes and one edge.
+    // Two decodes, one edge and two verifications.
     assert_eq!(
         candidate
             .normalize(&ContentBasis::new())
             .unwrap()
             .work_spent(),
-        5
+        7
     );
 }

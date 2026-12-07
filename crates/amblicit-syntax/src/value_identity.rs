@@ -31,6 +31,63 @@ pub const MAX_REQUESTS: usize = 64;
 /// Maximum distinct nodes (obligations plus basis) one closure visits.
 pub const MAX_CLOSURE_NODES: usize = 256;
 
+/// Stored bytes that one work unit pays to decode and digest. Provisional
+/// work schedule, not ratified (owner rulings 2026-12-07, V4).
+pub const BYTES_PER_WORK_UNIT: u64 = 1024;
+
+/// Which declared resource ceiling a refusal names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ceiling {
+    /// Distinct nodes visited by one closure.
+    ClosureNodes,
+    /// Longest active link path of one closure.
+    ClosureDepth,
+}
+
+/// Declared resource ceilings a target may enforce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ResourceCeilings {
+    closure_nodes: Option<usize>,
+    closure_depth: Option<usize>,
+}
+
+impl ResourceCeilings {
+    /// No declared ceiling; only the work limit bounds a candidate.
+    #[must_use]
+    pub const fn unbounded() -> Self {
+        Self {
+            closure_nodes: None,
+            closure_depth: None,
+        }
+    }
+
+    /// Declare the most distinct nodes one closure may visit.
+    #[must_use]
+    pub const fn with_closure_nodes(mut self, limit: usize) -> Self {
+        self.closure_nodes = Some(limit);
+        self
+    }
+
+    /// Declare the longest active link path one closure may take.
+    #[must_use]
+    pub const fn with_closure_depth(mut self, limit: usize) -> Self {
+        self.closure_depth = Some(limit);
+        self
+    }
+
+    /// Declared node ceiling, if any.
+    #[must_use]
+    pub const fn closure_nodes(&self) -> Option<usize> {
+        self.closure_nodes
+    }
+
+    /// Declared depth ceiling, if any.
+    #[must_use]
+    pub const fn closure_depth(&self) -> Option<usize> {
+        self.closure_depth
+    }
+}
+
 /// Target-independent SHA-256 identity of a semantic value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SemanticDigest([u8; 32]);
@@ -367,6 +424,8 @@ pub fn resolve(basis: &ContentBasis, link: &TypedLink) -> Result<SemanticValue, 
 pub enum CandidateFailureKind {
     /// The declared work limit would be exceeded.
     WorkExhausted,
+    /// A declared target resource ceiling would be exceeded.
+    CeilingExceeded(Ceiling),
     /// A request or value bound would be exceeded.
     BoundExceeded,
     /// The value cannot be canonically encoded.
@@ -424,6 +483,7 @@ struct Request {
 pub struct EnsureCandidate {
     limit: u64,
     spent: u64,
+    ceilings: ResourceCeilings,
     requests: Vec<Request>,
 }
 
@@ -438,8 +498,28 @@ impl EnsureCandidate {
         Self {
             limit: work_limit,
             spent: 0,
+            ceilings: ResourceCeilings::unbounded(),
             requests: Vec::new(),
         }
+    }
+
+    /// Declare resource ceilings for this candidate.
+    #[must_use]
+    pub const fn with_ceilings(mut self, ceilings: ResourceCeilings) -> Self {
+        self.ceilings = ceilings;
+        self
+    }
+
+    /// Create an empty candidate under the ceilings a target declares.
+    #[must_use]
+    pub fn for_target(work_limit: u64, target: &TargetCapabilities) -> Self {
+        Self::new(work_limit).with_ceilings(target.ceilings())
+    }
+
+    /// Declared ceilings.
+    #[must_use]
+    pub const fn ceilings(&self) -> ResourceCeilings {
+        self.ceilings
     }
 
     /// Requests recorded so far; a refused request is not recorded.
@@ -705,6 +785,7 @@ impl NormalizedEnsures {
 #[derive(Debug, Clone, Default)]
 pub struct TargetCapabilities {
     names: BTreeSet<String>,
+    ceilings: ResourceCeilings,
 }
 
 impl TargetCapabilities {
@@ -712,7 +793,21 @@ impl TargetCapabilities {
     pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
         Self {
             names: names.into_iter().map(str::to_owned).collect(),
+            ceilings: ResourceCeilings::unbounded(),
         }
+    }
+
+    /// Declare the resource ceilings this target enforces.
+    #[must_use]
+    pub const fn with_ceilings(mut self, ceilings: ResourceCeilings) -> Self {
+        self.ceilings = ceilings;
+        self
+    }
+
+    /// The declared resource ceilings.
+    #[must_use]
+    pub const fn ceilings(&self) -> ResourceCeilings {
+        self.ceilings
     }
 
     fn supports(&self, name: &str) -> bool {
