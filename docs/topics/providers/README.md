@@ -290,6 +290,8 @@ The manifest validator checks that:
 - generation-provenance documents use the generic `generationProvenance`
   artifact kind and remain generated metadata rather than executable
   components;
+- a target's capability offer uses the generic `capabilityOffer` artifact kind:
+  exact-byte generated metadata, digest-locked, never an executable component;
 - lowerer and verifier artifacts carry digest-locked component provenance;
 - component provenance equals the artifact resource identity rather than
   naming an independently selectable component;

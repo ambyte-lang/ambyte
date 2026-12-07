@@ -167,6 +167,7 @@ meaning.
 - `generatedArtifactProfile`;
 - `generationProvenance`;
 - `artifactSchema`;
+- `capabilityOffer`;
 - `lowerer`;
 - `verifier`.
 

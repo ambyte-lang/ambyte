@@ -437,3 +437,81 @@ fn component_selection_rejects_unknown_and_wrong_kind_roles() {
         ProviderComponentSelectionFailureKind::ComponentKindMismatch
     );
 }
+
+fn capability_offer_artifact() -> serde_json::Value {
+    serde_json::json!({
+        "role": "capability-offer.echo-collections",
+        "artifactKind": "capabilityOffer",
+        "resource": {
+            "coordinate": "echo.collections-offer@1",
+            "digest": format!("sha256:{}", "e".repeat(64)),
+        },
+        "source": {
+            "kind": "generated",
+            "semanticSource": {
+                "coordinate": "echo.semantic-schema@1",
+                "digest": format!("sha256:{}", "a".repeat(64)),
+            },
+            "generator": {
+                "coordinate": "echo-wesley-gen.provider-artifact-generator@1",
+                "digest": format!("sha256:{}", "b".repeat(64)),
+            },
+        },
+    })
+}
+
+fn manifest_with_capability_offer() -> TargetProviderManifest {
+    let mut manifest = fixture_manifest();
+    let artifact = serde_json::from_value(capability_offer_artifact())
+        .expect("a capabilityOffer artifact should deserialize");
+    manifest.artifacts.push(artifact);
+    manifest
+}
+
+#[test]
+fn a_capability_offer_is_generated_provider_metadata() {
+    let manifest = manifest_with_capability_offer();
+    let offer = manifest
+        .artifacts
+        .last()
+        .expect("the offer was just appended");
+
+    assert_eq!(offer.artifact_kind, ProviderArtifactKind::CapabilityOffer);
+    assert_eq!(
+        serde_json::to_value(offer).expect("offer should serialize"),
+        capability_offer_artifact()
+    );
+    assert_eq!(failure_kinds(&manifest), vec![]);
+}
+
+#[test]
+fn a_capability_offer_needs_generated_source_and_a_locked_digest() {
+    let mut component_sourced = manifest_with_capability_offer();
+    let offer = component_sourced.artifacts.last_mut().expect("offer");
+    offer.source = ProviderArtifactSource::Component {
+        component: offer.resource.clone(),
+    };
+    assert_eq!(
+        failure_kinds(&component_sourced),
+        vec![ProviderManifestValidationFailureKind::GeneratedRoleRequiresGeneratedSource]
+    );
+
+    let mut unlocked = manifest_with_capability_offer();
+    unlocked
+        .artifacts
+        .last_mut()
+        .expect("offer")
+        .resource
+        .digest = None;
+    assert_eq!(
+        failure_kinds(&unlocked),
+        vec![ProviderManifestValidationFailureKind::NonDigestLockedArtifact]
+    );
+}
+
+#[test]
+fn an_unknown_artifact_kind_is_still_refused() {
+    let mut artifact = capability_offer_artifact();
+    artifact["artifactKind"] = serde_json::json!("capabilityOffers");
+    assert!(serde_json::from_value::<amblicit_syntax::ProviderArtifactRef>(artifact).is_err());
+}
