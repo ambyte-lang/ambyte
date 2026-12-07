@@ -78,6 +78,8 @@ pub enum ProviderArtifactKind {
     GeneratedArtifactProfile,
     GenerationProvenance,
     ArtifactSchema,
+    /// Exact-byte capability offer a target publishes for compilers to judge against.
+    CapabilityOffer,
     Lowerer,
     Verifier,
 }
@@ -94,6 +96,7 @@ impl ProviderArtifactKind {
                 | Self::GeneratedArtifactProfile
                 | Self::GenerationProvenance
                 | Self::ArtifactSchema
+                | Self::CapabilityOffer
         )
     }
 
