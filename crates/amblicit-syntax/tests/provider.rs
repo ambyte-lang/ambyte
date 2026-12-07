@@ -609,6 +609,13 @@ fn an_offer_not_bound_to_the_compatibility_contract_is_refused() {
         refusal_of(&manifest, &trusted),
         Err(CapabilityOfferRefusalKind::ContractMismatch)
     );
+
+    let mut other_coordinate = trusted_offer_for(&manifest);
+    other_coordinate.contract.coordinate = "echo.other-schema@1".to_owned();
+    assert_eq!(
+        refusal_of(&manifest, &other_coordinate),
+        Err(CapabilityOfferRefusalKind::ContractMismatch)
+    );
 }
 
 #[test]

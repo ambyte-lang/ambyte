@@ -292,8 +292,9 @@ The manifest validator checks that:
   components;
 - a target's capability offer uses the generic `capabilityOffer` artifact kind:
   exact-byte generated metadata, digest-locked, never an executable component.
-  Presence in a manifest is not trust: `select_capability_offer` returns an
-  offer only to a consumer that holds its own `TrustedCapabilityOffer` record
+  Presence in a manifest is not trust: `select_capability_offer` judges an
+  offer against the consumer's own `TrustedCapabilityOffer` record, which the
+  consumer must source independently of the manifest
   (target, compatibility contract, exact offer resource) and refuses a target
   mismatch, no offer (the target then gets no optional capability), several
   offers, an untrusted offer and an offer not bound to the contract. An offer is

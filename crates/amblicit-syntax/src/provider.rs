@@ -577,7 +577,8 @@ pub fn select_provider_component<'a>(
 /// What a consumer already trusts about one target's capability offer.
 ///
 /// The consumer supplies this from its own digest-locked records, independently
-/// of the manifest being judged. There is deliberately no `Default`, no
+/// of the manifest being judged; the crate cannot verify that independence, so
+/// it is the caller's obligation. There is deliberately no `Default`, no
 /// constructor from a manifest and no constructor from a target name: an offer
 /// is never synthesized (owner rulings 2026-12-07, W5).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -593,6 +594,7 @@ pub struct TrustedCapabilityOffer {
 
 /// Stable reasons a manifest yields no capability offer for a target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CapabilityOfferRefusalKind {
     /// The manifest belongs to a different target than the trusted record.
     TargetMismatch,
