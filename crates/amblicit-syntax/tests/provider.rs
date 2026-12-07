@@ -5,10 +5,11 @@
 //! documentation prose.
 
 use amblicit_syntax::{
-    bind_target_provider_manifest, select_provider_component, validate_target_provider_manifest,
-    ProviderArtifactKind, ProviderArtifactSource, ProviderComponentSelectionFailureKind,
-    ProviderInvocationKind, ProviderManifestValidationFailureKind,
-    ProviderManifestValidationStatus, ResourceRef, TargetProviderManifest, TARGET_PROVIDER_ABI,
+    bind_target_provider_manifest, select_capability_offer, select_provider_component,
+    validate_target_provider_manifest, CapabilityOfferRefusalKind, ProviderArtifactKind,
+    ProviderArtifactSource, ProviderComponentSelectionFailureKind, ProviderInvocationKind,
+    ProviderManifestValidationFailureKind, ProviderManifestValidationStatus, ResourceRef,
+    TargetProviderManifest, TrustedCapabilityOffer, TARGET_PROVIDER_ABI,
 };
 
 const ECHO_PROVIDER_FIXTURE: &str =
@@ -514,4 +515,124 @@ fn an_unknown_artifact_kind_is_still_refused() {
     let mut artifact = capability_offer_artifact();
     artifact["artifactKind"] = serde_json::json!("capabilityOffers");
     assert!(serde_json::from_value::<amblicit_syntax::ProviderArtifactRef>(artifact).is_err());
+}
+
+// Owner rulings 2026-12-07, W5: an offer is explicit, independently trusted and
+// bound to the target and its compatibility contract; without an offer a target
+// gets no optional capability; an offer is never synthesized.
+
+fn trusted_offer_for(manifest: &TargetProviderManifest) -> TrustedCapabilityOffer {
+    let offer = capability_offer_artifact();
+    TrustedCapabilityOffer {
+        target: manifest.provider.clone(),
+        contract: digest_locked("echo.semantic-schema@1", 'a'),
+        offer: serde_json::from_value(offer["resource"].clone()).expect("offer resource"),
+    }
+}
+
+fn refusal_of(
+    manifest: &TargetProviderManifest,
+    trusted: &TrustedCapabilityOffer,
+) -> Result<String, CapabilityOfferRefusalKind> {
+    let validated = bind_target_provider_manifest(manifest).expect("manifest should validate");
+    select_capability_offer(&validated, trusted)
+        .map(|artifact| artifact.role.clone())
+        .map_err(|refusal| refusal.kind)
+}
+
+#[test]
+fn a_trusted_bound_offer_is_selected() {
+    let manifest = manifest_with_capability_offer();
+    assert_eq!(
+        refusal_of(&manifest, &trusted_offer_for(&manifest)),
+        Ok("capability-offer.echo-collections".to_owned())
+    );
+}
+
+#[test]
+fn a_target_without_an_offer_gets_no_capability() {
+    let manifest = fixture_manifest();
+    assert!(manifest
+        .artifacts
+        .iter()
+        .all(|artifact| artifact.artifact_kind != ProviderArtifactKind::CapabilityOffer));
+    let trusted = trusted_offer_for(&manifest);
+    assert_eq!(
+        refusal_of(&manifest, &trusted),
+        Err(CapabilityOfferRefusalKind::NoOffer)
+    );
+}
+
+#[test]
+fn an_offer_the_consumer_does_not_trust_is_refused() {
+    let manifest = manifest_with_capability_offer();
+    let mut trusted = trusted_offer_for(&manifest);
+    trusted.offer = digest_locked("echo.collections-offer@1", 'f');
+    assert_eq!(
+        refusal_of(&manifest, &trusted),
+        Err(CapabilityOfferRefusalKind::UntrustedOffer)
+    );
+
+    let mut other_coordinate = trusted_offer_for(&manifest);
+    other_coordinate.offer.coordinate = "echo.other-offer@1".to_owned();
+    assert_eq!(
+        refusal_of(&manifest, &other_coordinate),
+        Err(CapabilityOfferRefusalKind::UntrustedOffer)
+    );
+}
+
+#[test]
+fn an_offer_for_another_target_is_refused() {
+    let manifest = manifest_with_capability_offer();
+    let mut trusted = trusted_offer_for(&manifest);
+    trusted.target = digest_locked("other.target@1", 'c');
+    assert_eq!(
+        refusal_of(&manifest, &trusted),
+        Err(CapabilityOfferRefusalKind::TargetMismatch)
+    );
+
+    // The same coordinate with another digest is another target.
+    let mut other_digest = trusted_offer_for(&manifest);
+    other_digest.target.digest = Some(format!("sha256:{}", "d".repeat(64)));
+    assert_eq!(
+        refusal_of(&manifest, &other_digest),
+        Err(CapabilityOfferRefusalKind::TargetMismatch)
+    );
+}
+
+#[test]
+fn an_offer_not_bound_to_the_compatibility_contract_is_refused() {
+    let manifest = manifest_with_capability_offer();
+    let mut trusted = trusted_offer_for(&manifest);
+    trusted.contract = digest_locked("echo.semantic-schema@1", '9');
+    assert_eq!(
+        refusal_of(&manifest, &trusted),
+        Err(CapabilityOfferRefusalKind::ContractMismatch)
+    );
+}
+
+#[test]
+fn two_offers_are_ambiguous_and_none_is_chosen() {
+    let mut manifest = manifest_with_capability_offer();
+    let mut second: amblicit_syntax::ProviderArtifactRef =
+        serde_json::from_value(capability_offer_artifact()).expect("offer");
+    second.role = "capability-offer.echo-collections-b".to_owned();
+    manifest.artifacts.push(second);
+    let trusted = trusted_offer_for(&manifest);
+    assert_eq!(
+        refusal_of(&manifest, &trusted),
+        Err(CapabilityOfferRefusalKind::AmbiguousOffer)
+    );
+}
+
+#[test]
+fn an_offer_is_never_derived_from_a_target_name_or_a_role() {
+    // A role or coordinate that merely sounds like an offer is not one.
+    let mut manifest = fixture_manifest();
+    manifest.artifacts[0].role = "capability-offer.echo".to_owned();
+    let trusted = trusted_offer_for(&manifest);
+    assert_eq!(
+        refusal_of(&manifest, &trusted),
+        Err(CapabilityOfferRefusalKind::NoOffer)
+    );
 }

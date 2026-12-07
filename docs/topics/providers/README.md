@@ -291,7 +291,13 @@ The manifest validator checks that:
   artifact kind and remain generated metadata rather than executable
   components;
 - a target's capability offer uses the generic `capabilityOffer` artifact kind:
-  exact-byte generated metadata, digest-locked, never an executable component;
+  exact-byte generated metadata, digest-locked, never an executable component.
+  Presence in a manifest is not trust: `select_capability_offer` returns an
+  offer only to a consumer that holds its own `TrustedCapabilityOffer` record
+  (target, compatibility contract, exact offer resource) and refuses a target
+  mismatch, no offer (the target then gets no optional capability), several
+  offers, an untrusted offer and an offer not bound to the contract. An offer is
+  never synthesized from a target name, a role or implementation behaviour;
 - lowerer and verifier artifacts carry digest-locked component provenance;
 - component provenance equals the artifact resource identity rather than
   naming an independently selectable component;

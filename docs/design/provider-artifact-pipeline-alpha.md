@@ -181,6 +181,16 @@ Generated {
 }
 ```
 
+A `capabilityOffer` is explicit, independently trusted, and bound to its target
+and compatibility contract (owner rulings 2026-12-07, W5). The manifest only
+routes it. A consumer selects it with `select_capability_offer` and its own
+`TrustedCapabilityOffer` record: the target (the manifest's `provider`), the
+compatibility contract (the offer's generated `semanticSource`) and the exact
+offer resource. A different target, no offer, more than one offer, an untrusted
+offer resource or an unbound contract refuses, and a target with no offer gets
+no optional capability. No offer is ever derived from a manifest, a role, a
+target name or implementation behaviour.
+
 Component roles must use component provenance:
 
 ```text
