@@ -6,10 +6,10 @@
 //! existed; the Rust code is never used to produce an expectation here.
 
 use amblicit_syntax::value_identity::{
-    lower_ensures, resolve, Ceiling, CandidateFailureKind, ContentBasis, EnsureCandidate, MalformedReason,
-    ResolveFailure, SemanticDigest, SemanticValue, TargetCapabilities, TypedLink, ValueError,
-    ResourceCeilings, BYTES_PER_WORK_UNIT, MAX_LINKS_PER_VALUE, MAX_REQUESTS, MAX_STORED_BYTES,
-    VALUE_IDENTITY_CAPABILITY, VALUE_IDENTITY_DOMAIN,
+    lower_ensures, resolve, CandidateFailureKind, Ceiling, ContentBasis, EnsureCandidate,
+    MalformedReason, ResolveFailure, ResourceCeilings, SemanticDigest, SemanticValue,
+    TargetCapabilities, TypedLink, ValueError, BYTES_PER_WORK_UNIT, MAX_LINKS_PER_VALUE,
+    MAX_REQUESTS, MAX_STORED_BYTES, VALUE_IDENTITY_CAPABILITY, VALUE_IDENTITY_DOMAIN,
 };
 use amblicit_syntax::{digest_canonical_artifact, CanonicalValue as V};
 
@@ -649,7 +649,13 @@ fn verifying_an_obligation_is_charged() {
     let mut candidate = EnsureCandidate::new(100);
     candidate.ensure("a", &leaf()).unwrap();
     candidate.ensure("b", &leaf()).unwrap();
-    assert_eq!(candidate.normalize(&ContentBasis::new()).unwrap().work_spent(), 5);
+    assert_eq!(
+        candidate
+            .normalize(&ContentBasis::new())
+            .unwrap()
+            .work_spent(),
+        5
+    );
 }
 
 #[test]

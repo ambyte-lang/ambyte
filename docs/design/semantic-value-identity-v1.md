@@ -95,14 +95,27 @@ An `ensure` proposes the presence of exact immutable content. A candidate
 collects ensures, each at an authored occurrence path, then normalizes the
 whole candidate against a content basis.
 
-Work. Each `ensure` of a compiler-digested value is charged `1 + link count`
-units when it is made, including a repeated identical ensure; an
-`ensure_stored` of imported content is charged one unit, since its links are
-unknown until it decodes. Normalization charges one unit per request for its
-decode, and closure charges one unit per edge it checks, for every request
-kind. Each charge precedes the step it covers. The charge never shrinks
-when ensures coalesce (ruling R4). A request that would exceed the declared
-work limit refuses with `WorkExhausted` before it is recorded.
+Work. Every chargeable step is charged before it is done, and a charge
+never shrinks: coalescing equal ensures does not refund work already done,
+and discarding or rolling back candidate state does not roll back its
+computational cost (owner rulings 2026-12-07, V4).
+
+- **Provisional, `ensure` only.** Each `ensure` of a compiler-digested value
+  is charged `1 + link count` units when it is made, including a repeated
+  identical ensure; an `ensure_stored` of imported content is charged one
+  unit. This schedule is provisional and is not ratified until it is validated
+  against the full cost model. It does not yet meter the bytes `ensure`
+  encodes and digests, and a value refused as unencodable or oversized is not
+  charged.
+- Normalization charges each request's decode by size: one unit per 1,024
+  stored bytes, at least one (`BYTES_PER_WORK_UNIT`, also provisional).
+- Closure charges one unit per edge it traverses, for every request kind.
+  A basis node it reaches is decoded and digested once, charged by size
+  before that work, and remembered; later edges to it pay only the edge.
+- Digest verification of each distinct obligation is charged by size.
+
+A request or step that would exceed the declared work limit refuses with
+`WorkExhausted` before the work is done.
 
 Normalization, in this order, on the whole candidate:
 
@@ -127,14 +140,20 @@ in practice cycles and conflicting definitions only arise from content that
 arrives with a claimed digest (`ensure_stored`), never from values the
 compiler digests itself (`ensure`).
 
-Bounds: at most 64 requests (so at most 64 obligations), 256 distinct nodes
-visited by one closure (obligations plus basis, which also bounds its depth),
-16 links per value (Echo's
-outgoing-edge ceiling) and 1,048,576 stored bytes per value (Echo's atom
-ceiling). Exceeding one refuses with `BoundExceeded` before the work it
+Bounds: at most 64 requests (so at most 64 obligations), 16 links per value
+(Echo's outgoing-edge ceiling) and 1,048,576 stored bytes per value (Echo's
+atom ceiling). Exceeding one refuses with `BoundExceeded` before the work it
 bounds. A compiler value that cannot be canonically encoded refuses with
 `Unencodable`, also before any charge; a refused request is not recorded.
 Bound, work and encoding failures name no subject.
+
+Resource ceilings. No universal limit on closure size exists. A target may
+declare `ResourceCeilings`: the most distinct nodes one closure visits and
+the longest active link path. The ceilings are deterministic, readable from
+`TargetCapabilities::ceilings` and `EnsureCandidate::ceilings`, and exceeding
+one refuses with `CeilingExceeded(ClosureNodes | ClosureDepth)`. Nothing is
+ever truncated. With none declared only the work limit bounds a candidate,
+and closure is iterative, so a long chain cannot exhaust the stack.
 
 The normalized result keeps:
 
@@ -196,17 +215,21 @@ is computed by Echo's intrinsic over a different preimage, and equality of
 the two would be a coincidence, not a property. Rejected: a cross-vector that
 proves only that two hash preimages differ.
 
-**V7. Closure is bounded by visited nodes** (codex re-review queued). One
-closure visits at most 256 distinct nodes and refuses `BoundExceeded`
-beyond that. Rationale: basis content can be an arbitrarily deep chain, and
-work limits are caller-declared, so only a fixed bound keeps the walk from
-exhausting the stack. Rejected: relying on the work limit alone (a large
-declared limit still overflowed the stack in review).
+**V7 (amended). No universal closure limit** (owner rulings 2026-12-07). The
+earlier fixed 256-node cap is removed. A target may declare deterministic,
+inspectable resource ceilings; exceeding one refuses with a typed
+`CeilingExceeded`, never a silent truncation. Closure is iterative, so the
+stack no longer needs a fixed bound. Rejected: a universal numeric cap in the
+language.
 
-**V4. Work schedule** (codex re-review queued). `1 + links` per compiler
-ensure (one for imported content), then one unit per request plus one per
-checked edge in normalization. Two equal leaf ensures cost 4; a new parent
-with its new leaf costs 6. Rationale:
-the same shape as the collections model's schedule, charged before the work
-it covers, and never refunded for coalescing. Rejected: charging per emitted
-obligation (would make deduplication free, contradicting R4).
+**V4 (amended). Work schedule** (owner rulings 2026-12-07). Accounting covers
+all chargeable work: traversal, verification and repeated processing.
+Coalescing never refunds work already done, and rolling back state does not
+roll back computational cost. `1 + links` per compiler ensure (one for
+imported content) is provisional, for `ensure` only, and not ratified until
+validated against the full cost model and ambyte#493. Normalization charges
+decode and obligation verification by size, one unit per edge, and each basis
+node's verification once by size. Fixed in #506: closure once decoded and
+re-hashed a shared basis node per incoming link while charging one unit per
+link. Rejected: charging per emitted obligation (would make deduplication
+free, contradicting R4).
