@@ -298,12 +298,16 @@ basis to bind), or lowering refuses
 (`BasisMismatch`): a basis resolved from another anchor cannot stand for the
 program's. A slot effect after `commit`, the candidate boundary (R3), refuses
 (`AfterCommit`). A `require` or `attempt` anywhere in the body, nested or not, refuses (`UnloweredGuard`):
-the candidate has no conditional request, so the guard would be dropped. The body must be straight-line: a slot effect under a loop
-or branch refuses (`SlotEffectUnderControl`), and so does any effect outside
-`ambyte.collections@1` (`MixedEffects`), because one candidate cannot stand
-for several paths or for effects it does not carry. A place's `field` must be a
-source literal and its `owner` and `key` must come from the input or a literal
-(`UnloweredPlace`); a written value likewise (`UnloweredValue`); an input that
+the candidate has no conditional request, so the guard would be dropped. The current lowering handles straight-line bodies only. This is a
+documented limitation of the current lowering, not a language law (owner
+rulings 2026-12-07, W6): a slot effect under a loop or branch refuses with the
+typed `SlotEffectUnderControl`, before any input is bound and without running
+the program, because one candidate cannot stand for several paths. Guards and
+bounded loops around slot effects are not permanently prohibited; a later
+lowering may support them. Any effect outside `ambyte.collections@1` refuses
+likewise (`MixedEffects`), because the candidate does not carry it. A place's `field` must be a
+source literal and its `owner` and `key` must come from the input (a literal owner
+is not yet lowered and refuses as `UnloweredPlace`); a written value likewise (`UnloweredValue`); an input that
 does not supply them refuses (`InputMismatch`). Requests keep authored order
 and `commit` adds no request. Mutations and support come from the codec's own
 closure (W2), so two bound places that alias refuse with `DuplicateMutation`
@@ -313,8 +317,9 @@ normalization. Keys and owner keys are typed `ambyte.collections@1.Key`,
 values `ambyte.collections@1.Payload`, and the namespace is
 `ambyte.collections@1`, each bound to the lawpack manifest digest. The
 requirement's features are derived from every intent of the lowered program,
-including unexecuted branches, and the candidate is emitted only through
-admission (W5). Rejected: lowering branches to grouped requests (the artifact
+including unexecuted branches, and the compiler's emission path goes
+through admission (W5); the artifact encoder stays public, so admission is a
+gate for callers, not an enforced one. Rejected: lowering branches to grouped requests (the artifact
 has no conditional request, so a group would claim support for a path that may
 not run); symbolic places in the artifact (the wire contract carries typed
 data, never expressions).
