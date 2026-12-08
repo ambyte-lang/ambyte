@@ -8,6 +8,12 @@ policy lives in [`policy.toml`](./policy.toml). [REVIEW-REQ-001]
 
 ## Bot Review Policy
 
+> **Temporary relaxation (owner rulings 2026-12-07).** Until the owner
+> reinstates it, a CodeRabbit approval is not required to merge. See the Pull
+> Request Review Policy in `AGENTS.md` for the gate that applies now. The text
+> below, `policy.toml` and `test-plan.md` still describe the policy before the
+> relaxation and are not yet changed.
+
 CodeRabbit is the primary review bot. When CodeRabbit is actively reviewing, its
 approval is required before merge. Actionable CodeRabbit feedback is handled the
 same way as other review feedback: verify the finding, fix valid issues with

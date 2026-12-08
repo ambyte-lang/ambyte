@@ -285,6 +285,20 @@ and state that no separate claim citation is required, with a brief rationale.
 Review policy lives in
 [docs/topics/review-process/](docs/topics/review-process/README.md).
 
+**Temporary relaxation (owner rulings 2026-12-07, "CodeRabbit requirement
+relaxed"; in force until the owner reinstates the requirement).** A CodeRabbit
+approval is not required to merge. Merging requires, all at the exact head:
+every required CI check green, zero unresolved threads, a fresh-context Baker
+Street READY, a safety review of SAFE TO MERGE, and the footprint posted.
+CodeRabbit is still requested, and any review it posts binds: fix or adjudicate
+its findings, and a CHANGES_REQUESTED review blocks the merge until it is
+resolved. If it stays silent for one 20-minute window after a request, the
+merge may proceed, and the pull request records "CodeRabbit unavailable;
+requirement relaxed by owner ruling 2026-12-07". This relaxation replaces the
+three rules below while it lasts. Do not treat it as a permanent change.
+
+Rules in force before the relaxation:
+
 - If CodeRabbit is actively reviewing, its approval is required before merge.
 - If CodeRabbit is rate limited, out of credits, or reports insufficient usage
   credits, post `@codex review please` on the pull request and wait for the
