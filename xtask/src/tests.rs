@@ -3038,6 +3038,91 @@ fn review_bot_fallback_policy_is_structured() {
 }
 
 #[test]
+fn review_bot_requirement_is_temporarily_relaxed() {
+    let root = repo_root().expect("repo root");
+    let policy = fs::read_to_string(root.join("docs/topics/review-process/policy.toml"))
+        .expect("review policy");
+    let relaxed = toml_section(&policy, "[review_bots_relaxation]");
+    assert!(toml_bool_value(&relaxed, "temporary"));
+    assert_eq!(
+        toml_string_value(&relaxed, "ruling"),
+        "owner rulings 2026-12-07, CodeRabbit requirement relaxed"
+    );
+    assert_eq!(toml_string_value(&relaxed, "primary_bot"), "CodeRabbit");
+    assert!(toml_bool_value(&relaxed, "review_requested"));
+    assert!(!toml_bool_value(&relaxed, "primary_approval_required"));
+    assert!(toml_bool_value(&relaxed, "posted_review_binds"));
+    assert_eq!(
+        toml_string_value(&relaxed, "changes_requested"),
+        "blocks_merge_until_resolved"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "silence_window"),
+        "20_minutes_after_request_allows_merge"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "silence_record"),
+        "CodeRabbit unavailable; requirement relaxed by owner ruling 2026-12-07"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "reinstated_by"),
+        "owner_decision_required"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "request_comment"),
+        "@coderabbitai review"
+    );
+    for key in [
+        "request_on_ready_pull_request",
+        "request_at_merge_head",
+        "push_requires_new_request",
+        "partial_review_binds",
+        "partial_review_does_not_end_wait",
+        "in_progress_review_is_not_silence",
+        "rate_limit_counts_as_silence",
+        "rate_limit_waits_full_window",
+        "review_after_window_binds",
+        "silence_record_names_head_request_and_time",
+    ] {
+        assert_eq!(toml_raw_value(&relaxed, key), "true", "{key}");
+    }
+    assert_eq!(
+        toml_raw_value(&relaxed, "primary_approval_required"),
+        "false"
+    );
+    assert_eq!(toml_string_value(&relaxed, "overrides"), "review_bots");
+    assert_eq!(
+        toml_string_value(&relaxed, "ruling_ref"),
+        "ambyte-lang/ambyte#519"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "in_progress_review_extra_wait"),
+        "20_minutes_then_silence"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "changes_requested_cleared_by"),
+        "later_full_review_at_head_or_owner_dismissal_recorded_on_pull_request"
+    );
+    assert!(toml_bool_value(&relaxed, "changes_requested_survives_push"));
+    assert_eq!(
+        toml_string_value(&relaxed, "ci_gate"),
+        "every_check_on_head_except_coderabbit_none_pending_or_failed"
+    );
+    assert_eq!(
+        toml_array_values(&relaxed, "required_gates"),
+        [
+            "ci_green",
+            "coderabbit_requested_and_review_handled_or_silent_window",
+            "zero_unresolved_threads",
+            "baker_street_ready",
+            "safety_review_safe_to_merge",
+            "footprint_posted",
+            "local_release_or_behavior_gates"
+        ]
+    );
+}
+
+#[test]
 fn release_topic_audit_policy_sets_minimums() {
     let root = repo_root().expect("repo root");
     let policy = fs::read_to_string(root.join("docs/topics/release-process/policy.toml"))
@@ -3096,6 +3181,16 @@ fn toml_string_value(policy: &str, key: &str) -> String {
             (raw_key.trim() == key).then(|| raw_value.trim().trim_matches('"').to_owned())
         })
         .unwrap_or_else(|| panic!("policy missing string field `{key}`"))
+}
+
+fn toml_raw_value(policy: &str, key: &str) -> String {
+    policy
+        .lines()
+        .find_map(|line| {
+            let (raw_key, raw_value) = line.trim().split_once('=')?;
+            (raw_key.trim() == key).then(|| raw_value.trim().to_owned())
+        })
+        .unwrap_or_else(|| panic!("policy missing field `{key}`"))
 }
 
 fn toml_bool_value(policy: &str, key: &str) -> bool {
