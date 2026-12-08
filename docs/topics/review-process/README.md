@@ -38,7 +38,27 @@ review-bot gate. [REVIEW-REQ-004]
 
 ## Merge Readiness
 
-Before merge:
+**While the temporary relaxation lasts (REVIEW-REQ-005), merge needs, all at the
+exact head:**
+
+- every required CI check is green;
+- there are zero unresolved review threads;
+- a fresh-context Baker Street review is READY;
+- the safety review is SAFE TO MERGE;
+- the footprint is posted.
+
+CodeRabbit is still requested. The window starts when the request comment is
+posted. If CodeRabbit posts a review at any time before merge, including after
+the window, that review binds, and a CHANGES_REQUESTED review blocks the merge
+until it is resolved. A rate-limit or no-credits reply is not a review and
+counts as silence. If CodeRabbit stays silent for one 20-minute window, the
+merge may proceed and the pull request records "CodeRabbit unavailable;
+requirement relaxed by owner ruling 2026-12-07".
+
+The checklist below is the policy before the relaxation. It is suspended while
+REVIEW-REQ-005 applies, and kept for history.
+
+Before merge (suspended):
 
 - required CI is green;
 - there are zero unresolved blocking review threads;

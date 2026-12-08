@@ -24,10 +24,10 @@ Out of scope:
 
 | ID | Status | Requirement | Source |
 | --- | --- | --- | --- |
-| REVIEW-REQ-001 | implemented | When CodeRabbit is actively reviewing, CodeRabbit approval is required before merge. | docs/topics/review-process/policy.toml |
-| REVIEW-REQ-002 | implemented | When CodeRabbit is rate limited, out of credits, or reports insufficient usage credits, the reviewer requests alternate bot review with `@codex review please`. | docs/topics/review-process/policy.toml |
-| REVIEW-REQ-003 | implemented | Alternate bot fallback requires waiting for the alternate review response before merge readiness. | docs/topics/review-process/policy.toml |
-| REVIEW-REQ-004 | implemented | A pull request without CodeRabbit approval or fallback review response remains blocked unless a maintainer explicitly overrides the review-bot gate. | docs/topics/review-process/policy.toml |
+| REVIEW-REQ-001 | implemented | When CodeRabbit is actively reviewing, CodeRabbit approval is required before merge. Suspended by REVIEW-REQ-005 while it applies. | docs/topics/review-process/policy.toml |
+| REVIEW-REQ-002 | implemented | When CodeRabbit is rate limited, out of credits, or reports insufficient usage credits, the reviewer requests alternate bot review with `@codex review please`. Suspended by REVIEW-REQ-005 while it applies. | docs/topics/review-process/policy.toml |
+| REVIEW-REQ-003 | implemented | Alternate bot fallback requires waiting for the alternate review response before merge readiness. Suspended by REVIEW-REQ-005 while it applies. | docs/topics/review-process/policy.toml |
+| REVIEW-REQ-004 | implemented | A pull request without CodeRabbit approval or fallback review response remains blocked unless a maintainer explicitly overrides the review-bot gate. Suspended by REVIEW-REQ-005 while it applies. | docs/topics/review-process/policy.toml |
 | REVIEW-REQ-005 | implemented | TEMPORARY. Until the owner reinstates the requirement, CodeRabbit is requested but its approval is not required. Any review it posts binds, and a CHANGES_REQUESTED review blocks merge until resolved. Silence for one 20-minute window after a request allows the merge, and the pull request records "CodeRabbit unavailable; requirement relaxed by owner ruling 2026-12-07". REVIEW-REQ-001 to REVIEW-REQ-004 keep their text for history and are suspended while this applies. | docs/topics/review-process/policy.toml |
 
 ## Fixtures
