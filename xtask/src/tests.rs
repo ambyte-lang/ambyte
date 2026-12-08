@@ -3101,12 +3101,12 @@ fn review_bot_requirement_is_temporarily_relaxed() {
     );
     assert_eq!(
         toml_string_value(&relaxed, "changes_requested_cleared_by"),
-        "later_non_blocking_review_at_head_or_recorded_maintainer_dismissal"
+        "later_full_review_at_head_or_owner_dismissal_recorded_on_pull_request"
     );
     assert!(toml_bool_value(&relaxed, "changes_requested_survives_push"));
     assert_eq!(
         toml_string_value(&relaxed, "ci_gate"),
-        "every_check_on_head_none_pending_or_failed"
+        "every_check_on_head_except_coderabbit_none_pending_or_failed"
     );
     assert_eq!(
         toml_array_values(&relaxed, "required_gates"),

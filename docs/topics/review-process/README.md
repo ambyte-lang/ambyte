@@ -57,15 +57,19 @@ a new request, and the 20-minute window starts when that comment is posted.
 - Any review CodeRabbit posts binds at any time before merge, including after
   the window: fix or adjudicate its findings.
 - A CHANGES_REQUESTED review blocks the merge until it is resolved. Resolved
-  means a later CodeRabbit review at the merge head that is not
-  CHANGES_REQUESTED, or a maintainer's recorded dismissal with a reason.
-  Adjudicating a finding alone does not resolve it, and a CHANGES_REQUESTED
+  means a later full CodeRabbit review at the merge head that is neither
+  partial nor CHANGES_REQUESTED, or the owner's own dismissal recorded on the
+  pull request with a reason. A partial or skipped review does not resolve it,
+  an agent cannot dismiss it, and adjudicating a finding alone does not
+  resolve it, and a CHANGES_REQUESTED
   review on an earlier head stays binding after a push until it is resolved.
 - A partial review (one whose text says it is partial, incomplete or skipped)
   binds too, so its findings are fixed or adjudicated. It is not the full
   review, so it does not end the wait: if nothing more arrives, the window
   still ends 20 minutes after the request.
-- A review still in progress when the window ends is not silence. Wait up to
+- A review is in progress while CodeRabbit's check on the head is pending or
+  its summary comment says it is reviewing. If one is in progress when the
+  window ends, it is not silence. Wait up to
   20 more minutes for it, then treat it as silence.
 - A rate-limit or no-credits reply is not a review and counts as silence, but
   the window still runs its full 20 minutes from the request.
@@ -74,13 +78,19 @@ a new request, and the 20-minute window starts when that comment is posted.
   requirement relaxed by owner ruling 2026-12-07" with the head SHA, the request
   comment link and the request time.
 
-"Every required CI check green" means every CI check on the head, none pending
-or failed. "Zero unresolved threads" means every unresolved review thread,
-blocking or not. The request, push, partial-review, in-progress, rate-limit and
-record rules above are clarifications of the ruling, and the local release or
+"Every required CI check green" means every CI check on the head except
+CodeRabbit's own check, none pending or failed; CodeRabbit's check is governed
+by the rules above. "Zero unresolved threads" means every unresolved review thread,
+blocking or not. The request, push, partial-review, in-progress, rate-limit, record,
+CHANGES_REQUESTED-resolution and after-window rules above are clarifications of
+the ruling, and the local release or
 behavior gates are kept from the earlier checklist; they add no other gate.
 The ruling is recorded on ambyte-lang/ambyte#519. Only the owner's
-reinstatement ends this relaxation.
+reinstatement ends this relaxation. The owner's conditions for reinstating
+(recorded on #519): at least 3 days and 10 substantive reviews of eligible
+pull requests, incremental reviews covering updated revisions, blocking
+findings preventing approval, nothing missing, skipped or failed counted as
+success, and the owner's explicit approval.
 
 The checklist below is the policy before the relaxation. It is suspended while
 REVIEW-REQ-005 applies, and kept for history.
