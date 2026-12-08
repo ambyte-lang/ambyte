@@ -3090,10 +3090,29 @@ fn review_bot_requirement_is_temporarily_relaxed() {
         toml_raw_value(&relaxed, "primary_approval_required"),
         "false"
     );
+    assert_eq!(toml_string_value(&relaxed, "overrides"), "review_bots");
+    assert_eq!(
+        toml_string_value(&relaxed, "ruling_ref"),
+        "ambyte-lang/ambyte#519"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "in_progress_review_extra_wait"),
+        "20_minutes_then_silence"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "changes_requested_cleared_by"),
+        "later_non_blocking_review_at_head_or_recorded_maintainer_dismissal"
+    );
+    assert!(toml_bool_value(&relaxed, "changes_requested_survives_push"));
+    assert_eq!(
+        toml_string_value(&relaxed, "ci_gate"),
+        "every_check_on_head_none_pending_or_failed"
+    );
     assert_eq!(
         toml_array_values(&relaxed, "required_gates"),
         [
             "ci_green",
+            "coderabbit_requested_and_review_handled_or_silent_window",
             "zero_unresolved_threads",
             "baker_street_ready",
             "safety_review_safe_to_merge",

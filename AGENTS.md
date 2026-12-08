@@ -293,20 +293,37 @@ Street READY, a safety review of SAFE TO MERGE, the footprint posted, and the
 local release or behavior gates passed for the change type.
 CodeRabbit is still requested: post the comment `@coderabbitai review` on
 the pull request once it is ready for review (not a draft), at the head being
-merged. An automatic review on push does not replace that comment. A later push
-needs a new request, and the 20-minute window starts when that comment is
-posted. Any review CodeRabbit posts binds at any time before merge, including
-after the window: fix or adjudicate its findings, and a CHANGES_REQUESTED review
-blocks the merge until it is resolved. A partial review it posts binds too, and
-it does not end the wait: keep waiting for the full review or for the silent
-window. A review that is still in progress when the window ends is not silence;
-wait for it. A rate-limit or no-credits reply is not a review and counts as
-silence, but the window still runs its full 20 minutes from the request. If
-CodeRabbit stays silent for one window, the merge may proceed. The pull request
-then records, in its body or a comment, "CodeRabbit unavailable; requirement
-relaxed by owner ruling 2026-12-07" with the head SHA, the request comment link
-and the request time. Only the owner's reinstatement ends this relaxation. "Unresolved threads" means every unresolved review thread, blocking
-or not, as the ruling states.
+merged. An automatic review on push does not replace that comment. A push needs
+a new request, and the 20-minute window starts when that comment is posted.
+
+- Any review CodeRabbit posts binds at any time before merge, including after
+  the window: fix or adjudicate its findings.
+- A CHANGES_REQUESTED review blocks the merge until it is resolved. Resolved
+  means a later CodeRabbit review at the merge head that is not
+  CHANGES_REQUESTED, or a maintainer's recorded dismissal with a reason.
+  Adjudicating a finding alone does not resolve it, and a CHANGES_REQUESTED
+  review on an earlier head stays binding after a push until it is resolved.
+- A partial review (one whose text says it is partial, incomplete or skipped)
+  binds too, so its findings are fixed or adjudicated. It is not the full
+  review, so it does not end the wait: if nothing more arrives, the window
+  still ends 20 minutes after the request.
+- A review still in progress when the window ends is not silence. Wait up to
+  20 more minutes for it, then treat it as silence.
+- A rate-limit or no-credits reply is not a review and counts as silence, but
+  the window still runs its full 20 minutes from the request.
+- If CodeRabbit stays silent for one window, the merge may proceed. The pull
+  request then records, in its body or a comment, "CodeRabbit unavailable;
+  requirement relaxed by owner ruling 2026-12-07" with the head SHA, the request
+  comment link and the request time.
+
+"Every required CI check green" means every CI check on the head, none pending
+or failed. "Zero unresolved threads" means every unresolved review thread,
+blocking or not. The request, push, partial-review, in-progress, rate-limit and
+record rules above are clarifications of the ruling, and the local release or
+behavior gates are kept from the earlier checklist; they add no other gate.
+The ruling is recorded on ambyte-lang/ambyte#519. Only the owner's
+reinstatement ends this relaxation.
+
 This relaxation replaces the three rules below while it lasts. Do not treat it as
 a permanent change.
 
