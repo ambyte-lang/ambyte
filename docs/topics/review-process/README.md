@@ -48,7 +48,7 @@ exact head:**
 - the footprint is posted.
 
 CodeRabbit is still requested. The window starts when the request comment is
-posted. If CodeRabbit posts a review at any time before merge, including after
+posted at the head being merged; a later push restarts it. If CodeRabbit posts a review at any time before merge, including after
 the window, that review binds, and a CHANGES_REQUESTED review blocks the merge
 until it is resolved. A rate-limit or no-credits reply is not a review and
 counts as silence. If CodeRabbit stays silent for one 20-minute window, the
