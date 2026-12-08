@@ -732,3 +732,206 @@ fn a_guard_nested_in_a_branch_is_refused() {
         SlotLoweringErrorKind::UnloweredGuard
     );
 }
+
+const GET_ELSE: &str = "else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      unavailable(place) => coll.Unavailable,\n      incomplete(place) => coll.Incomplete,\n    }";
+
+/// `peek` with its read moved under a branch whose condition depends on the input.
+fn branched_read() -> String {
+    let source = READ.replacen(
+        "  let read: coll.Reading = coll.get(slot)\n    else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      unavailable(place) => coll.Unavailable,\n      incomplete(place) => coll.Incomplete,\n    };\n  let value: Option<coll.Payload> = read.value;\n  return if isSome(value) then unwrap(value) else input.fallback;",
+        &format!(
+            "  if input.key == input.fallback {{\n    let read: coll.Reading = coll.get(slot)\n      {GET_ELSE};\n  }}\n  return input.fallback;"
+        ),
+        1,
+    );
+    assert_ne!(source, READ, "edit anchor");
+    source
+}
+
+/// `peek` with its read inside a bounded loop over an input list.
+fn looped_read() -> String {
+    let source = READ
+        .replacen(
+            "fallback: Bytes<max=256> }",
+            "fallback: Bytes<max=256>, keys: List<Bytes<max=32>, max=2> }",
+            1,
+        )
+        .replacen(
+            "  let slot: coll.Place = { owner: input.shelf, field: \"items\", key: input.key };\n  let read: coll.Reading = coll.get(slot)\n    else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      unavailable(place) => coll.Unavailable,\n      incomplete(place) => coll.Incomplete,\n    };\n  let value: Option<coll.Payload> = read.value;\n  return if isSome(value) then unwrap(value) else input.fallback;",
+            &format!(
+                "  for each in input.keys bounded 2 {{\n    let slot: coll.Place = {{ owner: input.shelf, field: \"items\", key: each }};\n    let read: coll.Reading = coll.get(slot)\n      {GET_ELSE};\n  }}\n  return input.fallback;"
+            ),
+            1,
+        );
+    assert_ne!(source, READ, "edit anchor");
+    source
+}
+
+fn peek_input(key: &[u8]) -> CanonicalValue {
+    record(&[
+        ("anchor", bytes(&[7; 32])),
+        ("shelf", shelf()),
+        ("key", bytes(key)),
+        (
+            "keys",
+            CanonicalValue::Array(vec![bytes(b"a"), bytes(b"b")]),
+        ),
+        ("fallback", bytes(b"none")),
+    ])
+}
+
+fn refusal(
+    source: &str,
+    input: &CanonicalValue,
+) -> amblicit_syntax::collections_lowering::SlotLoweringError {
+    let compiled = compile(source);
+    lower_slot_candidate(
+        &compiled.context,
+        &compiled.core,
+        "peek",
+        &binding(input, limits()),
+    )
+    .expect_err("control flow around a slot effect has no single-candidate form")
+}
+
+#[test]
+fn unsupported_control_flow_is_a_typed_refusal_of_the_current_lowering() {
+    // Owner rulings 2026-12-07, W6: straight-line-only lowering is a limitation
+    // of the current lowering, not a language law. The refusal is typed and
+    // says so; it never depends on what the program would do when run.
+    for (what, source) in [("branch", branched_read()), ("loop", looped_read())] {
+        let refused = refusal(&source, &peek_input(b"k"));
+        assert_eq!(
+            refused.kind(),
+            SlotLoweringErrorKind::SlotEffectUnderControl,
+            "{what}"
+        );
+        let message = refused.to_string();
+        assert!(
+            message.contains("current lowering"),
+            "{what}: the refusal names the current lowering as the limit: {message}"
+        );
+        assert!(
+            !message.to_lowercase().contains("law"),
+            "{what}: no language law is claimed: {message}"
+        );
+    }
+}
+
+#[test]
+fn control_flow_is_refused_before_any_input_is_read() {
+    // The branch condition is true for one input and false for the other, and a
+    // third input binds nothing at all. Lowering never executes the program, so
+    // all three refuse identically, and before input binding could fail.
+    let source = branched_read();
+    let taken = refusal(&source, &peek_input(b"none"));
+    let skipped = refusal(&source, &peek_input(b"k"));
+    let unbound = refusal(&source, &record(&[]));
+    assert_eq!(taken, skipped);
+    assert_eq!(taken, unbound);
+    assert_eq!(taken.kind(), SlotLoweringErrorKind::SlotEffectUnderControl);
+}
+
+fn rename_effects(block: &mut amblicit_syntax::CoreBlock, name: &str) -> usize {
+    use amblicit_syntax::CoreNode;
+    let mut renamed = 0;
+    for node in &mut block.nodes {
+        match node {
+            CoreNode::Effect { effect, .. } => {
+                name.clone_into(effect);
+                renamed += 1;
+            }
+            CoreNode::For { body, .. } => renamed += rename_effects(body, name),
+            CoreNode::Branch {
+                then_block,
+                else_block,
+                ..
+            } => {
+                renamed += rename_effects(then_block, name);
+                renamed += rename_effects(else_block, name);
+            }
+            _ => {}
+        }
+    }
+    renamed
+}
+
+#[test]
+fn an_effect_outside_the_collections_lawpack_is_refused_top_level_and_nested() {
+    // A foreign effect is never dropped from the candidate silently.
+    for (what, source) in [("top level", READ.to_owned()), ("nested", branched_read())] {
+        let mut compiled = compile(&source);
+        let intent = compiled.core.intents.get_mut("peek").unwrap();
+        assert_eq!(rename_effects(&mut intent.body, "other.lawpack@1.read"), 1);
+        let input = peek_input(b"k");
+        let refused = lower_slot_candidate(
+            &compiled.context,
+            &compiled.core,
+            "peek",
+            &binding(&input, limits()),
+        )
+        .expect_err("a foreign effect has no place in a collections candidate");
+        assert_eq!(
+            refused.kind(),
+            SlotLoweringErrorKind::MixedEffects,
+            "{what}"
+        );
+    }
+}
+
+#[test]
+fn a_written_value_that_is_neither_literal_nor_input_is_refused() {
+    let source = OPERATIONS.replacen(
+        "value: input.payload })\n    else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      alreadyPresent",
+        "value: if input.fresh == input.kept then input.payload else input.kept })\n    else {\n      ownerMissing(place) => coll.OwnerUnavailable,\n      alreadyPresent",
+        1,
+    );
+    assert_ne!(source, OPERATIONS, "edit anchor");
+    assert_eq!(
+        lower_with(&source, "restock", &restock_input(), None),
+        SlotLoweringErrorKind::UnloweredValue
+    );
+}
+
+#[test]
+fn an_intent_without_an_authored_basis_has_no_basis_to_bind() {
+    // The surface refuses an intent with no `basis` clause, so strip it from Core.
+    let mut compiled = compile(OPERATIONS);
+    compiled.core.intents.get_mut("restock").unwrap().basis = None;
+    let input = restock_input();
+    let refused = lower_slot_candidate(
+        &compiled.context,
+        &compiled.core,
+        "restock",
+        &binding(&input, limits()),
+    )
+    .expect_err("no basis to bind");
+    assert_eq!(refused.kind(), SlotLoweringErrorKind::BasisMismatch);
+}
+
+#[test]
+fn a_collections_intent_that_breaks_source_law_is_refused_as_source_law() {
+    // Two mutations of one statically equal place: `compile_to_core` accepts
+    // the module (the check runs at lowering), lowering reports the law.
+    let mut compiled = compile(OPERATIONS);
+    let intent = compiled.core.intents.get("restock").unwrap().clone();
+    let mut body = intent.body.clone();
+    let mut nodes = body.nodes.clone();
+    nodes.extend(
+        body.nodes
+            .iter()
+            .filter(|n| matches!(n, amblicit_syntax::CoreNode::Effect { .. }))
+            .cloned(),
+    );
+    body.nodes = nodes;
+    compiled.core.intents.get_mut("restock").unwrap().body = body;
+    let input = restock_input();
+    let refused = lower_slot_candidate(
+        &compiled.context,
+        &compiled.core,
+        "restock",
+        &binding(&input, limits()),
+    )
+    .expect_err("source law");
+    assert_eq!(refused.kind(), SlotLoweringErrorKind::SourceLaw);
+}

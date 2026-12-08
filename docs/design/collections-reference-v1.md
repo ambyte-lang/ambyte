@@ -152,7 +152,10 @@ partial `commit` (`UndeclaredOperationFailures`); nominal `Owner`, `Seen` and
 positions (`TypeMismatch`). A place whose `let` chain is longer than 64
 steps refuses as `SlotPlaceAlias`. Places equal only at run time, including
 one place mutated on every iteration of a loop, are left to candidate
-normalization (`duplicateMutation` on `commit`). Rationale: every check uses the existing effect,
+normalization (`duplicateMutation` on `commit`). Source may place slot
+effects under branches and bounded loops; only the current candidate lowering
+refuses them, with the typed `SlotEffectUnderControl`, as a documented limit and
+not a language law (owner rulings 2026-12-07, W6). Rationale: every check uses the existing effect,
 failure-map and nominal-type machinery, and the witness makes each mutation's
 observation explicit in Core for #293 to lower into candidate support
 (ruling W6 in [the artifact contract](collections-wire-v1.md)).
