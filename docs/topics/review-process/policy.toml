@@ -1,3 +1,6 @@
+# The review_bots table below is the policy before the owner's temporary
+# relaxation, kept for history. While the review_bots_relaxation table is in
+# force it governs the merge gate.
 [review_bots]
 primary_bot = "CodeRabbit"
 primary_review_required_when = "actively_reviewing"
@@ -12,3 +15,15 @@ fallback_response_required_before_merge = true
 goal = "at_least_one_automated_or_human_review"
 merge_without_review = "blocked"
 human_override = "explicit_maintainer_decision_required"
+
+[review_bots_relaxation]
+temporary = true
+ruling = "owner rulings 2026-12-07, CodeRabbit requirement relaxed"
+primary_bot = "CodeRabbit"
+review_requested = true
+primary_approval_required = false
+posted_review_binds = true
+changes_requested = "blocks_merge_until_resolved"
+silence_window = "20_minutes_after_request_allows_merge"
+silence_record = "CodeRabbit unavailable; requirement relaxed by owner ruling 2026-12-07"
+reinstated_by = "owner_decision_required"

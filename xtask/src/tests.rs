@@ -3038,6 +3038,39 @@ fn review_bot_fallback_policy_is_structured() {
 }
 
 #[test]
+fn review_bot_requirement_is_temporarily_relaxed() {
+    let root = repo_root().expect("repo root");
+    let policy = fs::read_to_string(root.join("docs/topics/review-process/policy.toml"))
+        .expect("review policy");
+    let relaxed = toml_section(&policy, "[review_bots_relaxation]");
+    assert!(toml_bool_value(&relaxed, "temporary"));
+    assert_eq!(
+        toml_string_value(&relaxed, "ruling"),
+        "owner rulings 2026-12-07, CodeRabbit requirement relaxed"
+    );
+    assert_eq!(toml_string_value(&relaxed, "primary_bot"), "CodeRabbit");
+    assert!(toml_bool_value(&relaxed, "review_requested"));
+    assert!(!toml_bool_value(&relaxed, "primary_approval_required"));
+    assert!(toml_bool_value(&relaxed, "posted_review_binds"));
+    assert_eq!(
+        toml_string_value(&relaxed, "changes_requested"),
+        "blocks_merge_until_resolved"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "silence_window"),
+        "20_minutes_after_request_allows_merge"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "silence_record"),
+        "CodeRabbit unavailable; requirement relaxed by owner ruling 2026-12-07"
+    );
+    assert_eq!(
+        toml_string_value(&relaxed, "reinstated_by"),
+        "owner_decision_required"
+    );
+}
+
+#[test]
 fn release_topic_audit_policy_sets_minimums() {
     let root = repo_root().expect("repo root");
     let policy = fs::read_to_string(root.join("docs/topics/release-process/policy.toml"))
