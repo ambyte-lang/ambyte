@@ -306,8 +306,9 @@ the program, because one candidate cannot stand for several paths. Guards and
 bounded loops around slot effects are not permanently prohibited; a later
 lowering may support them. Any effect outside `ambyte.collections@1` refuses
 likewise (`MixedEffects`), because the candidate does not carry it. A place's `field` must be a
-source literal and its `owner` and `key` must come from the input (a literal owner
-is not yet lowered and refuses as `UnloweredPlace`); a written value likewise (`UnloweredValue`); an input that
+source literal and its `owner` must come from the input and its `key` from the input or a
+bytes literal (an owner that is a constructed literal is not yet lowered and
+refuses as `UnloweredPlace`); a written value likewise (`UnloweredValue`); an input that
 does not supply them refuses (`InputMismatch`). Requests keep authored order
 and `commit` adds no request. Mutations and support come from the codec's own
 closure (W2), so two bound places that alias refuse with `DuplicateMutation`
