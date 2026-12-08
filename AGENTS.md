@@ -296,8 +296,9 @@ its findings, and a CHANGES_REQUESTED review blocks the merge until it is
 resolved. A partial review it posts still binds. A rate-limit or no-credits
 reply is not a review and counts as silence. The 20-minute window starts when
 the request is posted at the head being merged, and a later push restarts it.
-If it stays silent for one window, the merge may proceed, and the pull request records "CodeRabbit unavailable;
-requirement relaxed by owner ruling 2026-12-07". This relaxation replaces the
+If it stays silent for one window, the merge may proceed, and the pull
+request records "CodeRabbit unavailable; requirement relaxed by owner ruling
+2026-12-07". This relaxation replaces the
 three rules below while it lasts. Do not treat it as a permanent change.
 
 Rules in force before the relaxation:
