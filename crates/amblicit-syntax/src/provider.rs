@@ -574,6 +574,81 @@ pub fn select_provider_component<'a>(
     })
 }
 
+/// What a consumer already trusts about one target's capability offer.
+///
+/// The consumer supplies this from its own digest-locked records, independently
+/// of the manifest being judged; the crate cannot verify that independence, so
+/// it is the caller's obligation. There is deliberately no `Default`, no
+/// constructor from a manifest and no constructor from a target name: an offer
+/// is never synthesized (owner rulings 2026-12-07, W5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedCapabilityOffer {
+    /// The target the offer is for: the manifest's `provider` identity.
+    pub target: ResourceRef,
+    /// The compatibility contract the offer is bound to: the offer's generated
+    /// `semanticSource`.
+    pub contract: ResourceRef,
+    /// The exact offer resource the consumer trusts, digest included.
+    pub offer: ResourceRef,
+}
+
+/// Stable reasons a manifest yields no capability offer for a target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CapabilityOfferRefusalKind {
+    /// The manifest belongs to a different target than the trusted record.
+    TargetMismatch,
+    /// The manifest carries no `capabilityOffer`: the target offers nothing.
+    NoOffer,
+    /// The manifest carries more than one `capabilityOffer`; none is chosen.
+    AmbiguousOffer,
+    /// The offer resource is not the one the consumer trusts.
+    UntrustedOffer,
+    /// The offer is not bound to the trusted compatibility contract.
+    ContractMismatch,
+}
+
+/// A refused capability offer. The target gets no optional capability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CapabilityOfferRefusal {
+    pub kind: CapabilityOfferRefusalKind,
+}
+
+/// Select the target's capability offer, or refuse.
+///
+/// # Errors
+///
+/// Returns the first refusal in order: target mismatch, no offer, ambiguous offers, untrusted offer, contract mismatch.
+pub fn select_capability_offer<'a>(
+    validated: &ValidatedTargetProviderManifest<'a>,
+    trusted: &TrustedCapabilityOffer,
+) -> Result<&'a ProviderArtifactRef, CapabilityOfferRefusal> {
+    let manifest = validated.manifest;
+    let refuse = |kind| Err(CapabilityOfferRefusal { kind });
+    if manifest.provider != trusted.target {
+        return refuse(CapabilityOfferRefusalKind::TargetMismatch);
+    }
+    let mut offers = manifest
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.artifact_kind == ProviderArtifactKind::CapabilityOffer);
+    let Some(offer) = offers.next() else {
+        return refuse(CapabilityOfferRefusalKind::NoOffer);
+    };
+    if offers.next().is_some() {
+        return refuse(CapabilityOfferRefusalKind::AmbiguousOffer);
+    }
+    if offer.resource != trusted.offer {
+        return refuse(CapabilityOfferRefusalKind::UntrustedOffer);
+    }
+    match &offer.source {
+        ProviderArtifactSource::Generated {
+            semantic_source, ..
+        } if *semantic_source == trusted.contract => Ok(offer),
+        _ => refuse(CapabilityOfferRefusalKind::ContractMismatch),
+    }
+}
+
 fn is_digest_locked_resource(resource: &ResourceRef) -> bool {
     !resource.coordinate.is_empty()
         && resource

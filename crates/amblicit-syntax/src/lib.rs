@@ -194,14 +194,16 @@ pub use lowerability::{
 };
 pub use parser::{parse_module, ParseError, ParseErrorKind, MAX_SOURCE_NESTING_DEPTH};
 pub use provider::{
-    bind_target_provider_manifest, select_provider_component, validate_target_provider_manifest,
+    bind_target_provider_manifest, select_capability_offer, select_provider_component,
+    validate_target_provider_manifest, CapabilityOfferRefusal, CapabilityOfferRefusalKind,
     ProviderArtifactKind, ProviderArtifactRef, ProviderArtifactSource,
     ProviderComponentSelectionFailure, ProviderComponentSelectionFailureKind,
     ProviderManifestValidationFailure, ProviderManifestValidationFailureKind,
     ProviderManifestValidationReport, ProviderManifestValidationStatus, ProviderSchemaBinding,
     ProviderSchemaFormat, SelectedProviderComponent, TargetProviderManifest,
-    ValidatedTargetProviderManifest, TARGET_PROVIDER_ABI, TARGET_PROVIDER_LOWERER_CONTRACT,
-    TARGET_PROVIDER_MANIFEST_API_VERSION, TARGET_PROVIDER_VERIFIER_CONTRACT,
+    TrustedCapabilityOffer, ValidatedTargetProviderManifest, TARGET_PROVIDER_ABI,
+    TARGET_PROVIDER_LOWERER_CONTRACT, TARGET_PROVIDER_MANIFEST_API_VERSION,
+    TARGET_PROVIDER_VERIFIER_CONTRACT,
 };
 pub use provider_invocation::{
     validate_provider_lowering_limit_independence, validate_provider_lowering_request,
