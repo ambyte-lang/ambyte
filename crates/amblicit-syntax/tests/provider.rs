@@ -633,8 +633,8 @@ fn two_offers_are_ambiguous_and_none_is_chosen() {
 }
 
 #[test]
-fn an_offer_is_never_derived_from_a_target_name_or_a_role() {
-    // A role or coordinate that merely sounds like an offer is not one.
+fn a_role_that_sounds_like_an_offer_is_not_one() {
+    // A role that merely sounds like an offer is not one.
     let mut manifest = fixture_manifest();
     manifest.artifacts[0].role = "capability-offer.echo".to_owned();
     let trusted = trusted_offer_for(&manifest);
