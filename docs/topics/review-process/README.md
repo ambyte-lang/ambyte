@@ -45,13 +45,14 @@ exact head:**
 - there are zero unresolved review threads;
 - a fresh-context Baker Street review is READY;
 - the safety review is SAFE TO MERGE;
-- the footprint is posted.
+- the footprint is posted;
+- the local release or behavior gates have passed for the change type.
 
 CodeRabbit is still requested. The window starts when the request comment is
 posted at the head being merged; a later push restarts it. If CodeRabbit posts a review at any time before merge, including after
 the window, that review binds, and a CHANGES_REQUESTED review blocks the merge
-until it is resolved. A rate-limit or no-credits reply is not a review and
-counts as silence. If CodeRabbit stays silent for one 20-minute window, the
+until it is resolved. A partial review it posts still binds. A rate-limit or
+no-credits reply is not a review and counts as silence. If CodeRabbit stays silent for one 20-minute window, the
 merge may proceed and the pull request records "CodeRabbit unavailable;
 requirement relaxed by owner ruling 2026-12-07".
 

@@ -289,11 +289,14 @@ Review policy lives in
 relaxed"; in force until the owner reinstates the requirement).** A CodeRabbit
 approval is not required to merge. Merging requires, all at the exact head:
 every required CI check green, zero unresolved threads, a fresh-context Baker
-Street READY, a safety review of SAFE TO MERGE, and the footprint posted.
+Street READY, a safety review of SAFE TO MERGE, the footprint posted, and the
+local release or behavior gates passed for the change type.
 CodeRabbit is still requested, and any review it posts binds: fix or adjudicate
 its findings, and a CHANGES_REQUESTED review blocks the merge until it is
-resolved. If it stays silent for one 20-minute window after a request, the
-merge may proceed, and the pull request records "CodeRabbit unavailable;
+resolved. A partial review it posts still binds. A rate-limit or no-credits
+reply is not a review and counts as silence. The 20-minute window starts when
+the request is posted at the head being merged, and a later push restarts it.
+If it stays silent for one window, the merge may proceed, and the pull request records "CodeRabbit unavailable;
 requirement relaxed by owner ruling 2026-12-07". This relaxation replaces the
 three rules below while it lasts. Do not treat it as a permanent change.
 
