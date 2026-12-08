@@ -191,7 +191,7 @@ offer resource or an unbound contract refuses, and a target with no offer gets
 no optional capability. Binding compares the offer's `semanticSource` only; the
 generator is not compared, because the offer's own digest fixes its bytes. The
 crate cannot verify that a trust record is independent of the manifest, which
-is the caller's obligation. No offer is ever derived from a manifest, a role, a
+is the caller's obligation. The selector never derives an offer (collections admission still takes a caller-built header, tracked in #511); no offer is ever derived from a manifest, a role, a
 target name or implementation behaviour.
 
 Component roles must use component provenance:
