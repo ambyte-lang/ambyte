@@ -3068,6 +3068,39 @@ fn review_bot_requirement_is_temporarily_relaxed() {
         toml_string_value(&relaxed, "reinstated_by"),
         "owner_decision_required"
     );
+    assert_eq!(
+        toml_string_value(&relaxed, "request_comment"),
+        "@coderabbitai review"
+    );
+    for key in [
+        "request_on_ready_pull_request",
+        "request_at_merge_head",
+        "push_requires_new_request",
+        "partial_review_binds",
+        "partial_review_does_not_end_wait",
+        "in_progress_review_is_not_silence",
+        "rate_limit_counts_as_silence",
+        "rate_limit_waits_full_window",
+        "review_after_window_binds",
+        "silence_record_names_head_request_and_time",
+    ] {
+        assert_eq!(toml_raw_value(&relaxed, key), "true", "{key}");
+    }
+    assert_eq!(
+        toml_raw_value(&relaxed, "primary_approval_required"),
+        "false"
+    );
+    assert_eq!(
+        toml_array_values(&relaxed, "required_gates"),
+        [
+            "ci_green",
+            "zero_unresolved_threads",
+            "baker_street_ready",
+            "safety_review_safe_to_merge",
+            "footprint_posted",
+            "local_release_or_behavior_gates"
+        ]
+    );
 }
 
 #[test]
@@ -3129,6 +3162,16 @@ fn toml_string_value(policy: &str, key: &str) -> String {
             (raw_key.trim() == key).then(|| raw_value.trim().trim_matches('"').to_owned())
         })
         .unwrap_or_else(|| panic!("policy missing string field `{key}`"))
+}
+
+fn toml_raw_value(policy: &str, key: &str) -> String {
+    policy
+        .lines()
+        .find_map(|line| {
+            let (raw_key, raw_value) = line.trim().split_once('=')?;
+            (raw_key.trim() == key).then(|| raw_value.trim().to_owned())
+        })
+        .unwrap_or_else(|| panic!("policy missing field `{key}`"))
 }
 
 fn toml_bool_value(policy: &str, key: &str) -> bool {

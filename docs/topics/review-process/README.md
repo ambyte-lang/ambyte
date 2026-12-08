@@ -3,7 +3,8 @@
 Status: current workflow contract.
 
 Ambyte treats pull request review as part of claim integrity. A merge decision
-must not silently convert a review-tool outage into approval. The structured
+must not silently convert a review-tool outage into approval, except under the
+temporary relaxation below, which records the silence instead. The structured
 policy lives in [`policy.toml`](./policy.toml). [REVIEW-REQ-001]
 
 ## Bot Review Policy
@@ -48,13 +49,22 @@ exact head:**
 - the footprint is posted;
 - the local release or behavior gates have passed for the change type.
 
-CodeRabbit is still requested. The window starts when the request comment is
-posted at the head being merged; a later push restarts it. If CodeRabbit posts a review at any time before merge, including after
-the window, that review binds, and a CHANGES_REQUESTED review blocks the merge
-until it is resolved. A partial review it posts still binds. A rate-limit or
-no-credits reply is not a review and counts as silence. If CodeRabbit stays silent for one 20-minute window, the
-merge may proceed and the pull request records "CodeRabbit unavailable;
-requirement relaxed by owner ruling 2026-12-07".
+CodeRabbit is still requested: post the comment `@coderabbitai review` on
+the pull request once it is ready for review (not a draft), at the head being
+merged. An automatic review on push does not replace that comment. A later push
+needs a new request, and the 20-minute window starts when that comment is
+posted. Any review CodeRabbit posts binds at any time before merge, including
+after the window: fix or adjudicate its findings, and a CHANGES_REQUESTED review
+blocks the merge until it is resolved. A partial review it posts binds too, and
+it does not end the wait: keep waiting for the full review or for the silent
+window. A review that is still in progress when the window ends is not silence;
+wait for it. A rate-limit or no-credits reply is not a review and counts as
+silence, but the window still runs its full 20 minutes from the request. If
+CodeRabbit stays silent for one window, the merge may proceed. The pull request
+then records, in its body or a comment, "CodeRabbit unavailable; requirement
+relaxed by owner ruling 2026-12-07" with the head SHA, the request comment link
+and the request time. Only the owner's reinstatement ends this relaxation. "Unresolved threads" means every unresolved review thread, blocking
+or not, as the ruling states.
 
 The checklist below is the policy before the relaxation. It is suspended while
 REVIEW-REQ-005 applies, and kept for history.

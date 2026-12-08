@@ -22,6 +22,25 @@ ruling = "owner rulings 2026-12-07, CodeRabbit requirement relaxed"
 primary_bot = "CodeRabbit"
 review_requested = true
 primary_approval_required = false
+request_comment = "@coderabbitai review"
+request_on_ready_pull_request = true
+request_at_merge_head = true
+push_requires_new_request = true
+partial_review_binds = true
+partial_review_does_not_end_wait = true
+in_progress_review_is_not_silence = true
+rate_limit_counts_as_silence = true
+rate_limit_waits_full_window = true
+review_after_window_binds = true
+silence_record_names_head_request_and_time = true
+required_gates = [
+  "ci_green",
+  "zero_unresolved_threads",
+  "baker_street_ready",
+  "safety_review_safe_to_merge",
+  "footprint_posted",
+  "local_release_or_behavior_gates"
+]
 posted_review_binds = true
 changes_requested = "blocks_merge_until_resolved"
 silence_window = "20_minutes_after_request_allows_merge"
