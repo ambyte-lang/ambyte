@@ -1,3 +1,6 @@
+# The review_bots table below is the policy before the owner's temporary
+# relaxation, kept for history. While the review_bots_relaxation table is in
+# force it governs the merge gate.
 [review_bots]
 primary_bot = "CodeRabbit"
 primary_review_required_when = "actively_reviewing"
@@ -12,3 +15,41 @@ fallback_response_required_before_merge = true
 goal = "at_least_one_automated_or_human_review"
 merge_without_review = "blocked"
 human_override = "explicit_maintainer_decision_required"
+
+[review_bots_relaxation]
+temporary = true
+overrides = "review_bots"
+ruling_ref = "ambyte-lang/ambyte#519"
+ruling = "owner rulings 2026-12-07, CodeRabbit requirement relaxed"
+primary_bot = "CodeRabbit"
+review_requested = true
+primary_approval_required = false
+request_comment = "@coderabbitai review"
+request_on_ready_pull_request = true
+request_at_merge_head = true
+push_requires_new_request = true
+partial_review_binds = true
+partial_review_does_not_end_wait = true
+in_progress_review_extra_wait = "20_minutes_then_silence"
+changes_requested_cleared_by = "later_full_review_at_head_or_owner_dismissal_recorded_on_pull_request"
+changes_requested_survives_push = true
+ci_gate = "every_check_on_head_except_coderabbit_none_pending_or_failed"
+in_progress_review_is_not_silence = true
+rate_limit_counts_as_silence = true
+rate_limit_waits_full_window = true
+review_after_window_binds = true
+silence_record_names_head_request_and_time = true
+required_gates = [
+  "ci_green",
+  "coderabbit_requested_and_review_handled_or_silent_window",
+  "zero_unresolved_threads",
+  "baker_street_ready",
+  "safety_review_safe_to_merge",
+  "footprint_posted",
+  "local_release_or_behavior_gates"
+]
+posted_review_binds = true
+changes_requested = "blocks_merge_until_resolved"
+silence_window = "20_minutes_after_request_allows_merge"
+silence_record = "CodeRabbit unavailable; requirement relaxed by owner ruling 2026-12-07"
+reinstated_by = "owner_decision_required"

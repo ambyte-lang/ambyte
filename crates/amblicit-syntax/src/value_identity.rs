@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::rc::Rc;
 
 use crate::canonical::{
     decode_canonical_cbor, digest_canonical_value, encode_canonical_cbor, CanonicalError,
@@ -28,8 +29,63 @@ pub const MAX_LINKS_PER_VALUE: usize = 16;
 pub const MAX_STORED_BYTES: usize = 1_048_576;
 /// Maximum ensure requests in one candidate.
 pub const MAX_REQUESTS: usize = 64;
-/// Maximum distinct nodes (obligations plus basis) one closure visits.
-pub const MAX_CLOSURE_NODES: usize = 256;
+
+/// Stored bytes that one work unit pays to decode and digest. Provisional
+/// work schedule, not ratified (owner rulings 2026-12-07, V4).
+pub const BYTES_PER_WORK_UNIT: u64 = 1024;
+
+/// Which declared resource ceiling a refusal names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ceiling {
+    /// Distinct nodes visited across all roots of one candidate's closure.
+    ClosureNodes,
+    /// Longest active link path of one closure.
+    ClosureDepth,
+}
+
+/// Declared resource ceilings a target may enforce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ResourceCeilings {
+    closure_nodes: Option<usize>,
+    closure_depth: Option<usize>,
+}
+
+impl ResourceCeilings {
+    /// No declared ceiling; only the work limit bounds a candidate.
+    #[must_use]
+    pub const fn unbounded() -> Self {
+        Self {
+            closure_nodes: None,
+            closure_depth: None,
+        }
+    }
+
+    /// Declare the most distinct nodes one candidate's closure may visit.
+    #[must_use]
+    pub const fn with_closure_nodes(mut self, limit: usize) -> Self {
+        self.closure_nodes = Some(limit);
+        self
+    }
+
+    /// Declare the longest active link path one closure may take.
+    #[must_use]
+    pub const fn with_closure_depth(mut self, limit: usize) -> Self {
+        self.closure_depth = Some(limit);
+        self
+    }
+
+    /// Declared node ceiling, if any.
+    #[must_use]
+    pub const fn closure_nodes(&self) -> Option<usize> {
+        self.closure_nodes
+    }
+
+    /// Declared depth ceiling, if any.
+    #[must_use]
+    pub const fn closure_depth(&self) -> Option<usize> {
+        self.closure_depth
+    }
+}
 
 /// Target-independent SHA-256 identity of a semantic value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -367,6 +423,8 @@ pub fn resolve(basis: &ContentBasis, link: &TypedLink) -> Result<SemanticValue, 
 pub enum CandidateFailureKind {
     /// The declared work limit would be exceeded.
     WorkExhausted,
+    /// A declared target resource ceiling would be exceeded.
+    CeilingExceeded(Ceiling),
     /// A request or value bound would be exceeded.
     BoundExceeded,
     /// The value cannot be canonically encoded.
@@ -424,11 +482,18 @@ struct Request {
 pub struct EnsureCandidate {
     limit: u64,
     spent: u64,
+    ceilings: ResourceCeilings,
     requests: Vec<Request>,
 }
 
 fn units(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
+}
+
+/// Work to decode and digest one stored form: one unit per
+/// [`BYTES_PER_WORK_UNIT`] bytes, at least one. Provisional schedule.
+fn byte_units(stored: &[u8]) -> u64 {
+    units(stored.len()).div_ceil(BYTES_PER_WORK_UNIT).max(1)
 }
 
 impl EnsureCandidate {
@@ -438,8 +503,28 @@ impl EnsureCandidate {
         Self {
             limit: work_limit,
             spent: 0,
+            ceilings: ResourceCeilings::unbounded(),
             requests: Vec::new(),
         }
+    }
+
+    /// Declare resource ceilings for this candidate.
+    #[must_use]
+    pub const fn with_ceilings(mut self, ceilings: ResourceCeilings) -> Self {
+        self.ceilings = ceilings;
+        self
+    }
+
+    /// Create an empty candidate under the ceilings a target declares.
+    #[must_use]
+    pub fn for_target(work_limit: u64, target: &TargetCapabilities) -> Self {
+        Self::new(work_limit).with_ceilings(target.ceilings())
+    }
+
+    /// Declared ceilings.
+    #[must_use]
+    pub const fn ceilings(&self) -> ResourceCeilings {
+        self.ceilings
     }
 
     /// Requests recorded so far; a refused request is not recorded.
@@ -484,7 +569,10 @@ impl EnsureCandidate {
     }
 
     /// Ensure a value the compiler digests itself, at an occurrence path.
-    /// Charges `1 + links` units before recording the request.
+    /// Charges `1 + links` units before recording the request. That schedule
+    /// is provisional and not ratified (owner rulings 2026-12-07, V4): it does
+    /// not yet meter the bytes this call encodes and digests, and a value
+    /// refused as unencodable or oversized is not charged.
     ///
     /// # Errors
     ///
@@ -516,7 +604,8 @@ impl EnsureCandidate {
     }
 
     /// Ensure imported content that arrives with a claimed digest. Charges one
-    /// unit now; its links are charged per edge when closure checks them.
+    /// unit now (provisional schedule); its decode, verification and links are
+    /// charged by `normalize`.
     ///
     /// # Errors
     ///
@@ -555,7 +644,7 @@ impl EnsureCandidate {
         let requests = std::mem::take(&mut self.requests);
         let mut decoded = Vec::with_capacity(requests.len());
         for request in &requests {
-            self.charge(1)?;
+            self.charge(byte_units(&request.stored))?;
             let value = SemanticValue::decode(&request.stored).map_err(|_| {
                 self.fail(
                     CandidateFailureKind::Malformed(MalformedReason::Decode),
@@ -583,15 +672,21 @@ impl EnsureCandidate {
             return Err(self.fail(CandidateFailureKind::ConflictingDefinition, Some(*digest)));
         }
 
-        // 3. Closure over obligations and basis, in digest order.
+        // 3. Closure over obligations and basis, in digest order. Each
+        // distinct node is verified once and remembered; traversal charges
+        // one unit per edge.
+        let mut known: BTreeMap<SemanticDigest, Rc<SemanticValue>> = obligations
+            .iter()
+            .map(|(digest, (_, value))| (*digest, Rc::new((*value).clone())))
+            .collect();
         let mut done = BTreeSet::new();
         for root in obligations.keys() {
-            let mut active = Vec::new();
-            self.close(*root, &obligations, basis, &mut active, &mut done)?;
+            self.close(*root, &mut known, basis, &mut done)?;
         }
 
-        // 4. Digest verification.
+        // 4. Digest verification of every obligation, charged by size.
         for (digest, (stored, _)) in &obligations {
+            self.charge(byte_units(stored))?;
             if verify(*digest, stored).is_err() {
                 return Err(self.fail(
                     CandidateFailureKind::Malformed(MalformedReason::DigestMismatch),
@@ -619,56 +714,102 @@ impl EnsureCandidate {
         })
     }
 
-    /// Depth-first closure over obligations and basis. A basis node reached
-    /// by closure is verified (re-digested) and its links are closed too; a
-    /// basis node that does not verify refuses as `Malformed`, naming it.
+    /// Iterative depth-first closure over obligations and basis. A basis
+    /// node reached by closure is verified (re-digested) once, charged by its
+    /// size before the work, and its links are closed too; a basis node that
+    /// does not verify refuses as `Malformed`, naming it. Declared ceilings
+    /// refuse with a typed failure; nothing is truncated.
     fn close(
         &mut self,
-        node: SemanticDigest,
-        obligations: &BTreeMap<SemanticDigest, (&[u8], &SemanticValue)>,
+        root: SemanticDigest,
+        known: &mut BTreeMap<SemanticDigest, Rc<SemanticValue>>,
         basis: &ContentBasis,
-        active: &mut Vec<SemanticDigest>,
         done: &mut BTreeSet<SemanticDigest>,
     ) -> Result<(), CandidateFailure> {
-        if done.contains(&node) {
-            return Ok(());
+        struct Frame {
+            node: SemanticDigest,
+            value: Rc<SemanticValue>,
+            next: usize,
         }
-        if active.contains(&node) {
-            return Err(self.fail(CandidateFailureKind::Cycle, Some(node)));
-        }
-        // Bounds the recursion depth and the active-path scan as well.
-        if done.len() + active.len() >= MAX_CLOSURE_NODES {
-            return Err(self.fail(CandidateFailureKind::BoundExceeded, None));
-        }
-        let value = self.lookup(node, obligations, basis)?;
-        active.push(node);
-        for link in &value.links {
+        let mut active: BTreeSet<SemanticDigest> = BTreeSet::new();
+        let mut stack: Vec<Frame> = Vec::new();
+        let mut pending = Some(root);
+        loop {
+            if let Some(node) = pending.take() {
+                if done.contains(&node) {
+                    continue;
+                }
+                if active.contains(&node) {
+                    return Err(self.fail(CandidateFailureKind::Cycle, Some(node)));
+                }
+                if self
+                    .ceilings
+                    .closure_nodes
+                    .is_some_and(|limit| done.len() + active.len() >= limit)
+                {
+                    return Err(self.fail(
+                        CandidateFailureKind::CeilingExceeded(Ceiling::ClosureNodes),
+                        None,
+                    ));
+                }
+                if self
+                    .ceilings
+                    .closure_depth
+                    .is_some_and(|limit| stack.len() >= limit)
+                {
+                    return Err(self.fail(
+                        CandidateFailureKind::CeilingExceeded(Ceiling::ClosureDepth),
+                        None,
+                    ));
+                }
+                let value = self.lookup(node, known, basis)?;
+                active.insert(node);
+                stack.push(Frame {
+                    node,
+                    value,
+                    next: 0,
+                });
+            }
+            let Some(frame) = stack.last_mut() else {
+                return Ok(());
+            };
+            let Some(link) = frame.value.links.get(frame.next).cloned() else {
+                let finished = frame.node;
+                stack.pop();
+                active.remove(&finished);
+                done.insert(finished);
+                continue;
+            };
+            frame.next += 1;
             self.charge(1)?;
-            let child = self.lookup(link.target, obligations, basis)?;
+            let child = self.lookup(link.target, known, basis)?;
             if child.type_name != link.expected_type {
                 return Err(self.fail(CandidateFailureKind::WrongType, Some(link.target)));
             }
-            self.close(link.target, obligations, basis, active, done)?;
+            pending = Some(link.target);
         }
-        active.pop();
-        done.insert(node);
-        Ok(())
     }
 
+    /// Find a node among obligations and verified basis content. A basis node
+    /// is charged by size and verified on first use only.
     fn lookup(
-        &self,
+        &mut self,
         node: SemanticDigest,
-        obligations: &BTreeMap<SemanticDigest, (&[u8], &SemanticValue)>,
+        known: &mut BTreeMap<SemanticDigest, Rc<SemanticValue>>,
         basis: &ContentBasis,
-    ) -> Result<SemanticValue, CandidateFailure> {
-        if let Some((_, value)) = obligations.get(&node) {
-            return Ok((*value).clone());
+    ) -> Result<Rc<SemanticValue>, CandidateFailure> {
+        if let Some(value) = known.get(&node) {
+            return Ok(Rc::clone(value));
         }
         let stored = basis
             .get(node)
             .ok_or_else(|| self.fail(CandidateFailureKind::Unavailable, Some(node)))?;
-        verify(node, stored)
-            .map_err(|reason| self.fail(CandidateFailureKind::Malformed(reason), Some(node)))
+        self.charge(byte_units(stored))?;
+        let value = verify(node, stored)
+            .map_err(|reason| self.fail(CandidateFailureKind::Malformed(reason), Some(node)))?;
+        let value = Rc::new(value);
+        known.insert(node, Rc::clone(&value));
+        Ok(value)
     }
 }
 
@@ -694,7 +835,8 @@ impl NormalizedEnsures {
         &self.occurrences
     }
 
-    /// Work charged, including coalesced requests.
+    /// Work charged, including coalesced requests. Computational cost is
+    /// never refunded by coalescing or by discarding state.
     #[must_use]
     pub const fn work_spent(&self) -> u64 {
         self.work_spent
@@ -705,6 +847,7 @@ impl NormalizedEnsures {
 #[derive(Debug, Clone, Default)]
 pub struct TargetCapabilities {
     names: BTreeSet<String>,
+    ceilings: ResourceCeilings,
 }
 
 impl TargetCapabilities {
@@ -712,7 +855,21 @@ impl TargetCapabilities {
     pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
         Self {
             names: names.into_iter().map(str::to_owned).collect(),
+            ceilings: ResourceCeilings::unbounded(),
         }
+    }
+
+    /// Declare the resource ceilings this target enforces.
+    #[must_use]
+    pub const fn with_ceilings(mut self, ceilings: ResourceCeilings) -> Self {
+        self.ceilings = ceilings;
+        self
+    }
+
+    /// The declared resource ceilings.
+    #[must_use]
+    pub const fn ceilings(&self) -> ResourceCeilings {
+        self.ceilings
     }
 
     fn supports(&self, name: &str) -> bool {

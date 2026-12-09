@@ -9,9 +9,13 @@ This shelf owns the semantic value identity contract,
   storage IDs (`TargetContentRef`) are a separate type.
 - `resolve` reads one node from a `ContentBasis` and distinguishes
   unavailable, malformed, digest-mismatched and mistyped content.
-- `EnsureCandidate` charges every ensure, and `normalize` refuses malformed,
+- `EnsureCandidate` charges every ensure (the `1 + links` schedule is
+  provisional), charges decode, verification and traversal by size, and
+  `normalize` refuses malformed,
   conflicting, missing, mistyped and cyclic content in a fixed order. Equal
-  ensures coalesce into one obligation; every occurrence is kept.
+  ensures coalesce into one obligation; every occurrence is kept. A target
+  declares `ResourceCeilings`; exceeding one refuses with a typed
+  `CeilingExceeded`.
 - `lower_ensures` emits each obligation once and refuses a target that does
   not advertise `ambyte.value-identity/v1`. No current target advertises it.
 

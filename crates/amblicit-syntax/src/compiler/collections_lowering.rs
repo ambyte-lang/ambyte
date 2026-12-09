@@ -7,9 +7,11 @@
 //! support evidence. Lowering follows ruling W6 in
 //! `docs/design/collections-wire-v1.md`:
 //!
-//! - the body is straight-line: a slot effect under a loop or branch has no
-//!   single-candidate form and refuses (`SlotEffectUnderControl`), and an effect
-//!   outside the collections lawpack refuses (`MixedEffects`);
+//! - the current lowering handles straight-line bodies only. That is a limit of
+//!   this lowering, not a language law (owner rulings 2026-12-07, W6): a slot
+//!   effect under a loop or branch refuses with the typed
+//!   `SlotEffectUnderControl` before any value is read or the program runs, and
+//!   an effect outside the collections lawpack refuses (`MixedEffects`);
 //! - a place's field is a source literal, and its owner and key come from the
 //!   intent input; anything else refuses (`UnloweredPlace`, `UnloweredValue`);
 //! - requests keep authored order; mutations and support are the codec's own
@@ -51,7 +53,8 @@ pub enum SlotLoweringErrorKind {
     SourceLaw,
     /// The intent uses no slot effect.
     NoSlotOperation,
-    /// A slot effect sits under a loop or branch.
+    /// A slot effect sits under a loop or branch, which the current lowering
+    /// does not support (a limit of this lowering, not a language law).
     SlotEffectUnderControl,
     /// The intent performs an effect outside the collections lawpack.
     MixedEffects,
@@ -151,7 +154,8 @@ impl LoweredSlotCandidate {
         &self.requirement
     }
 
-    /// The candidate artifact. Its bytes are emitted only through [`Self::admit`].
+    /// The candidate artifact. The compiler's emission path goes through
+    /// [`Self::admit`]; this accessor and the public encoder do not enforce it.
     #[must_use]
     pub const fn artifact(&self) -> &CollectionsArtifact {
         &self.artifact
@@ -345,7 +349,9 @@ fn leaves(
 fn control(intent: &str) -> SlotLoweringError {
     SlotLoweringError::new(
         SlotLoweringErrorKind::SlotEffectUnderControl,
-        format!("intent `{intent}` performs a slot effect under a loop or branch"),
+        format!(
+            "intent `{intent}` performs a slot effect under a loop or branch, which the current lowering does not support (it lowers straight-line bodies only)"
+        ),
     )
 }
 
@@ -420,7 +426,7 @@ impl Contract {
 
 fn parse_sha256(text: &str) -> Option<[u8; 32]> {
     let hex = text.strip_prefix("sha256:")?;
-    if hex.len() != 64 {
+    if hex.len() != 64 || !hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
     let mut out = [0; 32];
@@ -613,7 +619,8 @@ fn check_boundaries(
 /// # Errors
 ///
 /// Refuses, before anything is emitted, an unknown intent, a source-law
-/// violation, a body without a straight-line slot operation, a place or value
+/// violation, a body the current lowering does not support (a slot effect under a loop or
+/// branch, which is a limit of this lowering, not a language law), a place or value
 /// that is not static, an input that does not bind it, and a candidate that
 /// breaks the artifact contract (including two mutations of one bound place).
 pub fn lower_slot_candidate(
@@ -693,7 +700,7 @@ pub fn lower_slot_candidate(
     let features = collections_features_used(context, core);
     let artifact = CollectionsArtifact {
         semantics_digest: contract.digest,
-        features: vec![CollectionsFeature::Slot],
+        features,
         body: ArtifactBody::Candidate(Candidate {
             operation: Operation {
                 source_core: ResourceRef {
@@ -712,7 +719,7 @@ pub fn lower_slot_candidate(
     };
     artifact.encode()?;
     Ok(LoweredSlotCandidate {
-        requirement: requirement(contract.digest, &features),
+        requirement: requirement(contract.digest, &artifact.features),
         artifact,
     })
 }
@@ -755,6 +762,12 @@ mod tests {
         // normalization".
         let add = Request::Add(root_place(), root_place().key);
         assert_eq!(leaf_work(&add), 4);
+    }
+
+    #[test]
+    fn a_digest_is_canonical_lowercase_hex_only() {
+        assert!(parse_sha256(&format!("sha256:+f{}", "0".repeat(62))).is_none());
+        assert!(parse_sha256(&format!("sha256:{}", "AB".repeat(32))).is_none());
     }
 
     #[test]
