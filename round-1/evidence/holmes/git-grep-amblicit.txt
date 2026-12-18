@@ -1,0 +1,80 @@
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:12:  and the `amblicit_syntax::value_identity` module. A value's digest binds
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:45:  `amblicit-collections-model` crate, an executable bounded reference model with
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:236:- Changed: `amblicit build` reads application artifacts (configs, lawpack
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:318:  Closes #341 on the Amblicit side; the run against Echo's lowerer at the
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:518:  executable-evidence rule; flyingrobots/amblicit#390 lists every known gap
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:549:  known gap is listed in flyingrobots/amblicit#390, and the oracle topic
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:734:  `helper`); Amblicit reads only those paths, and refuses a missing or
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:753:  exhaustive `match` on it outside `amblicit-syntax` must add the arm.
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:769:  `amblicit_syntax` and re-exported by `amblicit::diagnostic`.
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:771:- Stop `amblicit check` from aborting with a stack overflow and no output on
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:774:  input in the request (#277). The `amblicit` binary runs each request on its
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:992:  unchanged. `amblicit_syntax` exports `ECHO_DPO_2_TARGET_PROFILE`; the
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:994:  `gitwarp.ref_crdt@1`. Amblicit ships no `echo.dpo@2` provider; a complete
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1127:- **Breaking:** stage 3 of the Amblicit rename renames the source extension
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1128:  and the editor grammars. Source files use `.amblicit` in place of `.edict`.
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1129:  A CLI directory input now selects only `.amblicit` files by default: the
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1130:  default `directoryExtensions` is `[".amblicit"]`, and the CLI does not fall
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1132:  `inline.amblicit`. The TextMate grammar is
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1133:  `grammars/textmate/amblicit.tmLanguage.json` with the scope
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1134:  `source.amblicit` and token scopes ending in `.amblicit`. The Tree-sitter
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1135:  grammar is `amblicit` in `grammars/tree-sitter-amblicit` and exports
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1136:  `tree_sitter_amblicit`. The VS Code/Cursor extension is `amblicit-vscode`
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1137:  with the language id `amblicit`. To migrate, rename `.edict` files to
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1138:  `.amblicit` (for example, in Bash:
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1139:  `git ls-files -z -- '*.edict' | while IFS= read -r -d '' f; do git mv -- "$f" "${f%.edict}.amblicit"; done`,
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1144:  `amblicit-vscode`, and update any editor configuration, theme or query that
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1149:  [name decision](docs/design/amblicit-name.md) lists the current names.
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1151:- **Breaking:** stage 2 of the Amblicit rename renames the packages, the
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1153:  `flyingrobots-amblicit`, with the library name `amblicit` in place of
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1155:  `edict-provider-host-wasmtime` are now `amblicit-cli`, `amblicit-syntax`,
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1156:  `amblicit-provider-schema` and `amblicit-provider-host-wasmtime`, in
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1157:  `crates/amblicit*`. The CLI binary `edict` is now `amblicit`. To migrate,
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1158:  build with `cargo build -p amblicit-cli` and run `target/debug/amblicit`,
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1159:  write `use amblicit::…` in place of `use edict::…` (and `amblicit_syntax::`
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1161:  `flyingrobots-amblicit`. The `--help` usage text and the invalid-argument
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1162:  message now name `amblicit`. Wire identifiers (`edict.*/vN`), canonical
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1165:  variable `EDICT_CLI_MAX_STDIN_BYTES` is now `AMBLICIT_CLI_MAX_STDIN_BYTES`;
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1167:  [name decision](docs/design/amblicit-name.md) lists the current names.
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1169:- Rename the project to **Amblicit** (slogan: *Use only as declared.*). This is
+59e7d326e268a15331db656ff179b82d458e495a:CHANGELOG.md:1173:  [name decision](docs/design/amblicit-name.md) lists the stages and the
+59e7d326e268a15331db656ff179b82d458e495a:docs/README.md:14:- [Amblicit Name Decision](./design/amblicit-name.md): superseded rename from
+59e7d326e268a15331db656ff179b82d458e495a:docs/README.md:15:  Edict to Amblicit.
+59e7d326e268a15331db656ff179b82d458e495a:docs/abi/edict-core.cddl:367:; (flyingrobots/amblicit#448): one field per `payloadSchema` field, each of which
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:1:# Amblicit Name Decision
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:15:The language and project are named **Amblicit**, pronounced am-BLISS-it. The
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:25:that an Amblicit program imports.
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:29:1. An edict is a decree from an authority. An Amblicit operation does not
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:39:3. On 2026-10-23, `amblicit` and `amblicit-lang` were not registered on
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:41:   `https://crates.io/api/v1/crates/amblicit` and
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:42:   `https://crates.io/api/v1/crates/amblicit-lang`. A
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:43:   [GitHub repository search for `amblicit`](https://github.com/search?q=amblicit&type=repositories)
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:53:| 2 | Package names, the facade library `amblicit` and the CLI binary `amblicit` | Current |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:54:| 3 | Source extension `.amblicit`, editor grammars and the scope name `source.amblicit` | Current |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:55:| 4 | Wire identifiers `amblicit.*/vN` as new versions | Superseded by the [Ambyte name decision](./ambyte-name.md), which moves them to `ambyte.*/vN` |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:73:  `flyingrobots/edict` to `flyingrobots/amblicit`. GitHub redirects the old
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:85:| Crates (packages) | `flyingrobots-amblicit`, `amblicit-cli`, `amblicit-syntax`, `amblicit-provider-schema`, `amblicit-provider-host-wasmtime` (previously `flyingrobots-edict`, `edict-cli`, `edict-syntax`, `edict-provider-schema`, `edict-provider-host-wasmtime`) | none, renamed | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:86:| Facade library | `amblicit` (package `flyingrobots-amblicit`; previously `edict`) | none, renamed | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:87:| CLI binary | `amblicit` (previously `edict`) | none, renamed | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:88:| CLI stdin-cap environment variable | `AMBLICIT_CLI_MAX_STDIN_BYTES` (previously `EDICT_CLI_MAX_STDIN_BYTES`) | none, renamed | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:89:| Source extension | `.amblicit` (previously `.edict`; the CLI default `directoryExtensions` is `[".amblicit"]` and does not fall back to `.edict`) | none, renamed | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:90:| Editor scope | `source.amblicit` (previously `source.edict`) | none, renamed | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:91:| Tree-sitter grammar | `amblicit` in `grammars/tree-sitter-amblicit` (previously `edict` in `grammars/tree-sitter-edict`) | none, renamed | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:92:| TextMate grammar | `grammars/textmate/amblicit.tmLanguage.json`, name `Amblicit` (previously `edict.tmLanguage.json`, name `Edict`) | none, renamed | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:93:| VS Code/Cursor extension | package `amblicit-vscode`, language id `amblicit` (previously `edict-vscode`, `edict`) | none, renamed | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:94:| Wire identifiers | `edict.*/vN` | `amblicit.*/vN`, new versions (superseded: `ambyte.*/vN`, see the [Ambyte name decision](./ambyte-name.md)) | 4 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/amblicit-name.md:95:| Repository | `flyingrobots/amblicit` (previously `flyingrobots/edict`; GitHub redirects) | none, renamed | after 1 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:88:| Crates | `flyingrobots-amblicit`, `amblicit-cli`, `amblicit-syntax`, `amblicit-provider-schema`, `amblicit-provider-host-wasmtime` | `ambyte`, `ambyte-cli`, `ambyte-syntax`, `ambyte-provider-schema`, `ambyte-provider-host-wasmtime` | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:89:| Library | `amblicit` | `ambyte` | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:90:| Command | `amblicit` | `ambyte` | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:91:| Environment variable | `AMBLICIT_CLI_MAX_STDIN_BYTES` | `AMBYTE_CLI_MAX_STDIN_BYTES` | 2 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:92:| Source extension | `.amblicit` | `.ambyte` | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:93:| Editor scope | `source.amblicit` | `source.ambyte` | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:94:| Tree-sitter grammar | `grammars/tree-sitter-amblicit` | `grammars/tree-sitter-ambyte` | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:95:| TextMate grammar | `grammars/textmate/amblicit.tmLanguage.json` | `grammars/textmate/ambyte.tmLanguage.json` | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:96:| Editor extension | `amblicit-vscode`, language id `amblicit` | `ambyte-vscode`, language id `ambyte` | 3 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:100:| Repository | `flyingrobots/amblicit` | `ambyte-lang/ambyte` | after 1 |
+59e7d326e268a15331db656ff179b82d458e495a:docs/design/ambyte-name.md:135:| `supersedes` | [The previous name decision](./amblicit-name.md) |
+59e7d326e268a15331db656ff179b82d458e495a:fixtures/provider-contracts/arm-payloads-v1/edict-provider-contracts.cddl:462:; (flyingrobots/amblicit#448): one field per `payloadSchema` field, each of which
+59e7d326e268a15331db656ff179b82d458e495a:fixtures/provider-contracts/typed-failures-bound-v1/README.md:33:(`crates/amblicit-provider-schema/tests/frozen_contract_packs.rs`) pins every
+59e7d326e268a15331db656ff179b82d458e495a:fixtures/providers/echo-package/v1/generated/primary/schema.echo-provider-artifacts.cddl:1701:; Amblicit `function-preconditions-v1` (CDDL SHA-256 d83bb511...), with only

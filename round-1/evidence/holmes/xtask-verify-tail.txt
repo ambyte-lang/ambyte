@@ -1,0 +1,65 @@
+test crates/ambyte/src/lib.rs - numeric (line 62) ... ok
+test crates/ambyte/src/lib.rs - (line 8) ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+   Doc-tests ambyte_cli
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ambyte_collections_model
+
+running 3 tests
+test crates/ambyte-collections-model/src/contract.rs - contract (line 11) ... ok
+test crates/ambyte-collections-model/src/lib.rs - (line 21) ... ok
+test crates/ambyte-collections-model/src/lib.rs - (line 40) ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+   Doc-tests ambyte_oracle
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ambyte_provider_host_wasmtime
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ambyte_provider_schema
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ambyte_syntax
+
+running 5 tests
+test crates/ambyte-syntax/src/target_ir.rs - target_ir::TargetPureFunctionFact (line 182) - compile fail ... ok
+test crates/ambyte-syntax/src/lib.rs - check (line 305) ... ok
+test crates/ambyte-syntax/src/lib.rs - (line 55) ... ok
+test crates/ambyte-syntax/src/lib.rs - topic_shelf_doctests::SemanticValidationTopicDocs (line 397) ... ok
+test crates/ambyte-syntax/src/lib.rs - topic_shelf_doctests::SyntaxTopicDocs (line 393) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+
+authority-facts-goldens: 1 case(s) checked
+target-profile-resource-goldens: 5 resource(s) checked
+core-goldens: 4 case(s) checked
+target-ir-goldens: 9 case(s) checked
+lawpack-goldens: fixtures/lawpack/hello-echo, fixtures/lawpack/causal-cell, fixtures/lawpack/workspace-snapshot, and fixtures/lawpack/workspace-patch checked
+bundle-goldens: 1 case(s) checked
+$ cargo build -p ambyte-cli
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+cli-goldens: 13 case(s) checked
+provider-component-fixtures: checked 5 fixture(s)
+provider-contract-pack: checked schema and manifest
+provider-runtime-dependencies: Wasmtime boundary verified
+contract-check: 35 topic shelf(s) validated
+release-dates: uncovered - MissingSurface: v0.1.0-alpha.1 [policy block]
+release-dates: 11 tag(s) reconciled against git, 1 uncovered surface(s)
+$ git diff --check origin/main...HEAD
