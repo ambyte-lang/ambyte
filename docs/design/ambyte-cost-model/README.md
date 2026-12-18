@@ -327,7 +327,7 @@ as a value and an aggregate element as a view (reference, "Access"). A literal
 may hold views at any depth. Typed effects and identity intrinsics serialize
 the value a projected view selects, not its backing atom. Concrete outgoing and
 closure reads keep their declared maximum, so an append cannot pass the bound
-that the static machine prices. CI runs every test file here in its `cost-model` job.
+that the static machine prices. CI runs every `test_*.py` file here in its "Executable cost model of the language design" step.
 
 ## Files and how to run
 
@@ -335,7 +335,7 @@ Python 3.9+, standard library only. From this directory:
 
 ```sh
 python3 report.py                 # bound, breakdown, closure terms, sensitivity, runtime (~3 s)
-python3 -m unittest               # 96 tests
+python3 -m unittest               # 101 tests
 AMBYTE_LONG=1 python3 -m unittest # 4x the fan-out 16 edits, 10x the fan-out 8 edits (~1 min)
 AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 ```
@@ -354,7 +354,7 @@ AMBYTE_SEED=12 python3 -m unittest test_rope   # replay one seed
 
 ## Test results
 
-`python3 -m unittest`: 96 tests pass.
+`python3 -m unittest`: 101 tests pass.
 
 - **Differential.** 2,500 random edits at fan-out 16 (1,442 committed, 683
   `Utf8BoundaryInvalid`, 186 `NoOp`, 76 `RangeOutOfBounds`, 67

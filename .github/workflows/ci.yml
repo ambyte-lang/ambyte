@@ -48,17 +48,6 @@ jobs:
         working-directory: docs/design/ambyte-cost-model
         run: python3 -m unittest discover -p 'test_*.py'
 
-  cost-model:
-    name: cost-model (Python model of the proposal)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
-        with:
-          persist-credentials: false
-      - name: Unit tests
-        working-directory: docs/design/ambyte-cost-model
-        run: python3 -m unittest test_checks test_layout test_rope test_mismatches
-
   release-dates:
     name: release-dates (git tag reconciliation)
     runs-on: ubuntu-latest
