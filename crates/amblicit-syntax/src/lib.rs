@@ -73,6 +73,8 @@ pub mod admission;
 pub mod ast;
 pub mod authority_facts;
 pub mod canonical;
+pub mod collections_artifact;
+pub mod collections_capability;
 pub mod compiler;
 pub mod contract_bundle;
 pub mod core_ir;
@@ -97,6 +99,7 @@ pub mod target_ir;
 pub mod target_profile;
 pub mod target_profile_contract_resources;
 pub mod token;
+pub mod value_identity;
 
 pub use admission::{
     check_gate_c_invocation, digest_admission_request, validate_admission_receipt,
@@ -125,6 +128,7 @@ pub use canonical::{
     EXTERNAL_ACTION_RESOURCE_DIGEST_DOMAIN, MAX_CANONICAL_NESTING_DEPTH,
     TARGET_IR_ARTIFACT_DIGEST_DOMAIN,
 };
+pub use compiler::collections_lowering;
 pub use compiler::{
     compile_to_core, lower_core, resolve_module, type_check, BoundFact, CompilerContext,
     CompilerError, CompilerErrorKind, CompilerStage, EffectSignatureMismatch, PureFunctionFact,
@@ -190,14 +194,16 @@ pub use lowerability::{
 };
 pub use parser::{parse_module, ParseError, ParseErrorKind, MAX_SOURCE_NESTING_DEPTH};
 pub use provider::{
-    bind_target_provider_manifest, select_provider_component, validate_target_provider_manifest,
+    bind_target_provider_manifest, select_capability_offer, select_provider_component,
+    validate_target_provider_manifest, CapabilityOfferRefusal, CapabilityOfferRefusalKind,
     ProviderArtifactKind, ProviderArtifactRef, ProviderArtifactSource,
     ProviderComponentSelectionFailure, ProviderComponentSelectionFailureKind,
     ProviderManifestValidationFailure, ProviderManifestValidationFailureKind,
     ProviderManifestValidationReport, ProviderManifestValidationStatus, ProviderSchemaBinding,
     ProviderSchemaFormat, SelectedProviderComponent, TargetProviderManifest,
-    ValidatedTargetProviderManifest, TARGET_PROVIDER_ABI, TARGET_PROVIDER_LOWERER_CONTRACT,
-    TARGET_PROVIDER_MANIFEST_API_VERSION, TARGET_PROVIDER_VERIFIER_CONTRACT,
+    TrustedCapabilityOffer, ValidatedTargetProviderManifest, TARGET_PROVIDER_ABI,
+    TARGET_PROVIDER_LOWERER_CONTRACT, TARGET_PROVIDER_MANIFEST_API_VERSION,
+    TARGET_PROVIDER_VERIFIER_CONTRACT,
 };
 pub use provider_invocation::{
     validate_provider_lowering_limit_independence, validate_provider_lowering_request,

@@ -19,6 +19,8 @@ The current specification set is:
 - [Ambyte Language Design](./design/ambyte-language.md): proposed design for
   layout types, views, bit operations, a third cost schedule and typed atoms;
   awaiting approval, nothing implemented.
+- [Typed Pipeline Composition RFC](./design/rfc-typed-pipeline-composition.md). Editor’s Edition for composing independently verified pure operations.
+- [Typed Pipeline Composition acceptance ADR](./design/adr-typed-pipeline-composition.md). Authorizes the two-stage experimental witness.
 - [Ambyte Language Reference Draft](./design/ambyte-language-reference.md):
   draft grammar, layout algorithm, typing, evaluation and cost rules for the
   proposed additions; nothing implemented.
@@ -92,7 +94,7 @@ The current specification set is:
 - [Release Process Topic](./topics/release-process/): tag-triggered GitHub
   Release publication contract and verification matrix.
 - [Review Process Topic](./topics/review-process/): pull request review-bot
-  fallback policy for CodeRabbit outages and alternate bot review.
+  fallback policy for CodeRabbit outages and alternate bot review (CodeRabbit approval temporarily not required).
 - [Rust Standards Topic](./topics/rust-standards/): Rust safety, determinism,
   error design, I/O boundary, dependency, generated-artifact, and review policy.
 - [Admission Topic](./topics/admission/): typed Gate C admission-boundary checks
@@ -174,3 +176,7 @@ The current specification set is:
 Machine-readable ABIs live in [`abi/`](./abi/) and are the single source of
 truth for the artifacts they describe; prose JSON in the specs is generated from
 them.
+
+## External libraries
+
+[Studio](studio.md) provides music lawpacks and a standalone Rust renderer.

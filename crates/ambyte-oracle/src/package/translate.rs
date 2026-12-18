@@ -16,6 +16,9 @@ const PACKAGE_SCHEMA: &str = "echo.operation-package/v1";
 const KIND: &str = "compiler-produced-bounded-read/v1";
 const READ_INTRINSIC: &str = "echo.dpo@1.node-atom-read";
 const INPUT_LOCAL: &str = "arg.0";
+/// The one lowering-configuration version the translator interprets, as the compiler's
+/// `classify_lowering_configuration` recognizes it.
+const LOWERING_CONFIGURATION: &str = "echo.operation-lowering-configuration/v1";
 /// The four runtime failures a read step maps, in the order of [`ReadSite`]'s coordinates.
 const ARMS: [&str; 4] = [
     "echo.atom-missing/v1",
@@ -168,12 +171,14 @@ fn refuse_graph_reads(package: &Entries, target: &Entries, configuration: &Cbor)
         .iter()
         .find_map(|(key, value)| (key == GRAPH_READS).then_some(value))
     else {
-        record(configuration, "target configuration", &names)?;
+        let configuration = record(configuration, "target configuration", &names)?;
+        expect(configuration, "apiVersion", LOWERING_CONFIGURATION)?;
         return Ok(());
     };
     let mut graph_names = names.to_vec();
     graph_names.push(GRAPH_READS);
     let configuration = record(configuration, "target configuration", &graph_names)?;
+    expect(configuration, "apiVersion", LOWERING_CONFIGURATION)?;
     expect(configuration, "programKind", KIND)?;
     graph_declaration(declared)?;
     let has = |map: &Entries, key: &str| map.iter().any(|(k, _)| k == key);
@@ -373,6 +378,7 @@ impl Body<'_> {
         expect(bytes, "kind", "Bytes")?;
         let address = self.operand(get(step, "input")?)?;
         let arms = record(get(step, "obstructionArms")?, "obstruction arms", &ARMS)?;
+        obstruction_failures(array(step, "obstructionFailures")?)?;
         let coordinate = |arm: &str| -> Translated<String> {
             let value = record(get(arms, arm)?, "obstruction arm", &["binder", "value"])?;
             let call = record(
@@ -400,6 +406,7 @@ impl Body<'_> {
         if self.plan_steps.iter().any(|s| s.name == name) {
             return Err(malformed("a binding is bound twice"));
         }
+        self.refuse_generated(&name)?;
         self.plan_steps.push(Step {
             site,
             name: name.clone(),
@@ -444,6 +451,7 @@ impl Body<'_> {
             self.operand(get(predicate, "right")?)?,
         );
         let compared = format!("{id}/predicate");
+        self.refuse_bound(&compared)?;
         let site = self.site(id, Event::Comparison)?;
         self.plan_steps.push(Step {
             site,
@@ -463,6 +471,24 @@ impl Body<'_> {
         Ok(())
     }
 
+    /// Refuse an artifact binding named like a parameter the translator generated, which it would shadow.
+    fn refuse_generated(&self, name: &str) -> Translated<()> {
+        if self.translation.parameters.iter().any(|p| p.name == name) {
+            Err(collision(name))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Refuse a generated name that an artifact binding already holds.
+    fn refuse_bound(&self, name: &str) -> Translated<()> {
+        if self.plan_steps.iter().any(|s| s.name == name) {
+            Err(collision(name))
+        } else {
+            Ok(())
+        }
+    }
+
     /// The plan name an operand expression stands for: an earlier read's binding, or the parameter that
     /// stands for one projected field of the input.
     fn operand(&mut self, expression: &Cbor) -> Translated<String> {
@@ -479,6 +505,7 @@ impl Body<'_> {
             return Err(unsupported("an operand that is not one field of the input"));
         };
         let name = format!("{INPUT_LOCAL}.{field}");
+        self.refuse_bound(&name)?;
         if !self.translation.parameters.iter().any(|p| p.name == name) {
             self.translation.parameters.push(Parameter {
                 name: name.clone(),
@@ -486,6 +513,32 @@ impl Body<'_> {
             });
         }
         Ok(name)
+    }
+}
+
+fn collision(name: &str) -> TranslateError {
+    TranslateError::Refused(Refusal::NameCollision {
+        name: name.to_owned(),
+    })
+}
+
+/// A read step's `obstructionFailures`: text identifiers naming exactly the four obstruction arms, each
+/// once, in any order (`docs/abi/edict-target-ir.cddl`, `target-ir-step`).
+fn obstruction_failures(failures: &[Cbor]) -> Translated<()> {
+    let mut named: Vec<&str> = Vec::new();
+    for failure in failures {
+        let Cbor::Text(failure) = failure else {
+            return Err(malformed("an obstruction failure is not text"));
+        };
+        named.push(failure);
+    }
+    let exact = named.len() == ARMS.len() && ARMS.iter().all(|arm| named.contains(arm));
+    if exact {
+        Ok(())
+    } else {
+        Err(malformed(
+            "the obstruction failures are not the four obstruction arms",
+        ))
     }
 }
 

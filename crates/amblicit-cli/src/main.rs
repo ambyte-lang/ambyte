@@ -1323,6 +1323,9 @@ fn compiler_error_kind_name(kind: CompilerErrorKind) -> &'static str {
         CompilerErrorKind::UnhandledFailure => "UnhandledFailure",
         CompilerErrorKind::IncompleteFailureMapping => "IncompleteFailureMapping",
         CompilerErrorKind::UnprovenPrecondition => "UnprovenPrecondition",
+        CompilerErrorKind::SlotPlaceAlias => "SlotPlaceAlias",
+        CompilerErrorKind::ForeignSlotReading => "ForeignSlotReading",
+        CompilerErrorKind::UndeclaredOperationFailures => "UndeclaredOperationFailures",
     }
 }
 
