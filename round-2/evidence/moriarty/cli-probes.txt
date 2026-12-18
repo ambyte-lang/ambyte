@@ -1,0 +1,14 @@
+Probe 1: ambyte --help (exit 0)
+stdout: {"docs":"docs/topics/cli/README.md","exitCodes":[{"code":0,"meaning":"request completed successfully"},{"code":1,"meaning":"check operation compiler or validation diagnostics were produced"},{"code":2,"meaning":"CLI input or usage was invalid, or a build failed"}],"requestSchemas":["edict.compiler.settings/v1","edict.compiler.input/v1"],"schema":"edict.cli.info/v1","topic":"help","type":"info","usage":"ambyte reads JSONL request records on stdin and emits only JSONL records on stdout and stderr; it takes no positional arguments. A request is one compiler settings record, followed by compiler inputs only for check or project.","version":"0.11.0-alpha.1"}
+
+Probe 2: ambyte --version (exit 0)
+stdout: {"schema":"edict.cli.info/v1","topic":"version","type":"info","version":"0.11.0-alpha.1"}
+
+Probe 3: empty stdin with AMBLICIT_CLI_MAX_STDIN_BYTES=0, AMBYTE_CLI_MAX_STDIN_BYTES unset (exit 2)
+stderr: {"command":"check","input":{"kind":"stdin"},"kind":"EmptyInput","message":"stdin must contain at least one JSONL record","schema":"edict.cli.diagnostic/v1","severity":"error","stage":"cli","type":"diagnostic"}
+{"checked":0,"command":"check","errors":1,"exitCode":2,"schema":"edict.cli.event/v1","status":"error","type":"status"}
+
+Probe 4 (control): empty stdin with AMBYTE_CLI_MAX_STDIN_BYTES=0 (exit 2)
+stderr: {"command":"check","input":{"kind":"stdin"},"kind":"InvalidStdinLimit","message":"AMBYTE_CLI_MAX_STDIN_BYTES must be a positive byte count","schema":"edict.cli.diagnostic/v1","severity":"error","stage":"cli","type":"diagnostic"}
+{"checked":0,"command":"check","errors":1,"exitCode":2,"schema":"edict.cli.event/v1","status":"error","type":"status"}
+

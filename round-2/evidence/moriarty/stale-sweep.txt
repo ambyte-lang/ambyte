@@ -1,0 +1,20 @@
+git ls-files '*.amblicit': 0
+git ls-files '*.ambyte': 35
+git diff frozen set (CHANGELOG.md, amblicit-name.md, ambyte-name.md, edict-core.cddl, *.cbor, *.sha256): 0 bytes
+git grep -il amblicit (11 files):
+  CHANGELOG.md
+  crates/ambyte-cli/tests/jsonl_cli.rs
+  docs/README.md
+  docs/abi/edict-core.cddl
+  docs/design/amblicit-name.md
+  docs/design/ambyte-name.md
+  docs/topics/cli/README.md
+  docs/topics/cli/test-plan.md
+  fixtures/provider-contracts/arm-payloads-v1/edict-provider-contracts.cddl
+  fixtures/provider-contracts/typed-failures-bound-v1/README.md
+  fixtures/providers/echo-package/v1/generated/primary/schema.echo-provider-artifacts.cddl
+
+Commit introducing map_or_default fixes:
+  59e7d326 refactor: rename amblicit crates, CLI, extension, and grammars to ambyte
+Files changed matching flyingrobots/amblicit: 29
+Files changed matching flyingrobots/ambyte: 0
