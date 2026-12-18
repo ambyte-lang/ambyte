@@ -1,0 +1,7 @@
+PROBE_1A_NEW_ENV_CAP: 2 {"command":"check","input":{"kind":"stdin"},"kind":"InputTooLarge","message":"stdin exceeds the configured maximum of 64 bytes","schema":"edict.cli.diagnostic/v1","severity":"error","stage":"cli","type":"diagnostic"}
+{"checked":0,"command":"check","errors":1,"exitCode":2,"schema":"edict.cli.event/v1","status":"error","type":"status"}
+PROBE_1B_OLD_ENV_IGNORED: 0 {"command":"check","input":{"kind":"source","name":"inline.ambyte"},"schema":"edict.cli.check-result/v1","status":"ok","type":"checkResult"}
+{"checked":1,"command":"check","errors":0,"exitCode":0,"schema":"edict.cli.event/v1","status":"ok","type":"status"} 
+PROBE_2_DIR_SCAN: 0 {"command":"check","input":{"kind":"directory","path":"<temp-dir>/good.ambyte"},"schema":"edict.cli.check-result/v1","status":"ok","type":"checkResult"}
+{"checked":1,"command":"check","errors":0,"exitCode":0,"schema":"edict.cli.event/v1","status":"ok","type":"status"} 
+PROBE_3_INLINE_DEFAULT_NAME: inline.ambyte

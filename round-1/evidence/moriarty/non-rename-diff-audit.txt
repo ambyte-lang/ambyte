@@ -1,0 +1,393 @@
+Total non-rename-equivalent hunks: 61
+Across 31 files:
+
+=== diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml (10 hunk(s)) ===
+  @@ -20,10 +20,8 @@ jobs:
+    -           - rust-version: "1.96.0"
+    -             rust-label: "msrv 1.96.0"
+    -           - rust-version: stable
+    -             rust-label: "stable"
+    +           - rust-version: "1.100.1"
+    +             rust-label: "msrv 1.100.1"
+  @@ -61,9 +59,9 @@ jobs:
+    -         run: rustup toolchain install stable --profile minimal
+    +         run: rustup toolchain install 1.100.1 --profile minimal
+  @@ -61,9 +59,9 @@ jobs:
+    -         run: cargo +stable xtask release-dates --check
+    +         run: cargo +1.100.1 xtask release-dates --check
+  @@ -73,14 +71,14 @@ jobs:
+    -         run: rustup toolchain install stable --profile minimal
+    +         run: rustup toolchain install 1.100.1 --profile minimal
+  @@ -73,14 +71,14 @@ jobs:
+    -           cargo +stable test -p amblicit-cli
+    +           cargo +1.100.1 test -p ambyte-cli
+  @@ -73,14 +71,14 @@ jobs:
+    -         run: cargo +stable test -p amblicit-cli --test deep_nesting_cli
+    +         run: cargo +1.100.1 test -p ambyte-cli --test deep_nesting_cli
+  @@ -90,12 +88,12 @@ jobs:
+    -         run: rustup toolchain install stable --profile minimal
+    +         run: rustup toolchain install 1.100.1 --profile minimal
+  @@ -90,12 +88,12 @@ jobs:
+    -         run: cargo +stable install cargo-deny --locked --version 0.18.9
+    +         run: cargo +1.100.1 install cargo-deny --locked --version 0.18.9
+  @@ -90,12 +88,12 @@ jobs:
+    -         run: cargo +stable deny --locked check
+    +         run: cargo +1.100.1 deny --locked check
+  @@ -90,12 +88,12 @@ jobs:
+    -           cargo +stable deny --locked
+    +           cargo +1.100.1 deny --locked
+
+=== diff --git a/Cargo.lock b/Cargo.lock (5 hunk(s)) ===
+  @@ -47,12 +47,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+    - name = "amblicit-cli"
+    + name = "ambyte"
+  @@ -47,12 +47,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+    -  "amblicit-provider-host-wasmtime",
+    -  "amblicit-provider-schema",
+    -  "amblicit-syntax",
+    +  "ambyte-syntax",
+    +  "serde_json",
+    + ]
+    + 
+    + [[package]]
+    + name = "ambyte-cli"
+    + version = "0.11.0-alpha.1"
+    + dependencies = [
+    + ... (3 more)
+  @@ -64,15 +72,23 @@ dependencies = [
+    - name = "amblicit-provider-host-wasmtime"
+    + name = "ambyte-oracle"
+    + version = "0.0.0"
+    + dependencies = [
+    +  "serde_json",
+    +  "sha2",
+    + ]
+    + 
+    + [[package]]
+    + ... (1 more)
+  @@ -101,14 +117,6 @@ dependencies = [
+    - [[package]]
+    - name = "ambyte-oracle"
+    - version = "0.0.0"
+    - dependencies = [
+    -  "serde_json",
+    -  "sha2",
+    - ]
+    - 
+  @@ -616,14 +624,6 @@ dependencies = [
+    - [[package]]
+    - name = "flyingrobots-amblicit"
+    - version = "0.11.0-alpha.1"
+    - dependencies = [
+    -  "amblicit-syntax",
+    -  "serde_json",
+    - ]
+    - 
+
+=== diff --git a/Cargo.toml b/Cargo.toml (1 hunk(s)) ===
+  @@ -15,7 +15,7 @@ resolver = "2"
+    - rust-version = "1.96"
+    + rust-version = "1.100.1"
+
+=== diff --git a/README.md b/README.md (1 hunk(s)) ===
+  @@ -186,11 +186,11 @@ Ambyte's design bounds a computation in four dimensions. Compiler-side authority
+    - Build the CLI (Rust 1.96+, not on crates.io). It is still named `amblicit` while a [staged rename](https://github.com/ambyte-lang/ambyte/blob/main/docs/design/amblicit-name.md) lands:
+    + Build the CLI (Rust 1.100.1+, not on crates.io):
+
+=== diff --git a/crates/amblicit-cli/src/application_build.rs b/crates/ambyte-cli/src/application_build.rs (2 hunk(s)) ===
+  @@ -329,8 +329,8 @@ pub(crate) fn build_application(config_path: &Path) -> Result<(), ApplicationBui
+    -         compiler_context = compiler_context
+    -             .with_core_cost_schedule(amblicit_syntax::CoreCostSchedule::SharedReads);
+    +         compiler_context =
+    +             compiler_context.with_core_cost_schedule(ambyte_syntax::CoreCostSchedule::SharedReads);
+  @@ -3834,9 +3833,7 @@ mod tests {
+    -             amblicit_syntax::ProviderSemanticInputKind::Auxiliary(
+    -                 "target-configuration".to_owned()
+    -             )
+    +             ambyte_syntax::ProviderSemanticInputKind::Auxiliary("target-configuration".to_owned())
+
+=== diff --git a/crates/amblicit-cli/src/application_build/source_inputs.rs b/crates/ambyte-cli/src/application_build/source_inputs.rs (2 hunk(s)) ===
+  @@ -229,24 +229,24 @@ fn validate_original_surfaces(
+    -             amblicit_syntax::validate_surface(module)
+    -                 .err()
+    -                 .map(|errors| ApplicationSourceDiagnostics {
+    +             ambyte_syntax::validate_surface(module).err().map(|errors| {
+    +                 ApplicationSourceDiagnostics {
+  @@ -229,24 +229,24 @@ fn validate_original_surfaces(
+    -                 })
+    +                 }
+    +             })
+
+=== diff --git a/crates/amblicit-cli/tests/jsonl_cli.rs b/crates/ambyte-cli/tests/jsonl_cli.rs (1 hunk(s)) ===
+  @@ -977,10 +977,7 @@ fn non_jsonl_input_rejects_with_jsonl_cli_diagnostic() {
+    -     let output = run_edict_with_env(
+    -         &"x".repeat(65),
+    -         &[(amblicit_cli::MAX_STDIN_BYTES_ENV, "64")],
+    -     );
+    +     let output = run_edict_with_env(&"x".repeat(65), &[(ambyte_cli::MAX_STDIN_BYTES_ENV, "64")]);
+
+=== diff --git a/crates/ambyte-oracle/src/evaluator/structure.rs b/crates/ambyte-oracle/src/evaluator/structure.rs (1 hunk(s)) ===
+  @@ -208,22 +208,14 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
+    -         let path = self
+    -             .insts
+    -             .get(i)
+    -             .map(|x| {
+    -                 x.id.path
+    -                     .iter()
+    -                     .copied()
+    -                     .chain(std::iter::once(step.site))
+    - ... (8 more)
+    +         let path = self.insts.get(i).map_or_default(|x| {
+    +             x.id.path
+    +                 .iter()
+    +                 .copied()
+    +                 .chain(std::iter::once(step.site))
+    +                 .collect::<Vec<_>>()
+    +         });
+    +         let iters = self.insts.get(i).map_or_default(|x| x.id.iters.clone());
+
+=== diff --git a/crates/ambyte-oracle/src/tests/corpus.rs b/crates/ambyte-oracle/src/tests/corpus.rs (1 hunk(s)) ===
+  @@ -232,8 +232,7 @@ fn check_one(name: &str, plan: &Program, py: &Json) -> Result<(bool, u64), Strin
+    -         .map(|a| a.iter().map(python_occurrence).collect())
+    -         .unwrap_or_default();
+    +         .map_or_default(|a| a.iter().map(python_occurrence).collect());
+
+=== diff --git a/crates/amblicit-syntax/src/compiler.rs b/crates/ambyte-syntax/src/compiler.rs (1 hunk(s)) ===
+  @@ -3509,8 +3509,7 @@ impl<'a> TypeChecker<'a> {
+    -             .map(source_options::present_locals)
+    -             .unwrap_or_default();
+    +             .map_or_default(source_options::present_locals);
+
+=== diff --git a/crates/amblicit-syntax/tests/compiler_spine.rs b/crates/ambyte-syntax/tests/compiler_spine.rs (1 hunk(s)) ===
+  @@ -1251,10 +1251,7 @@ fn bounded_list_loop_lowers_to_core() {
+    -     assert_eq!(
+    -         body.result,
+    -         CoreExpr::Const(amblicit_syntax::CoreValue::Null)
+    -     );
+    +     assert_eq!(body.result, CoreExpr::Const(ambyte_syntax::CoreValue::Null));
+
+=== diff --git a/crates/amblicit-syntax/tests/external_action_requests.rs b/crates/ambyte-syntax/tests/external_action_requests.rs (1 hunk(s)) ===
+  @@ -162,17 +162,12 @@ fn validated_patch_source() -> String {
+    - fn lower_source(
+    -     source: &str,
+    - ) -> (
+    -     amblicit_syntax::CoreModule,
+    -     amblicit_syntax::TargetIrArtifact,
+    - ) {
+    + fn lower_source(source: &str) -> (ambyte_syntax::CoreModule, ambyte_syntax::TargetIrArtifact) {
+
+=== diff --git a/crates/amblicit-syntax/tests/result_projection/structured_mutations.rs b/crates/ambyte-syntax/tests/result_projection/structured_mutations.rs (1 hunk(s)) ===
+  @@ -58,9 +58,7 @@ fn rename_instruction(entries: &mut [TargetIrOrderEntry], from: &str, to: &str)
+    - fn require_reason_mut(
+    -     target: &mut TargetIrArtifact,
+    - ) -> &mut amblicit_syntax::CoreObstructionReason {
+    + fn require_reason_mut(target: &mut TargetIrArtifact) -> &mut ambyte_syntax::CoreObstructionReason {
+
+=== diff --git a/crates/amblicit-syntax/tests/result_projection_attempt_order.rs b/crates/ambyte-syntax/tests/result_projection_attempt_order.rs (1 hunk(s)) ===
+  @@ -37,10 +37,7 @@ intent evaluate(input: Input) returns Output profile p.read basis none budget <=
+    - ) -> (
+    -     amblicit_syntax::CoreModule,
+    -     amblicit_syntax::TargetIrArtifact,
+    - ) {
+    + ) -> (ambyte_syntax::CoreModule, ambyte_syntax::TargetIrArtifact) {
+
+=== diff --git a/crates/amblicit-syntax/tests/semantic_bound_emission.rs b/crates/ambyte-syntax/tests/semantic_bound_emission.rs (2 hunk(s)) ===
+  @@ -966,9 +966,9 @@ fn two_distinct_reads_emit_the_exact_bound() {
+    - fn oracle_plan(intent: &amblicit_syntax::TargetIrIntent) -> ambyte_oracle::ir::Program {
+    -     use amblicit_syntax::{CoreExpr, CorePredicate, TargetIrOrderEntry};
+    + fn oracle_plan(intent: &ambyte_syntax::TargetIrIntent) -> ambyte_oracle::ir::Program {
+  @@ -966,9 +966,9 @@ fn two_distinct_reads_emit_the_exact_bound() {
+    +     use ambyte_syntax::{CoreExpr, CorePredicate, TargetIrOrderEntry};
+
+=== diff --git a/crates/amblicit-syntax/tests/source_module_target_imports.rs b/crates/ambyte-syntax/tests/source_module_target_imports.rs (1 hunk(s)) ===
+  @@ -3,13 +3,11 @@
+    - use amblicit_syntax::source_linker::{link_source_closure, SourceLinkErrorKind};
+    - use amblicit_syntax::{
+    -     encode_core_module, CompilerContext, CoreBudget, CoreImportKind, CoreModule,
+    - };
+    + use ambyte_syntax::source_linker::{link_source_closure, SourceLinkErrorKind};
+    + use ambyte_syntax::{encode_core_module, CompilerContext, CoreBudget, CoreImportKind, CoreModule};
+
+=== diff --git a/crates/amblicit-syntax/tests/typed_failure_lowering/intrinsic_failure_arm_cost.rs b/crates/ambyte-syntax/tests/typed_failure_lowering/intrinsic_failure_arm_cost.rs (1 hunk(s)) ===
+  @@ -119,11 +119,7 @@ fn address_field(name: &str) -> String {
+    - fn compile(
+    -     left_fields: &str,
+    -     right_fields: &str,
+    -     source_budget: u64,
+    - ) -> amblicit_syntax::CoreModule {
+    + fn compile(left_fields: &str, right_fields: &str, source_budget: u64) -> ambyte_syntax::CoreModule {
+
+=== diff --git a/crates/amblicit-syntax/tests/variant_constructors.rs b/crates/ambyte-syntax/tests/variant_constructors.rs (4 hunk(s)) ===
+  @@ -283,23 +283,21 @@ fn target_rechecks_constructor_payload_types_and_exact_union_identity() {
+    -         assert!(report
+    -             .failures
+    -             .iter()
+    -             .any(|error| error.kind
+    -                 == amblicit_syntax::TargetLoweringFailureKind::InvalidCoreIdentity));
+    +         assert!(report.failures.iter().any(
+    +             |error| error.kind == ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity
+    +         ));
+  @@ -311,19 +309,17 @@ fn target_rejects_union_identity_substitution_through_helper_calls() {
+    -     assert!(report
+    -         .failures
+    -         .iter()
+    -         .any(|failure| failure.kind
+    -             == amblicit_syntax::TargetLoweringFailureKind::InvalidCoreIdentity));
+    +     assert!(report.failures.iter().any(
+    +         |failure| failure.kind == ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity
+    +     ));
+  @@ -394,28 +390,25 @@ fn target_totality_checks_reach_guarded_lookups_in_variant_payloads() {
+    -     assert!(
+    -         report
+    -             .failures
+    -             .iter()
+    -             .any(|error| error.kind
+    -                 == amblicit_syntax::TargetLoweringFailureKind::InvalidCoreIdentity)
+    -     );
+    +     assert!(report
+    +         .failures
+    +         .iter()
+    +         .any(|error| error.kind == ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity));
+  @@ -515,21 +508,18 @@ fn variant_valued_result_projection_emission_refuses_direct_and_nested_values()
+    -         let report = amblicit_syntax::lower_to_target_ir(&core, &facts());
+    -         assert_eq!(
+    -             report.status,
+    -             amblicit_syntax::TargetLoweringStatus::Lowered
+    -         );
+    +         let report = ambyte_syntax::lower_to_target_ir(&core, &facts());
+    +         assert_eq!(report.status, ambyte_syntax::TargetLoweringStatus::Lowered);
+
+=== diff --git a/crates/amblicit-syntax/tests/variant_matches.rs b/crates/ambyte-syntax/tests/variant_matches.rs (2 hunk(s)) ===
+  @@ -403,24 +402,22 @@ fn target_rejects_incompatible_match_results_in_basis() {
+    -     assert!(report
+    -         .failures
+    -         .iter()
+    -         .any(|failure| failure.kind
+    -             == amblicit_syntax::TargetLoweringFailureKind::InvalidCoreIdentity));
+    +     assert!(report.failures.iter().any(
+    +         |failure| failure.kind == ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity
+    +     ));
+  @@ -523,17 +520,15 @@ fn target_keeps_list_match_comparisons_outside_the_comparison_language() {
+    -     assert!(report
+    -         .failures
+    -         .iter()
+    -         .any(|failure| failure.kind
+    -             == amblicit_syntax::TargetLoweringFailureKind::InvalidCoreIdentity));
+    +     assert!(report.failures.iter().any(
+    +         |failure| failure.kind == ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity
+    +     ));
+
+=== diff --git a/crates/amblicit/tests/public_surface.rs b/crates/ambyte/tests/public_surface.rs (1 hunk(s)) ===
+  @@ -66,14 +66,14 @@ fn implementation_modules_are_unavailable_to_consumers() {
+    -             "[package]\nname = \"facade-consumer\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[workspace]\n[dependencies]\namblicit = {{ package = \"flyingrobots-amblicit\", path = {facade_path} }}\n"
+    +             "[package]\nname = \"facade-consumer\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[workspace]\n[dependencies]\nambyte = {{ path = {facade_path} }}\n"
+
+=== diff --git a/docs/README.md b/docs/README.md (2 hunk(s)) ===
+  @@ -11,11 +11,10 @@ The current specification set is:
+    - - [Amblicit Name Decision](./design/amblicit-name.md): the rename from Edict to
+    -   Amblicit, its stages, and the current and planned names.
+    + - [Amblicit Name Decision](./design/amblicit-name.md): superseded rename from
+    +   Edict to Amblicit.
+  @@ -11,11 +11,10 @@ The current specification set is:
+    -   language, the compiler and everything else; the rename stages are planned
+    -   and none has landed.
+    +   language, the compiler and everything else.
+
+=== diff --git a/docs/topics/providers/README.md b/docs/topics/providers/README.md (1 hunk(s)) ===
+  @@ -477,7 +477,7 @@ fixtures/providers/components/inventory.json
+    - rebuilds them with Rust 1.94.0 and `--locked --offline`; check mode verifies the
+    + rebuilds them with Rust 1.100.1 and `--locked --offline`; check mode verifies the
+
+=== diff --git a/docs/topics/rust-standards/README.md b/docs/topics/rust-standards/README.md (2 hunk(s)) ===
+  @@ -20,11 +20,9 @@ That gate runs formatting, Clippy with warnings as errors, workspace tests,
+    - Every workspace package inherits the minimum supported Rust version `1.96`, so
+    - published Cargo metadata and local resolver behavior agree with the workspace
+    - policy. The pinned Bunny 0.6.0 numeric dependency requires this minimum. CI runs
+    - the complete format, Clippy, test, and provider-component fixture matrix on exact Rust `1.96.0` and on stable; an xtask guard checks Cargo
+    - metadata and the CI toolchain declarations together. [RUST-REQ-009]
+    + Every workspace package and the component fixtures use Rust `1.100.1`.
+    + CI runs formatting, Clippy, tests and provider fixture checks with this version.
+    + An xtask guard compares Cargo metadata and CI declarations. [RUST-REQ-009]
+  @@ -123,8 +121,8 @@ crates, and unknown registry or Git sources; allowlists reviewed licenses; and
+    - cargo +stable deny --locked check
+    - cargo +stable deny --locked --manifest-path fixtures/providers/components/guests/Cargo.toml check
+    + cargo +1.100.1 deny --locked check
+    + cargo +1.100.1 deny --locked --manifest-path fixtures/providers/components/guests/Cargo.toml check
+
+=== diff --git a/fixtures/providers/components/guests/Cargo.toml b/fixtures/providers/components/guests/Cargo.toml (1 hunk(s)) ===
+  @@ -4,7 +4,7 @@ resolver = "2"
+    - rust-version = "1.94"
+    + rust-version = "1.100.1"
+
+=== diff --git a/fixtures/providers/components/inventory.json b/fixtures/providers/components/inventory.json (3 hunk(s)) ===
+  @@ -3,9 +3,9 @@
+    -     "lowerer": "sha256:80bbd0d1ad40afb6c395960654daf3f6dfd742a7d5176b8947244bf17ff826ff",
+    +     "lowerer": "sha256:3b2a383de891b90614b9e2479b74827150dd836d7a67a600759b625088661aa5",
+  @@ -3,9 +3,9 @@
+    -     "verifier": "sha256:ab3ffda1aa517327949607b63d29586daba6094bed9712638cb46ba8924594cc"
+    +     "verifier": "sha256:c846c154141722f185baffc6f0aefe5e6716f13e515e2bd0f2aabbd593ba7f87"
+  @@ -3,9 +3,9 @@
+    -   "sourceDigest": "sha256:022b358128cb2442e7865cc3d8b55f191d206ed32d8a0cd3c6598dcf5843e545"
+    +   "sourceDigest": "sha256:654f0ff49606c0d74a17a746c3c71bf405d7749046186bae9f52d734d17bdb63"
+
+=== diff --git a/grammars/tree-sitter-amblicit/src/grammar.json b/grammars/tree-sitter-ambyte/src/grammar.json (2 hunk(s)) ===
+  @@ -3019,4 +3019,4 @@
+    - }
+  @@ -3019,4 +3019,4 @@
+    + }
+
+=== diff --git a/rust-toolchain.toml b/rust-toolchain.toml (1 hunk(s)) ===
+  @@ -0,0 +1,5 @@
+    + [toolchain]
+    + channel = "1.100.1"
+    + profile = "minimal"
+    + components = ["clippy", "rustfmt"]
+    + targets = ["wasm32-unknown-unknown"]
+
+=== diff --git a/scripts/consumer-witnesses/jedit-state-read.Dockerfile b/scripts/consumer-witnesses/jedit-state-read.Dockerfile (1 hunk(s)) ===
+  @@ -1,4 +1,4 @@
+    - FROM rust:1.96.0-bookworm
+    + FROM rust:1.100.1-bookworm
+
+=== diff --git a/xtask/src/provider_components.rs b/xtask/src/provider_components.rs (1 hunk(s)) ===
+  @@ -103,7 +103,7 @@ fn write_fixtures(root: &Path) -> Result<(), String> {
+    -             "1.94.0",
+    +             "1.100.1",
+
+=== diff --git a/xtask/src/release_prep.rs b/xtask/src/release_prep.rs (2 hunk(s)) ===
+  @@ -183,7 +183,7 @@ fn replace_lock_package_versions(text: &str, package_version: &str) -> Result<St
+    -                 Some("amblicit-cli" | "amblicit-syntax" | "flyingrobots-amblicit")
+    +                 Some("ambyte" | "ambyte-cli" | "ambyte-syntax")
+  @@ -194,7 +194,7 @@ fn replace_lock_package_versions(text: &str, package_version: &str) -> Result<St
+    -     for package in ["amblicit-cli", "amblicit-syntax", "flyingrobots-amblicit"] {
+    +     for package in ["ambyte", "ambyte-cli", "ambyte-syntax"] {
+
+=== diff --git a/xtask/src/tests.rs b/xtask/src/tests.rs (5 hunk(s)) ===
+  @@ -1529,10 +1529,9 @@ fn vscode_language_configuration_matches_lexer_boundaries() {
+    -     let corpus = fs::read_to_string(
+    -         root.join("grammars/tree-sitter-amblicit/test/corpus/current-subset.txt"),
+    -     )
+    -     .expect("Tree-sitter corpus");
+    +     let corpus =
+    +         fs::read_to_string(root.join("grammars/tree-sitter-ambyte/test/corpus/current-subset.txt"))
+    +             .expect("Tree-sitter corpus");
+  @@ -2209,37 +2208,37 @@ fn write_release_prep_scaffold_fixture(root: &Path) {
+    -             "version = 4\n\n[[package]]\nname = \"amblicit-cli\"\nversion = \"0.11.0-alpha.1\"\n\n[[package]]\nname = \"amblicit-syntax\"\nversion = \"0.11.0-alpha.1\"\n\n[[package]]\nname = \"flyingrobots-amblicit\"\nversion = \"0.11.0-alpha.1\"\ndependencies = [\n \"amblicit-syntax\",\n]\n",
+    +             "version = 4\n\n[[package]]\nname = \"ambyte\"\nversion = \"0.11.0-alpha.1\"\ndependencies = [\n \"ambyte-syntax\",\n]\n\n[[package]]\nname = \"ambyte-cli\"\nversion = \"0.11.0-alpha.1\"\n\n[[package]]\nname = \"ambyte-syntax\"\nversion = \"0.11.0-alpha.1\"\n",
+  @@ -2318,17 +2317,17 @@ fn workspace_msrv_matches_the_ci_toolchain() {
+    -                 Some("1.96"),
+    -                 "workspace package {} must inherit Rust 1.96",
+    +                 Some("1.100.1"),
+    +                 "workspace package {} must inherit Rust 1.100.1",
+  @@ -2318,17 +2317,17 @@ fn workspace_msrv_matches_the_ci_toolchain() {
+    -         workflow.contains("rust-version: \"1.96.0\"")
+    -             && workflow.contains("rust-label: \"msrv 1.96.0\""),
+    -         "CI must exercise the exact Rust 1.96.0 MSRV"
+    +         workflow.contains("rust-version: \"1.100.1\"")
+    +             && workflow.contains("rust-label: \"msrv 1.100.1\""),
+    +         "CI must exercise the exact Rust 1.100.1 MSRV"
+  @@ -2354,8 +2353,8 @@ fn cargo_deny_supply_chain_gate_covers_root_and_fixture_guest() {
+    -         "cargo +stable install cargo-deny --locked --version 0.18.9",
+    -         "cargo +stable deny --locked check",
+    +         "cargo +1.100.1 install cargo-deny --locked --version 0.18.9",
+    +         "cargo +1.100.1 deny --locked check",
