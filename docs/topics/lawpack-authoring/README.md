@@ -1,7 +1,7 @@
 # Author an Application-Owned Lawpack
 
 This guide shows an application repository how to turn one reviewable JSON
-definition into the canonical lawpack artifacts consumed by `amblicit application
+definition into the canonical lawpack artifacts consumed by `ambyte application
 build`. The application owns the vocabulary and declarations. Ambyte owns schema
 checking, canonical CBOR, digest framing, closure validation, and publication.
 No provider component or runtime participates in authoring.
@@ -314,7 +314,7 @@ cleanup state and may be removed by the operator.
 | --- | --- | --- |
 | Lawpack authoring JSON | Application | Reviewable semantic declarations and exact external pins. |
 | Generated lawpack artifacts | Ambyte encoder | Canonical manifest, exports, adapters, configurations, and derived identities. |
-| Application `.amblicit` source | Application | Executable application law that imports the exact generated manifest digest. |
+| Application `.ambyte` source | Application | Executable application law that imports the exact generated manifest digest. |
 | Provider package | Target provider | Target profile plus bounded lowering and verification components; unused during authoring. |
 | Runtime receipt | Runtime | Evidence about one admitted execution; neither input to nor output from authoring. |
 
@@ -345,7 +345,7 @@ Follow [Author a causal-cell lawpack with your own limits](../../how-to/configur
 to generate the documents and run the public build commands.
 
 The application-owned support modules under
-`crates/amblicit-cli/examples/configurable_causal_cell/` derive a complete
+`crates/ambyte-cli/examples/configurable_causal_cell/` derive a complete
 `edict.lawpack-build/v1` document from explicit key/value scalar bounds and a
 replacement-byte cap. Ambyte derives local resource identities during authoring;
 the helper does not edit CBOR or calculate replacement digest pins itself.

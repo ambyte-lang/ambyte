@@ -1,11 +1,11 @@
 [workspace]
 members = [
-  "crates/amblicit",
-  "crates/amblicit-cli",
-  "crates/amblicit-collections-model",
-  "crates/amblicit-provider-host-wasmtime",
-  "crates/amblicit-provider-schema",
-  "crates/amblicit-syntax",
+  "crates/ambyte",
+  "crates/ambyte-cli",
+  "crates/ambyte-collections-model",
+  "crates/ambyte-provider-host-wasmtime",
+  "crates/ambyte-provider-schema",
+  "crates/ambyte-syntax",
   "crates/ambyte-oracle",
   "xtask",
 ]

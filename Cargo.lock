@@ -47,12 +47,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
 
 [[package]]
-name = "amblicit-cli"
+name = "ambyte"
 version = "0.11.0-alpha.1"
 dependencies = [
- "amblicit-provider-host-wasmtime",
- "amblicit-provider-schema",
- "amblicit-syntax",
+ "ambyte-syntax",
+ "serde_json",
+]
+
+[[package]]
+name = "ambyte-cli"
+version = "0.11.0-alpha.1"
+dependencies = [
+ "ambyte-provider-host-wasmtime",
+ "ambyte-provider-schema",
+ "ambyte-syntax",
  "cap-fs-ext",
  "cap-std",
  "glob",
@@ -64,15 +72,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "amblicit-collections-model"
+name = "ambyte-collections-model"
 version = "0.1.0"
 
 [[package]]
-name = "amblicit-provider-host-wasmtime"
+name = "ambyte-oracle"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "ambyte-provider-host-wasmtime"
 version = "0.11.0-alpha.1"
 dependencies = [
- "amblicit-provider-schema",
- "amblicit-syntax",
+ "ambyte-provider-schema",
+ "ambyte-syntax",
  "sha2",
  "wasm-encoder 0.251.0",
  "wasmparser 0.251.0",
@@ -81,30 +97,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "amblicit-provider-schema"
+name = "ambyte-provider-schema"
 version = "0.11.0-alpha.1"
 dependencies = [
- "amblicit-syntax",
+ "ambyte-syntax",
  "cddl-cat",
  "ciborium",
  "sha2",
 ]
 
 [[package]]
-name = "amblicit-syntax"
+name = "ambyte-syntax"
 version = "0.11.0-alpha.1"
 dependencies = [
  "ambyte-oracle",
  "bunny-num",
  "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "ambyte-oracle"
-version = "0.0.0"
-dependencies = [
  "serde_json",
  "sha2",
 ]
@@ -614,14 +622,6 @@ dependencies = [
  "borrow-or-share",
  "ref-cast",
  "serde",
-]
-
-[[package]]
-name = "flyingrobots-amblicit"
-version = "0.11.0-alpha.1"
-dependencies = [
- "amblicit-syntax",
- "serde_json",
 ]
 
 [[package]]
@@ -2322,8 +2322,8 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
- "amblicit-provider-schema",
- "amblicit-syntax",
+ "ambyte-provider-schema",
+ "ambyte-syntax",
  "regex",
  "serde_json",
  "sha2",

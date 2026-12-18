@@ -2,7 +2,7 @@
 
 This shelf owns the semantic value identity contract,
 [semantic-value-identity-v1.md](../../design/semantic-value-identity-v1.md)
-(issue #291). The `amblicit_syntax::value_identity` module implements it:
+(issue #291). The `ambyte_syntax::value_identity` module implements it:
 
 - `SemanticValue` digests under `ambyte.value-identity/v1`, binding encoding,
   type, payload and typed links; target identity is not an input, and target

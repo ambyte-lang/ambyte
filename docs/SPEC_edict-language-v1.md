@@ -471,7 +471,7 @@ All effects are imported effects:
 There are no ambient Core effects. In particular, `record history.foo { ... }`
 is not a Core event-store primitive. It is sugar for a lawpack semantic effect:
 
-```amblicit
+```ambyte
 record history.textRangeReplaced {
   historyId: input.historyId,
 };
@@ -479,7 +479,7 @@ record history.textRangeReplaced {
 
 desugars to:
 
-```amblicit
+```ambyte
 let _ = history.textRangeReplaced.record({
   historyId: input.historyId,
 });
@@ -500,7 +500,7 @@ or other runtime mutation, it is not read-only.
 
 Ambyte v1 uses A-normal effect form. Effectful calls may appear only as:
 
-```amblicit
+```ambyte
 let x = importedEffect(...);
 importedEffect(...);
 ```
@@ -517,13 +517,13 @@ Effectful calls are rejected inside:
 
 Rejected v1 example:
 
-```amblicit
+```ambyte
 let z = hash(foo.read(), bar.create({ id: input.id }));
 ```
 
 Required v1 form:
 
-```amblicit
+```ambyte
 let fooValue = foo.read()
   else domain.FooMissing;
 let barValue = bar.create({ id: input.id })
@@ -541,7 +541,7 @@ A-normal effect form still needs a source construct for optional and conditional
 effects. Ambyte v1 permits effectful branch expressions only in `let` binding
 position:
 
-```amblicit
+```ambyte
 let initialBlob = if len(initialBytes) == 0 {
   yield none<shape.TextBlob>();
 } else {
@@ -598,7 +598,7 @@ terms.
 
 Recommended Echo-shaped model:
 
-```amblicit
+```ambyte
 echo.ref<T>(id) -> EchoRef<T>
 echo.ref<T>(id).read() -> T
 echo.ref<T>(id).exists() -> Bool
@@ -650,7 +650,7 @@ Target and lawpack effects can fail at runtime even when source typechecks.
 Source authors map effect failure classes to domain obstructions with an
 effect-level `else` clause:
 
-```amblicit
+```ambyte
 let worldline = worldlineRef.read()
   else rope.WorldlineMissing;
 
@@ -673,7 +673,7 @@ must be handled exactly once. A mapping arm may **bind the low-level failure** a
 typed obstruction payload** from it. A bare coordinate is sugar for an empty
 payload:
 
-```amblicit
+```ambyte
 let blob = blobRef.ensure(candidate)
   else {
     mismatch(fault) => rope.TextBlobHashConflict({
@@ -688,7 +688,7 @@ let blob = blobRef.ensure(candidate)
 
 Runtime guards construct payloads the same way:
 
-```amblicit
+```ambyte
 require currentHead == expectedHead
   else rope.StaleBaseHead({
     expected: expectedHead,
@@ -706,7 +706,7 @@ checks every written payload, in a mapping arm, an `attempt` arm or a terminal
 the payload must be a record with exactly the schema's fields and types, none
 repeated, and a payload on a lawpack coordinate with no exported obstruction is
 refused. A bare
-coordinate is still admitted against any schema (flyingrobots/amblicit#450
+coordinate is still admitted against any schema (ambyte-lang/ambyte#450
 tracks refusing it where the schema has fields). Exhaustiveness is counted by **`domainMappable` failure coordinate**, not by
 authority class (an effect can have several `domainMappable` failures — distinct
 coordinates — that share the `domainMappable` class). The single-obstruction
@@ -771,7 +771,7 @@ how a law such as the authored rope reports `ClosureTooSmall` (a closure read
 did not expand enough) or `ConflictingContent` (one content id was built from
 two different definitions).
 
-```amblicit
+```ambyte
 failure ClosureTooSmall;
 
 fn expanded(t: Tree) -> BranchView fails ClosureTooSmall {
@@ -852,7 +852,7 @@ failures.
 An intent maps a failing call with the same `else` clause it uses for
 effects (`EDICT-LANG-FAIL-MAP-001`):
 
-```amblicit
+```ambyte
 let fresh = rope.normalized(rope.created(next))
   else {
     ConflictingContent => text.ContentIdentityMismatch,
@@ -1191,7 +1191,7 @@ Any such concept must come from a target profile import.
 Every effectful target operation must be reachable through an explicit target
 import:
 
-```amblicit
+```ambyte
 use target echo.dpo@1 as echo;
 ```
 
@@ -1440,7 +1440,7 @@ wish.
 An Ambyte source file declares one package and zero or more imports and
 declarations:
 
-```amblicit
+```ambyte
 package graft.structural_history@1;
 
 use shape "schemas/structural-history.graphql" as shape;
@@ -1486,7 +1486,7 @@ intent recordGitWarpImportBatch(input: RecordGitWarpImportBatchInput)
 
 Portable semantic Ambyte can target a lawpack instead of a concrete runtime:
 
-```amblicit
+```ambyte
 package graft.structural_history@1;
 
 use lawpack history.optics@1 digest "sha256:..." as history;
@@ -2032,7 +2032,7 @@ lawpack-defined raw text scalar, not ambiently normalized `String`.
 and `Map`; `Bytes` may instead require one exact byte length, and `String` may
 also pin a canonicalization policy:
 
-```amblicit
+```ambyte
 String<max=128>
 String<max=128, canonical=nfc>
 Bytes<max=65536>
@@ -2934,7 +2934,7 @@ effective cardinalities are derived effect-analysis artifacts.
 
 Examples:
 
-```amblicit
+```ambyte
 let basisValue = echo.ref<StructuralBasis>(input.basisId).read()
   else history.StructuralBasisMissing;
 ```
@@ -2947,7 +2947,7 @@ reads:
   node StructuralBasis[input.basisId]
 ```
 
-```amblicit
+```ambyte
 log.stream("history").append<HistoryEntryRecorded>(event);
 ```
 
@@ -2959,7 +2959,7 @@ writes:
   append stream history event HistoryEntryRecorded
 ```
 
-```amblicit
+```ambyte
 let entry = history.entry.record(event);
 ```
 
@@ -3036,7 +3036,7 @@ lawProfile:
 
 A source clause such as:
 
-```amblicit
+```ambyte
 profile echo.createOnly
 ```
 
@@ -3673,7 +3673,7 @@ Diagnostic shape:
   "severity": "error",
   "message": "computed target footprint exceeds declared maximum",
   "sourceSpan": {
-    "file": "graft.amblicit",
+    "file": "graft.ambyte",
     "start": { "line": 12, "column": 3 },
     "end": { "line": 12, "column": 54 }
   },
@@ -4128,7 +4128,7 @@ effect-level obstruction mapping, explicit budgets, and target symbolic refs.
 sketch uses `jedit.rope@1` helper functions and `echo.dpo@1` target intrinsics
 to keep Echo graph semantics behind the target profile.
 
-```amblicit
+```ambyte
 package jedit.rope_contract@1;
 
 use shape "contracts/jedit/rope.graphql" as shape;
@@ -4450,7 +4450,7 @@ version may admit invocation only with verifier-approved callee summaries or
 inlined effects, costs, obstructions, target requirements, and admission
 requirements.
 
-```amblicit
+```ambyte
 package jedit.text_buffer_optic@1;
 
 use shape "contracts/jedit/text-buffer-optic.graphql" as optic;
@@ -4536,7 +4536,7 @@ The structural-history contract is semantic and storage-neutral in shape. It is
 a good fit for portable Ambyte because it can be expressed first as history facts
 and then lowered to Echo, git-warp, KV, or event-log targets through lawpacks.
 
-```amblicit
+```ambyte
 package jedit.structural_history@1;
 
 use shape "contracts/jedit/structural-history.graphql" as historyShape;

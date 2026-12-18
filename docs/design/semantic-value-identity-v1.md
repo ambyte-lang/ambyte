@@ -4,7 +4,7 @@ Status: **contract with a compiler implementation** for
 [issue #291](https://github.com/ambyte-lang/ambyte/issues/291). It builds on
 the [collections reference contract](collections-reference-v1.md), rulings R4
 and R5. The implementation is the `value_identity` module of
-`amblicit-syntax`. No current target advertises the capability, so nothing is
+`ambyte-syntax`. No current target advertises the capability, so nothing is
 lowered for a provider yet.
 
 ## Purpose and boundary
@@ -14,7 +14,7 @@ so that two programs, two targets or two runs can say "the same value". That
 identity is the **semantic digest**. It is separate from:
 
 - **Target storage identity.** Echo's `ContentAddressV1` (issue #260, vectors
-  in `crates/amblicit-provider-schema/tests/content_address_v1_vectors.rs`)
+  in `crates/ambyte-provider-schema/tests/content_address_v1_vectors.rs`)
   is computed by the target, inside a warp, from the target's own atom and
   edge encoding. It is a storage key. A semantic digest is never relabelled as
   a storage ID and a storage ID is never accepted where a semantic digest is

@@ -4,7 +4,7 @@
 //! Echo admits a bounded read only when `R` fits the package's declared
 //! ceilings (flyingrobots/echo#1080, Table 31g), and refuses it otherwise;
 //! the remedy is to emit the program with sufficient ceilings
-//! (flyingrobots/amblicit#359). `R` is derived here from the program itself
+//! (ambyte-lang/ambyte#359). `R` is derived here from the program itself
 //! by the evaluator's own charging rule, never from a fitted number:
 //!
 //! - validation takes one step per value node of the input record;
@@ -21,7 +21,7 @@
 //! For the retained one-read program this is Table 31g: 67 steps and
 //! `3,588 + 4M + 4E` bytes.
 
-use amblicit_syntax::{CompareOp, CoreExpr, CoreModule, CoreNode, CorePredicate, CoreType};
+use ambyte_syntax::{CompareOp, CoreExpr, CoreModule, CoreNode, CorePredicate, CoreType};
 use std::collections::BTreeMap;
 
 /// A cell of the charged value store (`VALUE_CELL_BYTES`).

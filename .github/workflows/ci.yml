@@ -74,11 +74,11 @@ jobs:
         run: rustup toolchain install 1.100.1 --profile minimal
       - name: Write publication fails closed before I/O
         run: >-
-          cargo +1.100.1 test -p amblicit-cli
+          cargo +1.100.1 test -p ambyte-cli
           windows_lawpack_build_fails_closed_before_document_io
           -- --nocapture
       - name: Deep source nesting is refused, not aborted (binary started with a 1 MiB main thread)
-        run: cargo +1.100.1 test -p amblicit-cli --test deep_nesting_cli
+        run: cargo +1.100.1 test -p ambyte-cli --test deep_nesting_cli
 
   supply-chain:
     name: supply-chain (cargo-deny)

@@ -4,14 +4,14 @@ This directory contains first-party editor integration artifacts for Ambyte.
 
 ## Supported In This Repository
 
-- `vscode/`: a thin VS Code/Cursor extension package that registers `.amblicit`
+- `vscode/`: a thin VS Code/Cursor extension package that registers `.ambyte`
   files and uses the canonical TextMate grammar for syntax highlighting.
 
 ## Grammar Artifacts
 
-- `../grammars/textmate/amblicit.tmLanguage.json` is the canonical TextMate
+- `../grammars/textmate/ambyte.tmLanguage.json` is the canonical TextMate
   grammar source.
-- `../grammars/tree-sitter-amblicit/` contains the Tree-sitter grammar source,
+- `../grammars/tree-sitter-ambyte/` contains the Tree-sitter grammar source,
   generated parser source, highlight query, and current-subset corpus.
 
 ## Current Limits

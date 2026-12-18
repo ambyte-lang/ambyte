@@ -208,22 +208,14 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
             .cloned()
             .zip(args.iter().cloned().map(Binding::Bound))
             .collect();
-        let path = self
-            .insts
-            .get(i)
-            .map(|x| {
-                x.id.path
-                    .iter()
-                    .copied()
-                    .chain(std::iter::once(step.site))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let iters = self
-            .insts
-            .get(i)
-            .map(|x| x.id.iters.clone())
-            .unwrap_or_default();
+        let path = self.insts.get(i).map_or_default(|x| {
+            x.id.path
+                .iter()
+                .copied()
+                .chain(std::iter::once(step.site))
+                .collect::<Vec<_>>()
+        });
+        let iters = self.insts.get(i).map_or_default(|x| x.id.iters.clone());
         let r = self.instantiate(&function.body, env, &path, &iters, &[])?;
         self.await_results(i, vec![r], false);
         Ok(())

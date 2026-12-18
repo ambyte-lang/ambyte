@@ -5,7 +5,7 @@ file: no server, installation, CDN or network access is needed. GitHub issue
 links open only when followed. Use the map to inspect prerequisite paths and
 the List view to read tasks without navigating the canvas.
 
-Project colors identify Amblicit, Echo and Jim/Jedit. Search and project
+Project colors identify Ambyte, Echo and Jim/Jedit. Search and project
 spotlights retain the surrounding dependency context. Selecting a task exposes
 the reasons for its direct prerequisites and dependents; the scope selector
 can isolate prerequisites, dependents or both. These views never synthesize

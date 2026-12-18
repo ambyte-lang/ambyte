@@ -9,7 +9,7 @@ freezer, target lowerer, or admission tool.
 
 ## Public Surface
 
-The public compiler-spine surface lives in `amblicit_syntax`:
+The public compiler-spine surface lives in `ambyte_syntax`:
 
 - `validate_surface` checks context-free source-AST invariants.
 - `resolve_module` resolves source names that can be resolved from the module
@@ -340,7 +340,7 @@ branches and ordered short-circuit predicates carry these facts. A weak bound,
 another list/index, an alias, or a non-dominating disjunction does not suffice.
 The compiler does not introduce a throwing operation or a new Option protocol.
 An authored closed variant can represent `Missing` or `Full`, as in the
-[public worklist specimen](../../../fixtures/lang/functions/bounded-worklist.amblicit).
+[public worklist specimen](../../../fixtures/lang/functions/bounded-worklist.ambyte).
 Byte `len` and `at` retain their existing meaning. [CSPINE-REQ-066]
 
 `listConcat(left,right)` requires identical item coordinates and returns a
@@ -515,7 +515,7 @@ input-constraint enforcement, or runtime byte-copy charging.
   each selected block retains its own locals, effects, and yielded result.
   The accepted shape is:
 
-  ```amblicit
+  ```ambyte
   let name = if predicate {
     supported_statement;
     yield value;

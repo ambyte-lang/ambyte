@@ -1,0 +1,36 @@
+{
+  "grammars": [
+    {
+      "name": "ambyte",
+      "camelcase": "Ambyte",
+      "scope": "source.ambyte",
+      "path": ".",
+      "file-types": [
+        "ambyte"
+      ],
+      "injection-regex": "^ambyte$"
+    }
+  ],
+  "metadata": {
+    "version": "0.0.0",
+    "license": "Apache-2.0",
+    "description": "Tree-sitter grammar source for Ambyte",
+    "authors": [
+      {
+        "name": "Flying Robots"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/ambyte-lang/ambyte"
+    }
+  },
+  "bindings": {
+    "c": false,
+    "go": false,
+    "node": false,
+    "python": false,
+    "rust": false,
+    "swift": false,
+    "zig": false
+  }
+}

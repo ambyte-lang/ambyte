@@ -11,11 +11,10 @@ The current specification set is:
   fixture reuse, and local verification workflow.
 - [v2 Design Topic](./topics/v2-design/): current HEAD boundary for future
   adapter composition work.
-- [Amblicit Name Decision](./design/amblicit-name.md): the rename from Edict to
-  Amblicit, its stages, and the current and planned names.
+- [Amblicit Name Decision](./design/amblicit-name.md): superseded rename from
+  Edict to Amblicit.
 - [Ambyte Name Decision](./design/ambyte-name.md): the name is Ambyte, for the
-  language, the compiler and everything else; the rename stages are planned
-  and none has landed.
+  language, the compiler and everything else.
 - [Ambyte Language Design](./design/ambyte-language.md): proposed design for
   layout types, views, bit operations, a third cost schedule and typed atoms;
   awaiting approval, nothing implemented.
@@ -106,7 +105,7 @@ The current specification set is:
 - [Authority Facts Topic](./topics/authority-facts/): JSON and canonical-CBOR
   compiler context facts with digest-bound source identity, normative CDDL, and
   stable load/decode failures.
-- [CLI Topic](./topics/cli/): JSONL-only `amblicit` command-line boundary for
+- [CLI Topic](./topics/cli/): JSONL-only `ambyte` command-line boundary for
   stdin request records, structured stdout/stderr events, and compiler settings.
 - [Contract Bundles Topic](./topics/contract-bundles/): typed v1
   participant-neutral bundle and assurance evidence manifest validation.
@@ -137,7 +136,7 @@ The current specification set is:
 - [CLI Info JSON Schema](./schemas/edict.cli-info.v1.schema.json):
   stable JSON Schema artifact for `edict.cli.info/v1` `--help`/`--version` records.
 - [Syntax Topic](./topics/syntax/): current contract and verification matrix for
-  the Phase 1 `amblicit-syntax` lexer/parser.
+  the Phase 1 `ambyte-syntax` lexer/parser.
 - [SPEC - Ambyte Language v1](./SPEC_edict-language-v1.md): source syntax, type
   system, effect rules, Core IR, and language-level canonical value semantics.
 - [SPEC - Ambyte Lawpack ABI v1](./SPEC_edict-lawpack-abi-v1.md): lawpack
