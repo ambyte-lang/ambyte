@@ -14,7 +14,7 @@ related: [rfc-typed-pipeline-composition.md]
 
 We accept the [Typed Pipeline Composition RFC, Editor’s Edition](rfc-typed-pipeline-composition.md) as an experimental design direction. We authorize one investigation now. Can an independent verifier establish that two separately compiled pure operations can exchange a bounded public value without consulting either implementation’s source?
 
-The accepted RFC’s SHA-256 digest over the exact UTF-8 Markdown bytes is `f7201bfa43a5f54c363b36bd13f1dab617fedb64b6d67b2c8717a50498da1897`. This digest identifies the document. It has no role in executable identity or authorization.
+The accepted private edition has SHA-256 digest `2345c94bc2a88ee32043a3eb1bfd904f3d7036152ad525ece1eb2b36b029d3b8`. The public edition changes the visibility field and replaces an account-specific link with a bibliographic citation. Its SHA-256 digest over the exact UTF-8 Markdown bytes is `32648b26d993cc9d66e8414ee49586e9952a524cf24259cd1284db5a18e85d41`. Neither digest grants execution authority.
 
 ## Context
 

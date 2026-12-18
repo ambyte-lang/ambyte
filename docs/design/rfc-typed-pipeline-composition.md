@@ -351,7 +351,7 @@ _Table 10.1. Design direction and prerequisites for later implementation._
 
 The accepted scope is an experiment. The grammar, artifact, checker, diagnostics and conformance trials are proposed. No new executable or compatibility result is claimed.
 
-- [Desk RFC 0006 · Desk SDK and Lawpack Architecture][desk]
+- Desk RFC 0006, *Desk SDK and Lawpack Architecture* (private design record).
 - [Ambyte language specification][language]
 - [Ambyte Core semantics v0][core]
 - [Compiler application build contract][cli]
@@ -368,7 +368,6 @@ The accepted scope is an experiment. The grammar, artifact, checker, diagnostics
 
 This edition incorporates the December 17 review of the Ambyte companion to Desk RFC 0006. The acceptance record identifies the exact reviewed edition and scope.
 
-[desk]: https://chatgpt.com/library?file_id=libfile_fde3_f-dc08ed5db2f88191a10925a60c45e8af_d655d7e10f9081919a09964380345e0f&account_id=personal
 [language]: https://github.com/ambyte-lang/ambyte/blob/f3f7bf12c818f30f5e3195595ce9eca9ccc89f12/docs/SPEC_edict-language-v1.md
 [core]: https://github.com/ambyte-lang/ambyte/blob/f3f7bf12c818f30f5e3195595ce9eca9ccc89f12/docs/SPEC_ambyte-core-semantics-v0.md
 [cli]: https://github.com/ambyte-lang/ambyte/blob/f3f7bf12c818f30f5e3195595ce9eca9ccc89f12/docs/topics/cli/README.md

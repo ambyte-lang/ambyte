@@ -176,3 +176,7 @@ The current specification set is:
 Machine-readable ABIs live in [`abi/`](./abi/) and are the single source of
 truth for the artifacts they describe; prose JSON in the specs is generated from
 them.
+
+## External libraries
+
+[Studio](studio.md) provides music lawpacks and a standalone Rust renderer.
