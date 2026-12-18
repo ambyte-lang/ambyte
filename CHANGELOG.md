@@ -1,19 +1,194 @@
 # Changelog
 
-All notable changes to the Edict specifications are documented here.
+All notable changes to the Ambyte specifications are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Edict now has executable Rust implementation slices alongside the design specs;
+Ambyte now has executable Rust implementation slices alongside the design specs;
 versions still track specification maturity rather than a released product.
 
 ## [Unreleased]
 
-- Added: `ambyte-tariff/3` oracle characterization cases. After a missing
-  slot read, an independent read, branch and three-round loop are still run
-  and charged at `5 + t` each, and a read keyed by the failed read is inactive
-  and costs 0. Integer constants, arithmetic and comparisons are charged at
-  the integer width (an `i8` add or compare totals 20, the `u64` ones 55 and
-  48), and their static bounds match.
+- Added: semantic value identity (`docs/design/semantic-value-identity-v1.md`)
+  and the `amblicit_syntax::value_identity` module. A value's digest binds
+  the domain `ambyte.value-identity/v1`, encoding, type, payload and typed
+  links, and excludes target identity. Typed links resolve by one bounded read
+  with distinct outcomes; ensure candidates refuse malformed, conflicting,
+  missing, mistyped and cyclic content, coalesce equal ensures into one
+  emitted obligation while charging both, and keep every occurrence. Lowering
+  refuses targets that do not advertise the capability; none does yet (#291).
+
+- Added: `PayloadFocus`, an inert payload focus description in the
+  collections reference model. Its get/replace laws name the focused slot (and a nested place's owner)
+  observation, a same-value replace stays a write, and the flat `ReplaceRange`
+  read is documented and tested as one description `get` with unchanged Core
+  and Target IR bytes. No compiler or provider capability changes (#292).
+
+- Added: `fixtures/providers/echo-package/v1/`, Echo's provider package copied
+  unchanged from Echo `dd8e2af1` (the merge of flyingrobots/echo#1052), with
+  its provenance, component digests and manifest bindings. The public build of
+  the retained `node-atom-read` program runs through its lowerer and verifier
+  and publishes a package whose `semantic_bound` equals the Target IR's
+  `semanticBound` (1,048,584 units). The Jim state-read consumer witness now
+  fetches Echo at the same commit; the Echo target-profile fixture is
+  byte-identical there (#385).
+- Added: the compiler encodes, decodes and digests the `slot` feature's
+  collections artifacts (`ambyte.collections.artifact/v1`): descriptions,
+  readings, candidates and outcomes, with the schema
+  `docs/abi/ambyte-collections-artifact.cddl`. Decoding checks closed shapes,
+  the contract header, sorted support, reconstructed mutations and support,
+  basis roots and declared limits, and grants no authority. Traversal and
+  content refuse as unsupported. No target advertises the capability yet
+  (#494).
+
+- Added: the collections reference contract (`docs/design/collections-reference-v1.md`),
+  its artifact contract and conformance plan, and the standalone
+  `amblicit-collections-model` crate, an executable bounded reference model with
+  fixtures, generated traces and retained counterexamples. The contract records
+  the rulings the collection issues #291–#296 build on, and names its
+  identifiers `ambyte.collections/v1` and `ambyte.collections.artifact/v1`.
+  A test-only `calibration` feature shows the corpus catches omitted capacity,
+  empty-range-support and owner-survival guards. No compiler or provider
+  capability changes (#290).
+
+- Changed: the draft language reference defines a span as whole bytes.
+  `range` takes bit offsets and returns `none` unless both are multiples of
+  8, so `len`, `wordAt`, `take`, `viewAs` and the other byte operations are
+  defined on every span, and `bitLen(s)` is `8 * len(s)`. The executable cost
+  model gains `range`, its tests cover each misaligned endpoint, and CI now
+  runs the cost model's tests (#471).
+
+- Fixed: the oracle's `ambyte-tariff/3` static bound keeps a list shape for
+  a list constant, directly or nested in a record, and for a zero-round
+  collecting loop (the empty list), so indexing either is bounded instead
+  of refused as unsized. A list constant's item shape starts from its first
+  item, so items of records or lists keep their fields and items; a fold
+  whose body outgrows a structured accumulator item-wise keeps the byte
+  bound it had before. A list constant's shape is capped at its logical
+  bytes, so the constant and every later event over it are charged and
+  bounded as before, not at its item count times its largest item. The
+  fold fallback also widens a record accumulator the body outgrows field by
+  field to its byte bound, so it admits some folds `main` refused (#467).
+- Fixed: the oracle's package translator refuses a map with keys out of
+  canonical order, a lowering configuration other than
+  `echo.operation-lowering-configuration/v1`, a read step whose
+  `obstructionFailures` is not the array of its four obstruction arms, and an
+  artifact binding that takes a generated parameter or predicate name
+  (`Refusal::NameCollision`). Each was accepted under a recomputed pin (#465).
+- Fixed: the effect bound keeps the successful arm's shape across a
+  terminal `fail` arm, so `(if flag then q else fail Stop).nodeId` in a
+  templated-effect intent lowers with a bound instead of being refused as
+  unsized (#472).
+- Fixed: the oracle holds its profile boundaries. The typed-atom profile
+  refuses a record nested in a list constant or in an invocation argument; the
+  effect profile fails an ordering of `Bytes` or addresses as `OperandType`, as
+  the typed-atom profile does; and effect-profile operations keep their
+  `atom_reads` declarations, rule P7 coverage and the duplicate-sequence
+  refusal in settlement (#466).
+- Fixed: the reference oracle no longer copies a fold's whole chain of
+  earlier round results into each round. Each round refers to the previous
+  round's result through a free handle, so a 10,000-round fold retains
+  bindings linear in its rounds instead of about 50 million gate layers. A
+  handle keeps a flat binding to the instance that produced the result, so a
+  fold that returns its accumulator retains a large initial value once, not
+  once per round. A body that returns a captured input still holds one copy
+  of that input per round, as on `main` before this change (#489).
+  The core settles each handle itself, outside the schedule, so every
+  schedule dispatches the same instances as before; charges, outcomes and
+  witnesses are unchanged (#468).
+- Changed: maintained documentation names the language and compiler Ambyte
+  and links the renamed repositories (`ambyte-lang/ambyte`,
+  `flyingrobots/jim-editor`, `flyingrobots/jim-warpspace`) by their current
+  names. Format identifiers, package names, generated files and historical
+  records keep their old spellings (#458).
+- Fixed: the capability-denied provider host moves from Wasmtime 48.0.10 to
+  48.0.11 for RUSTSEC-2026-0648 (GHSA-fc7q-w4mv-833p), with the same enabled
+  features and no advisory exception. The `provider-runtime-dependencies`
+  guard now pins 48.0.11 (#457).
+- Changed: the repository moves to `ambyte-lang/ambyte` and Jim's editor to
+  `flyingrobots/jim-editor` (flyingrobots/jim-warpspace#31). Package metadata, editor
+  extension and grammar metadata, the consumer witness clone URL, the roadmap
+  and maintained topic links name the new locations. Contract identity
+  strings, package names and historical release records are unchanged.
+- Changed: Table 10's W9 row (Ambyte core semantics) names every commit in
+  full and records the latest witness: Echo `main` at
+  `83a7aaf8991dfc7dd04732a3cdeab26b5f20b5e8`, oracle pinned at
+  `34d56fcb7747a28a14a96fea3f534f3d9b32ed8d`, Echo CI run 47483393434, with
+  no frontier remaining (2026-12-05 UTC). The scope now includes the compiler's two-read
+  program through Echo's public tick, which the row previously listed as
+  unwitnessed. The status stays "Conformance established for a scope", and
+  the limits state what is not covered (N > 2 reads; the Jim-issued run is
+  single-read only).
+
+- Fixed: under the shared-read schedule, an effect body's `branch` is no
+  longer charged its arms' block results (a statement block's `null`, one
+  value cell of 2 steps and 64 bytes), matching Echo's lowerer and verifier
+  and warp-core's shared executor (#454, flyingrobots/echo#1326). Jim's
+  ReplaceRange has one such branch, so its bound is expected to fall from
+  62,392,118 steps and 139,937,694 bytes to Echo's 62,392,116 and
+  139,937,630; flyingrobots/echo#1334 checks this against Echo.
+
+- Added: `docs/abi/edict-core.cddl` admits the optional `payload` map on
+  `obstruction-arm` (`? payload: { + tstr => core-expr }`), which Core and
+  Target IR carry since #448, so a schema validator no longer refuses an arm
+  that builds a payload (#452). Published as the new contract pack
+  `arm-payloads-v1` (CDDL `642f6cde…`, manifest `0e7fa6b1…`); it is `effect-bound-v1`
+  plus that one field. `effect-bound-v1` is frozen (pinned in
+  `frozen_contract_packs`) and, with every earlier pack, is reproduced from
+  the retained Core schema `fixtures/core/pre-arm-payload-core.cddl`. Goldens
+  of `link` with paid arms (`fixtures/lang/effect-link-arm-payload/`) are
+  validated against both packs.
+
+- Added: an effect's failure-mapping arm can build a typed obstruction payload,
+  `missing(query) => text.FactMissing({ check: b"buffer-presence" })`, reading
+  the arm binder and values bound before the effect (#448). Core and Target IR
+  carry it as the arm's `payload`, omitted when empty, so packages whose arms
+  are bare coordinates keep their bytes. Every written obstruction payload, in
+  an effect arm, an `attempt` arm or a terminal `require`, is now checked
+  against the lawpack's `payloadSchema` for its coordinate and refused unless
+  it matches exactly. A bare coordinate is still admitted against any schema
+  (#450). Under `ambyte-tariff/3` an effect node adds its costliest arm's
+  payload, as an `attempt` does. `link` keeps 2,674 (tested); Jim's
+  `ReplaceRange` has only bare arms and payload-free reasons, so its bytes and
+  bound are unchanged by construction (not rebuilt here).
+
+- Fixed: the `ambyte-tariff/3` effect bound now prices a failing guard's
+  payload (#446). A `require` adds its reason's payload fields after its
+  predicate and guard, and an `attempt` adds its costliest failure arm's
+  payload, with any fold inside at its certified rounds. A list literal of
+  records or lists keeps its element shape, so `core.list.at([{x: 1u8}],
+  0u64).x` prices instead of failing as unsized. `link` (2,674) and Jim's
+  `ReplaceRange` (50,516,401,070) are unchanged.
+  An intent whose payload field the meter cannot size or price (a value
+  with no static maximum, an unsupported call) now fails lowering with
+  `InvalidBound` instead of being emitted with an unpriced payload; no
+  published package has such a field.
+- Added: oracle cases for a call, branch or fold result sized by its type
+  under `ambyte-tariff/3` (25 / 32 / 42), and the `ambyte-tariff/3` decision
+  now states the charges it was silent on, from the oracle's behaviour
+  (echo#1268): an absent `checked*` result touches only its operands; a fold
+  round has no call-overhead event; a failed `attempt` keeps its call
+  overhead and has no guard event; a terminal reason's payload is no event;
+  and a false or blocked guard blocks the rest of its region. `U` is
+  unchanged and still bounds every such charge.
+- Changed: `effectBound` and `effectKeys` now cover an effect intent built
+  from source helpers, such as Jim's `ReplaceRange` (#439). `U` prices a helper
+  call as one call-overhead event plus the helper's body, priced once at its
+  parameter types' maxima; a fold as its initial value plus, per round, a
+  loop-round event, a call-overhead event and the step's body; a match as its
+  scrutinee, a selection event touching the scrutinee and its costliest arm; a
+  variant as the value built; an attempt as its call plus a guard; and any
+  other call (prelude operation or target pure intrinsic) as one event touching
+  its operands and its result at their types' maxima. External actions and
+  input constraints are still refused. A key template's path is now followed
+  into a helper's result, its parameters resolving to the call's arguments, so
+  a write built by a helper keeps an input-derived key; a path that reaches
+  graph data or anything other than records, lets, projections and helper
+  results is still refused. `link` is unchanged (2,674). Jim's `ReplaceRange`
+  (jedit `cb32456`, with the `jedit.text@2` key templates recorded on #439)
+  lowers with `U` = 50,516,401,070 `ambyte-tariff/3` units; its step-meter
+  bound stays 62,392,118 steps and 139,937,694 allocated bytes, a separate
+  quantity.
+
 - Added: the compiler emits `effectBound` (`{tariff: "ambyte-tariff/3", form:
   "constant", units}`) and `effectKeys` (the canonical bytes of the intent's
   Echo C019 key declaration) on an effect intent whose every effect has adapter
@@ -58,6 +233,13 @@ versions still track specification maturity rather than a released product.
   graph intrinsic's operand paths to Echo C019 key templates, from which the
   compiler builds an effect intent's key declaration (flyingrobots/echo#1259).
 
+- Changed: `amblicit build` reads application artifacts (configs, lawpack
+  files, provider manifests and provider components) up to 4 MiB, was 1 MiB.
+  Echo's provider components grew to 1,180,486 bytes (lowerer) and 1,234,483
+  bytes (verifier) when they began to emit and check a typing certificate, and
+  were refused with `ApplicationArtifactTooLarge`. The limit guards the read
+  before allocation; the provider host's 1 MiB input cap, response limit and
+  guest memory limit are unchanged.
 - Changed: under the shared-read schedule `edict.core-cost/v2`, `slice`
   charges its byte operand one cell, not its bytes, and a comparison is
   charged its shorter operand's full size instead of its longer one's.

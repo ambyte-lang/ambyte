@@ -12,8 +12,8 @@ use crate::canonical::{
     decode_canonical_cbor, digest_canonical_value, sha256_review_string, CanonicalValue,
 };
 use crate::compiler::{
-    imported_type_core_closure, BoundFact, CompilerContext, EffectSignatureFact, PureFunctionFact,
-    PureHelperCostFact, TypeShapeFact,
+    imported_type_core_closure, BoundFact, CompilerContext, EffectSignatureFact,
+    ObstructionSchemaFact, PureFunctionFact, PureHelperCostFact, TypeShapeFact,
 };
 use crate::core_ir::{CoreBudget, ResourceRef};
 use crate::lawpack::{
@@ -281,6 +281,16 @@ pub fn prepare_lawpack_compilation(
             &type_shapes,
         )?;
         compiler_context = projected_context;
+
+        for obstruction in &bundle.exports().obstructions {
+            compiler_context = compiler_context.with_obstruction_schema(
+                local_coordinate(&alias, &prefix, &obstruction.coordinate)?,
+                ObstructionSchemaFact {
+                    lawpack: lawpack.clone(),
+                    payload_schema: obstruction.payload_schema.clone(),
+                },
+            );
+        }
 
         let (projected_context, pure_functions) = project_pure_functions(
             compiler_context,

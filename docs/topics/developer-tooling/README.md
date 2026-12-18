@@ -51,7 +51,7 @@ The TextMate grammar is a lexical artifact for `.amblicit` files. It exposes sco
 for comments, strings, numbers, keywords, type identifiers, operators,
 punctuation, and bare identifiers, aligned with the public highlighter roles.
 
-The VS Code/Cursor package is intentionally thin: it contributes the Amblicit
+The VS Code/Cursor package is intentionally thin: it contributes the Ambyte
 language id, `.amblicit` extension mapping, comment and bracket metadata, and the
 canonical TextMate grammar. It does not ship diagnostics, a formatter, semantic
 tokens, a compiler command, or a language server.

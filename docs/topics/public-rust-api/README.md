@@ -3,7 +3,7 @@
 Status: current HEAD contract.
 
 The `flyingrobots-amblicit` package exposes the Rust library name `amblicit` as a
-curated facade over Edict's implementation crates. The facade is the supported
+curated facade over Ambyte's implementation crates. The facade is the supported
 Rust entry point for source checking, stable diagnostic kinds, and canonical
 artifact identity operations. It does not expose the implementation crate's
 module tree as an accidental public API.

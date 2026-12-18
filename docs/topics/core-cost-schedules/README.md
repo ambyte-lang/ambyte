@@ -237,9 +237,9 @@ into the application's operation configuration (the `targetConfiguration` the
 lawpack pins by digest) and its kind, `uint` or `helper`. Echo's catalog at
 echo `44098b15` declares `maxEdgeScans` at `graphReads.maxEdgeScans` (`uint`)
 and `selector` at `graphReads.closureSelector` (`helper`). That commit is on
-Echo's unmerged draft PR #1029, not on Echo's main; Amblicit vendors the
+Echo's unmerged draft PR #1029, not on Echo's main; Ambyte vendors the
 catalog from it in `fixtures/echo-target-intrinsics-v3/` and must re-vendor it
-when #1029 merges. Amblicit reads the configuration only
+when #1029 merges. Ambyte reads the configuration only
 at the declared paths, and only for parameters a selected template uses. An
 undeclared parameter, a missing value, or a value of the wrong kind refuses
 the catalog with `InvalidParameter` (`TargetIntrinsicInvalidParameter` in the
@@ -264,7 +264,11 @@ and native Target with `TargetIrLoweringFacts::with_target_effect_costs`.
 Under the copying schedule the source checker re-checks each intent with its
 budget reduced by its template work; under the shared-read schedule the shared
 meter charges each template where the effect node is charged. A branch is
-charged its larger arm and a literal-bound loop body per iteration. A template
+charged its larger arm and a literal-bound loop body per iteration. In an
+effect body under the shared-read schedule an arm is charged its nodes only,
+not its block result, as a loop body is: warp-core's shared executor runs only
+the chosen arm's instructions and never evaluates the arm's result
+(flyingrobots/echo#1326). A template
 whose path does not resolve, or whose `helper` parameter names no source
 helper in the module, is refused with `InvalidBound`.
 

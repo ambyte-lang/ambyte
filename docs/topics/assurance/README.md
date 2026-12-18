@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This shelf describes the assurance boundary that exists today. Edict currently
+This shelf describes the assurance boundary that exists today. Ambyte currently
 models assurance evidence as optional, hash-bound references inside
 participant-neutral contract bundle manifests. It does not ship HOLMES, Watson,
 Moriarty, profile-diff, transparency-log, or hash-ladder tools.
@@ -46,7 +46,7 @@ The following are not implemented:
 - `amblicit explain --hash-ladder`;
 - admission explanations.
 
-Those are platform/tooling milestones outside the current Edict validation
+Those are platform/tooling milestones outside the current Ambyte validation
 surface. [ASSURANCE-REQ-004]
 
 The verification matrix is tracked in [test-plan.md](./test-plan.md).

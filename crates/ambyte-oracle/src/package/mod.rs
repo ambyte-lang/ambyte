@@ -19,6 +19,8 @@ use crate::ir::{Program, Site};
 use crate::static_bound::{program_bound, BoundError};
 use crate::tariff::Tariff;
 
+#[cfg(test)]
+pub(crate) use cbor::encode_in_order;
 pub use cbor::CborError;
 #[cfg(test)]
 pub(crate) use cbor::{decode, encode, Cbor};
@@ -78,6 +80,12 @@ pub enum Refusal {
     MalformedGraphReads,
     /// A valid graph-read package with no bound: outside the one translated program.
     GraphReads,
+    /// An artifact binding takes a name the translator generates for a parameter or a predicate, so the
+    /// plan would shadow one with the other (#465).
+    NameCollision {
+        /// The name both would take.
+        name: String,
+    },
 }
 
 /// The semantic event a plan site stands for.

@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-This chapter describes what the Phase 1 Edict syntax front end does today. It is
+This chapter describes what the Phase 1 Ambyte syntax front end does today. It is
 not a proposal document. Future syntax and semantic behavior live in
 [test-plan.md](./test-plan.md) as planned or open gaps until the code lands.
 

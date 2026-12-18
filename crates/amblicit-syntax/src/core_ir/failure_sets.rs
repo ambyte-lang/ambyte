@@ -190,9 +190,12 @@ impl<'a> Sets<'a> {
                 ..
             } => {
                 self.failure_free(input, path)?;
-                obstruction_map
-                    .values()
-                    .try_for_each(|arm| self.failure_free(&arm.value, path))
+                obstruction_map.values().try_for_each(|arm| {
+                    self.failure_free(&arm.value, path)?;
+                    arm.payload
+                        .values()
+                        .try_for_each(|payload| self.failure_free(payload, path))
+                })
             }
             CoreNode::ExternalActionRequest {
                 input,

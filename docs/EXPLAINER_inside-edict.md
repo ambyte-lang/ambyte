@@ -1,8 +1,8 @@
 ---
-title: "Inside Edict: One Greeting, Compiled and Locked"
+title: "Inside Ambyte: One Greeting, Compiled and Locked"
 date: 2026-09-10
 author: James Ross
-description: "A guided walkthrough of what the Edict toolchain actually does to one source file, traced through the Rust crates rather than the specs. The companion claims audit records where the README runs ahead of the code."
+description: "A guided walkthrough of what the Ambyte toolchain actually does to one source file, traced through the Rust crates rather than the specs. The companion claims audit records where the README runs ahead of the code."
 tags: [edict, architecture, compiler, canonical-cbor, wasm, developer-tools]
 draft: true
 status: review
@@ -15,11 +15,11 @@ related:
   - docs/audit/2026-09-10_inside-edict-claims-audit.md
 ---
 
-> **Ground rule for this document.** Every claim below about what Edict *does* comes
+> **Ground rule for this document.** Every claim below about what Ambyte *does* comes
 > from the Rust code in `crates/`, `xtask/`, and from running the built binary at commit
 > `e4fa81dd` (2026-09-10). If a sentence here disagrees with a spec, trust the code path
 > cited next to it. Where the README's claims diverge from the code is recorded
-> separately, in the [Inside Edict claims audit](./audit/2026-09-10_inside-edict-claims-audit.md).
+> separately, in the [Inside Ambyte claims audit](./audit/2026-09-10_inside-edict-claims-audit.md).
 >
 > **This is a dated snapshot.** Every output, byte count, digest, and line count below
 > was recorded at `e4fa81dd` and is not regenerated from the fixtures. Later commits
@@ -30,7 +30,7 @@ related:
 
 ## 1. Orient in sixty seconds
 
-Edict is a small, restricted language for writing *operations* (things like "create a
+Ambyte is a small, restricted language for writing *operations* (things like "create a
 greeting record") in a way that a compiler can prove bounded: every operation declares
 what authority it needs, what budget it may spend, and which failure it maps to, and
 the compiler refuses anything it cannot pin to an explicit fact. On the `build` path
@@ -111,7 +111,7 @@ digest, the budget's value, or Core IR. The
 ### 2.3 Output two: the Core module
 
 The checked-in `create-greeting.core.cbor` is 1,948 bytes of canonical CBOR. Decoded
-(with a twenty-line CBOR reader, no Edict code involved) and trimmed to the intent, it
+(with a twenty-line CBOR reader, no Ambyte code involved) and trimmed to the intent, it
 reads:
 
 ```json
@@ -228,7 +228,7 @@ a lowerer that turns Target IR into an executable package and a verifier that ch
 
 The following diagram shows the stages as they exist in code, with the three CLI
 operations as entry points and the sandboxed provider hand-off at the end. Solid
-edges are calls that exist; the dashed edge is the boundary Edict does not cross.
+edges are calls that exist; the dashed edge is the boundary Ambyte does not cross.
 
 ```mermaid
 flowchart TD
@@ -260,7 +260,7 @@ flowchart TD
 ```
 
 <details>
-<summary>Figure 1 - The Edict pipeline as implemented</summary>
+<summary>Figure 1 - The Ambyte pipeline as implemented</summary>
 
 Figure 1 traces the canonical source through the stages that exist in `edict-syntax`
 and `edict-cli`. Blue nodes mark where each CLI operation stops. The yellow node is
@@ -398,7 +398,7 @@ So a digest is SHA-256 over the CBOR array `["edict.digest/v1", <domain>, <value
 The frame and domain strings mean the same bytes get different identities as a Core
 module and as a Target IR artifact, which prevents one artifact from impersonating
 another. To confirm this is really what the goldens contain, I recomputed both
-identities with a script that knows nothing about Edict:
+identities with a script that knows nothing about Ambyte:
 
 ```python
 import hashlib
@@ -496,12 +496,12 @@ In summary, the design is a straight compiler spine fed only by explicit facts, 
 digest frame shared by every artifact, and a build that re-checks its own output
 before handing Target IR to a fuel-limited WASM component with no callable or
 capability-bearing host imports. This sandbox runs the provider's build-time lowerer
-and verifier; nothing in this repository executes the resulting Edict operation.
+and verifier; nothing in this repository executes the resulting Ambyte operation.
 
 ## 5. Where to go next
 
 The natural assumption to test next is that a green `check` means all of this
-happened. The [Inside Edict claims audit](./audit/2026-09-10_inside-edict-claims-audit.md)
+happened. The [Inside Ambyte claims audit](./audit/2026-09-10_inside-edict-claims-audit.md)
 takes that up: it runs the same canonical example through each CLI operation, records
 where the README's claims run ahead of the code, explains how those gaps were
 measured, and lists acceptance criteria for closing them.

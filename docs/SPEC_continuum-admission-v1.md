@@ -26,7 +26,7 @@ bundle digest (`CONTINUUM-BUNDLE-SUBJECT-001`).
 
 ## Ownership Boundary
 
-Edict owns the artifact and operation semantics carried by admission artifacts:
+Ambyte owns the artifact and operation semantics carried by admission artifacts:
 
 - exact `bundleSubject { kind: semantic | release, digest }` semantics;
 - semantic versus release bundle digest selection;
@@ -45,7 +45,7 @@ Continuum owns participant protocol semantics:
 - participant descriptor and catalog snapshot interpretation.
 
 Admission artifacts may carry Edict-owned fields, but Continuum policy does not
-define Edict language meaning and Edict does not grant participant authority.
+define Ambyte language meaning and Ambyte does not grant participant authority.
 
 ## Admission Request
 
@@ -148,7 +148,7 @@ capability scope, and policy epoch.
 ## Participant Policy
 
 Participant policy may accept, reject, or lower admitted runtime ceilings. It may
-not reinterpret Edict Core types or fill in missing Core semantic bounds during
+not reinterpret Ambyte Core types or fill in missing Core semantic bounds during
 Core compilation. Missing semantic bounds are compiler errors or locked-bundle
 production errors, not participant-specific language meaning.
 

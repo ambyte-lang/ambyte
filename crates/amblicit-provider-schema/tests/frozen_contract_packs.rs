@@ -15,7 +15,8 @@
 //! bytes a live consumer head pins, as ruled on 2026-11-30. Its other bytes are
 //! historical provenance: `66f28b74…` at `a21de8c2` (a change that predates
 //! the convention), `d04403e7…` at `75f78f51` and `d7745547…` on a superseded
-//! candidate.
+//! candidate. `effect-bound-v1` is frozen at `64ddf531`, when `arm-payloads-v1`
+//! replaced it as the current publication (#452).
 #![allow(clippy::unwrap_used, reason = "test code fails loudly")]
 
 use std::fmt::Write as _;
@@ -38,6 +39,16 @@ const FROZEN: &[(&str, &[u8], &str)] = &[
         "fixtures/provider-contracts/bounded-state-fold-v1/manifest.json",
         include_bytes!("../../../fixtures/provider-contracts/bounded-state-fold-v1/manifest.json"),
         "48c08670e27bd722dc779488e5839f01252ff4ecc90c670043a509365bab6361",
+    ),
+    (
+        "fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl",
+        include_bytes!("../../../fixtures/provider-contracts/effect-bound-v1/edict-provider-contracts.cddl"),
+        "9609bac29578f648265ddb0e6e64ba95bc519ed41838193cfd341659668cdfb6",
+    ),
+    (
+        "fixtures/provider-contracts/effect-bound-v1/manifest.json",
+        include_bytes!("../../../fixtures/provider-contracts/effect-bound-v1/manifest.json"),
+        "88af3d9df624f7ff9da9cc50bc1ad2a9f00d4476b1b779ce0df36c8f8baac0a6",
     ),
     (
         "fixtures/provider-contracts/effect-cost-catalog-v1/README.md",
@@ -179,6 +190,7 @@ const FROZEN: &[(&str, &[u8], &str)] = &[
 /// The frozen pack directories.
 const FROZEN_DIRECTORIES: &[&str] = &[
     "fixtures/provider-contracts/bounded-state-fold-v1",
+    "fixtures/provider-contracts/effect-bound-v1",
     "fixtures/provider-contracts/effect-cost-catalog-v1",
     "fixtures/provider-contracts/function-preconditions-v1",
     "fixtures/provider-contracts/pure-intrinsic-catalog-v1",

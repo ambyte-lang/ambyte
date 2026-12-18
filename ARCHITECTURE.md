@@ -1,4 +1,4 @@
-# Edict Architecture
+# Ambyte Architecture
 
 Status: current workspace map for HEAD. This page describes what exists in the
 current branch; it is not a future package plan.
@@ -23,7 +23,7 @@ process guards, and topic-shelf contract checks.
 `amblicit-provider-schema` owns the immutable digest-bound CDDL registry used to
 validate provider artifact instances without a component-runtime dependency.
 `amblicit-provider-host-wasmtime` owns the capability-denied external component
-runtime without exposing Wasmtime types through Edict contracts.
+runtime without exposing Wasmtime types through Ambyte contracts.
 
 ## Crates
 

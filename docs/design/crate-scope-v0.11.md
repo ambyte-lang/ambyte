@@ -4,7 +4,7 @@ Status: decided for the audit-remediation branch. Implementation is deferred.
 
 ## Decision
 
-Edict should eventually split the current overbroad `amblicit-syntax` crate into
+Ambyte should eventually split the current overbroad `amblicit-syntax` crate into
 layered crates behind an umbrella crate. A simple rename is not the preferred
 long-term fix.
 

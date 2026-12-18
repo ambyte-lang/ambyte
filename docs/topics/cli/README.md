@@ -2,7 +2,7 @@
 
 Status: current HEAD contract for the first public command-line surface.
 
-This chapter describes the Edict CLI stream contract. The CLI is a compiler and
+This chapter describes the Ambyte CLI stream contract. The CLI is a compiler and
 validation boundary, not an interactive pretty-printer. Every input record and
 every output record is JSON Lines.
 
@@ -63,18 +63,18 @@ ownership index, and it refuses to place one owned output inside another owned
 lawpack tree. Write builds acquire shared intent locks for proper ancestors and
 an exclusive lock for the output itself, so disjoint sibling outputs remain
 parallel while parent/child or identical output footprints conflict. After
-coordination, Edict traverses every publication-root component from the
+coordination, Ambyte traverses every publication-root component from the
 filesystem root without following symbolic links, then pins the output parent as
 a capability directory; staging, activation, rollback, and cleanup cannot follow
 a later ambient-path replacement. Publication moves never replace an existing
 destination; a concurrently installed empty directory is preserved and causes
 a typed failure. Write publication is supported on Apple targets, Linux,
-Android, and Redox. Windows and other targets without Edict's atomic
+Android, and Redox. Windows and other targets without Ambyte's atomic
 no-replace directory-move backend return `LawpackOutputWriteUnsupported` before
 reading the build document or mutating its namespace. `checkOnly` remains
 available on unsupported non-Windows targets. Windows lawpack builds fail
 closed before document I/O in both modes, with `LawpackCheckUnsupported` for
-`checkOnly`, because Edict has no stable Windows filesystem-identity backend.
+`checkOnly`, because Ambyte has no stable Windows filesystem-identity backend.
 The document directory is the publication
 namespace; callers must not concurrently publish overlapping trees from
 different document roots. Pure preflight derives fixed artifacts and sidecars and rejects reserved
@@ -83,7 +83,7 @@ trailing-dot aliases, overlong paths, and case aliases before output inspection,
 coordination, or dependency I/O. Raw output-directory paths use one portable
 `/`-separated grammar, reserve internal names case-insensitively, and leave room
 for every derived lock filename. Every dependency path component must be real;
-Edict opens each one without following symbolic links and retains the accepted
+Ambyte opens each one without following symbolic links and retains the accepted
 file identity through overlap checks and bounded reading. Existing output
 directories and traversed dependency parents are also compared by filesystem
 identity, so a case-insensitive alias cannot route an input back under the
@@ -129,7 +129,9 @@ profile encodes the reference as `{id, digest: ["sha256", <32 bytes>]}`.
 The declaration takes 0..=64 non-empty
 coordinate/version pairs; `required` may be omitted or empty, which loads the
 catalog only for its effect cost templates and grants no pure intrinsic fact.
-The catalog has the existing 1 MiB artifact limit.
+The catalog has the application-artifact read limit of 4 MiB (was 1 MiB),
+shared with configs, lawpack files, provider manifests and provider
+components; a larger file is refused with `ApplicationArtifactTooLarge`.
 Duplicate requirements, invalid catalogs, wrong versions and substituted bytes
 fail before output publication. A declared v1 catalog is refused; it is never
 silently treated as absent. Omitting the declaration loads no catalog and grants
@@ -261,7 +263,7 @@ but no provider component is invoked. The owning canonical encoders publish:
 The pair is deterministic and transactionally replaces any previous
 application output pair. Switching build kinds removes stale outputs from the
 other route. Runtime admission, request execution, settlement, recovery, and
-replay remain outside Edict. [CLI-REQ-016]
+replay remain outside Ambyte. [CLI-REQ-016]
 
 The executable-operation build invokes the provider's checked lowerer component and its structurally
 separate verifier component through the capability-denied provider host. Only
@@ -271,7 +273,7 @@ target writes the exact provider-emitted bytes as:
 - `executable-operation-package.cbor`;
 - `verification-report.cbor`.
 
-Edict does not re-encode either artifact and does not execute the package.
+Ambyte does not re-encode either artifact and does not execute the package.
 Concurrent writers are excluded, and replacement preserves the previous pair
 if either output cannot be published.
 
@@ -331,7 +333,7 @@ within that root, or the CLI rejects the request with `InputPathOutsideRoot` and
 exit `2`. Inline source records are not filesystem reads. [CLI-REQ-003,
 CLI-REQ-011]
 
-Amblicit source files use the `.amblicit` extension. A directory input selects
+Ambyte source files use the `.amblicit` extension. A directory input selects
 the files whose extension is in `directoryExtensions`, and the default set is
 exactly `[".amblicit"]`. The CLI does not fall back to the legacy `.edict`
 extension: a directory input selects a `.edict` file only when the caller lists

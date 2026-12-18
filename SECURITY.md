@@ -1,6 +1,6 @@
 # Security Policy
 
-Edict is pre-1.0 alpha software (see [`ROADMAP.md`](./ROADMAP.md)). It is a
+Ambyte is pre-1.0 alpha software (see [`ROADMAP.md`](./ROADMAP.md)). It is a
 compiler front end and a local command-line tool: it has no network service,
 no database, no authentication surface, and does not execute compiled programs.
 The most relevant security properties are deterministic parsing/validation that
@@ -29,7 +29,7 @@ Please report suspected vulnerabilities **privately**, not in a public issue:
 
 Please include the affected commit or release tag, the input or invocation that
 triggers the issue, and the observed versus expected behavior. We aim to
-acknowledge reports within a few business days. Because Edict has no runtime or
+acknowledge reports within a few business days. Because Ambyte has no runtime or
 network surface, the most likely report classes are parser/validator denial of
 service (panics, unbounded resource use) and contract/encoding integrity issues
 in the canonical encoder or digest.

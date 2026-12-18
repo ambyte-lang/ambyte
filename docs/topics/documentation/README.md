@@ -5,7 +5,7 @@ Status: current HEAD workflow contract.
 Documentation is a product interface. Its job is to help a specific reader do a
 specific task, not to prove that the repository contains enough Markdown.
 
-This policy adapts the reusable reader-task documentation standard to Edict's
+This policy adapts the reusable reader-task documentation standard to Ambyte's
 current repository shape. It does not mass-convert existing pages. It gives new
 and changed documentation a direction that fits the topic-shelf, fixture, spec,
 and release workflow already in this repository.
@@ -15,7 +15,7 @@ and release workflow already in this repository.
 Each documentation page should have one primary reader job. A page may link to
 other jobs, but it should not try to be all of them at once. [DOCS-REQ-001]
 
-Edict uses these page types:
+Ambyte uses these page types:
 
 - tutorial: a guided first-success path that teaches by doing;
 - how-to: a task guide for a competent reader trying to finish one job;
@@ -31,9 +31,9 @@ They may contain explanation or reference facts, but they are not a substitute
 for user-facing tutorials or task guides for directly operated surfaces such as
 the `amblicit` CLI. [DOCS-REQ-002]
 
-## Edict documentation shape
+## Ambyte documentation shape
 
-Edict's current documentation set has these roles:
+Ambyte's current documentation set has these roles:
 
 - [README.md](../../../README.md): product landing page and high-level
   explanation.
@@ -59,7 +59,7 @@ require an empty placeholder page. [DOCS-REQ-003]
 
 | Capability | Audience | First success | Task guides | Reference | Explanation | Troubleshooting | Contributor |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Edict language | user, integrator, maintainer | planned when a runnable compiler surface exists | planned around compile/canonicalize tasks | current specs and requirement registry | current README and assurance guide | gap until user-facing failures exist | current topic shelves |
+| Ambyte language | user, integrator, maintainer | planned when a runnable compiler surface exists | planned around compile/canonicalize tasks | current specs and requirement registry | current README and assurance guide | gap until user-facing failures exist | current topic shelves |
 | Syntax and surface validation | maintainer, integrator | not needed: library surface is narrow and test-driven | optional parser/validator recipes | current syntax and semantic-validation shelves | current topic READMEs | gap for diagnostics beyond stable error kinds | current test plans and fixtures |
 | Compiler spine and Core IR | maintainer, integrator | planned for source-to-Core/canonicalization once #21 lands | planned for canonicalize and inspect workflows | current compiler-spine and Core IR shelves | current topic READMEs and specs | gap for compiler-stage diagnostics | current test plans and CDDL fixtures |
 | CLI | user, integrator, maintainer | current JSONL `check` smoke path | current CLI topic | current CLI topic and CLI stream-contract JSON Schemas | current CLI topic | current structured stderr diagnostics | current CLI test plan |
@@ -87,7 +87,7 @@ parts vary when output is nondeterministic. [DOCS-REQ-004]
 
 Use safe fictional values such as `example.com`, `example-target`, and
 `test_token_example`. Placeholder digest prose such as `sha256:...` is useful in
-explanations, but runnable Edict fixtures must use lexable digest strings. The
+explanations, but runnable Ambyte fixtures must use lexable digest strings. The
 fixture corpus documents that distinction. [DOCS-REQ-004]
 
 ## Change impact

@@ -4,7 +4,7 @@ Status: current HEAD boundary. First-class obstruction-strand source syntax is
 implemented through Core lowering and Echo Target IR requirements for the
 currently lowerable `require` subset.
 
-This topic records the current Edict boundary for obstruction-strand planning.
+This topic records the current Ambyte boundary for obstruction-strand planning.
 The parser currently accepts `require ... else <obstruction>` as a source
 statement carrying a predicate and terminal typed obstruction target. It also
 accepts `require ... else continue obstructed { reason: ... }` as a distinct
@@ -16,7 +16,7 @@ execution for preserved obstruction strands are not implemented in HEAD.
 
 No Edict-owned participant receipt or runtime behavior exists for preserving a
 blocked attempt as a repairable obstruction strand. Echo receipt bridge work is
-downstream runtime evidence, not an Edict runtime claim. Future design work is
+downstream runtime evidence, not an Ambyte runtime claim. Future design work is
 tracked in issue #116 and the non-topic design note
 [`docs/design/obstruction-strands-v0.md`](../../design/obstruction-strands-v0.md).
 That document is planning material, not a topic README contract for landed
@@ -102,7 +102,7 @@ syntax rather than hidden control flow.
   unsupported-feature failure before artifact emission.
 - Cross-project taxonomy now distinguishes not-admitted scheduler
   counterfactuals, admitted obstructed strands, and hard rejections without
-  making Edict, Graft, or jedit semantic authorities for Echo runtime outcomes.
+  making Ambyte, Graft, or jedit semantic authorities for Echo runtime outcomes.
 - A helper-like obstruction constructor such as
   `continueInObstructedStrand(...)` must not acquire hidden control-flow
   semantics without a first-class language/runtime contract.

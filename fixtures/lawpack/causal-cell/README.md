@@ -1,14 +1,14 @@
 # Causal Cell Lawpack Fixture
 
 This generator-owned fixture is the portable capability closure currently used
-by standalone Edict applications that target Echo:
+by standalone Ambyte applications that target Echo:
 
 ```text
 causal.cell@1.createIfAbsent
 ```
 
 The fixture is not a Hello Echo provider. Application coordinates and operation
-names remain in external Edict source; this closure owns only the portable
+names remain in external Ambyte source; this closure owns only the portable
 create-if-absent capability and its typed `AlreadyExists` obstruction.
 
 - `manifest.cbor` and `manifest.sha256` bind the canonical
@@ -42,11 +42,11 @@ cargo xtask lawpack-goldens --check
 ```
 
 Before emitting these artifacts, the generator validates the lawpack bundle and
-adapter, constructs an Edict source witness that imports the exact manifest
+adapter, constructs an Ambyte source witness that imports the exact manifest
 digest and consumes those imported record types, compiles it to Core, and
 requires successful Target IR lowering. The
 source witness is deliberately not published as fixture authority; it proves
-the generated portable closure remains usable by a real Edict application.
+the generated portable closure remains usable by a real Ambyte application.
 
 ## Result Budget Compatibility
 

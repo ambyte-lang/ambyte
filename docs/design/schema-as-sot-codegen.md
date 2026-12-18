@@ -8,7 +8,7 @@ Do not add a schema-as-source-of-truth code generator now.
 
 The idea remains plausible, but the current repository does not yet have enough
 cross-language consumers or fixture-authoring pain to justify a new generator
-stack. The immediate risk would be adding a second meta-language before Edict's
+stack. The immediate risk would be adding a second meta-language before Ambyte's
 own artifact boundaries finish stabilizing.
 
 If this idea is reopened, the source of truth should be an Edict-owned schema or
@@ -23,7 +23,7 @@ one reviewed schema/value source -> generated artifacts -> checked fixtures
 ```
 
 The mechanism is separate from GraphQL's runtime semantics, resolver model,
-query language, and ecosystem assumptions. Edict was created because those
+query language, and ecosystem assumptions. Ambyte was created because those
 semantics were not the right authority boundary for this project. A future
 codegen tool must not smuggle them back in through convenience.
 
@@ -31,7 +31,7 @@ codegen tool must not smuggle them back in through convenience.
 
 Revisit this only when at least one of these becomes a repeated cost:
 
-- Rust, TypeScript, Zod, JSON Schema, or Edict fixture types drift from each
+- Rust, TypeScript, Zod, JSON Schema, or Ambyte fixture types drift from each
   other in reviewed PRs.
 - Fixture authoring becomes slow enough that generated accepted/rejected cases
   would remove real maintenance load.
@@ -59,7 +59,7 @@ Generated outputs may include:
 - TypeScript types;
 - Zod validators;
 - JSON Schema artifacts;
-- Edict source fixtures;
+- Ambyte source fixtures;
 - accepted/rejected golden fixture cases.
 
 ## Current Rule

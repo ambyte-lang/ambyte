@@ -33,14 +33,14 @@ Out of scope:
 | OBSTRAND-REQ-006 | implemented | Preserved obstruction Target IR records no success-path write and carries repair metadata only as causal support. | issue #131 |
 | OBSTRAND-REQ-007 | implemented | Core lowering preserves terminal require obstruction and preserved obstruction continuation as distinct require-failure arms. | issue #129, docs/design/obstruction-strands-v0.md |
 | OBSTRAND-REQ-008 | implemented | Core digest behavior binds require-failure disposition, reason kind, and canonical reason payload values while ignoring non-semantic formatting. | issue #129, docs/design/obstruction-strands-v0.md |
-| OBSTRAND-REQ-009 | implemented | The cross-project taxonomy distinguishes not-admitted scheduler counterfactuals, admitted obstructed strands, and hard rejections without assigning another layer's authority to Edict, Graft, or jedit. | issue #133, docs/design/obstruction-strands-v0.md |
+| OBSTRAND-REQ-009 | implemented | The cross-project taxonomy distinguishes not-admitted scheduler counterfactuals, admitted obstructed strands, and hard rejections without assigning another layer's authority to Ambyte, Graft, or jedit. | issue #133, docs/design/obstruction-strands-v0.md |
 
 ## Fixtures
 
 | Fixture | Purpose | Oracle |
 | --- | --- | --- |
 | docs/topics/obstruction-strands/README.md | Current boundary shelf. | Human review confirms HEAD claims parser and Core support only for the currently lowerable `require` obstruction subset. |
-| docs/design/obstruction-strands-v0.md | Future design note and cross-project taxonomy. | Human review confirms planned syntax/lowering material is outside the topic README contract, separates not-admitted scheduler counterfactuals, admitted obstructed strands, and hard rejections, and does not claim runtime/editor behavior in Edict. |
+| docs/design/obstruction-strands-v0.md | Future design note and cross-project taxonomy. | Human review confirms planned syntax/lowering material is outside the topic README contract, separates not-admitted scheduler counterfactuals, admitted obstructed strands, and hard rejections, and does not claim runtime/editor behavior in Ambyte. |
 | docs/topics/syntax/test-plan.md | Syntax ledger for future parser coverage. | `SYNTAX-REQ-013` and `SYNTAX-TP-023` preserve the planned parser guard. |
 | docs/topics/target-ir/README.md | Target IR current-boundary note. | Target IR explicitly claims Echo requirement disposition support while leaving Echo receipts and runtime execution deferred. |
 | fixtures/obstruction-strands/v0/stale-basis/README.md | Golden corridor manifest. | Human review confirms future artifacts appear only after the owning layer lands. |
@@ -61,7 +61,7 @@ Out of scope:
 | OBSTRAND-TP-009 | implemented | Core distinction | OBSTRAND-REQ-007, OBSTRAND-REQ-008 | Terminal obstruction and `continue obstructed` with the same reason are Core-distinct and digest-distinct. | terminal_and_continue_obstructed_require_arms_are_core_distinct | crates/amblicit-syntax/tests/compiler_spine.rs | Prevents semantic collapse into one failure bucket. |
 | OBSTRAND-TP-010 | implemented | Core digest mutation | OBSTRAND-REQ-008 | Reason kind and reason payload value mutations move the Core digest, while payload field order and non-semantic formatting do not. | obstruction_reason_mutations_move_core_digest | crates/amblicit-syntax/tests/compiler_spine.rs | Payload fields are canonicalized before Core digesting. |
 | OBSTRAND-TP-011 | implemented | Core validation | OBSTRAND-REQ-008 | Duplicate reason payload fields reject before Core digesting. | duplicate_obstruction_reason_payload_fields_reject_before_core_digest | crates/amblicit-syntax/tests/compiler_spine.rs | Stable structured compiler error, not digest drift. |
-| OBSTRAND-TP-012 | implemented | Taxonomy boundary | OBSTRAND-REQ-009 | Taxonomy names the owner of not-admitted scheduler counterfactuals, admitted obstructed strands, and hard rejections, while preserving Edict/Graft/jedit non-authority over runtime semantics. | obstruction_taxonomy_boundary_uses_layer_authority_terms | docs/design/obstruction-strands-v0.md | Documentation boundary only; no runtime behavior is implemented by this case. |
+| OBSTRAND-TP-012 | implemented | Taxonomy boundary | OBSTRAND-REQ-009 | Taxonomy names the owner of not-admitted scheduler counterfactuals, admitted obstructed strands, and hard rejections, while preserving Ambyte/Graft/jedit non-authority over runtime semantics. | obstruction_taxonomy_boundary_uses_layer_authority_terms | docs/design/obstruction-strands-v0.md | Documentation boundary only; no runtime behavior is implemented by this case. |
 
 ## Determinism Obligations
 
@@ -74,6 +74,6 @@ Out of scope:
 
 ## Open Gaps
 
-- Edict does not own Echo runtime receipts, scheduler counterfactual
+- Ambyte does not own Echo runtime receipts, scheduler counterfactual
   exploration, Graft projection, jedit display, Continuum settlement, or XYPH
   settlement.

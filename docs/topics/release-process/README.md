@@ -2,13 +2,13 @@
 
 Status: current HEAD contract.
 
-This chapter describes the release process Edict has today. It is not a future
+This chapter describes the release process Ambyte has today. It is not a future
 publishing proposal. Release automation is part of the project contract because
 it decides which commits become published artifacts.
 
 ## Public Surface
 
-Edict publishes GitHub releases through `.github/workflows/release.yml`. A
+Ambyte publishes GitHub releases through `.github/workflows/release.yml`. A
 release can be initiated by pushing a version tag that matches `v*` to GitHub,
 or by dispatching the workflow with an existing `v*` tag. [RELEASE-REQ-001]
 

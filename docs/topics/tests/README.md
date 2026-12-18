@@ -2,7 +2,7 @@
 
 Status: current HEAD workflow contract.
 
-This shelf defines how Edict organizes tests, fixtures, and RED/GREEN evidence.
+This shelf defines how Ambyte organizes tests, fixtures, and RED/GREEN evidence.
 It applies to humans and agents. It does not replace the domain-specific topic
 test plans; it describes the shared workflow those plans use.
 
@@ -19,7 +19,7 @@ home. [TESTS-REQ-001]
 ## RED/GREEN Contract
 
 For every nontrivial behavior, contract, workflow, release, schema, validation,
-or public-surface change, Edict expects a visible RED/GREEN cycle:
+or public-surface change, Ambyte expects a visible RED/GREEN cycle:
 
 - update the owning topic `test-plan.md` with planned requirement and case rows;
 - write the deterministic test, fixture, doctest, or contract check before the

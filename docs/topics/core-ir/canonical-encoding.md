@@ -3,7 +3,7 @@
 Status: current Core IR byte and digest explanation for
 `edict.canonical-cbor/v1`.
 
-This page explains how Edict turns an in-memory `CoreModule` into reviewed
+This page explains how Ambyte turns an in-memory `CoreModule` into reviewed
 canonical bytes and a `sha256:<hex>` digest. The executable source of truth is
 [`canonical.rs`](../../../crates/amblicit-syntax/src/canonical.rs); this page is the
 human map for reviewers changing that file.
@@ -150,7 +150,7 @@ framed value:
 
 The frame has three jobs:
 
-- `edict.digest/v1` separates Edict artifact digests from arbitrary SHA-256
+- `edict.digest/v1` separates Ambyte artifact digests from arbitrary SHA-256
   hashes.
 - `edict.core.module/v1` separates Core modules from Target IR artifacts,
   bundle layers, and future artifact families.
@@ -167,7 +167,7 @@ caller-established domain. The helper cannot validate bytes or schemas by
 itself. Provider invocation code calls it only after the explicit schema
 capability accepts the value; crate privacy limits the framing helper's public
 surface but is not itself a schema proof. This is not a new public generic
-artifact API or a claim that Edict interprets provider-owned semantics. Core's
+artifact API or a claim that Ambyte interprets provider-owned semantics. Core's
 public digest function and reviewed digest contract remain unchanged.
 
 ## Golden Fixtures

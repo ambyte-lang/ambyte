@@ -21,14 +21,14 @@ form, so this directory still intentionally has no `core.review` or
 
 | Artifact | First Eligible Layer | Authority |
 | --- | --- | --- |
-| `source.amblicit` | PR 1 | Edict parser |
-| `source.parse.review` | PR 1 | Edict parser |
-| `core.review` | PR 2 | Edict Core |
-| `core.canonical.bytes` | PR 2, if canonical Core bytes change | Edict Core |
-| `core.digest` | PR 2, if canonical Core bytes change | Edict Core |
-| `echo-target-ir.review` | PR 3 | Edict target lowerer |
-| `echo-target-ir.canonical.bytes` | PR 3 | Edict target lowerer |
-| `echo-target-ir.digest` | PR 3 | Edict target lowerer |
+| `source.amblicit` | PR 1 | Ambyte parser |
+| `source.parse.review` | PR 1 | Ambyte parser |
+| `core.review` | PR 2 | Ambyte Core |
+| `core.canonical.bytes` | PR 2, if canonical Core bytes change | Ambyte Core |
+| `core.digest` | PR 2, if canonical Core bytes change | Ambyte Core |
+| `echo-target-ir.review` | PR 3 | Ambyte target lowerer |
+| `echo-target-ir.canonical.bytes` | PR 3 | Ambyte target lowerer |
+| `echo-target-ir.digest` | PR 3 | Ambyte target lowerer |
 | `echo-receipt.review` | PR 4 | Echo runtime |
 | `echo-receipt.canonical.bytes` | Future, only if receipt bytes freeze | Echo runtime |
 | `echo-receipt.digest` | Future, only if receipt bytes freeze | Echo runtime |

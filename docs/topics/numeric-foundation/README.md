@@ -3,14 +3,14 @@
 The compiler library exposes a checked Q32.32 numeric API backed by exact
 `bunny-num = "=0.6.0"`. The normative owner is the language specification's
 [fixed-point numeric authority](../../SPEC_edict-language-v1.md#fixed-point-numeric-authority).
-Bunny owns the arithmetic implementation; Edict selects its checked subset and
+Bunny owns the arithmetic implementation; Ambyte selects its checked subset and
 provides stable failures. [NUMERIC-REQ-001] [NUMERIC-REQ-002]
 
 ## Public boundary
 
 `amblicit::numeric` exports `Q32_32`, `NumericError`, and `Q32_32_PROFILE`.
 `amblicit_syntax::numeric` provides the same implementation to compiler consumers.
-The profile value is `bunny.q32_32.checked/v1`; it is Edict's integration label,
+The profile value is `bunny.q32_32.checked/v1`; it is Ambyte's integration label,
 not a new name for Bunny's SDL `q32.32` scalar profile.
 
 | API | Contract |
@@ -35,7 +35,7 @@ foundation for compiler consumers, not an implemented source-language folding
 pass. Source fixed-point syntax, Core/Target tags and runtime execution are not
 added by it. [NUMERIC-REQ-003]
 
-Bunny's raw wire profile is eight-byte little-endian i64. Edict has no fixed-point
+Bunny's raw wire profile is eight-byte little-endian i64. Ambyte has no fixed-point
 canonical-CBOR tag today. Future source lowering, encoding and runtime support
 must satisfy the specification's explicit representation, capability and
 conformance obligations before claiming this profile. Dependency upgrades must

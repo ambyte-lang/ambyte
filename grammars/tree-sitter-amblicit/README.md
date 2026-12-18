@@ -1,14 +1,14 @@
 # tree-sitter-amblicit
 
-This directory contains the first Tree-sitter source artifacts for Amblicit
+This directory contains the first Tree-sitter source artifacts for Ambyte
 developer tooling:
 
-- `grammar.js`: editor-oriented grammar source for the current accepted Amblicit
+- `grammar.js`: editor-oriented grammar source for the current accepted Ambyte
   fixture subset.
 - `queries/highlights.scm`: highlight captures aligned with
   `amblicit_syntax::highlight_source` roles.
 - `test/corpus/current-subset.txt`: corpus examples that stay accepted by
-  Amblicit's reference parser.
+  Ambyte's reference parser.
 
 The grammar is intentionally a source artifact in this slice. Generated parser
 packages and npm publishing metadata remain future work. The first packaged

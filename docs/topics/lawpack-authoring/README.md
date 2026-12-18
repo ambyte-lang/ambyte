@@ -2,7 +2,7 @@
 
 This guide shows an application repository how to turn one reviewable JSON
 definition into the canonical lawpack artifacts consumed by `amblicit application
-build`. The application owns the vocabulary and declarations. Edict owns schema
+build`. The application owns the vocabulary and declarations. Ambyte owns schema
 checking, canonical CBOR, digest framing, closure validation, and publication.
 No provider component or runtime participates in authoring.
 
@@ -115,7 +115,7 @@ parent-chain gate rejects every component that is not a normal relative name.
 
 ## Resource And Dependency Identity
 
-An Edict helper body is part of the exported semantic content. For example,
+An Ambyte helper body is part of the exported semantic content. For example,
 changing a valid helper's returned integer from `7` to `8` changes the generated
 exports and manifest identities even when its coordinate and signature stay
 the same. Rebuild the lawpack, review the new manifest digest, and update the
@@ -142,12 +142,12 @@ A local resource places reviewable JSON in the authoring document:
 }
 ```
 
-Other declarations refer to it as `{"local":"target-config"}`. Edict converts
+Other declarations refer to it as `{"local":"target-config"}`. Ambyte converts
 the value to canonical CBOR and derives its coordinate-framed identity. JSON
 objects of the exact form `{"$edictBytes":"00ff"}` represent canonical byte
 strings; floating-point JSON numbers are rejected. Lawpack authoring permits at
 most 48 containing arrays or objects around a terminal value; another
-container is rejected before recursive conversion. Constant values and Edict
+container is rejected before recursive conversion. Constant values and Ambyte
 pure-function bodies reserve three of those levels for the exports map, member
 array, and member map that enclose them in the canonical artifact. This
 authoring-specific limit leaves normal-thread stack headroom while the general
@@ -156,7 +156,7 @@ canonical-CBOR profile retains its independent 128-container limit.
 Every `dependencies` edge names an id, version, and exact manifest digest. The
 matching canonical manifest and exports paths appear in `dependencyBundles`.
 The caller must supply the complete transitive closure and nothing disconnected
-from the authored root. Edict decodes each dependency, corroborates every pin,
+from the authored root. Ambyte decodes each dependency, corroborates every pin,
 and runs the same complete-graph validator used by application builds. When the
 output directory already exists, dependency traversal retains its filesystem
 identity and rejects any dependency parent with that identity. This closes
@@ -168,7 +168,7 @@ comparison cannot see.
 The lawpack contract assigns `outputDirectory` exclusively to this build after
 its output index is present. The filesystem does not enforce that ownership
 against another process that can mutate the publication parent. Among
-publishers that honor Edict's footprint locks, a write build stages a complete
+publishers that honor Ambyte's footprint locks, a write build stages a complete
 sibling directory, preserves the old directory, activates the replacement, and
 restores the old directory if activation fails. A later successful build
 replaces the whole owned directory, so artifacts removed from the definition
@@ -176,13 +176,13 @@ cannot survive as stale output. An
 internal transaction or backup name is fixed-length and independent of the
 user-selected output component, so every accepted output name remains
 publishable within portable component limits. Output-directory components that
-could alias Edict's `.edict-lawpack-...` transaction names or hidden
+could alias Ambyte's `.edict-lawpack-...` transaction names or hidden
 `.*.edict-lawpack-build.lock` coordination files are reserved case-insensitively
 and reject before filesystem access. Raw output-directory paths use `/` as their
 only separator, reject empty and platform-reserved components, and cap each
 component at 229 bytes so its derived lock name remains portable. An output
 cannot be nested beneath an ancestor containing another lawpack output index.
-Within one document-root publication namespace, Edict acquires shared
+Within one document-root publication namespace, Ambyte acquires shared
 intent locks for proper output ancestors in top-down order and an exclusive lock
 for the output itself. Sibling output footprints can publish concurrently;
 identical and parent/child footprints conflict. Lock-file opens do not follow
@@ -206,7 +206,7 @@ without that backend refuse write publication with
 the publication namespace. On unsupported non-Windows targets, `checkOnly`
 remains available because it performs no publication move. Windows lawpack
 builds currently fail closed before document I/O in both modes, using
-`LawpackCheckUnsupported` for `checkOnly`; Edict does not claim a Windows
+`LawpackCheckUnsupported` for `checkOnly`; Ambyte does not claim a Windows
 transactional publication or filesystem-identity backend.
 Production transaction creation is available only through retained exclusive
 output authority. Operating-system footprint locks compose with in-process
@@ -217,10 +217,10 @@ while siblings remain independent. This is the supported cooperating-writer
 proof; it does not
 turn portable create-then-open into hostile-writer object continuity. No-follow
 opens reject symbolic links, but they do not by themselves prove that a real
-directory reopened by name is the object Edict previously created.
+directory reopened by name is the object Ambyte previously created.
 
 An uncooperative process with write authority over the publication parent can
-rename any namespace entry between portable filesystem calls. Edict therefore
+rename any namespace entry between portable filesystem calls. Ambyte therefore
 does not promise to restore the old output to its original pathname against
 such a process. The supported failure-atomic guarantee is for lock-respecting
 publishers in the same document-root namespace. Under uncooperative mutation,
@@ -250,7 +250,7 @@ An existing non-empty directory without a valid
 input dependency paths must be confined relative paths, and dependency inputs
 must remain outside the owned output tree. Existing symlink traversal is
 rejected. Authored files may not collide by using another file as a parent, and
-the ownership-index path is reserved for Edict. Edict indexes every emitted
+the ownership-index path is reserved for Ambyte. Ambyte indexes every emitted
 file path and checks each proper ancestor against that set, so duplicate and
 file/descendant collisions
 remain fail-closed without pairwise growth as application-owned resource sets
@@ -262,7 +262,7 @@ filesystem I/O. Primary `.cbor` paths reserve the two bytes added when their
 extension becomes `.sha256`; derived sidecars are separately validated at the
 255-byte component and 1024-byte relative-artifact ceilings. Output components
 use bounded ASCII letters, digits, `.`, `_`, and `-`, and reject
-Windows device names, filesystem NUL, case-insensitive aliases of Edict's
+Windows device names, filesystem NUL, case-insensitive aliases of Ambyte's
 internal publication names, trailing-dot aliases, overlong components or
 relative paths, and platform-specific forbidden punctuation. Only `/` separates
 non-empty raw path components; backslashes and repeated separators reject before
@@ -279,7 +279,7 @@ publication performs filesystem access:
 | `generated./child` | `InvalidLawpackConfig` | The first component has a trailing-dot alias |
 | 230 ASCII `x` characters | `InvalidLawpackConfig` | The component exceeds the 229-byte limit reserved for its derived lock name |
 
-The index identity must match the lawpack being authored. Edict refuses to
+The index identity must match the lawpack being authored. Ambyte refuses to
 replace or check a tree owned by a different lawpack id or version even when
 that tree otherwise carries a structurally valid ownership index.
 
@@ -313,14 +313,14 @@ cleanup state and may be removed by the operator.
 | Artifact | Owner | Meaning |
 | --- | --- | --- |
 | Lawpack authoring JSON | Application | Reviewable semantic declarations and exact external pins. |
-| Generated lawpack artifacts | Edict encoder | Canonical manifest, exports, adapters, configurations, and derived identities. |
+| Generated lawpack artifacts | Ambyte encoder | Canonical manifest, exports, adapters, configurations, and derived identities. |
 | Application `.amblicit` source | Application | Executable application law that imports the exact generated manifest digest. |
 | Provider package | Target provider | Target profile plus bounded lowering and verification components; unused during authoring. |
 | Runtime receipt | Runtime | Evidence about one admitted execution; neither input to nor output from authoring. |
 
 The independent application witness
 `external_application_authors_vendors_and_builds_its_own_lawpack` runs outside
-the Edict checkout. It authors the workspace-snapshot closure through the
+the Ambyte checkout. It authors the workspace-snapshot closure through the
 public binary, reproduces the four reviewed canonical artifacts byte for byte,
 and then feeds those generated bytes to the public application build. The
 fixture proves authoring and compilation, not runtime execution.
@@ -335,7 +335,7 @@ unresolved local resources, invalid canonical values, incomplete adapters,
 dependency substitution, path escape or prefix collision, unknown tagged
 fields, output ownership, output size, output drift, and publication failure.
 
-Edict does not discover application semantics from schemas or fixtures, invoke
+Ambyte does not discover application semantics from schemas or fixtures, invoke
 a provider, build an executable package, admit an operation, or create a runtime
 receipt on this path.
 
@@ -347,7 +347,7 @@ to generate the documents and run the public build commands.
 The application-owned support modules under
 `crates/amblicit-cli/examples/configurable_causal_cell/` derive a complete
 `edict.lawpack-build/v1` document from explicit key/value scalar bounds and a
-replacement-byte cap. Edict derives local resource identities during authoring;
+replacement-byte cap. Ambyte derives local resource identities during authoring;
 the helper does not edit CBOR or calculate replacement digest pins itself.
 
 The public-authoring witness covers a 256-byte cap with 64 value scalars and a

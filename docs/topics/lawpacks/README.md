@@ -3,7 +3,7 @@
 Status: current HEAD contract.
 
 This shelf describes the lawpack boundary that exists today. A lawpack is an
-external, digest-locked source of portable Edict semantics. Edict can parse
+external, digest-locked source of portable Ambyte semantics. Ambyte can parse
 lawpack imports, carry lawpack references through bundle and lowerability
 contracts, validate the direct declarative adapter ABI, load first compiler
 context facts from authority-facts documents whose source kind is `lawpack`,
@@ -94,7 +94,7 @@ The current executable Rust surfaces touching lawpacks are:
   [LAWPACKS-REQ-001]
 - Canonical manifests and export surfaces reject non-canonical bytes, missing
   or unknown fields, malformed typed digests, substituted exports, invalid
-  discriminants, duplicate identities, unmappable failure names, opaque Edict
+  discriminants, duplicate identities, unmappable failure names, opaque Ambyte
   helper bodies, signature-incompatible parameters, locals, bindings, calls or
   results, recursive pure-helper call graphs, unbounded executable components,
   and runtime effects with no target-adapter descriptor. The successful wrapper
@@ -130,7 +130,7 @@ The current executable Rust surfaces touching lawpacks are:
   advertised by it before applying the zero-invocation fallback. An effect
   advertised only by another profile cannot contribute an intrinsic or target
   configuration. The exact adapter budget set also covers every exported pure
-  helper's cost template. Edict
+  helper's cost template. Ambyte
   preserves those references but does not interpret their target-owned
   semantics. [LAWPACKS-REQ-019]
   `prepare_lawpack_compilation` then derives compiler and Target IR facts
@@ -172,7 +172,7 @@ The current executable Rust surfaces touching lawpacks are:
   through the source alias as numeric bound facts. Static loop checks consume
   the value, while Core preserves the canonical exported coordinate.
   [LAWPACKS-REQ-013]
-- Before an inline Edict helper becomes a compiler fact, its closed Core body
+- Before an inline Ambyte helper becomes a compiler fact, its closed Core body
   is checked against the exported signature. Parameters, locals, bindings,
   calls, integer domains, bounded strings and bytes, record fields, variant
   cases and payloads, bounded collection entries, and the final result must all

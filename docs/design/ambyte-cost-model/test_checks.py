@@ -215,6 +215,39 @@ class SpanReads(unittest.TestCase):
         self.assertEqual((res, m.total().steps, st.total().steps), ((2, 2, True), 3 * 512, 2 * 512))
 
 
+class BitRange(unittest.TestCase):
+    """`range` takes bit offsets but yields whole-byte spans only (#471)."""
+
+    span = L.Span(b"xxab\ncd\nefgh", 2, 12, 4096)
+
+    def test_each_misaligned_endpoint_alone_gives_none(self) -> None:
+        m = Concrete()
+        self.assertEqual((m.range(self.span, 1, 16) is NONE, m.range(self.span, 0, 15) is NONE, m.range(self.span, 4, 4) is NONE), (True, True, True))
+
+    def test_an_aligned_empty_range_at_the_end_is_some(self) -> None:
+        got = Concrete().range(self.span, 80, 80)
+        assert isinstance(got, L.Span)
+        self.assertEqual((got.data(), got.bound), (b"", 4096))
+
+    def test_past_the_end_or_reversed_gives_none(self) -> None:
+        m = Concrete()
+        self.assertEqual((m.range(self.span, 0, 88) is NONE, m.range(self.span, 16, 8) is NONE), (True, True))
+
+    def test_range_on_a_slice_equals_byte_range_in_bytes_and_bound(self) -> None:
+        m = Concrete()
+        sub = m.byte_range(self.span, 1, 9)
+        a, b = m.range(sub, 16, 48), m.byte_range(sub, 2, 6)
+        assert isinstance(a, L.Span) and isinstance(b, L.Span)
+        self.assertEqual((a.data(), a.bound), (b.data(), b.bound))
+        self.assertEqual(a.data(), b"cd\ne")
+
+    def test_range_charges_one_step_on_both_machines(self) -> None:
+        m, st = Concrete(), Static()
+        m.range(self.span, 0, 8)
+        st.range(SSpan(4096), 0, 8)
+        self.assertEqual((m.total().steps, st.total().steps), (1, 1))
+
+
 class StaticShortcuts(unittest.TestCase):
     """The static machine evaluates a loop body once; a body that grows a static bound is refused."""
 

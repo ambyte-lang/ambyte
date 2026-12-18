@@ -135,6 +135,7 @@ fn arm(binder: &str, value: CoreExpr) -> CoreObstructionArm {
             "jedit.text@1.FactAddress",
         ),
         value,
+        payload: BTreeMap::new(),
     }
 }
 

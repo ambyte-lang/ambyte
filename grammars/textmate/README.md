@@ -1,4 +1,4 @@
-# Amblicit TextMate Grammar
+# Ambyte TextMate Grammar
 
 `amblicit.tmLanguage.json` is the TextMate grammar artifact for `.amblicit`
 source files. Its scope name is `source.amblicit`. It assigns lexical scopes for

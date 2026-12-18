@@ -529,9 +529,13 @@ impl Reported {
     }
 }
 
-/// Whether an operation's context pins the typed-atom profile, whose host rules include rule P7.
+/// Whether an operation's context pins the typed-atom profile or the effect profile, which extends it: the
+/// host rules of both include rule P7 and the duplicate-sequence refusal.
 fn typed_atoms(op: &Operation) -> bool {
-    Profile::of(op.context.semantic_versions()) == Ok(Profile::TypedAtoms)
+    matches!(
+        Profile::of(op.context.semantic_versions()),
+        Ok(Profile::TypedAtoms | Profile::Effects)
+    )
 }
 
 /// A defect in a pair of key functions (Listing 3, Table 11).

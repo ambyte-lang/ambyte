@@ -261,4 +261,4 @@ The prior [v1 publication](../../../fixtures/provider-contracts/v1/README.md)
 remains intact. Old provider manifests continue selecting their exact schema;
 they must explicitly refuse a function-bearing Core request instead of ignoring
 executable definitions. Echo provider verification and pure/read runtime support
-are separate consumer work; Jim domain operations remain authored Edict.
+are separate consumer work; Jim domain operations remain authored Ambyte.

@@ -100,5 +100,5 @@ Its Python and browser checks run separately from the Rust gate; the topic test
 plan explicitly records the checker’s non-Rust evidence-registration gap.
 The page illustrates a plan and makes no normative language or ABI change. The
 [implementation rationale](../collections-optics-roadmap.md) explains the plan;
-the [GitHub roadmap](https://github.com/flyingrobots/amblicit/issues/288) owns
+the [GitHub roadmap](https://github.com/ambyte-lang/ambyte/issues/288) owns
 live execution status and acceptance.

@@ -57,7 +57,7 @@ output without rewriting the file. A rebuild does not refresh the GitHub
 snapshot. [RDAG-REQ-005]
 
 The snapshot is the authority for this artifact's displayed edge set, while
-[roadmap #288](https://github.com/flyingrobots/amblicit/issues/288) is the live
+[roadmap #288](https://github.com/ambyte-lang/ambyte/issues/288) is the live
 tracker. A task with no recorded blocker is not thereby proved independent or
 ready to merge. The viewer's tests establish tooling behavior, not the
 compiler/provider/rope outcomes represented by its task cards.
@@ -67,4 +67,4 @@ compiler/provider/rope outcomes represented by its task cards.
 | `refines` | none |
 | `supersedes` | none |
 | `depends_on` | [Documentation standards](../documentation/README.md), [Testing workflow](../tests/README.md) |
-| `related` | [Planned collections rationale](../../design/collections-optics-roadmap.md), [Live roadmap](https://github.com/flyingrobots/amblicit/issues/288) |
+| `related` | [Planned collections rationale](../../design/collections-optics-roadmap.md), [Live roadmap](https://github.com/ambyte-lang/ambyte/issues/288) |

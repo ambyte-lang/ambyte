@@ -2,7 +2,7 @@
 
 Status: current operator runbook for alpha releases.
 
-Use this runbook for every Edict alpha release. `cargo xtask release-prep
+Use this runbook for every Ambyte alpha release. `cargo xtask release-prep
 <version>` scaffolds the mechanical release files, but the structured policy
 fields in [`policy.toml`](./policy.toml) remain the machine-checkable guardrail
 and this page remains the human execution path. Normal release publication is
@@ -56,6 +56,27 @@ The scaffold updates workspace package versions, lockfile package versions,
 policy guard. Replace every scaffold placeholder before release; the command
 does not write the release thesis, choose scope, choose non-goals, audit topic
 shelves, or create GitHub state.
+
+Then write the release's changelog entries from the `## Changelog` sections of
+the pull requests merged since the previous tag (pull requests do not edit
+`CHANGELOG.md`; see `CONTRIBUTING.md`):
+
+```bash
+python3 scripts/changelog_sections.py release <previous-tag> HEAD vX.Y.Z-alpha.N \
+  --date <target-date> --write
+```
+
+It reads each merged PR's description with `gh`, puts the entries first under
+the scaffolded `## [vX.Y.Z-alpha.N]` heading, and names on stderr every PR that
+lacks a valid section. PRs opened before `EDIT_CUTOFF` wrote their entries
+into Unreleased directly, and the scaffold already moved those under the
+release heading; a PR that did both appears twice, so merge the pair by hand.
+The first release after this change warns for every PR merged before it,
+because none of them carry a section; their entries are already in Unreleased.
+Run the generator once, with the same `--date` as the scaffold: it refuses a
+heading with another date and an exact repeat of its own entries. Edit the
+result as release notes; do not delete entries without cutting the matching
+scope.
 
 Update these artifacts together:
 
@@ -218,11 +239,11 @@ gh release view vX.Y.Z-alpha.N
 Confirm the matching milestone is closed when it has zero open issues:
 
 ```bash
-gh api --paginate 'repos/flyingrobots/edict/milestones?state=all&per_page=100' --jq \
+gh api --paginate 'repos/ambyte-lang/ambyte/milestones?state=all&per_page=100' --jq \
   '.[] | select(.title == "vX.Y.Z-alpha.N") | {title,state,open_issues}'
 ```
 
-Confirm no package publication happened. Current Edict releases create GitHub
+Confirm no package publication happened. Current Ambyte releases create GitHub
 prereleases only; workspace packages remain `publish = false`, and no crates.io
 publication is expected.
 

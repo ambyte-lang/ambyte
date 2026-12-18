@@ -1323,6 +1323,9 @@ fn compiler_error_kind_name(kind: CompilerErrorKind) -> &'static str {
         CompilerErrorKind::UnhandledFailure => "UnhandledFailure",
         CompilerErrorKind::IncompleteFailureMapping => "IncompleteFailureMapping",
         CompilerErrorKind::UnprovenPrecondition => "UnprovenPrecondition",
+        CompilerErrorKind::SlotPlaceAlias => "SlotPlaceAlias",
+        CompilerErrorKind::ForeignSlotReading => "ForeignSlotReading",
+        CompilerErrorKind::UndeclaredOperationFailures => "UndeclaredOperationFailures",
     }
 }
 
@@ -1803,10 +1806,19 @@ fn core_obstruction_reason_review(reason: &CoreObstructionReason) -> Value {
 }
 
 fn obstruction_arm_review(arm: &CoreObstructionArm) -> Value {
-    json!({
+    let mut review = json!({
         "binder": local_ref_review(&arm.binder),
         "value": core_expr_review(&arm.value),
-    })
+    });
+    if !arm.payload.is_empty() {
+        review["payload"] = arm
+            .payload
+            .iter()
+            .map(|(name, expr)| (name.clone(), core_expr_review(expr)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    review
 }
 
 fn local_ref_review(reference: &amblicit_syntax::LocalRef) -> Value {

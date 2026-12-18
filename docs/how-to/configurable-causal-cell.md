@@ -7,7 +7,7 @@ It uses the existing JSON authoring API without changing the stock generator.
 
 ## Build the tools
 
-From the Edict checkout, build both binaries:
+From the Ambyte checkout, build both binaries:
 
 ```sh
 cargo build -p amblicit-cli --bin amblicit --example configurable-causal-cell
@@ -59,7 +59,7 @@ JSON
 
 Expect a successful build status and an owned `vendor/cell/` tree containing the
 manifest, exports, adapter, configuration, local declaration resources and
-SHA-256 sidecars. Edict computes these identities. The helper does not patch
+SHA-256 sidecars. Ambyte computes these identities. The helper does not patch
 CBOR or calculate generated pins.
 
 Generate source using the exact authored manifest identity, then the application
@@ -102,7 +102,7 @@ JSON
 
 A successful build places `executable-operation-package.cbor` and
 `verification-report.cbor` in `.build/application/`, alongside compiler artifacts.
-Edict validates the package closure and invokes the selected lowerer and verifier.
+Ambyte validates the package closure and invokes the selected lowerer and verifier.
 The integration witness builds both variants in different directories and checks
 identical executable-package and report bytes for identical inputs.
 

@@ -418,7 +418,490 @@ fn shapes_cover_field_by_field() {
     assert!(Shape::Leaf(16).covers(&rec(8, 8)));
 }
 
-/// Run under the eight schedules, require one observation, and return its outcome and charge.
+fn i8c(site: u32, name: &str, v: i8) -> crate::ir::Step {
+    step(site, name, Op::Const(Value::I8(v)))
+}
+
+/// A comparison of `r` with an `i8` constant, after `steps` produced `r`.
+fn compare_result(name: &str, mut steps: Vec<crate::ir::Step>) -> Program {
+    steps.push(i8c(90, "k", 1));
+    steps.push(step(91, "eq", Op::Cmp(CmpOp::Eq, n("r"), n("k"))));
+    program(name, &[], region(steps, Some("eq")))
+}
+
+#[test]
+fn a_call_branch_or_fold_result_counts_its_type_width() {
+    // A value is sized by its type wherever it was produced (Table 1): an `i8` returned by a call, a
+    // branch or a fold is 1 byte, not 8, in the events that touch it.
+    let callee = std::rc::Rc::new(crate::ir::Function {
+        params: vec![],
+        body: region(vec![i8c(1, "b", 1)], Some("b")),
+    });
+    let call = compare_result("call_i8", vec![step(2, "r", Op::Call(callee, vec![]))]);
+    // call 5, callee const 5+1 = 6, const 6, compare 5 + 1 + 1 + 1 = 8: 25
+    assert_eq!((run_charge(&call), bound(&call)), (25, Ok(25)));
+    let branch = compare_result(
+        "branch_i8",
+        vec![
+            step(1, "c", Op::Const(Value::Bool(true))),
+            step(
+                2,
+                "r",
+                Op::If(
+                    n("c"),
+                    region(vec![i8c(3, "one", 1)], Some("one")),
+                    region(vec![i8c(4, "two", 2)], Some("two")),
+                ),
+            ),
+        ],
+    );
+    // const Bool 6, selection 6, arm const 6, const 6, compare 8: 32
+    assert_eq!((run_charge(&branch), bound(&branch)), (32, Ok(32)));
+    let fold = compare_result(
+        "fold_i8",
+        vec![
+            i8c(1, "init", 1),
+            step(
+                2,
+                "r",
+                Op::Loop {
+                    rounds: 2,
+                    index: n("i"),
+                    body: region(vec![i8c(3, "next", 1)], Some("next")),
+                    fold: Some(crate::ir::Fold {
+                        acc: n("acc"),
+                        init: n("init"),
+                    }),
+                },
+            ),
+        ],
+    );
+    // const 6, two rounds of 5 + body const 6 = 22, const 6, compare 8: 42
+    assert_eq!((run_charge(&fold), bound(&fold)), (42, Ok(42)));
+}
+
+/// A `require` whose failing path builds a reason payload `{ at: n, k: 3u64 }` (flyingrobots/amblicit#446).
+/// The oracle has no reason payloads, so this is an arithmetic cross-check of an equivalent program, not
+/// oracle confirmation of the payload rule: the payload's one constant is an ordinary step before the
+/// guard (it runs on every path here); the local `at: n` costs nothing. The bound and the failing run's
+/// charge are both 67, the compiler's `U` increase for the same `let`, `require` and reason in
+/// `crates/amblicit-syntax/tests/effect_bound_helpers.rs` (2,741 - 2,674).
+#[test]
+fn a_failing_require_charges_its_reason_payload_at_the_compiler_bound() {
+    let plan = program(
+        "reason",
+        &[],
+        region(
+            vec![
+                u64c(1, "n", 10),
+                u64c(2, "nine", 9),
+                step(3, "e", Op::Cmp(CmpOp::Lt, n("n"), n("nine"))),
+                u64c(4, "k", 3),
+                step(5, "", Op::Require(n("e"))),
+            ],
+            Some("e"),
+        ),
+    );
+    // consts 13 + 13, compare 5 + 8 + 8 + 1 = 22, payload const 13, require 5 + 1 = 6: 67
+    let want = Expected {
+        outcome: Outcome::Failures(vec![occ(&[], 5, &[], FailureCode::Require)]),
+        proposal: vec![],
+        reads: vec![],
+        charge: 67,
+    };
+    assert_eq!(
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
+        Ok(())
+    );
+    assert_eq!(bound(&plan), Ok(67));
+}
+
+/// A read whose failure arm builds `fx.Counted({ k: 3u64 })` (flyingrobots/amblicit#448). The oracle has
+/// no payloads, so this is an arithmetic cross-check of an equivalent program, as for #446: the payload's
+/// one constant is an ordinary step (here before the read, so it runs on every path). The bound rises by
+/// 13 over `read_plan`, the compiler's `U` increase for the same arm in
+/// `crates/amblicit-syntax/tests/obstruction_payloads.rs` (`the_costliest_arm_payload_is_priced`), and
+/// the failing run charges the constant and the lookup.
+#[test]
+fn a_failing_read_arm_charges_its_payload_at_the_compiler_bound() {
+    let plan = program(
+        "arm",
+        &[],
+        region(
+            vec![
+                u64c(1, "k", 3),
+                step(2, "v", Op::Read(vec![text("a")], Ty::Int(IntTy::U64))),
+            ],
+            Some("v"),
+        ),
+    );
+    // payload const 13, then a missing read's lookup 5: 18
+    let want = Expected {
+        outcome: Outcome::Failures(vec![occ(&[], 2, &[], FailureCode::Missing)]),
+        proposal: vec![],
+        reads: vec![crate::observation::ReadDep::Absent(n("a"))],
+        charge: 18,
+    };
+    assert_eq!(
+        check(
+            &plan,
+            &admit(&plan),
+            &memory(0, &[]),
+            &invocation(&[], 0),
+            &want
+        ),
+        Ok(())
+    );
+    assert_eq!(bound(&plan), Ok(13 + 13));
+    assert_eq!(bound(&plan).unwrap() - bound(&read_plan()).unwrap(), 13);
+}
+
+/// Runs a plan admitted under the effect profile (which holds `ListAt`): its observation.
+fn run_effects(plan: &Program) -> crate::observation::Observation {
+    let versions = crate::profile::Profile::Effects
+        .versions()
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    let ctx = AdmittedContext::admit(plan, all_capabilities(), versions, Tariff::ambyte_v3())
+        .expect("admits under the effect profile");
+    crate::evaluate(
+        plan,
+        &invocation(&[], 0),
+        &ctx,
+        &memory(0, &[]),
+        &crate::harness::MemoryIntrinsics,
+        &mut crate::schedule::Standard::Source,
+    )
+}
+
+fn rec1(field: &str, v: Value) -> Value {
+    Value::Record([(n(field), v)].into_iter().collect())
+}
+
+/// The value a plan delivers under the effect profile, and its charge; panics on a failure or violation.
+fn delivered(plan: &Program) -> (Value, u64) {
+    let obs = run_effects(plan);
+    match obs.outcome() {
+        crate::observation::Outcome::Value(v) => (v.clone(), obs.charge()),
+        other => panic!("expected a value, got {other:?}"),
+    }
+}
+
+/// `ambyte-lang/ambyte#467`: indexing a constant list is bounded. `[7u64]` const 5 + 8 = 13, `0u64` 13,
+/// `ListAt` 5 + 8 (index) + 8 (item) = 21: charge and bound 47.
+#[test]
+fn indexing_a_constant_list_is_bounded() {
+    let plan = program(
+        "const-list",
+        &[],
+        region(
+            vec![
+                step(1, "xs", Op::Const(Value::List(vec![Value::U64(7)]))),
+                u64c(2, "i", 0),
+                step(3, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (Value::U64(7), 47));
+    assert_eq!(bound(&plan), Ok(47));
+}
+
+/// A list nested in a record constant keeps its list shape; indexing its largest item stays in bound.
+#[test]
+fn indexing_a_list_nested_in_a_record_constant_is_bounded() {
+    let plan = program(
+        "nested-const-list",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "r",
+                    Op::Const(rec1(
+                        "xs",
+                        Value::List(vec![Value::Bool(true), Value::U64(7)]),
+                    )),
+                ),
+                step(2, "xs", Op::Project(n("r"), n("xs"))),
+                u64c(3, "i", 1),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&plan);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&plan).expect("a nested constant list keeps its list shape");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// Items of lists and records keep their structure: `[[7u64]][0][0]` and `[{x: 7u64}][0].x` are bounded.
+#[test]
+fn indexing_into_a_constant_lists_structured_items_is_bounded() {
+    let nested = program(
+        "list-of-lists",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "xss",
+                    Op::Const(Value::List(vec![Value::List(vec![Value::U64(7)])])),
+                ),
+                u64c(2, "i", 0),
+                step(3, "xs", Op::ListAt(n("xss"), n("i"))),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&nested);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&nested).expect("an item list keeps its list shape");
+    assert!(charge <= b, "{charge} > {b}");
+    let records = program(
+        "list-of-records",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "rs",
+                    Op::Const(Value::List(vec![rec1("x", Value::U64(7))])),
+                ),
+                u64c(2, "i", 0),
+                step(3, "r", Op::ListAt(n("rs"), n("i"))),
+                step(4, "x", Op::Project(n("r"), n("x"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&records);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&records).expect("an item record keeps its fields");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// `ambyte-lang/ambyte#467`: a zero-round collecting loop is an empty list; indexing it is bounded and
+/// fails `Missing`: the loop 0, `0u64` 13, the failed `ListAt` 5 + 8 = 13: charge and bound 26.
+#[test]
+fn indexing_a_zero_round_collecting_loop_is_bounded() {
+    let plan = program(
+        "zero-collect",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "xs",
+                    Op::Loop {
+                        rounds: 0,
+                        index: n("j"),
+                        body: region(vec![u64c(2, "b", 1)], Some("b")),
+                        fold: None,
+                    },
+                ),
+                u64c(3, "i", 0),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let obs = run_effects(&plan);
+    assert!(
+        matches!(obs.outcome(), crate::observation::Outcome::Failures(f) if f[0].code == crate::observation::FailureCode::Missing),
+        "{:?}",
+        obs.outcome()
+    );
+    assert_eq!((obs.charge(), bound(&plan)), (26, Ok(26)));
+}
+
+/// A fold whose constant list accumulator is replaced by a longer list of smaller items stays admitted
+/// by its byte bound, as before list constants had a list shape.
+#[test]
+fn a_fold_over_constant_lists_keeps_its_byte_bound() {
+    let plan = program(
+        "fold-lists",
+        &[],
+        region(
+            vec![
+                step(1, "init", Op::Const(Value::List(vec![Value::U64(7)]))),
+                step(
+                    2,
+                    "out",
+                    Op::Loop {
+                        rounds: 1,
+                        index: n("j"),
+                        body: region(
+                            vec![step(
+                                3,
+                                "next",
+                                Op::Const(Value::List(vec![Value::Bool(true), Value::Bool(false)])),
+                            )],
+                            Some("next"),
+                        ),
+                        fold: Some(crate::ir::Fold {
+                            acc: n("acc"),
+                            init: n("init"),
+                        }),
+                    },
+                ),
+                step(4, "len", Op::ListLen(n("out"))),
+            ],
+            Some("len"),
+        ),
+    );
+    let (_, charge) = delivered(&plan);
+    let b = bound(&plan).expect("the fold keeps its byte bound");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// A heterogeneous list constant is charged its logical bytes, not its item count times its largest
+/// item: `[true, 7u64]` is 1 + 8 = 9 bytes, const 5 + 9 = 14: charge and bound 14.
+#[test]
+fn a_heterogeneous_list_constant_is_bounded_by_its_logical_bytes() {
+    let plan = program(
+        "mixed-const-list",
+        &[],
+        region(
+            vec![step(
+                1,
+                "xs",
+                Op::Const(Value::List(vec![Value::Bool(true), Value::U64(7)])),
+            )],
+            Some("xs"),
+        ),
+    );
+    assert_eq!(delivered(&plan).1, 14);
+    assert_eq!(bound(&plan), Ok(14));
+}
+
+fn mixed() -> Value {
+    Value::List(vec![Value::Bool(true), Value::U64(7)])
+}
+
+/// Every later event over a heterogeneous list constant is charged and bounded by its logical bytes (9),
+/// as on `main` before list constants had a list shape: writing `{xs: [true, 7u64]}` is const 5 + 9 = 14
+/// and write 5 + 9 = 14: 28.
+#[test]
+fn writing_a_heterogeneous_list_constant_keeps_main_s_bound() {
+    let plan = program(
+        "write-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "r", Op::Const(rec1("xs", mixed()))),
+                step(
+                    2,
+                    "w",
+                    Op::Write {
+                        key: vec![text("b")],
+                        value: n("r"),
+                        ty: Ty::Record,
+                        after: vec![],
+                    },
+                ),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(run_effects(&plan).charge(), 28);
+    assert_eq!(bound(&plan), Ok(28));
+}
+
+/// Projecting the list out of `{xs: [true, 7u64]}`: const 14, project 5 + 9 (whole) + 9 (field) = 23: 37.
+#[test]
+fn projecting_a_heterogeneous_list_constant_keeps_main_s_bound() {
+    let plan = program(
+        "project-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "r", Op::Const(rec1("xs", mixed()))),
+                step(2, "xs", Op::Project(n("r"), n("xs"))),
+            ],
+            Some("xs"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (mixed(), 37));
+    assert_eq!(bound(&plan), Ok(37));
+}
+
+/// A branch whose arms are heterogeneous list constants, wrapped in a record: condition 6, select
+/// 5 + 1 = 6, arm 14, record 5 + 9 = 14: 40.
+#[test]
+fn a_branch_over_heterogeneous_list_constants_keeps_main_s_bound() {
+    let arm = || region(vec![step(3, "a", Op::Const(mixed()))], Some("a"));
+    let plan = program(
+        "branch-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "c", Op::Const(Value::Bool(true))),
+                step(2, "l", Op::If(n("c"), arm(), arm())),
+                step(4, "r", Op::RecordLit(vec![(n("xs"), n("l"))])),
+            ],
+            Some("r"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (rec1("xs", mixed()), 40));
+    assert_eq!(bound(&plan), Ok(40));
+}
+
+/// A branch joining a heterogeneous list constant with an uncapped empty collecting loop keeps the
+/// constant's logical bytes: condition 6, select 6, the costlier arm (the constant) 14, record 5 + 9 = 14
+/// and write 5 + 9 = 14: 54, as on `main`.
+#[test]
+fn a_branch_joining_a_list_constant_with_a_collecting_loop_keeps_main_s_bound() {
+    let then_arm = region(vec![step(3, "a", Op::Const(mixed()))], Some("a"));
+    let else_arm = region(
+        vec![step(
+            4,
+            "e",
+            Op::Loop {
+                rounds: 0,
+                index: n("j"),
+                body: region(vec![step(5, "b", Op::Const(Value::Bool(true)))], Some("b")),
+                fold: None,
+            },
+        )],
+        Some("e"),
+    );
+    let plan = program(
+        "branch-collect",
+        &[],
+        region(
+            vec![
+                step(1, "c", Op::Const(Value::Bool(true))),
+                step(2, "l", Op::If(n("c"), then_arm, else_arm)),
+                step(6, "r", Op::RecordLit(vec![(n("xs"), n("l"))])),
+                step(
+                    7,
+                    "w",
+                    Op::Write {
+                        key: vec![text("b")],
+                        value: n("r"),
+                        ty: Ty::Record,
+                        after: vec![],
+                    },
+                ),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(run_effects(&plan).charge(), 54);
+    assert_eq!(bound(&plan), Ok(54));
+}
+
+/// Run under the eight standard schedules, require one observation, and return its outcome and charge.
 fn run_all(plan: &Program, basis: &crate::harness::MemoryBasis) -> (Outcome, u64) {
     let runs: Vec<_> = crate::schedule::Standard::eight()
         .into_iter()
@@ -438,12 +921,13 @@ fn run_all(plan: &Program, basis: &crate::harness::MemoryBasis) -> (Outcome, u64
     (first.outcome().clone(), first.charge())
 }
 
-fn missing_u64(site: u32, name: &str, key: &str) -> crate::ir::Step {
+fn read_u64(site: u32, name: &str, key: &str) -> crate::ir::Step {
     step(site, name, Op::Read(vec![text(key)], Ty::Int(IntTy::U64)))
 }
 
+/// A read of the slot `a` (missing in every basis below) at site 1, then `rest`.
 fn after_missing(rest: Vec<crate::ir::Step>) -> Program {
-    let mut steps = vec![missing_u64(1, "v", "a")];
+    let mut steps = vec![read_u64(1, "v", "a")];
     steps.extend(rest);
     program("continue", &[], region(steps, None))
 }
@@ -454,7 +938,7 @@ fn missing_a_only() -> Outcome {
 
 #[test]
 fn a_failed_read_still_charges_an_independent_read() {
-    let plan = after_missing(vec![missing_u64(2, "w", "b")]);
+    let plan = after_missing(vec![read_u64(2, "w", "b")]);
     let basis = memory(0, &[("b", Ty::Int(IntTy::U64), Value::U64(9))]);
     // missing read of a: 5 + 0 = 5; independent read of b delivers a u64: 5 + 8 = 13: 18
     assert_eq!(run_all(&plan, &basis), (missing_a_only(), 18));
@@ -510,46 +994,24 @@ fn a_read_keyed_by_a_failed_read_is_inactive_and_free() {
     assert_eq!(run_all(&plan, &basis), (missing_a_only(), 5));
 }
 
-fn two_ints_then(x: Value, y: Value, op: Op) -> Program {
-    program(
-        "width",
+#[test]
+fn an_i8_add_charges_one_byte_per_operand_and_result() {
+    let plan = program(
+        "i8_add",
         &[],
         region(
             vec![
-                step(1, "x", Op::Const(x)),
-                step(2, "y", Op::Const(y)),
-                step(3, "z", op),
+                i8c(1, "x", 2),
+                i8c(2, "y", 3),
+                step(3, "z", Op::Arith(ArithOp::Add, IntTy::I8, n("x"), n("y"))),
             ],
             Some("z"),
         ),
-    )
-}
-
-#[test]
-fn integer_events_charge_the_integer_width() {
-    let add = |ty, x, y| two_ints_then(x, y, Op::Arith(ArithOp::Add, ty, n("x"), n("y")));
-    let i8_add = add(IntTy::I8, Value::I8(2), Value::I8(3));
-    // i8: consts 5 + 1 = 6 each; add 5 + 1 + 1 + 1 = 8: 20
-    assert_eq!(run_all(&i8_add, &memory(0, &[])).1, 20);
-    assert_eq!(bound(&i8_add), Ok(20));
-    let u64_add = add(IntTy::U64, Value::U64(2), Value::U64(3));
-    // u64: consts 5 + 8 = 13 each; add 5 + 8 + 8 + 8 = 29: 55
-    assert_eq!(run_all(&u64_add, &memory(0, &[])).1, 55);
-    assert_eq!(bound(&u64_add), Ok(55));
-
-    let cmp = |x, y| two_ints_then(x, y, Op::Cmp(CmpOp::Lt, n("x"), n("y")));
-    let i8_cmp = cmp(Value::I8(2), Value::I8(3));
-    // i8: consts 6 + 6; compare 5 + 1 + 1 + Bool 1 = 8: 20
-    assert_eq!(
-        run_all(&i8_cmp, &memory(0, &[])),
-        (Outcome::Value(Value::Bool(true)), 20)
     );
-    assert_eq!(bound(&i8_cmp), Ok(20));
-    let u64_cmp = cmp(Value::U64(2), Value::U64(3));
-    // u64: consts 13 + 13; compare 5 + 8 + 8 + Bool 1 = 22: 48
+    // consts 5 + 1 = 6 each; add 5 + 1 + 1 + 1 = 8: 20 (the u64 add is 55, arithmetic_charges_...)
     assert_eq!(
-        run_all(&u64_cmp, &memory(0, &[])),
-        (Outcome::Value(Value::Bool(true)), 48)
+        run_all(&plan, &memory(0, &[])),
+        (Outcome::Value(Value::I8(5)), 20)
     );
-    assert_eq!(bound(&u64_cmp), Ok(48));
+    assert_eq!(bound(&plan), Ok(20));
 }

@@ -1,6 +1,6 @@
-# Amblicit Editor Integrations
+# Ambyte Editor Integrations
 
-This directory contains first-party editor integration artifacts for Amblicit.
+This directory contains first-party editor integration artifacts for Ambyte.
 
 ## Supported In This Repository
 
