@@ -9,7 +9,7 @@ RUN git init && git remote add origin https://github.com/flyingrobots/jim-editor
     && git archive FETCH_HEAD edict/replace-range-probes/state-read | tar -x
 WORKDIR /echo-source
 RUN git init && git remote add origin https://github.com/flyingrobots/echo.git \
-    && git fetch --depth=1 origin 49e9efb68001dfd78563d18bac9359a87671e431 \
+    && git fetch --depth=1 origin dd8e2af13eca9d9d5085a2c65540805287cff3a7 \
     && git archive FETCH_HEAD schemas/edict-provider/package/v1 | tar -x
 WORKDIR /edict
 ENV CARGO_HOME=/build-cache/cargo CARGO_TARGET_DIR=/build-cache/target \

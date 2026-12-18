@@ -650,7 +650,7 @@ is the existing `Option` of a one-cell value.
 | `a[i]`, constant `i` | element `i` | the compiler checks `i < N` |
 | `a.get(i)`, runtime `i` | `Option` of element `i` | one comparison |
 | `v.bits(offset, width)`, constants | `Bits<width>` | the compiler checks the range |
-| `s.range(start, end)`, runtime bit offsets | `Option<Span>` | one comparison |
+| `s.range(start, end)`, runtime bit offsets that are whole bytes | `Option<Span>` | endpoint alignment, order and bounds |
 | `s.byteRange(start, end)`, runtime byte offsets | `Option<Span>` | one comparison |
 | `s.take(start, width)`, constant `width` | `Option<Span<max=width>>` | one comparison |
 | `s.wordAt(i)` | the `U64` at byte `8 * i`, zero-padded past the end | none |
