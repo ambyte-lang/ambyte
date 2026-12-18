@@ -3,9 +3,10 @@
 //! The fixture `fixtures/python-corpus-20261127.json` was written by `fixtures/export_corpus.py` from the
 //! prototype's generator, with the prototype's strict source-order observation beside each plan. It was
 //! re-exported on 2026-11-29 after the prototype took the per-active-round loop charge (owner ruling,
-//! decision 3); the 300 plan bodies are unchanged and five observations changed.
+//! decision 3); the 300 plan bodies are unchanged and five observations changed. It was re-exported again on
+//! 2026-12-05 to carry each successful value, with nothing else changed (ambyte-lang/ambyte#469).
 //! Oracle: the law (Listing 1) as a metamorphic relation over 14 schedules; C4, C7 and F4 as invariants; and
-//! an independent-implementation differential against the Python outcome, failure set and charge.
+//! an independent-implementation differential against the Python outcome, value, failure set and charge.
 //! Replay: `cargo test -p ambyte-oracle corpus`.
 
 use std::rc::Rc;
@@ -217,7 +218,24 @@ fn check_one(name: &str, plan: &Program, py: &Json) -> Result<(bool, u64), Strin
         return Err(format!("{name} seed=20261127: schedules disagree"));
     }
     let (kind, failures) = match first.outcome() {
-        Outcome::Value(_) => ("value", vec![]),
+        Outcome::Value(v) => {
+            // Python's successful value: an integer, or null for a region without a result.
+            let py_value = py
+                .get("value")
+                .ok_or(format!("{name}: python value missing"))?;
+            let agrees = match v {
+                Value::Unit => py_value.is_null(),
+                Value::U64(n) => py_value.as_u64() == Some(*n),
+                Value::I8(n) => py_value.as_i64() == Some(i64::from(*n)),
+                _ => false,
+            };
+            if !agrees {
+                return Err(format!(
+                    "{name}: rust value {v:?} differs from python {py_value}"
+                ));
+            }
+            ("value", vec![])
+        }
         Outcome::Failures(f) => ("failures", f.clone()),
         Outcome::Violation(v) => {
             return Err(format!("{name}: violation {v:?} (bound {})", bound.charge))

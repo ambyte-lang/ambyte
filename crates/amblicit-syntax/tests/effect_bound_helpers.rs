@@ -16,7 +16,8 @@ use amblicit_syntax::canonical::{encode_canonical_cbor, CanonicalValue as V};
 use amblicit_syntax::{
     author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
     lower_to_target_ir, parse_module, prepare_lawpack_compilation, LawpackArtifactKind,
-    LawpackAuthoringDefinition, TargetLoweringReport, TargetLoweringStatus,
+    LawpackAuthoringDefinition, TargetLoweringFailureKind, TargetLoweringReport,
+    TargetLoweringStatus,
 };
 
 const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
@@ -186,13 +187,15 @@ fn a_key_through_a_helper_over_graph_data_is_refused() {
         )
     });
     assert_eq!(report.status, TargetLoweringStatus::Unsupported);
-    assert!(
-        report
-            .failures
-            .iter()
-            .any(|f| f.detail.contains("input path edgeId does not trace")),
-        "{:?}",
-        report.failures
+    let failure = report
+        .failures
+        .iter()
+        .find(|f| f.detail.contains("input path edgeId does not trace"))
+        .unwrap_or_else(|| panic!("{:?}", report.failures));
+    assert_eq!(
+        (failure.kind, failure.intent.as_deref()),
+        (TargetLoweringFailureKind::InvalidBound, Some("link")),
+        "{failure:?}"
     );
 }
 

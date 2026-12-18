@@ -268,7 +268,7 @@ fn w7_three_events(order: CompletionOrder) -> Result<(), String> {
         &format!("(i) {order:?}: both evaluated: {}", t1.observations.len()),
     )?;
     ensure(
-        t1.decisions == decisions(&[(0, Decision::Committed), (1, Decision::DeferredCapacity)]),
+        t1.decisions == w7_event_one_expected(),
         &format!("(i) {order:?}: {:?}", t1.decisions),
     )?;
     // (ii) the parent advanced to S′; B's original invocation names S and is refused stale, terminally
@@ -302,6 +302,28 @@ fn w7_three_events(order: CompletionOrder) -> Result<(), String> {
         t3.decisions == decisions(&[(2, Decision::Committed)]),
         &format!("(iii) {order:?}: {:?}", t3.decisions),
     )
+}
+
+/// W7 event (i) alone: the decisions of the first tick, as the structured map the fault suite compares.
+pub(crate) fn w7_event_one_decisions(order: CompletionOrder) -> BTreeMap<u64, Decision> {
+    let fill = op(programs::fill80(), prefix_key);
+    let a = |s: &str| [("prefix", Value::Str(s.to_owned()))];
+    let ingress = vec![intent(0, &fill, &a("a"), 0), intent(1, &fill, &a("b"), 0)];
+    run_tick(
+        &mut MemoryStore::new(BTreeMap::new()),
+        &ingress,
+        &mut BTreeMap::new(),
+        CAPACITY,
+        order,
+        &mut default_evaluate,
+    )
+    .expect("distinct ingress sequences")
+    .decisions
+}
+
+/// W7 event (i)'s required decisions in either completion order: A committed, B deferred.
+pub(crate) fn w7_event_one_expected() -> BTreeMap<u64, Decision> {
+    decisions(&[(0, Decision::Committed), (1, Decision::DeferredCapacity)])
 }
 
 pub(crate) fn w7_capacity_in_ingress_order_when_finishing_in_order() -> Result<(), String> {
