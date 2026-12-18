@@ -1,0 +1,21 @@
+PR #548 body line-citation audit at HEAD 92f6adf2393557013c6e327a12119276f00d3e6a (20 citations):
+  rust-toolchain.toml#2@92f6adf2 -> channel = "1.100.1"
+  Cargo.toml#18@92f6adf2 -> rust-version = "1.100.1"
+  fixtures/providers/components/inventory.json#6@92f6adf2 ->     "lowerer": "sha256:3b2a383de891b90614b9e2479b74827150dd836d7a67a600759b625088661aa5",
+  fixtures/providers/components/inventory.json#8@92f6adf2 ->     "verifier": "sha256:c846c154141722f185baffc6f0aefe5e6716f13e515e2bd0f2aabbd593ba7f87"
+  docs/topics/rust-standards/test-plan.md#37@92f6adf2 -> | RUST-REQ-009 | implemented | The workspace declares Rust `1.100.1` as its MSRV, and CI runs the complete formatting, lint, and test job on exact Rust `1.100.1`. | Cargo.toml, .github/workflows/ci.yml |
+  docs/topics/rust-standards/test-plan.md#60@92f6adf2 -> | RUST-TP-009 | implemented | MSRV guard | RUST-REQ-009 | Cargo metadata reports Rust 1.100.1 for every workspace package, and the exact CI toolchain label agrees. | workspace_msrv_matches_the_ci_toolchain | Cargo.toml, crates/ambyte/Cargo.toml, crates/ambyte-cli/Cargo.toml, crates/ambyte-collections-model/Cargo.toml, crates/ambyte-oracle/Cargo.toml, crates/ambyte-provider-host-wasmtime/Cargo.toml, crates/ambyte-provider-schema/Cargo.toml, crates/ambyte-syntax/Cargo.toml, xtask/Cargo.toml, .github/workflows/ci.yml | Pinned workspace Rust 1.100.1 toolchain across Cargo metadata and CI. |
+  Cargo.toml#2@92f6adf2 -> members = [
+  crates/ambyte/Cargo.toml#2@92f6adf2 -> name = "ambyte"
+  crates/ambyte-cli/Cargo.toml#2@92f6adf2 -> name = "ambyte-cli"
+  crates/ambyte-cli/Cargo.toml#15@92f6adf2 -> name = "ambyte"
+  crates/ambyte-cli/src/lib.rs#39@92f6adf2 -> pub const MAX_STDIN_BYTES_ENV: &str = "AMBYTE_CLI_MAX_STDIN_BYTES";
+  crates/ambyte-cli/tests/jsonl_cli.rs#1501@92f6adf2 -> fn help_flag_emits_info_record() {
+  grammars/textmate/ambyte.tmLanguage.json#4@92f6adf2 ->   "scopeName": "source.ambyte",
+  grammars/tree-sitter-ambyte/tree-sitter.json#4@92f6adf2 ->       "name": "ambyte",
+  editors/vscode/package.json#2@92f6adf2 ->   "name": "ambyte-vscode",
+  crates/ambyte-cli/tests/jsonl_cli.rs#1018@92f6adf2 -> fn retired_stdin_cap_variable_is_ignored() {
+  crates/ambyte-cli/tests/jsonl_cli.rs#1327@92f6adf2 -> fn directory_input_selects_only_ambyte_sources_by_default() {
+  crates/ambyte-cli/tests/jsonl_cli.rs#1501@92f6adf2 -> fn help_flag_emits_info_record() {
+  docs/topics/cli/README.md#338@92f6adf2 -> exactly `[".ambyte"]`. The CLI does not fall back to the legacy `.edict` or
+  docs/topics/cli/test-plan.md#187@92f6adf2 -> | CLI-TP-053 | implemented | Input selection | CLI-REQ-002 | An inline `source` record without `name` reports the display name `inline.ambyte`. | inline_source_without_name_reports_ambyte_display_name | crates/ambyte-cli/tests/jsonl_cli.rs | Stage 3 source-extension rename. |

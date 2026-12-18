@@ -1,0 +1,11 @@
+Command 1: python3 scripts/tests/changelog_sections_test.py
+Exit: 0
+......................................
+----------------------------------------------------------------------
+Ran 38 tests in 0.002s
+
+OK
+
+Command 2: python3 scripts/changelog_sections.py check (against PR #548 body)
+Exit: 0
+PR description has a valid `## Changelog` section and CHANGELOG.md is untouched.

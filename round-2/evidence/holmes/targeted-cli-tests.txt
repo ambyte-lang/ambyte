@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/jsonl_cli.rs (target/debug/build/ambyte-cli/d69a4bbfea7e1dc6/out/jsonl_cli-d69a4bbfea7e1dc6)
+
+running 4 tests
+test inline_source_without_name_reports_ambyte_display_name ... ok
+test help_flag_emits_info_record ... ok
+test directory_input_selects_only_ambyte_sources_by_default ... ok
+test retired_stdin_cap_variable_is_ignored ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 1.92s
+
