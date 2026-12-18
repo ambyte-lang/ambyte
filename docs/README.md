@@ -19,6 +19,8 @@ The current specification set is:
 - [Ambyte Language Design](./design/ambyte-language.md): proposed design for
   layout types, views, bit operations, a third cost schedule and typed atoms;
   awaiting approval, nothing implemented.
+- [Typed Pipeline Composition RFC](./design/rfc-typed-pipeline-composition.md). Editor’s Edition for composing independently verified pure operations.
+- [Typed Pipeline Composition acceptance ADR](./design/adr-typed-pipeline-composition.md). Authorizes the two-stage experimental witness.
 - [Ambyte Language Reference Draft](./design/ambyte-language-reference.md):
   draft grammar, layout algorithm, typing, evaluation and cost rules for the
   proposed additions; nothing implemented.
