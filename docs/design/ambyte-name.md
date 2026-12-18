@@ -1,8 +1,9 @@
 # Ambyte Name Decision
 
-Status: accepted decision. The rename is planned in stages and no stage has
-landed, so the repository still carries the old spellings listed under
-[What gets renamed](#what-gets-renamed).
+Status: accepted decision. The rename is staged. Stage 1 (product prose) has
+landed on `main` through #460. The repository has moved to
+`ambyte-lang/ambyte`, and #456 updated the locators. Stages 2, 3 and 4 have
+not landed, so the repository still carries the old spellings listed under [What gets renamed](#what-gets-renamed).
 
 This note is agent-written and has not had a human editorial pass.
 
@@ -105,7 +106,7 @@ Each stage is one pull request and leaves `main` working.
 
 | Stage | Scope | Posture |
 | --- | --- | --- |
-| 1 | Product prose and the documentation router | Planned |
+| 1 | Product prose and the documentation router | Landed (#460) |
 | 2 | Crates, the library, the command and the environment variable | Planned |
 | 3 | The source extension, editor grammars and scopes | Planned |
 | 4 | Wire identifiers, the WIT package and the files named after them | Planned |
