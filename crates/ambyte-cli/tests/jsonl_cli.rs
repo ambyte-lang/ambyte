@@ -1016,35 +1016,36 @@ fn reports_input_too_large(output: &Output) -> bool {
 
 #[test]
 fn retired_stdin_cap_variable_is_ignored() {
-    const RETIRED: &str = "EDICT_CLI_MAX_STDIN_BYTES";
     let oversized = "x".repeat(65);
 
-    let retired_only = run_edict_with_env(&oversized, &[(RETIRED, "64")]);
-    assert!(
-        !reports_input_too_large(&retired_only),
-        "the retired variable alone must not set the stdin cap"
-    );
+    for retired in ["EDICT_CLI_MAX_STDIN_BYTES", "AMBLICIT_CLI_MAX_STDIN_BYTES"] {
+        let retired_only = run_edict_with_env(&oversized, &[(retired, "64")]);
+        assert!(
+            !reports_input_too_large(&retired_only),
+            "retired variable {retired} alone must not set the stdin cap"
+        );
 
-    let new_wins_high = run_edict_with_env(
-        &oversized,
-        &[(RETIRED, "64"), (ambyte_cli::MAX_STDIN_BYTES_ENV, "1024")],
-    );
-    assert!(
-        !reports_input_too_large(&new_wins_high),
-        "the new variable must decide the cap when both are set"
-    );
+        let new_wins_high = run_edict_with_env(
+            &oversized,
+            &[(retired, "64"), (ambyte_cli::MAX_STDIN_BYTES_ENV, "1024")],
+        );
+        assert!(
+            !reports_input_too_large(&new_wins_high),
+            "the new variable must decide the cap when paired with {retired}"
+        );
 
-    let new_wins_low = run_edict_with_env(
-        &oversized,
-        &[
-            (RETIRED, "1048576"),
-            (ambyte_cli::MAX_STDIN_BYTES_ENV, "64"),
-        ],
-    );
-    assert!(
-        reports_input_too_large(&new_wins_low),
-        "the new variable must decide the cap when both are set"
-    );
+        let new_wins_low = run_edict_with_env(
+            &oversized,
+            &[
+                (retired, "1048576"),
+                (ambyte_cli::MAX_STDIN_BYTES_ENV, "64"),
+            ],
+        );
+        assert!(
+            reports_input_too_large(&new_wins_low),
+            "the new variable must decide the cap when paired with {retired}"
+        );
+    }
 }
 
 #[test]
@@ -1325,21 +1326,32 @@ fn check_accepts_path_directory_path_list_glob_and_source_records() {
 #[test]
 fn directory_input_selects_only_ambyte_sources_by_default() {
     // Stage 3 of the Ambyte rename: the default `directoryExtensions` set is
-    // exactly `[".ambyte"]`. A legacy `.edict` file in a directory input is
-    // not a source unless the caller names that extension explicitly.
+    // exactly `[".ambyte"]`. Legacy `.edict` and `.amblicit` files in a
+    // directory input are not sources unless the caller names their extension
+    // explicitly.
     let root = temp_tree("directory-default-extension");
     let ambyte = root.join("a.ambyte");
-    let legacy = root.join("b.edict");
+    let legacy_edict = root.join("b.edict");
+    let legacy_amblicit = root.join("c.amblicit");
     fs::write(&ambyte, VALID_SOURCE).expect("write ambyte source");
-    fs::write(&legacy, VALID_SOURCE).expect("write legacy source");
+    fs::write(&legacy_edict, VALID_SOURCE).expect("write legacy edict source");
+    fs::write(&legacy_amblicit, VALID_SOURCE).expect("write legacy amblicit source");
 
     let default_paths = checked_directory_paths(&root, None);
-    let explicit_legacy_paths = checked_directory_paths(&root, Some(json!([".edict"])));
+    let explicit_edict_paths = checked_directory_paths(&root, Some(json!([".edict"])));
+    let explicit_amblicit_paths = checked_directory_paths(&root, Some(json!([".amblicit"])));
 
     let _ = fs::remove_dir_all(&root);
 
     assert_eq!(default_paths, vec![ambyte.display().to_string()]);
-    assert_eq!(explicit_legacy_paths, vec![legacy.display().to_string()]);
+    assert_eq!(
+        explicit_edict_paths,
+        vec![legacy_edict.display().to_string()]
+    );
+    assert_eq!(
+        explicit_amblicit_paths,
+        vec![legacy_amblicit.display().to_string()]
+    );
 }
 
 fn checked_directory_paths(root: &std::path::Path, extensions: Option<Value>) -> Vec<String> {
@@ -1495,7 +1507,14 @@ fn help_flag_emits_info_record() {
         assert_eq!(stdout.len(), 1, "{flag} emits exactly one record");
         let record = &stdout[0];
         assert_eq!(record.get("topic").and_then(Value::as_str), Some("help"));
-        assert!(record.get("usage").and_then(Value::as_str).is_some());
+        let usage = record
+            .get("usage")
+            .and_then(Value::as_str)
+            .expect("help record carries usage string");
+        assert!(
+            usage.starts_with("ambyte "),
+            "{flag} help usage must name the `ambyte` CLI binary, got: {usage}"
+        );
         // Pin the concrete public payload, not just field presence.
         assert_eq!(
             record.get("requestSchemas"),

@@ -335,9 +335,10 @@ CLI-REQ-011]
 
 Ambyte source files use the `.ambyte` extension. A directory input selects
 the files whose extension is in `directoryExtensions`, and the default set is
-exactly `[".ambyte"]`. The CLI does not fall back to the legacy `.edict`
-extension: a directory input selects a `.edict` file only when the caller lists
-`.edict` in `directoryExtensions`. Path, path-list, and glob inputs read exactly
+exactly `[".ambyte"]`. The CLI does not fall back to the legacy `.edict` or
+`.amblicit` extensions: a directory input selects a `.edict` or `.amblicit`
+file only when the caller lists that extension in `directoryExtensions`. Path,
+path-list, and glob inputs read exactly
 the files that the caller names or that the glob pattern matches; they do not
 filter by extension. An inline `source` record without `name` reports the
 display name `inline.ambyte`. [CLI-REQ-002]
