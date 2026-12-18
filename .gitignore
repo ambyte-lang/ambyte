@@ -54,3 +54,7 @@ coverage/
 # --- Rust (for when target lowerers land) ---
 target/
 **/*.rs.bk
+
+# --- Python bytecode (scripts/tests run the changelog checker) ---
+__pycache__/
+*.py[cod]
