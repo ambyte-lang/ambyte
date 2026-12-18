@@ -85,7 +85,7 @@ cargo xtask verify
 - [Release Process](./release-process/README.md): tag-triggered GitHub Release
   publication contract, release runbook, and verification matrix.
 - [Review Process](./review-process/README.md): pull request review-bot fallback
-  policy for CodeRabbit outages and alternate bot review.
+  policy for CodeRabbit outages and alternate bot review (CodeRabbit approval temporarily not required).
 - [Roadmap Visualization](./roadmap-visualization/README.md): offline task DAG,
   certified antichain analysis, MECE workstreams, and simulated readiness.
 - [Rust Standards](./rust-standards/README.md): Rust safety, determinism, error

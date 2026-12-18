@@ -44,6 +44,9 @@ jobs:
         run: cargo +"${{ matrix.rust-version }}" xtask provider-component-fixtures --check
       - name: Typed-atom observation vectors of the specification
         run: python3 scripts/check-typed-atom-vectors.py
+      - name: Executable cost model of the language design
+        working-directory: docs/design/ambyte-cost-model
+        run: python3 -m unittest discover -p 'test_*.py'
 
   release-dates:
     name: release-dates (git tag reconciliation)

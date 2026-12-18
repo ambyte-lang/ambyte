@@ -561,3 +561,342 @@ fn a_failing_read_arm_charges_its_payload_at_the_compiler_bound() {
     assert_eq!(bound(&plan), Ok(13 + 13));
     assert_eq!(bound(&plan).unwrap() - bound(&read_plan()).unwrap(), 13);
 }
+
+/// Runs a plan admitted under the effect profile (which holds `ListAt`): its observation.
+fn run_effects(plan: &Program) -> crate::observation::Observation {
+    let versions = crate::profile::Profile::Effects
+        .versions()
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    let ctx = AdmittedContext::admit(plan, all_capabilities(), versions, Tariff::ambyte_v3())
+        .expect("admits under the effect profile");
+    crate::evaluate(
+        plan,
+        &invocation(&[], 0),
+        &ctx,
+        &memory(0, &[]),
+        &crate::harness::MemoryIntrinsics,
+        &mut crate::schedule::Standard::Source,
+    )
+}
+
+fn rec1(field: &str, v: Value) -> Value {
+    Value::Record([(n(field), v)].into_iter().collect())
+}
+
+/// The value a plan delivers under the effect profile, and its charge; panics on a failure or violation.
+fn delivered(plan: &Program) -> (Value, u64) {
+    let obs = run_effects(plan);
+    match obs.outcome() {
+        crate::observation::Outcome::Value(v) => (v.clone(), obs.charge()),
+        other => panic!("expected a value, got {other:?}"),
+    }
+}
+
+/// `ambyte-lang/ambyte#467`: indexing a constant list is bounded. `[7u64]` const 5 + 8 = 13, `0u64` 13,
+/// `ListAt` 5 + 8 (index) + 8 (item) = 21: charge and bound 47.
+#[test]
+fn indexing_a_constant_list_is_bounded() {
+    let plan = program(
+        "const-list",
+        &[],
+        region(
+            vec![
+                step(1, "xs", Op::Const(Value::List(vec![Value::U64(7)]))),
+                u64c(2, "i", 0),
+                step(3, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (Value::U64(7), 47));
+    assert_eq!(bound(&plan), Ok(47));
+}
+
+/// A list nested in a record constant keeps its list shape; indexing its largest item stays in bound.
+#[test]
+fn indexing_a_list_nested_in_a_record_constant_is_bounded() {
+    let plan = program(
+        "nested-const-list",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "r",
+                    Op::Const(rec1(
+                        "xs",
+                        Value::List(vec![Value::Bool(true), Value::U64(7)]),
+                    )),
+                ),
+                step(2, "xs", Op::Project(n("r"), n("xs"))),
+                u64c(3, "i", 1),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&plan);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&plan).expect("a nested constant list keeps its list shape");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// Items of lists and records keep their structure: `[[7u64]][0][0]` and `[{x: 7u64}][0].x` are bounded.
+#[test]
+fn indexing_into_a_constant_lists_structured_items_is_bounded() {
+    let nested = program(
+        "list-of-lists",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "xss",
+                    Op::Const(Value::List(vec![Value::List(vec![Value::U64(7)])])),
+                ),
+                u64c(2, "i", 0),
+                step(3, "xs", Op::ListAt(n("xss"), n("i"))),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&nested);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&nested).expect("an item list keeps its list shape");
+    assert!(charge <= b, "{charge} > {b}");
+    let records = program(
+        "list-of-records",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "rs",
+                    Op::Const(Value::List(vec![rec1("x", Value::U64(7))])),
+                ),
+                u64c(2, "i", 0),
+                step(3, "r", Op::ListAt(n("rs"), n("i"))),
+                step(4, "x", Op::Project(n("r"), n("x"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let (v, charge) = delivered(&records);
+    assert_eq!(v, Value::U64(7));
+    let b = bound(&records).expect("an item record keeps its fields");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// `ambyte-lang/ambyte#467`: a zero-round collecting loop is an empty list; indexing it is bounded and
+/// fails `Missing`: the loop 0, `0u64` 13, the failed `ListAt` 5 + 8 = 13: charge and bound 26.
+#[test]
+fn indexing_a_zero_round_collecting_loop_is_bounded() {
+    let plan = program(
+        "zero-collect",
+        &[],
+        region(
+            vec![
+                step(
+                    1,
+                    "xs",
+                    Op::Loop {
+                        rounds: 0,
+                        index: n("j"),
+                        body: region(vec![u64c(2, "b", 1)], Some("b")),
+                        fold: None,
+                    },
+                ),
+                u64c(3, "i", 0),
+                step(4, "x", Op::ListAt(n("xs"), n("i"))),
+            ],
+            Some("x"),
+        ),
+    );
+    let obs = run_effects(&plan);
+    assert!(
+        matches!(obs.outcome(), crate::observation::Outcome::Failures(f) if f[0].code == crate::observation::FailureCode::Missing),
+        "{:?}",
+        obs.outcome()
+    );
+    assert_eq!((obs.charge(), bound(&plan)), (26, Ok(26)));
+}
+
+/// A fold whose constant list accumulator is replaced by a longer list of smaller items stays admitted
+/// by its byte bound, as before list constants had a list shape.
+#[test]
+fn a_fold_over_constant_lists_keeps_its_byte_bound() {
+    let plan = program(
+        "fold-lists",
+        &[],
+        region(
+            vec![
+                step(1, "init", Op::Const(Value::List(vec![Value::U64(7)]))),
+                step(
+                    2,
+                    "out",
+                    Op::Loop {
+                        rounds: 1,
+                        index: n("j"),
+                        body: region(
+                            vec![step(
+                                3,
+                                "next",
+                                Op::Const(Value::List(vec![Value::Bool(true), Value::Bool(false)])),
+                            )],
+                            Some("next"),
+                        ),
+                        fold: Some(crate::ir::Fold {
+                            acc: n("acc"),
+                            init: n("init"),
+                        }),
+                    },
+                ),
+                step(4, "len", Op::ListLen(n("out"))),
+            ],
+            Some("len"),
+        ),
+    );
+    let (_, charge) = delivered(&plan);
+    let b = bound(&plan).expect("the fold keeps its byte bound");
+    assert!(charge <= b, "{charge} > {b}");
+}
+
+/// A heterogeneous list constant is charged its logical bytes, not its item count times its largest
+/// item: `[true, 7u64]` is 1 + 8 = 9 bytes, const 5 + 9 = 14: charge and bound 14.
+#[test]
+fn a_heterogeneous_list_constant_is_bounded_by_its_logical_bytes() {
+    let plan = program(
+        "mixed-const-list",
+        &[],
+        region(
+            vec![step(
+                1,
+                "xs",
+                Op::Const(Value::List(vec![Value::Bool(true), Value::U64(7)])),
+            )],
+            Some("xs"),
+        ),
+    );
+    assert_eq!(delivered(&plan).1, 14);
+    assert_eq!(bound(&plan), Ok(14));
+}
+
+fn mixed() -> Value {
+    Value::List(vec![Value::Bool(true), Value::U64(7)])
+}
+
+/// Every later event over a heterogeneous list constant is charged and bounded by its logical bytes (9),
+/// as on `main` before list constants had a list shape: writing `{xs: [true, 7u64]}` is const 5 + 9 = 14
+/// and write 5 + 9 = 14: 28.
+#[test]
+fn writing_a_heterogeneous_list_constant_keeps_main_s_bound() {
+    let plan = program(
+        "write-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "r", Op::Const(rec1("xs", mixed()))),
+                step(
+                    2,
+                    "w",
+                    Op::Write {
+                        key: vec![text("b")],
+                        value: n("r"),
+                        ty: Ty::Record,
+                        after: vec![],
+                    },
+                ),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(run_effects(&plan).charge(), 28);
+    assert_eq!(bound(&plan), Ok(28));
+}
+
+/// Projecting the list out of `{xs: [true, 7u64]}`: const 14, project 5 + 9 (whole) + 9 (field) = 23: 37.
+#[test]
+fn projecting_a_heterogeneous_list_constant_keeps_main_s_bound() {
+    let plan = program(
+        "project-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "r", Op::Const(rec1("xs", mixed()))),
+                step(2, "xs", Op::Project(n("r"), n("xs"))),
+            ],
+            Some("xs"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (mixed(), 37));
+    assert_eq!(bound(&plan), Ok(37));
+}
+
+/// A branch whose arms are heterogeneous list constants, wrapped in a record: condition 6, select
+/// 5 + 1 = 6, arm 14, record 5 + 9 = 14: 40.
+#[test]
+fn a_branch_over_heterogeneous_list_constants_keeps_main_s_bound() {
+    let arm = || region(vec![step(3, "a", Op::Const(mixed()))], Some("a"));
+    let plan = program(
+        "branch-mixed",
+        &[],
+        region(
+            vec![
+                step(1, "c", Op::Const(Value::Bool(true))),
+                step(2, "l", Op::If(n("c"), arm(), arm())),
+                step(4, "r", Op::RecordLit(vec![(n("xs"), n("l"))])),
+            ],
+            Some("r"),
+        ),
+    );
+    assert_eq!(delivered(&plan), (rec1("xs", mixed()), 40));
+    assert_eq!(bound(&plan), Ok(40));
+}
+
+/// A branch joining a heterogeneous list constant with an uncapped empty collecting loop keeps the
+/// constant's logical bytes: condition 6, select 6, the costlier arm (the constant) 14, record 5 + 9 = 14
+/// and write 5 + 9 = 14: 54, as on `main`.
+#[test]
+fn a_branch_joining_a_list_constant_with_a_collecting_loop_keeps_main_s_bound() {
+    let then_arm = region(vec![step(3, "a", Op::Const(mixed()))], Some("a"));
+    let else_arm = region(
+        vec![step(
+            4,
+            "e",
+            Op::Loop {
+                rounds: 0,
+                index: n("j"),
+                body: region(vec![step(5, "b", Op::Const(Value::Bool(true)))], Some("b")),
+                fold: None,
+            },
+        )],
+        Some("e"),
+    );
+    let plan = program(
+        "branch-collect",
+        &[],
+        region(
+            vec![
+                step(1, "c", Op::Const(Value::Bool(true))),
+                step(2, "l", Op::If(n("c"), then_arm, else_arm)),
+                step(6, "r", Op::RecordLit(vec![(n("xs"), n("l"))])),
+                step(
+                    7,
+                    "w",
+                    Op::Write {
+                        key: vec![text("b")],
+                        value: n("r"),
+                        ty: Ty::Record,
+                        after: vec![],
+                    },
+                ),
+            ],
+            None,
+        ),
+    );
+    assert_eq!(run_effects(&plan).charge(), 54);
+    assert_eq!(bound(&plan), Ok(54));
+}

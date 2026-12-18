@@ -106,14 +106,21 @@ fn event(t: u64) -> Result<u64> {
 /// A value's static maximum: logical bytes, kept per field and per item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Shape {
+    /// The result of an expression that never returns, such as `fail`: the identity of `join`, so a
+    /// terminal-failure arm keeps the other arm's shape (ambyte-lang/ambyte#472).
+    Never,
     Leaf(u64),
     Record(BTreeMap<String, Shape>),
-    List { max: u64, item: Box<Shape> },
+    List {
+        max: u64,
+        item: Box<Shape>,
+    },
 }
 
 impl Shape {
     fn bytes(&self) -> Result<u64> {
         match self {
+            Shape::Never => Ok(0),
             Shape::Leaf(n) => Ok(*n),
             Shape::Record(fields) => fields.values().try_fold(0, |acc, f| add(acc, f.bytes()?)),
             Shape::List { max, item } => max
@@ -124,6 +131,7 @@ impl Shape {
 
     fn join(&self, other: &Shape) -> Result<Shape> {
         Ok(match (self, other) {
+            (Shape::Never, x) | (x, Shape::Never) => x.clone(),
             (Shape::Record(a), Shape::Record(b)) if a.keys().eq(b.keys()) => Shape::Record(
                 a.iter()
                     .zip(b.values())
@@ -681,7 +689,7 @@ impl<'a> Meter<'a> {
                 )?;
                 (charge, ts.join(&es)?)
             }
-            CoreExpr::Fail { .. } => (event(0)?, Shape::Leaf(0)),
+            CoreExpr::Fail { .. } => (event(0)?, Shape::Never),
             CoreExpr::Variant { .. } | CoreExpr::Fold { .. } | CoreExpr::Match { .. } => {
                 self.composite(expr, depth)?
             }
