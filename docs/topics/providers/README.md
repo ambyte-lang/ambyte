@@ -477,7 +477,7 @@ fixtures/providers/components/inventory.json
 
 The Rust guests and hand-authored canonical-ABI WAT modules remain beside those
 artifacts as reviewed sources. `cargo xtask provider-component-fixtures --write`
-rebuilds them with Rust 1.94.0 and `--locked --offline`; check mode verifies the
+rebuilds them with Rust 1.100.1 and `--locked --offline`; check mode verifies the
 source digest and every component digest without requiring a Wasm toolchain.
 Host tests cover conforming lowerer/verifier execution, refusal, denied callable
 imports, infinite work, memory pressure, response and diagnostic flooding,

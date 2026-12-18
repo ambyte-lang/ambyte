@@ -20,10 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - rust-version: "1.96.0"
-            rust-label: "msrv 1.96.0"
-          - rust-version: stable
-            rust-label: "stable"
+          - rust-version: "1.100.1"
+            rust-label: "msrv 1.100.1"
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
@@ -61,9 +59,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Reconcile release dates against git tags
-        run: cargo +stable xtask release-dates --check
+        run: cargo +1.100.1 xtask release-dates --check
 
   windows-lawpack-containment:
     name: windows lawpack containment
@@ -73,14 +71,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Write publication fails closed before I/O
         run: >-
-          cargo +stable test -p amblicit-cli
+          cargo +1.100.1 test -p amblicit-cli
           windows_lawpack_build_fails_closed_before_document_io
           -- --nocapture
       - name: Deep source nesting is refused, not aborted (binary started with a 1 MiB main thread)
-        run: cargo +stable test -p amblicit-cli --test deep_nesting_cli
+        run: cargo +1.100.1 test -p amblicit-cli --test deep_nesting_cli
 
   supply-chain:
     name: supply-chain (cargo-deny)
@@ -90,12 +88,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Install cargo-deny
-        run: cargo +stable install cargo-deny --locked --version 0.18.9
+        run: cargo +1.100.1 install cargo-deny --locked --version 0.18.9
       - name: Check advisories, licenses, bans, and sources
-        run: cargo +stable deny --locked check
+        run: cargo +1.100.1 deny --locked check
       - name: Check provider fixture guest supply chain
         run: >-
-          cargo +stable deny --locked
+          cargo +1.100.1 deny --locked
           --manifest-path fixtures/providers/components/guests/Cargo.toml check

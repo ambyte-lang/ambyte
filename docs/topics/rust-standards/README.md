@@ -20,11 +20,9 @@ That gate runs formatting, Clippy with warnings as errors, workspace tests,
 workspace doctests, Core golden checks, topic contract checks, and whitespace
 checks. [RUST-REQ-001]
 
-Every workspace package inherits the minimum supported Rust version `1.96`, so
-published Cargo metadata and local resolver behavior agree with the workspace
-policy. The pinned Bunny 0.6.0 numeric dependency requires this minimum. CI runs
-the complete format, Clippy, test, and provider-component fixture matrix on exact Rust `1.96.0` and on stable; an xtask guard checks Cargo
-metadata and the CI toolchain declarations together. [RUST-REQ-009]
+Every workspace package and the component fixtures use Rust `1.100.1`.
+CI runs formatting, Clippy, tests and provider fixture checks with this version.
+An xtask guard compares Cargo metadata and CI declarations. [RUST-REQ-009]
 
 ## Safety
 
@@ -123,8 +121,8 @@ crates, and unknown registry or Git sources; allowlists reviewed licenses; and
 reports duplicate versions. The equivalent local gates are:
 
 ```text
-cargo +stable deny --locked check
-cargo +stable deny --locked --manifest-path fixtures/providers/components/guests/Cargo.toml check
+cargo +1.100.1 deny --locked check
+cargo +1.100.1 deny --locked --manifest-path fixtures/providers/components/guests/Cargo.toml check
 ```
 
 [RUST-REQ-007]

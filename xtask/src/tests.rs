@@ -2318,17 +2318,17 @@ fn workspace_msrv_matches_the_ci_toolchain() {
             checked_members += 1;
             assert_eq!(
                 package["rust_version"].as_str(),
-                Some("1.96"),
-                "workspace package {} must inherit Rust 1.96",
+                Some("1.100.1"),
+                "workspace package {} must inherit Rust 1.100.1",
                 package["name"].as_str().expect("package name")
             );
         }
     }
     assert_eq!(checked_members, workspace_members.len());
     assert!(
-        workflow.contains("rust-version: \"1.96.0\"")
-            && workflow.contains("rust-label: \"msrv 1.96.0\""),
-        "CI must exercise the exact Rust 1.96.0 MSRV"
+        workflow.contains("rust-version: \"1.100.1\"")
+            && workflow.contains("rust-label: \"msrv 1.100.1\""),
+        "CI must exercise the exact Rust 1.100.1 MSRV"
     );
 }
 
@@ -2354,8 +2354,8 @@ fn cargo_deny_supply_chain_gate_covers_root_and_fixture_guest() {
 
     for required in [
         "name: supply-chain (cargo-deny)",
-        "cargo +stable install cargo-deny --locked --version 0.18.9",
-        "cargo +stable deny --locked check",
+        "cargo +1.100.1 install cargo-deny --locked --version 0.18.9",
+        "cargo +1.100.1 deny --locked check",
         "--manifest-path fixtures/providers/components/guests/Cargo.toml check",
     ] {
         assert!(
