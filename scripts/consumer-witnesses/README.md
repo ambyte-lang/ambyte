@@ -2,8 +2,13 @@
 
 This Docker-only integration witness builds the current Ambyte source and
 fetches two exact public inputs: Jim's authored state-read probe at
-`19edb6fba94a8fea2dea63aa2f05cffc3e084f97` and Echo's existing provider at
-`49e9efb68001dfd78563d18bac9359a87671e431`.
+`19edb6fba94a8fea2dea63aa2f05cffc3e084f97` and Echo's provider package at
+`dd8e2af13eca9d9d5085a2c65540805287cff3a7`, the merge of Echo PR #1208
+(flyingrobots/echo#1052), whose packages carry `semantic_bound`.
+
+The witness has not yet been rerun at this Echo commit, so the outcome
+described below is the one observed at the previous pin (Echo `49e9efb6`).
+ambyte-lang/ambyte#476 runs it and records the new outcome.
 
 Reuse a compatible COPY-based worker and its existing Cargo cache first. Copy
 this revision and the pinned consumer/provider source into that worker, then

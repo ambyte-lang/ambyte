@@ -21,7 +21,7 @@ use crate::observation::{
     Effect, FailureCode, Identity, Observation, Occurrence, Outcome, ReadDep, Violation,
 };
 use crate::ports::{Basis, Intrinsic, Intrinsics};
-use crate::profile::{construct_in_plan, construct_in_values, Profile};
+use crate::profile::{construct_in_plan, construct_in_values, record_in_value, Construct, Profile};
 use crate::schedule::{Pick, Schedule};
 use crate::static_bound::{needed_capabilities, primitive};
 use crate::tariff::Tariff;
@@ -63,6 +63,9 @@ struct Inst<'p> {
     /// round. A fold round after round 0 consumes the previous round's result, so it is entered only if that
     /// result is done (owner ruling 2026-11-29, decision 3).
     round: bool,
+    /// A fold round's result handle (issue #468): a free join the core settles as soon as the round's result
+    /// is final, outside the schedule, so it changes no dispatch a schedule sees.
+    handle: bool,
 }
 
 /// Evaluate a plan for one invocation against one pinned basis under a schedule.
@@ -99,6 +102,9 @@ pub fn evaluate(
         if let Some(construct) = outside {
             return violation(Violation::NotInProfile(construct));
         }
+    }
+    if profile == Profile::TypedAtoms && invocation.args.values().any(record_in_value) {
+        return violation(Violation::NotInProfile(Construct::EffectOp));
     }
     if let Some(cap) = needed_capabilities(plan).difference(context.grant()).next() {
         return violation(Violation::CapabilityNotGranted(*cap));
@@ -193,6 +199,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 Pick::Index(i) => i % ready.len(),
             };
             self.fire(ready.get(index).copied().unwrap_or(0))?;
+            self.settle_handles();
             if fault::active(Fault::CancelSiblings) && !self.failures.is_empty() {
                 self.insts
                     .iter_mut()
@@ -237,9 +244,20 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
     fn value(&self, b: &Binding) -> Option<Value> {
         match b {
             Binding::Bound(v) => Some(v.clone()),
-            Binding::Inst(i) => match self.insts.get(*i).map(|x| &x.state) {
-                Some(State::Done(v)) => Some(v.clone()),
-                _ => None,
+            Binding::Inst(i) => match self.insts.get(*i) {
+                // A settled handle holds a flat binding to its round's result: the producing instance, or a
+                // captured value (issue #489). Its own state holds no value.
+                Some(x) if x.handle => match (&x.state, &x.join) {
+                    (State::Done(_), Some(join)) => {
+                        join.results.first().and_then(|b| self.value(b))
+                    }
+                    _ => None,
+                },
+                Some(x) => match &x.state {
+                    State::Done(v) => Some(v.clone()),
+                    _ => None,
+                },
+                None => None,
             },
             Binding::Gated(inner, guards) => guards
                 .iter()
@@ -249,13 +267,88 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
         }
     }
 
-    /// Ready instances, in canonical identity order.
+    /// Settle every fold-round handle whose round result is final. Handles are pushed in round order and
+    /// each refers only to earlier instances, so one pass in index order settles a chain completely.
+    ///
+    /// A settled handle keeps a flat binding to whatever produced the round's result: the producing
+    /// instance, or the handle holding the fold's initial value, so a fold that returns its accumulator
+    /// retains its initial value once, and resolving any handle takes at most two steps. A result that is a
+    /// captured value is kept as that value, one copy per round (issue #489).
+    fn settle_handles(&mut self) {
+        for i in 0..self.insts.len() {
+            let Some(x) = self.insts.get(i) else {
+                continue;
+            };
+            if !x.handle || x.state != State::Pending {
+                continue;
+            }
+            let Some(result) = x.join.as_ref().and_then(|j| j.results.first()) else {
+                continue;
+            };
+            if !self.is_final(result) {
+                continue;
+            }
+            let settled = self.available(result).then(|| self.flat(result));
+            let Some(x) = self.insts.get_mut(i) else {
+                continue;
+            };
+            if let Some(b) = settled {
+                x.join = Some(Join {
+                    results: vec![b],
+                    collect: false,
+                });
+                x.state = State::Done(Value::Unit);
+            } else {
+                x.join = None;
+                x.state = State::Blocked;
+            }
+        }
+    }
+
+    /// Whether a final binding has a value, without copying it: the same answer as `value(b).is_some()`.
+    fn available(&self, b: &Binding) -> bool {
+        match b {
+            Binding::Bound(_) => true,
+            Binding::Inst(i) => match self.insts.get(*i) {
+                Some(x) if x.handle => match (&x.state, &x.join) {
+                    (State::Done(_), Some(join)) => {
+                        join.results.first().is_some_and(|r| self.available(r))
+                    }
+                    _ => false,
+                },
+                Some(x) => matches!(x.state, State::Done(_)),
+                None => false,
+            },
+            Binding::Gated(inner, guards) => {
+                guards.iter().all(|g| self.available(&Binding::Inst(*g))) && self.available(inner)
+            }
+        }
+    }
+
+    /// The binding a settled handle keeps for a result that has a value: its gates (which all passed) are
+    /// dropped, and a settled handle is followed to its own target unless that target is a value.
+    fn flat(&self, b: &Binding) -> Binding {
+        match b {
+            Binding::Gated(inner, _) => self.flat(inner),
+            Binding::Inst(h) => match self.insts.get(*h) {
+                Some(x) if x.handle => match x.join.as_ref().and_then(|j| j.results.first()) {
+                    Some(Binding::Inst(target)) => Binding::Inst(*target),
+                    _ => Binding::Inst(*h),
+                },
+                _ => Binding::Inst(*h),
+            },
+            Binding::Bound(v) => Binding::Bound(v.clone()),
+        }
+    }
+
+    /// Ready instances, in canonical identity order. A fold-round handle is never offered to the schedule.
     fn ready(&self) -> Vec<InstId> {
         let mut out: Vec<InstId> = (0..self.insts.len())
             .filter(|i| {
                 self.insts.get(*i).is_some_and(|x| {
                     let awaited = x.join.as_ref().map_or(&x.inputs, |j| &j.results);
                     x.state == State::Pending
+                        && !x.handle
                         && awaited.iter().all(|b| self.is_final(b))
                         && x.guards.iter().all(|g| self.is_final(&Binding::Inst(*g)))
                 })
@@ -364,7 +457,7 @@ impl<'p, B: Basis, I: Intrinsics> Core<'p, '_, B, I> {
                 .apply(Intrinsic::Arith(*op, *ty), arg(0)?, arg(1)?)
                 .map_err(FailureCode::from),
             Op::Cmp(op, _, _)
-                if self.profile == Profile::TypedAtoms
+                if matches!(self.profile, Profile::TypedAtoms | Profile::Effects)
                     && atoms::unsupported_comparison(*op, args) =>
             {
                 Err(FailureCode::OperandType)
