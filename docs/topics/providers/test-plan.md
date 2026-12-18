@@ -191,7 +191,7 @@ Out of scope:
 
 ## Runtime advisory gate
 
-Wasmtime 48.0.11 must clear `cargo deny check advisories`, including the
+Wasmtime 48.0.12 must clear `cargo deny check advisories`, including the
 Wasmtime advisories RUSTSEC-2026-0422, RUSTSEC-2026-0423, RUSTSEC-2026-0424,
 RUSTSEC-2026-0566 through RUSTSEC-2026-0573, RUSTSEC-2026-0587 and
 RUSTSEC-2026-0648,
