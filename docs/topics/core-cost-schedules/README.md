@@ -287,7 +287,7 @@ pure-intrinsic admission.
 
 ## Effect on the bounded-descent fixture
 
-For `fixtures/lang/bounded-descent/avl-rope.amblicit`, measured by
+For `fixtures/lang/bounded-descent/avl-rope.ambyte`, measured by
 `copying_schedule_keeps_the_rope_minimum_budgets` and
 `shared_read_schedule_cuts_the_rope_budget_by_two_orders`:
 
@@ -324,7 +324,7 @@ implement, so they refuse shared-read modules.
 ## Soundness evidence
 
 A test-only reference evaluator
-(`crates/amblicit-syntax/tests/core_cost_schedules/reference.rs`) meters this
+(`crates/ambyte-syntax/tests/core_cost_schedules/reference.rs`) meters this
 schedule on actual values. Adversarial programs run at their minimum accepted
 budgets on worst-case inputs and never exceed them; the
 [test plan](test-plan.md) lists them. The [rationale](rationale.md) gives the

@@ -1,6 +1,6 @@
 //! This module owns the oracle's own small plan representation: steps, regions and their explicit edges.
 //!
-//! It is deliberately independent of the Amblicit compiler crates. Data edges are named inputs, control
+//! It is deliberately independent of the Ambyte compiler crates. Data edges are named inputs, control
 //! edges come from `Require` (to every later step of its region), and effect edges are a write's `after`.
 
 use std::rc::Rc;

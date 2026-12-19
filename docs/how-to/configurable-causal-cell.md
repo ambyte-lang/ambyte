@@ -10,8 +10,8 @@ It uses the existing JSON authoring API without changing the stock generator.
 From the Ambyte checkout, build both binaries:
 
 ```sh
-cargo build -p amblicit-cli --bin amblicit --example configurable-causal-cell
-EDICT_BIN="$(pwd)/target/debug/amblicit"
+cargo build -p ambyte-cli --bin ambyte --example configurable-causal-cell
+EDICT_BIN="$(pwd)/target/debug/ambyte"
 EDICT_CELL_HELPER="$(pwd)/target/debug/examples/configurable-causal-cell"
 ```
 
@@ -67,7 +67,7 @@ manifest:
 
 ```sh
 EDICT_CELL_DIGEST="$(cat "$EDICT_APP/vendor/cell/manifest.sha256")"
-"$EDICT_CELL_HELPER" source 64 1024 4096 "$EDICT_CELL_DIGEST" > "$EDICT_APP/src/create.amblicit"
+"$EDICT_CELL_HELPER" source 64 1024 4096 "$EDICT_CELL_DIGEST" > "$EDICT_APP/src/create.ambyte"
 "$EDICT_CELL_HELPER" application > "$EDICT_APP/edict.application.json"
 ```
 

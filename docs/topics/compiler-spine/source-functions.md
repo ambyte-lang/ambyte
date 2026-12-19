@@ -8,7 +8,7 @@ It does not declare provider or runtime support.
 A source function has ordered typed parameters, a declared return type,
 immutable `let` bindings and one terminal `return`:
 
-```amblicit
+```ambyte
 fn assembleFragments(left: Bytes<max=8>, right: Bytes<max=8>) -> Bytes<max=16> {
   let bytes = left + right;
   return bytes;
@@ -16,7 +16,7 @@ fn assembleFragments(left: Bytes<max=8>, right: Bytes<max=8>) -> Bytes<max=16> {
 ```
 
 This is the function in the compiler-built
-[Jim range-assembly fixture](../../../fixtures/lang/functions/range-assembly.amblicit).
+[Jim range-assembly fixture](../../../fixtures/lang/functions/range-assembly.ambyte).
 The compiler resolves all function signatures before checking bodies, so a
 function can call one declared later. Zero parameters are allowed. Calls are
 first-order and nongeneric: functions cannot be passed as values or instantiate
@@ -51,9 +51,9 @@ values in predicate position compare with `true`.
 ## Preconditions
 
 A function may state `where` preconditions between its return type and body,
-as in [Jedit's reproducer](../../../fixtures/lang/functions/function-precondition.amblicit):
+as in [Jedit's reproducer](../../../fixtures/lang/functions/function-precondition.ambyte):
 
-```amblicit
+```ambyte
 fn cut(bytes: Bytes<max=8>, start: U64, end: U64) -> Bytes<max=8>
   where start <= end, end <= len(bytes), start <= len(bytes)
 {
@@ -92,7 +92,7 @@ N must be a U64-suffixed literal such as `3u64`; runtime values, named constants
 and lawpack-bound coordinates refuse. `fold` is reserved: functions, parameters
 and locals cannot declare that name.
 
-```amblicit
+```ambyte
 package iteration.state@1;
 type State = { done: Bool };
 fn step(state: State) -> State { return { done: !state.done }; }

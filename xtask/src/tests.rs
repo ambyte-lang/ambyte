@@ -3,11 +3,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use amblicit_provider_schema::{
+use ambyte_provider_schema::{
     PROVIDER_CONTRACT_PACK_API_VERSION, PROVIDER_CONTRACT_PACK_COORDINATE,
     PROVIDER_CONTRACT_PACK_LICENSE,
 };
-use amblicit_syntax::{
+use ambyte_syntax::{
     canonical_target_profile_contract_resources, parse_module, AUTHORITY_FACTS_API_VERSION,
     CORE_MODULE_DIGEST_DOMAIN, PROVIDER_LAWPACK_ARTIFACT_DOMAIN, TARGET_IR_ARTIFACT_DIGEST_DOMAIN,
     TARGET_PROFILE_API_VERSION,
@@ -183,7 +183,7 @@ fn assert_provider_contract_manifest_metadata(manifest: &Value) {
             (PROVIDER_LAWPACK_ARTIFACT_DOMAIN, "lawpack-manifest"),
             ("edict.lowering-requirements/v1", "lowering-requirements"),
             (
-                amblicit_syntax::RESULT_PROJECTION_DIGEST_DOMAIN,
+                ambyte_syntax::RESULT_PROJECTION_DIGEST_DOMAIN,
                 "result-projection"
             ),
             ("edict.source-closure/v1", "source-closure"),
@@ -961,7 +961,7 @@ fn tree_sitter_query_atoms_for_capture(query: &str, capture: &str) -> BTreeSet<S
 
 fn textmate_grammar() -> Value {
     let root = repo_root().expect("repo root");
-    let grammar = fs::read_to_string(root.join("grammars/textmate/amblicit.tmLanguage.json"))
+    let grammar = fs::read_to_string(root.join("grammars/textmate/ambyte.tmLanguage.json"))
         .expect("TextMate grammar");
     serde_json::from_str(&grammar).expect("TextMate grammar must be valid JSON")
 }
@@ -1116,10 +1116,10 @@ fn is_tree_sitter_delimiter(line: &str) -> bool {
 #[test]
 fn tree_sitter_grammar_declares_current_editor_contract() {
     let root = repo_root().expect("repo root");
-    let grammar = fs::read_to_string(root.join("grammars/tree-sitter-amblicit/grammar.js"))
+    let grammar = fs::read_to_string(root.join("grammars/tree-sitter-ambyte/grammar.js"))
         .expect("Tree-sitter grammar source");
     let highlights =
-        fs::read_to_string(root.join("grammars/tree-sitter-amblicit/queries/highlights.scm"))
+        fs::read_to_string(root.join("grammars/tree-sitter-ambyte/queries/highlights.scm"))
             .expect("Tree-sitter highlight query");
 
     for rule in [
@@ -1219,7 +1219,7 @@ fn tree_sitter_grammar_declares_current_editor_contract() {
 fn tree_sitter_query_covers_public_keyword_roles() {
     let root = repo_root().expect("repo root");
     let highlights =
-        fs::read_to_string(root.join("grammars/tree-sitter-amblicit/queries/highlights.scm"))
+        fs::read_to_string(root.join("grammars/tree-sitter-ambyte/queries/highlights.scm"))
             .expect("Tree-sitter highlight query");
     let source = r"
 package examples.keywords@1;
@@ -1227,10 +1227,10 @@ use capability caps.auth@1 as caps;
 const demo = 1;
 fn run() {}
 ";
-    let public_keywords = amblicit_syntax::highlight_source(source)
+    let public_keywords = ambyte_syntax::highlight_source(source)
         .expect("source lexes for highlighting")
         .into_iter()
-        .filter(|token| token.role == amblicit_syntax::HighlightRole::Keyword)
+        .filter(|token| token.role == ambyte_syntax::HighlightRole::Keyword)
         .map(|token| token.lexeme(source).to_owned())
         .collect::<BTreeSet<_>>();
     let query_keywords = tree_sitter_query_atoms_for_capture(&highlights, "@keyword");
@@ -1247,10 +1247,10 @@ fn run() {}
 fn tree_sitter_query_operator_and_punctuation_roles_match_public_highlighter() {
     let root = repo_root().expect("repo root");
     let highlights =
-        fs::read_to_string(root.join("grammars/tree-sitter-amblicit/queries/highlights.scm"))
+        fs::read_to_string(root.join("grammars/tree-sitter-ambyte/queries/highlights.scm"))
             .expect("Tree-sitter highlight query");
     let source = "= == != < <= > >= + - * / % ! && || => :: ... ; : , . @ ( ) { }";
-    let public_roles = amblicit_syntax::highlight_source(source)
+    let public_roles = ambyte_syntax::highlight_source(source)
         .expect("operator and punctuation source lexes")
         .into_iter()
         .map(|token| (token.lexeme(source).to_owned(), token.role))
@@ -1266,7 +1266,7 @@ fn tree_sitter_query_operator_and_punctuation_roles_match_public_highlighter() {
         if let Some(role) = public_roles.get(&operator) {
             assert_eq!(
                     *role,
-                    amblicit_syntax::HighlightRole::Operator,
+                    ambyte_syntax::HighlightRole::Operator,
                     "Tree-sitter query marks `{operator}` as operator but public highlighter emits {role:?}"
                 );
         }
@@ -1276,7 +1276,7 @@ fn tree_sitter_query_operator_and_punctuation_roles_match_public_highlighter() {
         if let Some(role) = public_roles.get(&punctuation) {
             assert_eq!(
                     *role,
-                    amblicit_syntax::HighlightRole::Punctuation,
+                    ambyte_syntax::HighlightRole::Punctuation,
                     "Tree-sitter query marks `{punctuation}` as punctuation but public highlighter emits {role:?}"
                 );
         }
@@ -1286,15 +1286,15 @@ fn tree_sitter_query_operator_and_punctuation_roles_match_public_highlighter() {
 #[test]
 fn textmate_grammar_declares_current_editor_contract() {
     let grammar = textmate_grammar();
-    assert_eq!(json_str(&grammar, "name"), "Amblicit");
-    assert_eq!(json_str(&grammar, "scopeName"), "source.amblicit");
+    assert_eq!(json_str(&grammar, "name"), "Ambyte");
+    assert_eq!(json_str(&grammar, "scopeName"), "source.ambyte");
     let file_types = grammar
         .get("fileTypes")
         .and_then(Value::as_array)
         .expect("TextMate grammar missing file types");
     assert!(
-        file_types.iter().any(|file_type| file_type == "amblicit"),
-        "TextMate grammar must register .amblicit files"
+        file_types.iter().any(|file_type| file_type == "ambyte"),
+        "TextMate grammar must register .ambyte files"
     );
 
     let includes = textmate_includes(&grammar);
@@ -1318,13 +1318,13 @@ fn textmate_grammar_declares_current_editor_contract() {
     assert!(
         comments
             .iter()
-            .any(|pattern| json_str(pattern, "name") == "comment.line.double-slash.amblicit"),
+            .any(|pattern| json_str(pattern, "name") == "comment.line.double-slash.ambyte"),
         "TextMate grammar must scope line comments"
     );
     assert!(
         comments
             .iter()
-            .any(|pattern| json_str(pattern, "name") == "comment.block.amblicit"),
+            .any(|pattern| json_str(pattern, "name") == "comment.block.ambyte"),
         "TextMate grammar must scope block comments"
     );
 }
@@ -1342,7 +1342,7 @@ fn textmate_grammar_covers_public_highlight_roles() {
             bounded yield match shape lawpack target core capability as digest fn const true \
             false HelloInput input = == != < <= > >= + - * / % ! && || => -> :: ... ; : , . @ \
             ( ) { } [ ] \"text\" 123";
-    let highlights = amblicit_syntax::highlight_source(source).expect("highlight role source");
+    let highlights = ambyte_syntax::highlight_source(source).expect("highlight role source");
 
     for token in highlights {
         let lexeme = token.lexeme(source).trim();
@@ -1350,29 +1350,29 @@ fn textmate_grammar_covers_public_highlight_roles() {
             continue;
         }
         match token.role {
-            amblicit_syntax::HighlightRole::Keyword => assert!(
+            ambyte_syntax::HighlightRole::Keyword => assert!(
                 textmate_regex_matches_literal(keyword_regex, lexeme),
                 "TextMate keyword regex must cover `{lexeme}`"
             ),
-            amblicit_syntax::HighlightRole::Operator => assert!(
+            ambyte_syntax::HighlightRole::Operator => assert!(
                 textmate_regex_matches_literal(operator_regex, lexeme),
                 "TextMate operator regex must cover `{lexeme}`"
             ),
-            amblicit_syntax::HighlightRole::Punctuation => assert!(
+            ambyte_syntax::HighlightRole::Punctuation => assert!(
                 textmate_regex_matches_literal(punctuation_regex, lexeme),
                 "TextMate punctuation regex must cover `{lexeme}`"
             ),
-            amblicit_syntax::HighlightRole::TypeIdentifier => assert!(
+            ambyte_syntax::HighlightRole::TypeIdentifier => assert!(
                 textmate_regex_matches_literal(type_regex, lexeme),
                 "TextMate type regex must cover `{lexeme}`"
             ),
-            amblicit_syntax::HighlightRole::Identifier => assert!(
+            ambyte_syntax::HighlightRole::Identifier => assert!(
                 textmate_regex_matches_literal(identifier_regex, lexeme),
                 "TextMate identifier regex must cover `{lexeme}`"
             ),
-            amblicit_syntax::HighlightRole::Comment
-            | amblicit_syntax::HighlightRole::Number
-            | amblicit_syntax::HighlightRole::String => {}
+            ambyte_syntax::HighlightRole::Comment
+            | ambyte_syntax::HighlightRole::Number
+            | ambyte_syntax::HighlightRole::String => {}
         }
     }
 }
@@ -1382,11 +1382,11 @@ fn textmate_grammar_scopes_public_number_spans_in_version_labels() {
     let grammar = textmate_grammar();
     let number_regex = textmate_repository_match(&grammar, "numbers");
     let source = "package examples.tooling@1_beta;";
-    let public_number = amblicit_syntax::highlight_source(source)
+    let public_number = ambyte_syntax::highlight_source(source)
         .expect("version label source lexes")
         .into_iter()
         .find(|token| {
-            token.role == amblicit_syntax::HighlightRole::Number && token.lexeme(source) == "1_"
+            token.role == ambyte_syntax::HighlightRole::Number && token.lexeme(source) == "1_"
         })
         .expect("public highlighter emits leading numeric version-label span");
     let number_spans = textmate_regex_spans(number_regex, source);
@@ -1405,10 +1405,10 @@ fn textmate_grammar_scopes_unsigned_byte_suffix() {
     let grammar = textmate_grammar();
     let number_regex = textmate_repository_match(&grammar, "numbers");
     let source = "let value: U8 = 255u8;";
-    let token = amblicit_syntax::highlight_source(source)
+    let token = ambyte_syntax::highlight_source(source)
         .expect("byte literal lexes")
         .into_iter()
-        .find(|token| token.role == amblicit_syntax::HighlightRole::Number)
+        .find(|token| token.role == ambyte_syntax::HighlightRole::Number)
         .expect("number token");
     assert_eq!(token.lexeme(source), "255u8");
     assert!(
@@ -1420,7 +1420,7 @@ fn textmate_grammar_scopes_unsigned_byte_suffix() {
 fn vscode_extension_declares_textmate_language_contract() {
     let root = repo_root().expect("repo root");
     let manifest = vscode_extension_manifest();
-    assert_eq!(json_str(&manifest, "name"), "amblicit-vscode");
+    assert_eq!(json_str(&manifest, "name"), "ambyte-vscode");
     assert_eq!(json_str(&manifest, "publisher"), "flyingrobots");
 
     let engines = json_object(&manifest, "engines");
@@ -1441,15 +1441,15 @@ fn vscode_extension_declares_textmate_language_contract() {
     let languages = json_array(contributes, "languages");
     let language = languages
         .iter()
-        .find(|language| json_str(language, "id") == "amblicit")
-        .expect("VS Code extension must register the Amblicit language");
+        .find(|language| json_str(language, "id") == "ambyte")
+        .expect("VS Code extension must register the Ambyte language");
     assert!(
-        json_string_array_contains(language, "extensions", ".amblicit"),
-        "VS Code extension must register .amblicit files"
+        json_string_array_contains(language, "extensions", ".ambyte"),
+        "VS Code extension must register .ambyte files"
     );
     assert!(
-        json_string_array_contains(language, "aliases", "Amblicit"),
-        "VS Code extension must expose the Amblicit language alias"
+        json_string_array_contains(language, "aliases", "Ambyte"),
+        "VS Code extension must expose the Ambyte language alias"
     );
     assert_eq!(
         json_str(language, "configuration"),
@@ -1459,12 +1459,12 @@ fn vscode_extension_declares_textmate_language_contract() {
     let grammars = json_array(contributes, "grammars");
     let grammar = grammars
         .iter()
-        .find(|grammar| json_str(grammar, "language") == "amblicit")
-        .expect("VS Code extension must map the Amblicit language to a grammar");
-    assert_eq!(json_str(grammar, "scopeName"), "source.amblicit");
+        .find(|grammar| json_str(grammar, "language") == "ambyte")
+        .expect("VS Code extension must map the Ambyte language to a grammar");
+    assert_eq!(json_str(grammar, "scopeName"), "source.ambyte");
     assert_eq!(
         json_str(grammar, "path"),
-        "./syntaxes/amblicit.tmLanguage.json"
+        "./syntaxes/ambyte.tmLanguage.json"
     );
 
     let extension_grammar = read_json_file(
@@ -1488,8 +1488,8 @@ fn vscode_language_configuration_matches_lexer_boundaries() {
         .expect("VS Code extension manifest must contribute editor behavior");
     let language = json_array(contributes, "languages")
         .iter()
-        .find(|language| json_str(language, "id") == "amblicit")
-        .expect("VS Code extension must register the Amblicit language");
+        .find(|language| json_str(language, "id") == "ambyte")
+        .expect("VS Code extension must register the Ambyte language");
     let config = read_json_file(
         &root
             .join("editors/vscode")
@@ -1529,10 +1529,9 @@ fn vscode_language_configuration_matches_lexer_boundaries() {
 #[test]
 fn tree_sitter_corpus_examples_match_reference_parser() {
     let root = repo_root().expect("repo root");
-    let corpus = fs::read_to_string(
-        root.join("grammars/tree-sitter-amblicit/test/corpus/current-subset.txt"),
-    )
-    .expect("Tree-sitter corpus");
+    let corpus =
+        fs::read_to_string(root.join("grammars/tree-sitter-ambyte/test/corpus/current-subset.txt"))
+            .expect("Tree-sitter corpus");
     let examples = parse_tree_sitter_corpus(&corpus);
     assert!(
         !examples.is_empty(),
@@ -2044,21 +2043,21 @@ fn release_prep_scaffolds_version_policy_changelog_and_notes() {
 
     let package_version = "version = \"0.12.0-alpha.1\"";
     assert!(
-        fs::read_to_string(root.join("crates/amblicit-cli/Cargo.toml"))
-            .expect("amblicit-cli manifest")
+        fs::read_to_string(root.join("crates/ambyte-cli/Cargo.toml"))
+            .expect("ambyte-cli manifest")
             .contains(package_version),
-        "release prep must bump amblicit-cli"
+        "release prep must bump ambyte-cli"
     );
     assert!(
-        fs::read_to_string(root.join("crates/amblicit-syntax/Cargo.toml"))
-            .expect("amblicit-syntax manifest")
+        fs::read_to_string(root.join("crates/ambyte-syntax/Cargo.toml"))
+            .expect("ambyte-syntax manifest")
             .contains(package_version),
-        "release prep must bump amblicit-syntax"
+        "release prep must bump ambyte-syntax"
     );
     let lockfile = fs::read_to_string(root.join("Cargo.lock")).expect("lockfile");
     assert!(
-        lockfile.contains("name = \"amblicit-cli\"\nversion = \"0.12.0-alpha.1\"")
-            && lockfile.contains("name = \"amblicit-syntax\"\nversion = \"0.12.0-alpha.1\""),
+        lockfile.contains("name = \"ambyte-cli\"\nversion = \"0.12.0-alpha.1\"")
+            && lockfile.contains("name = \"ambyte-syntax\"\nversion = \"0.12.0-alpha.1\""),
         "release prep must update workspace package lockfile entries"
     );
     let changelog = fs::read_to_string(root.join("CHANGELOG.md")).expect("changelog");
@@ -2139,13 +2138,13 @@ fn release_prep_keeps_facade_exact_dependency_resolvable() {
     }
     let facade = packages
         .iter()
-        .find(|package| package["name"] == "flyingrobots-amblicit")
+        .find(|package| package["name"] == "ambyte")
         .expect("facade package");
     let syntax = facade["dependencies"]
         .as_array()
         .expect("facade dependencies")
         .iter()
-        .find(|dependency| dependency["name"] == "amblicit-syntax")
+        .find(|dependency| dependency["name"] == "ambyte-syntax")
         .expect("facade implementation dependency");
     assert_eq!(syntax["req"], "=0.12.0-alpha.1");
     assert_eq!(
@@ -2165,9 +2164,9 @@ fn release_prep_rejects_existing_release_notes_before_writing() {
     )
     .expect("existing release notes");
     let tracked = [
-        "crates/amblicit-cli/Cargo.toml",
-        "crates/amblicit-syntax/Cargo.toml",
-        "crates/amblicit/Cargo.toml",
+        "crates/ambyte-cli/Cargo.toml",
+        "crates/ambyte-syntax/Cargo.toml",
+        "crates/ambyte/Cargo.toml",
         "Cargo.lock",
         "CHANGELOG.md",
         "docs/topics/release-process/policy.toml",
@@ -2209,37 +2208,37 @@ fn write_release_prep_scaffold_fixture(root: &Path) {
     fs::create_dir_all(root).expect("workspace dir");
     fs::write(
         root.join("Cargo.toml"),
-        "[workspace]\nmembers = [\"crates/amblicit-cli\", \"crates/amblicit-syntax\", \"crates/amblicit\"]\nresolver = \"3\"\n",
+        "[workspace]\nmembers = [\"crates/ambyte-cli\", \"crates/ambyte-syntax\", \"crates/ambyte\"]\nresolver = \"3\"\n",
     )
     .expect("workspace manifest");
-    for package in ["amblicit-cli", "amblicit-syntax", "amblicit"] {
+    for package in ["ambyte-cli", "ambyte-syntax", "ambyte"] {
         let source = root.join("crates").join(package).join("src");
         fs::create_dir_all(&source).expect("package source dir");
         fs::write(source.join("lib.rs"), "").expect("library target");
     }
     fs::write(
-        root.join("crates/amblicit/Cargo.toml"),
-        "[package]\nname = \"flyingrobots-amblicit\"\nversion = \"0.11.0-alpha.1\"\n[dependencies]\namblicit-syntax = { path = \"../amblicit-syntax\", version = \"=0.11.0-alpha.1\" }\n",
+        root.join("crates/ambyte/Cargo.toml"),
+        "[package]\nname = \"ambyte\"\nversion = \"0.11.0-alpha.1\"\n[dependencies]\nambyte-syntax = { path = \"../ambyte-syntax\", version = \"=0.11.0-alpha.1\" }\n",
     )
     .expect("facade manifest");
-    fs::create_dir_all(root.join("crates/amblicit-cli")).expect("amblicit-cli dir");
-    fs::create_dir_all(root.join("crates/amblicit-syntax")).expect("amblicit-syntax dir");
+    fs::create_dir_all(root.join("crates/ambyte-cli")).expect("ambyte-cli dir");
+    fs::create_dir_all(root.join("crates/ambyte-syntax")).expect("ambyte-syntax dir");
     fs::create_dir_all(root.join("docs/releases")).expect("release notes dir");
     fs::create_dir_all(root.join("docs/topics/release-process")).expect("release topic dir");
     fs::create_dir_all(root.join("xtask/src")).expect("xtask source dir");
     fs::write(
-        root.join("crates/amblicit-cli/Cargo.toml"),
-        "[package]\nname = \"amblicit-cli\"\nversion = \"0.11.0-alpha.1\"\n",
+        root.join("crates/ambyte-cli/Cargo.toml"),
+        "[package]\nname = \"ambyte-cli\"\nversion = \"0.11.0-alpha.1\"\n",
     )
-    .expect("amblicit-cli manifest");
+    .expect("ambyte-cli manifest");
     fs::write(
-        root.join("crates/amblicit-syntax/Cargo.toml"),
-        "[package]\nname = \"amblicit-syntax\"\nversion = \"0.11.0-alpha.1\"\n",
+        root.join("crates/ambyte-syntax/Cargo.toml"),
+        "[package]\nname = \"ambyte-syntax\"\nversion = \"0.11.0-alpha.1\"\n",
     )
-    .expect("amblicit-syntax manifest");
+    .expect("ambyte-syntax manifest");
     fs::write(
             root.join("Cargo.lock"),
-            "version = 4\n\n[[package]]\nname = \"amblicit-cli\"\nversion = \"0.11.0-alpha.1\"\n\n[[package]]\nname = \"amblicit-syntax\"\nversion = \"0.11.0-alpha.1\"\n\n[[package]]\nname = \"flyingrobots-amblicit\"\nversion = \"0.11.0-alpha.1\"\ndependencies = [\n \"amblicit-syntax\",\n]\n",
+            "version = 4\n\n[[package]]\nname = \"ambyte\"\nversion = \"0.11.0-alpha.1\"\ndependencies = [\n \"ambyte-syntax\",\n]\n\n[[package]]\nname = \"ambyte-cli\"\nversion = \"0.11.0-alpha.1\"\n\n[[package]]\nname = \"ambyte-syntax\"\nversion = \"0.11.0-alpha.1\"\n",
         )
         .expect("lockfile");
     fs::write(
@@ -2318,17 +2317,17 @@ fn workspace_msrv_matches_the_ci_toolchain() {
             checked_members += 1;
             assert_eq!(
                 package["rust_version"].as_str(),
-                Some("1.96"),
-                "workspace package {} must inherit Rust 1.96",
+                Some("1.100.1"),
+                "workspace package {} must inherit Rust 1.100.1",
                 package["name"].as_str().expect("package name")
             );
         }
     }
     assert_eq!(checked_members, workspace_members.len());
     assert!(
-        workflow.contains("rust-version: \"1.96.0\"")
-            && workflow.contains("rust-label: \"msrv 1.96.0\""),
-        "CI must exercise the exact Rust 1.96.0 MSRV"
+        workflow.contains("rust-version: \"1.100.1\"")
+            && workflow.contains("rust-label: \"msrv 1.100.1\""),
+        "CI must exercise the exact Rust 1.100.1 MSRV"
     );
 }
 
@@ -2354,8 +2353,8 @@ fn cargo_deny_supply_chain_gate_covers_root_and_fixture_guest() {
 
     for required in [
         "name: supply-chain (cargo-deny)",
-        "cargo +stable install cargo-deny --locked --version 0.18.9",
-        "cargo +stable deny --locked check",
+        "cargo +1.100.1 install cargo-deny --locked --version 0.18.9",
+        "cargo +1.100.1 deny --locked check",
         "--manifest-path fixtures/providers/components/guests/Cargo.toml check",
     ] {
         assert!(
@@ -2567,7 +2566,7 @@ fn cli_golden_binary_path_uses_cargo_metadata_target_directory() {
         binary,
         target_directory
             .join("debug")
-            .join(format!("amblicit{}", std::env::consts::EXE_SUFFIX))
+            .join(format!("ambyte{}", std::env::consts::EXE_SUFFIX))
     );
 }
 

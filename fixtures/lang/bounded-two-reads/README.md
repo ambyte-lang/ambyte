@@ -1,6 +1,6 @@
 # Two typed reads
 
-`ReplaceTwoRanges.amblicit` reads two distinct declared atoms, each compared
+`ReplaceTwoRanges.ambyte` reads two distinct declared atoms, each compared
 with `==` against a plan argument, in the order read, requirement, read,
 requirement. `edict.lawpack.json` is `../bounded-read/edict.lawpack.json`
 with the ceilings the program needs and nothing else changed: Echo admits a

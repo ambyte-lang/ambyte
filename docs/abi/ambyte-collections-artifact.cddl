@@ -4,7 +4,7 @@
 ; edict.canonical-cbor/v1. Meaning: docs/design/collections-wire-v1.md.
 ;
 ; This schema covers the `slot` feature only, which is what the compiler's
-; codec (amblicit_syntax::collections_artifact) carries. Traversal (`entries`
+; codec (ambyte_syntax::collections_artifact) carries. Traversal (`entries`
 ; focus and status, `iter` requests) and content (`ensure` requests, content
 ; subjects) are defined by the wire contract and refused by this codec.
 ; Cross-field rules (sorted unique support, reconstructed mutations and
@@ -108,7 +108,7 @@ outcome = {
 }
 
 ; A package requirement or a target capability offer
-; (amblicit_syntax::collections_capability). Not an artifact: it has no kind
+; (ambyte_syntax::collections_capability). Not an artifact: it has no kind
 ; or body. Feature order and the traversal-needs-slot rule are checked in code.
 collections-contract-header = {
   apiVersion: "ambyte.collections.artifact/v1",

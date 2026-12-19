@@ -1,8 +1,8 @@
 # Ambyte VS Code Extension
 
-This package registers `.amblicit` files for VS Code-compatible editors and maps
-them to the Ambyte TextMate grammar. The language id is `amblicit` and the
-grammar scope is `source.amblicit`.
+This package registers `.ambyte` files for VS Code-compatible editors and maps
+them to the Ambyte TextMate grammar. The language id is `ambyte` and the
+grammar scope is `source.ambyte`.
 
 ## Local Install
 
@@ -10,14 +10,14 @@ From this directory:
 
 ```text
 npx @vscode/vsce package
-code --install-extension amblicit-vscode-0.6.0-alpha.1.vsix
+code --install-extension ambyte-vscode-0.6.0-alpha.1.vsix
 ```
 
 Cursor can install the same VSIX package from its extensions view.
 
 The package was previously named `edict-vscode` with the language id `edict`.
 Uninstall `flyingrobots.edict-vscode` before you install this package, and
-rename `.edict` files to `.amblicit`.
+rename `.edict` files to `.ambyte`.
 
 ## Scope
 
