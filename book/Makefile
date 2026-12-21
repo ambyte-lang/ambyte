@@ -2,6 +2,7 @@ PYTHON ?= python3
 .PHONY: all check
 all: check
 check:
+	sha256sum -c fonts/SHA256SUMS
 	$(PYTHON) book.py
 	$(PYTHON) verify.py
 	$(PYTHON) html_build.py

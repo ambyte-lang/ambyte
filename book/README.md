@@ -6,7 +6,7 @@ Edit `AMBYTE.md` once for both editions. The web edition embeds the newly built 
 
 ## Build from the repository root
 
-Install Python 3.12, make, Node.js and Pandoc 3.x. Then run
+Install Python 3.12, make, Node.js, sha256sum and Pandoc 3.x. Then run
 
 ```sh
 python3 -m venv book/.venv
