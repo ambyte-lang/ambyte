@@ -1,5 +1,6 @@
 from pathlib import Path
 from html import unescape
+from fences import examples
 import re, base64, io
 from fontTools.ttLib import TTFont
 s = Path('build/index.html').read_text()
@@ -8,7 +9,7 @@ ids = re.findall(' id="([^"]+)"', s)
 assert len(ids) == len(set(ids))
 assert set(re.findall('href="#([^"]+)', s)) <= set(ids)
 assert s.count('<section ') == 16 and s.count('<table>') == len(re.findall('^\\|[- :|]+\\|$', md, re.M))
-raw = re.findall('^`{3}\\w+\\n(.*?)\\n`{3}', md, re.S | re.M)
+raw = list(examples(md))
 out = [unescape(re.sub('<[^>]*>', '', v)) for v in re.findall('<pre tabindex="0"><code>(.*?)</code></pre>', s, re.S)]
 assert raw == out and raw
 assert base64.b64decode(re.search('data:application/pdf;base64,([^"]+)', s)[1]) == Path('build/Ambyte.pdf').read_bytes()

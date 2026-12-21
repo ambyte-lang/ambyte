@@ -7,6 +7,7 @@ check:
 	$(PYTHON) verify.py
 	$(PYTHON) html_build.py
 	$(PYTHON) check_html.py
+	$(PYTHON) -m unittest -q test_checks
 	node --check reader.js
 	mkdir -p build/site
 	cp build/index.html build/Ambyte.pdf build/site/

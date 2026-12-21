@@ -7,6 +7,7 @@ from reportlab.lib.colors import HexColor as col
 import re, glob, html, json, os
 from pathlib import Path
 import cover
+from fences import OPEN, read_example
 os.chdir(Path(__file__).resolve().parent)
 Path('build').mkdir(exist_ok=True)
 cover.svg(Path('build/strands.svg'))
@@ -192,14 +193,9 @@ def layout(a, b, scale):
             put(l[2:], 'S', 13.2, 17, teal, 13, 13)
             if draw:
                 box(x, y + 13 * scale, 2.7, y0 - y - 13 * scale, orange)
-        elif l.startswith('```'):
-            k = i
-            while i < b and L[i] != '```':
-                i += 1
-            if i == b:
-                raise ValueError('Unclosed code block or page break inside code')
-            y = code(L[k:i], l[3:], y)
-            i += 1
+        elif opening := OPEN.fullmatch(l):
+            body, i = read_example(L, i, b, opening[1])
+            y = code(body, opening[2], y)
         elif l.startswith('|'):
             k = i - 1
             while i < b and L[i].startswith('|'):
