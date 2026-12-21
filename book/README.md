@@ -25,6 +25,6 @@ Update `index.json` when subjects move. Preserve anchors used by illustrations, 
 
 ## Publish
 
-The [Book workflow](../.github/workflows/book.yml) builds and checks both editions for changes to this directory or the workflow. Pull requests can produce a review artifact. Deployment requires a successful build on upstream main. To republish without editing the book, run Book manually on main. Keep the repository Pages source set to GitHub Actions.
+The [CI workflow](../.github/workflows/ci.yml) calls the [Book build](../.github/workflows/book.yml) for book and shared changes. Pull requests can produce a review artifact. Deployment requires a successful book build on upstream main. To republish, run CI manually on main. Keep the repository Pages source set to GitHub Actions.
 
 Before publishing, check the PDF page extents, internal links, HTML anchors, source snippets and embedded PDF equality with the build command above. Review the cover and code layout visually. The build does not execute examples, validate remote URLs or prove browser compatibility.
