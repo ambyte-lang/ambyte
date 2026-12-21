@@ -14,6 +14,8 @@ An Ambyte operation declares what it may observe, what it may change, how much w
 
 Ambyte is in alpha. Not every specified guarantee is implemented; see [Status](#status).
 
+[Read the book](https://ambyte-lang.github.io/ambyte/) · [Download the PDF](https://ambyte-lang.github.io/ambyte/Ambyte.pdf) · [Book source](book/README.md)
+
 ## Why Ambyte?
 
 A function's signature describes its interface, not its authority.
@@ -33,7 +35,7 @@ A common answer is a fixed catalog of pre-approved tools. Ambyte moves the limit
 
 ## Hello, Ambyte
 
-[`fixtures/lang/bounds/bounded-hello.amblicit`](https://github.com/ambyte-lang/ambyte/blob/main/fixtures/lang/bounds/bounded-hello.amblicit):
+[`fixtures/lang/bounds/bounded-hello.ambyte`](https://github.com/ambyte-lang/ambyte/blob/main/fixtures/lang/bounds/bounded-hello.ambyte):
 
 ```graphql
 package examples.hello@1;
@@ -83,7 +85,7 @@ type Bad = { name: String };
 ```
 
 ```json
-{"command":"check","input":{"kind":"source","name":"unbounded.amblicit"},"kind":"UnboundedScalar","schema":"edict.cli.diagnostic/v1","severity":"error","span":{"end":55,"start":43},"stage":"semantic","type":"diagnostic"}
+{"command":"check","input":{"kind":"source","name":"unbounded.ambyte"},"kind":"UnboundedScalar","schema":"edict.cli.diagnostic/v1","severity":"error","span":{"end":55,"start":43},"stage":"semantic","type":"diagnostic"}
 ```
 
 There is no warning tier. An unbounded scalar is an error, as is an intent without a `budget` or `basis`.
@@ -186,11 +188,11 @@ Ambyte's design bounds a computation in four dimensions. Compiler-side authority
 
 ## Getting started
 
-Build the CLI (Rust 1.96+, not on crates.io). It is still named `amblicit` while a [staged rename](https://github.com/ambyte-lang/ambyte/blob/main/docs/design/amblicit-name.md) lands:
+Build the CLI (Rust 1.100.1+, not on crates.io):
 
 ```sh
 git clone https://github.com/ambyte-lang/ambyte && cd ambyte
-cargo build -p amblicit-cli       # produces target/debug/amblicit
+cargo build -p ambyte-cli       # produces target/debug/ambyte
 ```
 
 The CLI reads JSONL requests on stdin and writes JSONL. To reproduce the refusal above:
@@ -198,8 +200,8 @@ The CLI reads JSONL requests on stdin and writes JSONL. To reproduce the refusal
 ```sh
 printf '%s\n%s\n' \
   '{"schema":"edict.compiler.settings/v1","type":"compilerSettings","operation":"check"}' \
-  '{"schema":"edict.compiler.input/v1","type":"compilerInput","kind":"source","name":"unbounded.amblicit","source":"package examples.unbounded@1;\ntype Bad = { name: String };\n"}' \
-  | target/debug/amblicit
+  '{"schema":"edict.compiler.input/v1","type":"compilerInput","kind":"source","name":"unbounded.ambyte","source":"package examples.unbounded@1;\ntype Bad = { name: String };\n"}' \
+  | target/debug/ambyte
 ```
 
 It exits `1` after the diagnostic and a status record. The three operations are `check`, `build`, and `project`; the [CLI topic](https://github.com/ambyte-lang/ambyte/blob/main/docs/topics/cli/README.md) defines each record and exit code.

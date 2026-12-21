@@ -1,11 +1,11 @@
 # Source-owned pure function compiler witnesses
 
-`range-assembly-baseline.amblicit` is copied byte-for-byte from Jim (GitHub
+`range-assembly-baseline.ambyte` is copied byte-for-byte from Jim (GitHub
 `flyingrobots/jedit`) commit `327ac11c71cc5a9a33c5552be7a6db533bf88f5d`,
 `edict/replace-range-probes/range-assembly/RangeAssembly.edict`.
 Its SHA-256 is `8e8d2703759fb30cb49b73650ba8ddfd637d68b33b86145661bfca3033c968fc`.
 
-`range-assembly.amblicit` factors that same expression into a called two-argument
+`range-assembly.ambyte` factors that same expression into a called two-argument
 source function with an immutable local binding. The existing input/output
 bounds, application import and intent contract are preserved. Both are Edict
 source specimens; no handwritten Core or Target artifact substitutes for them.
@@ -31,7 +31,7 @@ input/source/binary hashes before and after, and requires the function-free
 artifact pair plus function-bearing schema refusal with no output. This remains
 application compatibility evidence, not provider function execution evidence.
 
-`function-precondition.amblicit` is copied byte-for-byte from Jedit
+`function-precondition.ambyte` is copied byte-for-byte from Jedit
 (`flyingrobots/jedit`) commit `641f53a3cc53482a929817213d82d92de0b6c8b5`,
 `edict/replace-range-probes/compiler-inventory/iterative/function-precondition.edict`.
 Its SHA-256 is `8feec28f75b59e2a027f9662900c4e504a5b0e0104f6649120f056f0d2888bdb`.

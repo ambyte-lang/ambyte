@@ -9,6 +9,6 @@ byte-identical at echo `722350e1`) (SHA-256
 
 That commit is on Echo's unmerged draft PR #1029, not on Echo's main. When
 #1029 merges, re-vendor the file from Echo's main and update this note and the
-test that reads it (`crates/amblicit-syntax/tests/effect_cost_templates.rs`,
+test that reads it (`crates/ambyte-syntax/tests/effect_cost_templates.rs`,
 `echo_v3_catalog_passes_both_admissions_in_build_order`, and
-`crates/amblicit-provider-schema/tests/intrinsic_catalog_publication.rs`).
+`crates/ambyte-provider-schema/tests/intrinsic_catalog_publication.rs`).

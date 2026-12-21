@@ -12,7 +12,7 @@ publish = false
 workspace = true
 
 [dependencies]
-# Already in the workspace dependency set (amblicit-syntax and others); used only for the evidence digest.
+# Already in the workspace dependency set (ambyte-syntax and others); used only for the evidence digest.
 sha2 = "0.10.9"
 
 [dev-dependencies]

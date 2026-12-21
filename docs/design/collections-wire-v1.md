@@ -4,16 +4,16 @@ This reference fixes the artifact shapes and compatibility rules required by
 [collections issue #290](https://github.com/ambyte-lang/ambyte/issues/290).
 It accompanies the [semantic contract](collections-reference-v1.md). The
 reference header checker implements metadata agreement. The compiler's
-`amblicit_syntax::collections_artifact` module encodes, decodes and digests
+`ambyte_syntax::collections_artifact` module encodes, decodes and digests
 the `slot` feature's artifacts
 ([#494](https://github.com/ambyte-lang/ambyte/issues/494)); its schema is
 [`ambyte-collections-artifact.cddl`](../abi/ambyte-collections-artifact.cddl).
-`amblicit_syntax::collections_capability` admits a package's artifacts
+`ambyte_syntax::collections_capability` admits a package's artifacts
 against a target's capability offer
 ([#495](https://github.com/ambyte-lang/ambyte/issues/495)). Source compiles slot operations to Core
 ([#499](https://github.com/ambyte-lang/ambyte/issues/499), see R9 in the
 [semantic contract](collections-reference-v1.md)).
-`amblicit_syntax::collections_lowering` lowers a slot operation to a candidate
+`ambyte_syntax::collections_lowering` lowers a slot operation to a candidate
 and emits it only through admission
 ([#293](https://github.com/ambyte-lang/ambyte/issues/293), rulings W6 and W7).
 Provider admission and execution are Echo's (echo#1125, echo#1126,

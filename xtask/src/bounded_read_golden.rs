@@ -5,23 +5,23 @@
 //! configuration-free goldens, it supplies the kind its lawpack's own
 //! lowering configuration establishes (Echo ruling C012, rule 3).
 
-use amblicit_syntax::{
+use ambyte_syntax::{
     author_lawpack, classify_lowering_configuration, compile_to_core, decode_lawpack_adapter,
     decode_lawpack_bundle, lower_to_target_ir_for_program_kind, parse_module,
     prepare_lawpack_compilation, CoreModule, LawpackArtifactKind, LawpackAuthoringDefinition,
     TargetIrArtifact, ECHO_DPO_TARGET_PROFILE,
 };
 
-const SOURCE: &str = include_str!("../../fixtures/lang/bounded-read/ReplaceRange.amblicit");
+const SOURCE: &str = include_str!("../../fixtures/lang/bounded-read/ReplaceRange.ambyte");
 const LAWPACK_BUILD: &str = include_str!("../../fixtures/lang/bounded-read/edict.lawpack.json");
 const TWO_READS_SOURCE: &str =
-    include_str!("../../fixtures/lang/bounded-two-reads/ReplaceTwoRanges.amblicit");
+    include_str!("../../fixtures/lang/bounded-two-reads/ReplaceTwoRanges.ambyte");
 const PAIR_SOURCE: &str =
-    include_str!("../../fixtures/lang/bounded-pair-reads/ReplaceRange.amblicit");
+    include_str!("../../fixtures/lang/bounded-pair-reads/ReplaceRange.ambyte");
 const SAME_ATOM_SOURCE: &str =
-    include_str!("../../fixtures/lang/bounded-same-atom-reads/ReplaceRange.amblicit");
+    include_str!("../../fixtures/lang/bounded-same-atom-reads/ReplaceRange.ambyte");
 pub(crate) const TWO_READS_SOURCE_PATH: &str =
-    "fixtures/lang/bounded-two-reads/ReplaceTwoRanges.amblicit";
+    "fixtures/lang/bounded-two-reads/ReplaceTwoRanges.ambyte";
 pub(crate) const TWO_READS_LAWPACK_PATH: &str =
     "fixtures/lang/bounded-two-reads/edict.lawpack.json";
 const TWO_READS_LAWPACK_BUILD: &str =
@@ -174,9 +174,9 @@ fn capture_cases(root: &std::path::Path) -> Result<[CaptureCase; 3], String> {
 /// artifact is the canonical byte string of the authored source, and every
 /// other artifact is the compiler's own output.
 fn capture(case: &CaptureCase) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
-    use amblicit_syntax::{encode_core_module, encode_target_ir_artifact};
+    use ambyte_syntax::{encode_core_module, encode_target_ir_artifact};
     let compiled = typed_read_compilation(&case.source, &case.lawpack_build)?;
-    let source = amblicit_syntax::encode_canonical_cbor(&amblicit_syntax::CanonicalValue::Bytes(
+    let source = ambyte_syntax::encode_canonical_cbor(&ambyte_syntax::CanonicalValue::Bytes(
         case.source.as_bytes().to_vec(),
     ))
     .map_err(|error| format!("encode the source artifact: {error}"))?;
@@ -325,8 +325,7 @@ mod tests {
     #[test]
     fn write_repins_the_source_after_a_ceiling_is_edited() {
         let root = crate::util::repo_root().expect("root");
-        let scratch =
-            std::env::temp_dir().join(format!("amblicit-ceilings-{}", std::process::id()));
+        let scratch = std::env::temp_dir().join(format!("ambyte-ceilings-{}", std::process::id()));
         for relative in [TWO_READS_SOURCE_PATH, TWO_READS_LAWPACK_PATH] {
             let text = std::fs::read_to_string(root.join(relative)).expect("fixture");
             let text = text.replace(

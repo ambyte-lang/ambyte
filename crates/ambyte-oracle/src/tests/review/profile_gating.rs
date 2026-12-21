@@ -2,7 +2,7 @@
 //!
 //! A first-profile plan can meet a `Bytes` value or a typed address only through a basis adapter that
 //! mistags a slot, which the oracle trusts (`gap_a_mistagged_slot_delivers_its_value`). Each expectation is the
-//! result of the oracle before the typed-atom rules of flyingrobots/amblicit#386: the call-argument check
+//! result of the oracle before the typed-atom rules of ambyte-lang/ambyte#386: the call-argument check
 //! that refused every non-scalar, the ordering guard that refused `<` and `<=` on `Bytes` or addresses as a
 //! violation, and a loop join that collects whatever its rounds return. Charges are from Table 6.
 

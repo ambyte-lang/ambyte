@@ -20,7 +20,7 @@ select the exact CDDL/manifest pair and verify its schema digest.
 This is a new pack identity, not an in-place regeneration: Echo pins the
 earlier pair by digest, so `effect-cost-catalog-v1` and every earlier pair are
 frozen, and `frozen_contract_packs_keep_their_bytes`
-(`crates/amblicit-provider-schema/tests/frozen_contract_packs.rs`) pins each
+(`crates/ambyte-provider-schema/tests/frozen_contract_packs.rs`) pins each
 of their files by SHA-256.
 
 Run `cargo xtask provider-contract-pack --write` to regenerate this current

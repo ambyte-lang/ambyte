@@ -3,7 +3,7 @@
 This shelf owns the collections reference contract and its conformance plan.
 The contract and executable model are under development in
 [issue #290](https://github.com/ambyte-lang/ambyte/issues/290). The standalone
-`amblicit-collections-model` crate currently checks whole-candidate capacity,
+`ambyte-collections-model` crate currently checks whole-candidate capacity,
 rejects duplicate exclusive mutations, and corroborates slot/range observations
 against current state. Reads use the starting snapshot, including empty and
 filtered traversals. Owner lifetime and children-range evidence guard parent
@@ -68,13 +68,13 @@ observations; a same-value replace is still a write. The
 flat `ReplaceRange` read corresponds to one such `get`, and compiling it still
 produces the same Core read and Target IR bytes (#292).
 
-The crate's [public reference](../../../crates/amblicit-collections-model/src/lib.rs)
+The crate's [public reference](../../../crates/ambyte-collections-model/src/lib.rs)
 documents its in-memory boundaries and includes executable examples for
 fixed-basis reads and typed content publication. The
-[agreement example](../../../crates/amblicit-collections-model/src/contract.rs)
+[agreement example](../../../crates/ambyte-collections-model/src/contract.rs)
 shows how required/offered metadata produces agreement without granting
 authority. Run these examples with
-`cargo test -p amblicit-collections-model --doc --locked`.
+`cargo test -p ambyte-collections-model --doc --locked`.
 
 The intended model is deterministic and separate from production compilation
 and Echo execution. It must distinguish payload equality from write evidence,

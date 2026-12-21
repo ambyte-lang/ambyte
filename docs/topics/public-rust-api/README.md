@@ -2,7 +2,7 @@
 
 Status: current HEAD contract.
 
-The `flyingrobots-amblicit` package exposes the Rust library name `amblicit` as a
+The `ambyte` package exposes the Rust library name `ambyte` as a
 curated facade over Ambyte's implementation crates. The facade is the supported
 Rust entry point for source checking, stable diagnostic kinds, and canonical
 artifact identity operations. It does not expose the implementation crate's
@@ -11,12 +11,12 @@ module tree as an accidental public API.
 The package remains `publish = false`. This topic defines a reversible release-
 engineering boundary; it does not authorize or claim crates.io publication.
 
-The `amblicit` CLI remains the stable process boundary for complete application
+The `ambyte` CLI remains the stable process boundary for complete application
 builds. The Rust facade does not duplicate the CLI's JSONL protocol, provider
 host, filesystem publication, or application-build orchestration.
 
 Release preparation advances the facade package version, its exact
-`amblicit-syntax` requirement, and both lockfile package entries together. The
+`ambyte-syntax` requirement, and both lockfile package entries together. The
 prepared workspace remains resolvable with offline, locked Cargo metadata.
 [PUBRUST-REQ-004]
 

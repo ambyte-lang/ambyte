@@ -1,6 +1,6 @@
 # Feedback on Edict, from authoring a board-history operation for Echo
 
-To: the author of Edict. From: a worker that spent one afternoon (2026-10-06) writing Edict for Echo, against Edict `origin/main` **`01161c1745baad0d713234ba1a671b9a26923aa4`** (`edict-cli` 0.11.0-alpha.1) and Echo `origin/main` `a93e9d82e89455ed1fa0b63447c88de544b9da26`. The design note is `/Users/james/git/synapse-echo-experiments/docs/synapse-echo.md`; raw outputs are under `/Users/james/git/synapse-echo-experiments/results/`.
+To: the author of Edict. From: a worker that spent one afternoon (2026-10-06) writing Edict for Echo, against Edict `origin/main` **`01161c1745baad0d713234ba1a671b9a26923aa4`** (`edict-cli` 0.11.0-alpha.1) and Echo `origin/main` `a93e9d82e89455ed1fa0b63447c88de544b9da26`. The design note is `synapse-echo-experiments:docs/synapse-echo.md`; raw outputs are under `synapse-echo-experiments:results/`.
 
 **How to read an item.** *Tried* is the exact source or command. *Happened* is the output. *Label*: `ran` (raw output named), `read` (file and line named), `inferred` (with what would settle it). Severity is one of bug, footgun, missing feature, docs gap, perf, praise. Every item traces to something I ran or read.
 

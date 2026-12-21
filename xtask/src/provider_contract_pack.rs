@@ -3,8 +3,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use amblicit_provider_schema::{assemble_provider_contract_pack, ProviderContractPackInput};
-use amblicit_syntax::canonical_target_profile_contract_resources;
+use ambyte_provider_schema::{assemble_provider_contract_pack, ProviderContractPackInput};
+use ambyte_syntax::canonical_target_profile_contract_resources;
 
 use crate::effect_cost_cddl::splice_effect_cost_levels;
 use crate::goldens::{check_golden_file_with_command, check_golden_file_with_instruction};

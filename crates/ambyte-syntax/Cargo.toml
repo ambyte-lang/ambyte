@@ -1,0 +1,23 @@
+[package]
+name = "ambyte-syntax"
+version = "0.11.0-alpha.1"
+description = "Ambyte language syntax, authority facts, compiler spine, Core canonical encoding, admission, target-profile, lowerability, bundle, and developer tooling checks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bunny-num = "=0.6.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10.9"
+
+[dev-dependencies]
+# Test-only independence check (`tests/semantic_bound.rs`): the reference oracle
+# computes its own bound for the retained package. The compiler never calls it.
+ambyte-oracle = { path = "../ambyte-oracle" }

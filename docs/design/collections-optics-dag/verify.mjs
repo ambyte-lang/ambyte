@@ -27,7 +27,7 @@ try {
   assert.deepEqual(rendered,expectedEdges,'Only native must-finish-before relationships may become edges');
   assert(!rendered.includes('identity->counterparts'));
   const embedded=await page.locator('#graph-data').textContent().then(JSON.parse);
-  assert(!embedded.nodes.some(n=>n.number===288 && n.project==='amblicit'));
+  assert(!embedded.nodes.some(n=>n.number===288 && n.project==='ambyte'));
   await page.locator('#view-waves').click();
   assert.equal(await page.locator('#wave-table tbody tr').count(),9);
   assert.equal(await page.locator('.wave-card').count(),snapshot.nodes.length);

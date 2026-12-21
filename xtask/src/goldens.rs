@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use amblicit_syntax::{
+use ambyte_syntax::{
     assemble_contract_bundle, canonical_target_profile_contract_resources, compile_to_core,
     digest_authority_facts_document, digest_core_module, digest_target_ir_artifact,
     encode_authority_facts_cbor, encode_core_module, encode_target_ir_artifact,
@@ -18,7 +18,7 @@ use amblicit_syntax::{
 
 use crate::util::{dirs, read_to_string, run_cmd};
 
-const CLI_MAX_STDIN_BYTES_ENV: &str = "AMBLICIT_CLI_MAX_STDIN_BYTES";
+const CLI_MAX_STDIN_BYTES_ENV: &str = "AMBYTE_CLI_MAX_STDIN_BYTES";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuthorityFactsGoldenMode {
@@ -132,22 +132,22 @@ struct CoreGoldenCase {
 
 const CORE_GOLDEN_CASES: &[CoreGoldenCase] = &[
     CoreGoldenCase {
-        source: "fixtures/lang/bounds/bounded-hello.amblicit",
+        source: "fixtures/lang/bounds/bounded-hello.ambyte",
         bytes: "fixtures/core/canonical/bounded-hello.core.cbor",
         digest: "fixtures/core/canonical/bounded-hello.core.sha256",
     },
     CoreGoldenCase {
-        source: "fixtures/lang/external-actions/workspace-snapshot.amblicit",
+        source: "fixtures/lang/external-actions/workspace-snapshot.ambyte",
         bytes: "fixtures/core/canonical/workspace-snapshot.core.cbor",
         digest: "fixtures/core/canonical/workspace-snapshot.core.sha256",
     },
     CoreGoldenCase {
-        source: "fixtures/lang/types/option-spine.amblicit",
+        source: "fixtures/lang/types/option-spine.ambyte",
         bytes: "fixtures/core/canonical/option-spine.core.cbor",
         digest: "fixtures/core/canonical/option-spine.core.sha256",
     },
     CoreGoldenCase {
-        source: "fixtures/lang/functions/function-precondition.amblicit",
+        source: "fixtures/lang/functions/function-precondition.ambyte",
         bytes: "fixtures/core/canonical/function-precondition.core.cbor",
         digest: "fixtures/core/canonical/function-precondition.core.sha256",
     },
@@ -305,7 +305,7 @@ const TARGET_IR_GOLDEN_CASES: &[TargetIrGoldenCase] = &[
 
 /// A bounded loop and statement branches calling `echo.dpo@2` intrinsics,
 /// lowered to `echo.span-ir/v3` (#319). The same source is in
-/// `crates/amblicit-syntax/tests/target_ir/echo_dpo_2_structured.rs`.
+/// `crates/ambyte-syntax/tests/target_ir/echo_dpo_2_structured.rs`.
 const TARGET_IR_ECHO_DPO_2_STRUCTURED_SOURCE: &str = "package a.b@1;\n\
     type Leaf = { id: String<max=16>, };\n\
     type Input = { id: String<max=16>, leaves: List<Leaf, max=4>, };\n\
@@ -330,7 +330,7 @@ const TARGET_IR_ECHO_DPO_2_STRUCTURED_SOURCE: &str = "package a.b@1;\n\
 
 /// Jedit's precondition reproducer: a call proven from the intent `where`.
 const TARGET_IR_FUNCTION_PRECONDITION_SOURCE: &str =
-    include_str!("../../fixtures/lang/functions/function-precondition.amblicit");
+    include_str!("../../fixtures/lang/functions/function-precondition.ambyte");
 
 const TARGET_IR_ECHO_SOURCE: &str = "package a.b@1;\n\
     type Input = { id: String<max=16>, };\n\
@@ -377,11 +377,11 @@ const TARGET_IR_ECHO_STRUCTURED_LOOP_SOURCE: &str = "package a.b@1;\n\
     }";
 
 const TARGET_IR_EXTERNAL_REQUEST_SOURCE: &str =
-    include_str!("../../fixtures/lang/external-actions/workspace-snapshot.amblicit");
+    include_str!("../../fixtures/lang/external-actions/workspace-snapshot.ambyte");
 
 /// An enum, Option prelude calls and the `isSome` refinement (issue #261).
 const TARGET_IR_OPTION_SPINE_SOURCE: &str =
-    include_str!("../../fixtures/lang/types/option-spine.amblicit");
+    include_str!("../../fixtures/lang/types/option-spine.ambyte");
 
 fn option_spine_budget() -> CoreBudget {
     CoreBudget {
@@ -644,7 +644,7 @@ struct BundleGoldenCase {
 }
 
 const BUNDLE_GOLDEN_CASES: &[BundleGoldenCase] = &[BundleGoldenCase {
-    source: "fixtures/lang/bounds/bounded-hello.amblicit",
+    source: "fixtures/lang/bounds/bounded-hello.ambyte",
     output: "fixtures/bundle/assembly/bounded-hello.bundle-digests.txt",
 }];
 
@@ -926,7 +926,7 @@ pub(crate) enum CliGoldenMode {
 }
 
 pub(crate) fn cli_goldens(root: &Path, mode: CliGoldenMode) -> Result<(), String> {
-    run_cmd(root, "cargo", ["build", "-p", "amblicit-cli"])?;
+    run_cmd(root, "cargo", ["build", "-p", "ambyte-cli"])?;
     let cases = dirs(&root.join("fixtures/cli"))?;
     if cases.is_empty() {
         return Err("fixtures/cli contains no golden cases".into());
@@ -970,7 +970,7 @@ pub(crate) fn cli_binary_path_from_cargo_metadata(metadata: &[u8]) -> Result<Pat
         .ok_or_else(|| "cargo metadata missing string field `target_directory`".to_owned())?;
     Ok(PathBuf::from(target_directory)
         .join("debug")
-        .join(format!("amblicit{}", std::env::consts::EXE_SUFFIX)))
+        .join(format!("ambyte{}", std::env::consts::EXE_SUFFIX)))
 }
 
 fn check_or_write_cli_golden(
@@ -989,7 +989,7 @@ fn check_or_write_cli_golden(
     let exit_code = output
         .status
         .code()
-        .ok_or_else(|| format!("[{name}] amblicit terminated without an exit code"))?;
+        .ok_or_else(|| format!("[{name}] ambyte terminated without an exit code"))?;
 
     match mode {
         CliGoldenMode::Check => {

@@ -5,7 +5,7 @@ Status: current Core IR byte and digest explanation for
 
 This page explains how Ambyte turns an in-memory `CoreModule` into reviewed
 canonical bytes and a `sha256:<hex>` digest. The executable source of truth is
-[`canonical.rs`](../../../crates/amblicit-syntax/src/canonical.rs); this page is the
+[`canonical.rs`](../../../crates/ambyte-syntax/src/canonical.rs); this page is the
 human map for reviewers changing that file.
 
 ## Scope
@@ -180,7 +180,7 @@ The reviewed Core fixture pair is:
 - [`fixtures/core/canonical/workspace-snapshot.core.sha256`](../../../fixtures/core/canonical/workspace-snapshot.core.sha256).
 
 Both are generated from
-[`fixtures/lang/bounds/bounded-hello.amblicit`](../../../fixtures/lang/bounds/bounded-hello.amblicit)
+[`fixtures/lang/bounds/bounded-hello.ambyte`](../../../fixtures/lang/bounds/bounded-hello.ambyte)
 through the executable parser, compiler, canonical encoder, and digest function.
 
 Use:

@@ -105,7 +105,7 @@ These are dated inspection results, not fresh runtime validation:
 
 | Boundary | Evidence inspected | Consequence for the plan |
 | --- | --- | --- |
-| Public compiler | Ambyte `312e60e6a4b548cb70ae91a7020fa76c69569a1b`; `crates/amblicit-cli/src/application_build.rs` and compiler/provider invocation paths | Trace source closure, Core, Target, provider and separate verifier as distinct gates. |
+| Public compiler | Ambyte `312e60e6a4b548cb70ae91a7020fa76c69569a1b`; `crates/ambyte-cli/src/application_build.rs` and compiler/provider invocation paths | Trace source closure, Core, Target, provider and separate verifier as distinct gates. |
 | Fold | [Ambyte #285](https://github.com/ambyte-lang/ambyte/pull/285), [#286](https://github.com/ambyte-lang/ambyte/pull/286), [Echo #944](https://github.com/flyingrobots/echo/pull/944) | Reuse landed first-order state fold; do not schedule it again. |
 | Structured effects | [Ambyte #272](https://github.com/ambyte-lang/ambyte/pull/272); Echo candidate `a9eb33de3b06a45024b886349f5e07f304dc8dfe`, `crates/warp-core/src/edict_effects/execution.rs` and `instruction_relation.rs` | Compiler control flow exists; the inspected generic action path still accepts flat let/effect/require instructions. Add the consumer and public proof. |
 | Lists | Same Echo candidate; Ambyte bounded literal handling and byte-specific `len`/`at` routing | Publish list values and ordered-read judgments, then add bounded worklist operations. Native candidate evidence does not establish publication. |
