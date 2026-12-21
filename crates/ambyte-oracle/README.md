@@ -151,7 +151,7 @@ Two prototype expectations were corrected: W7's B now ends refused stale and is 
 
 ## Results
 
-All 221 tests pass (2026-12-01, after the translator read the eleven-field package with its bound fields, flyingrobots/amblicit#376; 151 on 2026-11-30 after the typed-atom vectors of the specification's Table 15; 150 earlier on 2026-11-30 after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
+All 221 tests pass (2026-12-01, after the translator read the eleven-field package with its bound fields, ambyte-lang/ambyte#376; 151 on 2026-11-30 after the typed-atom vectors of the specification's Table 15; 150 earlier on 2026-11-30 after the read-capability witness; 149 on 2026-11-29 after the review fixes on the design branch; the 144-test suite after `ambyte-tariff/2` was run 10 times, and the 64-test suite before the rulings 10 times in parallel, since the stable toolchain has no shuffle). Table 4 summarises them.
 
 | Group | Tests | Result |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ The crate exceeds the ~2,000-line target. Table 6 splits the count.
 | Tests (`src/tests/*.rs`, `src/tests/review/`, `src/tests/atoms/`) | 7,758, of which the review witnesses are 1,869 and the typed-atom tests 3,806 |
 | Fixtures | 31 (corpus exporter), 98 and 56 (digest vectors), one 153 KB JSON line and the 21 KB retained package |
 
-_Table 6. Line counts after `cargo fmt`, with comments and doc comments, measured at commit `43ecb4c1` (flyingrobots/amblicit#396); the figures are that commit's and are not kept current. Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
+_Table 6. Line counts after `cargo fmt`, with comments and doc comments, measured at commit `43ecb4c1` (ambyte-lang/ambyte#396); the figures are that commit's and are not kept current. Measured in `crates/ambyte-oracle` with `cat src/*.rs src/evaluator/*.rs src/harness/*.rs src/package/*.rs | wc -l` for the library and `cat src/tests/*.rs src/tests/review/*.rs src/tests/atoms/*.rs | wc -l` for the tests (review and typed-atom parts by their directory alone)._
 
 The library is about twice the target after W9 Stage A, and the tests are larger again. The causes are the standard rustfmt layout at width 100, which spreads builder and assertion code across lines; the documented public API that `missing_docs` requires; and the added rulings. One library file exceeds 500 lines: `harness.rs`, at 622 after rule P7's settlement (commit `43ecb4c1`), and the code was not compressed to meet the target.
 

@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "observedAt": "2026-11-01T16:30:57.973035+00:00",
-  "roadmapUrl": "https://github.com/flyingrobots/amblicit/issues/288",
+  "roadmapUrl": "https://github.com/ambyte-lang/ambyte/issues/288",
   "source": "Native GitHub issue dependencies, verified in both blocked_by and blocking directions. Parent/sub-issue links define scope only and never create edges.",
   "nodes": [
     {
       "id": "identity",
       "issueId": 5951219517,
       "number": 260,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/260",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/260",
       "title": "Expose ContentAddressV1 identity inputs to Edict source",
       "shortTitle": "Expose target identity",
       "state": "open",
@@ -41,8 +41,8 @@
       "id": "list_core",
       "issueId": 6148958055,
       "number": 289,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/289",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/289",
       "title": "Add bounded list operations needed by explicit worklists",
       "shortTitle": "Compile list operations",
       "state": "open",
@@ -63,8 +63,8 @@
       "id": "model",
       "issueId": 6148958405,
       "number": 290,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/290",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/290",
       "title": "Collections: specify places, ownership, snapshots, and candidate laws",
       "shortTitle": "Collections reference model",
       "state": "open",
@@ -85,8 +85,8 @@
       "id": "content_compiler",
       "issueId": 6148960346,
       "number": 291,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/291",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/291",
       "title": "Define typed immutable content references and semantic value identity",
       "shortTitle": "Typed semantic content",
       "state": "open",
@@ -101,14 +101,14 @@
       "title": "Execute and publish bounded list worklist operations",
       "shortTitle": "Execute list operations",
       "state": "open",
-      "summary": "The list operations emitted by Amblicit execute through the separate provider verifier and generic evaluator with matching bounds and charges."
+      "summary": "The list operations emitted by Ambyte execute through the separate provider verifier and generic evaluator with matching bounds and charges."
     },
     {
       "id": "optic_flat",
       "issueId": 6148960780,
       "number": 292,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/292",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/292",
       "title": "Demonstrate a pure optic description on the existing flat text operation",
       "shortTitle": "Pure optic specimen",
       "state": "open",
@@ -118,8 +118,8 @@
       "id": "slot_compiler",
       "issueId": 6148960945,
       "number": 293,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/293",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/293",
       "title": "Compile one witnessed optional-slot optic and guarded candidate",
       "shortTitle": "Compile optional slots",
       "state": "open",
@@ -162,8 +162,8 @@
       "id": "traversal_compiler",
       "issueId": 6148977087,
       "number": 294,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/294",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/294",
       "title": "Compile bounded snapshot traversal with complete selection support",
       "shortTitle": "Compile snapshot traversal",
       "state": "open",
@@ -173,8 +173,8 @@
       "id": "mutation_compiler",
       "issueId": 6148978674,
       "number": 295,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/295",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/295",
       "title": "Compile collection membership operations into one validated candidate",
       "shortTitle": "Compile membership candidates",
       "state": "open",
@@ -217,8 +217,8 @@
       "id": "composition",
       "issueId": 6148979566,
       "number": 296,
-      "project": "amblicit",
-      "url": "https://github.com/flyingrobots/amblicit/issues/296",
+      "project": "ambyte",
+      "url": "https://github.com/ambyte-lang/ambyte/issues/296",
       "title": "Compose the demonstrated optics without losing basis or support",
       "shortTitle": "Compose demonstrated optics",
       "state": "open",
@@ -253,7 +253,7 @@
       "target": "identity",
       "relationship": "must_finish_before",
       "reason": "The public contentAddress input includes bounded outgoing-edge lists; native-only list support cannot establish the public identity witness.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/260/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/260/dependencies/blocked_by"
     },
     {
       "source": "list_publish",
@@ -302,7 +302,7 @@
       "target": "content_compiler",
       "relationship": "must_finish_before",
       "reason": "Establishes semantic-versus-storage identity and immutable-link/candidate rules.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/291/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/291/dependencies/blocked_by"
     },
     {
       "source": "list_core",
@@ -323,14 +323,14 @@
       "target": "optic_flat",
       "relationship": "must_finish_before",
       "reason": "Supplies the description/reading/candidate distinction and the observation named by each law.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/292/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/292/dependencies/blocked_by"
     },
     {
       "source": "model",
       "target": "slot_compiler",
       "relationship": "must_finish_before",
       "reason": "Settles canonical place identity, outcome attribution, wire shape, and ownership rules.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/293/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/293/dependencies/blocked_by"
     },
     {
       "source": "list_publish",
@@ -358,21 +358,21 @@
       "target": "traversal_compiler",
       "relationship": "must_finish_before",
       "reason": "Defines the typed focus, basis and reading/support representation.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/294/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/294/dependencies/blocked_by"
     },
     {
       "source": "list_core",
       "target": "traversal_compiler",
       "relationship": "must_finish_before",
       "reason": "Provides the checked list operations used to select and accumulate bounded entries without hidden mutation.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/294/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/294/dependencies/blocked_by"
     },
     {
       "source": "traversal_compiler",
       "target": "mutation_compiler",
       "relationship": "must_finish_before",
       "reason": "Supplies fixed-basis entry selection and complete read-support contracts.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/295/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/295/dependencies/blocked_by"
     },
     {
       "source": "traversal_compiler",
@@ -442,14 +442,14 @@
       "target": "composition",
       "relationship": "must_finish_before",
       "reason": "Supplies the demonstrated pure focus interpretation.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/296/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/296/dependencies/blocked_by"
     },
     {
       "source": "content_echo",
       "target": "composition",
       "relationship": "must_finish_before",
       "reason": "Completes all stored/content candidate surfaces being composed, including membership through its prerequisite chain.",
-      "evidence": "https://api.github.com/repos/flyingrobots/amblicit/issues/296/dependencies/blocked_by"
+      "evidence": "https://api.github.com/repos/ambyte-lang/ambyte/issues/296/dependencies/blocked_by"
     },
     {
       "source": "rope",

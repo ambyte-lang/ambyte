@@ -2,7 +2,7 @@
 
 `v2-era.core.cbor` and `v2-era.target-ir.cbor` are the canonical Core module
 and Target IR of the `ids` intent in
-`crates/amblicit-syntax/tests/target_pure_intrinsic.rs` (`compile(ID, NODE,
+`crates/ambyte-syntax/tests/target_pure_intrinsic.rs` (`compile(ID, NODE,
 1_000_000)`, lowered with `facts()`), produced by the compiler at commit
 `75f78f51` from its `/v2` catalog (catalog digest
 `sha256:3dbb4aab6e5bbd68dc9a27e8110ac5959a725f7bbb30d22de3ac105af4e85dec`)

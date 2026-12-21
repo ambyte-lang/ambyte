@@ -100,3 +100,20 @@ python3 docs/plans/study-feedback/evidence/snapshot-deletion-regression.py.txt
 
 Run this probe inside the bounded Docker validation worker. It verifies the
 retained study helper; it does not establish a general snapshot service.
+
+## CI routing
+
+Require the GitHub Actions check **CI gate** on main after its first successful
+run. In the branch ruleset enable **Require status checks to pass**, select
+**CI gate**, and remove any individual CI jobs from that list. Keep review
+requirements in place. A workflow file alone cannot activate this setting.
+
+On pull requests and pushes to main, changes under `book/` or to the reusable
+book workflow alone skip all four Rust jobs. Changes confined to `crates/`,
+`xtask/`, or the root Cargo manifest and lockfile skip the book. Mixed,
+unrecognized, empty or unavailable diffs run both. Pull requests also check
+the changelog on every run, including edits to the PR description. The gate
+checks that selected jobs succeeded and unselected jobs skipped. Deployment
+is separate and depends on the verified book build. [TESTS-REQ-009]
+
+Run `python3 scripts/tests/ci_routes_test.py` to exercise selection and results.

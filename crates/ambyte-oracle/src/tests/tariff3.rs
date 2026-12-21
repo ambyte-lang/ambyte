@@ -480,12 +480,12 @@ fn a_call_branch_or_fold_result_counts_its_type_width() {
     assert_eq!((run_charge(&fold), bound(&fold)), (42, Ok(42)));
 }
 
-/// A `require` whose failing path builds a reason payload `{ at: n, k: 3u64 }` (flyingrobots/amblicit#446).
+/// A `require` whose failing path builds a reason payload `{ at: n, k: 3u64 }` (ambyte-lang/ambyte#446).
 /// The oracle has no reason payloads, so this is an arithmetic cross-check of an equivalent program, not
 /// oracle confirmation of the payload rule: the payload's one constant is an ordinary step before the
 /// guard (it runs on every path here); the local `at: n` costs nothing. The bound and the failing run's
 /// charge are both 67, the compiler's `U` increase for the same `let`, `require` and reason in
-/// `crates/amblicit-syntax/tests/effect_bound_helpers.rs` (2,741 - 2,674).
+/// `crates/ambyte-syntax/tests/effect_bound_helpers.rs` (2,741 - 2,674).
 #[test]
 fn a_failing_require_charges_its_reason_payload_at_the_compiler_bound() {
     let plan = program(
@@ -522,11 +522,11 @@ fn a_failing_require_charges_its_reason_payload_at_the_compiler_bound() {
     assert_eq!(bound(&plan), Ok(67));
 }
 
-/// A read whose failure arm builds `fx.Counted({ k: 3u64 })` (flyingrobots/amblicit#448). The oracle has
+/// A read whose failure arm builds `fx.Counted({ k: 3u64 })` (ambyte-lang/ambyte#448). The oracle has
 /// no payloads, so this is an arithmetic cross-check of an equivalent program, as for #446: the payload's
 /// one constant is an ordinary step (here before the read, so it runs on every path). The bound rises by
 /// 13 over `read_plan`, the compiler's `U` increase for the same arm in
-/// `crates/amblicit-syntax/tests/obstruction_payloads.rs` (`the_costliest_arm_payload_is_priced`), and
+/// `crates/ambyte-syntax/tests/obstruction_payloads.rs` (`the_costliest_arm_payload_is_priced`), and
 /// the failing run charges the constant and the lookup.
 #[test]
 fn a_failing_read_arm_charges_its_payload_at_the_compiler_bound() {

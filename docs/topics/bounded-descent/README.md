@@ -22,7 +22,7 @@ A depth-bounded tree is an *arena*: a `List<Node, max=A>` whose node records
 name their children by list index. An index that is not below `listLen(arena)`
 is the empty tree, so a malformed reference reads as empty instead of failing.
 
-```amblicit
+```ambyte
 type Node = { length: U64, height: U64, left: U64, right: U64, leaf: Bool };
 type Arena = List<Node, max=64>;
 ```
@@ -40,7 +40,7 @@ reads the current node, pushes a frame and moves to a child, or marks the walk
 complete at a leaf. A push needs the proof `listLen(path) < H` in a dominating
 condition, exactly as any `listAppend` does.
 
-```amblicit
+```ambyte
 fn descendTo(s: Split, frame: Frame, next: U64, offset: U64) -> Split {
   return if listLen(s.path) < 8u64
     then { arena: s.arena, path: listAppend(s.path, frame), remaining: s.remaining,
@@ -71,7 +71,7 @@ early keeps returning its terminal state. A walk that runs out of steps
 before finishing returns a state whose `done` flag is false. The author maps
 that state to a declared typed failure, never to a result:
 
-```amblicit
+```ambyte
 failure DescentIncomplete;
 
 fn split(arena: Arena, root: U64, offset: U64) -> Pair fails DescentIncomplete {
@@ -150,7 +150,7 @@ fixture needs 1,324,669 steps and 11,615,315 bytes; see
 ## Evidence
 
 The executable reference is
-[`fixtures/lang/bounded-descent/avl-rope.amblicit`](../../../fixtures/lang/bounded-descent/avl-rope.amblicit),
+[`fixtures/lang/bounded-descent/avl-rope.ambyte`](../../../fixtures/lang/bounded-descent/avl-rope.ambyte),
 an iterative AVL split, join and balance with fresh-node collection. The
 [test plan](test-plan.md) lists every case. The fixture is compiler evidence
 only: no provider or runtime has executed it.

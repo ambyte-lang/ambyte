@@ -1,2 +1,2 @@
 {"schema":"edict.compiler.settings/v1","type":"compilerSettings","operation":"check"}
-{"schema":"edict.compiler.input/v1","type":"compilerInput","kind":"glob","pattern":"inputs/*.amblicit"}
+{"schema":"edict.compiler.input/v1","type":"compilerInput","kind":"glob","pattern":"inputs/*.ambyte"}

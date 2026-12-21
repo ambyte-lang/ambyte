@@ -34,7 +34,7 @@ lowering ceilings `maxReads` and `maxReadBytes`, which are configuration
 outside the intent; the lowerer and Echo's admission must enforce them.
 [TIR-REQ-082]
 
-The council's ruling on flyingrobots/amblicit#394 and flyingrobots/echo#1100
+The council's ruling on ambyte-lang/ambyte#394 and flyingrobots/echo#1100
 narrows and settles the calculation. (V1) It does not validate the read's
 `obstructionFailures` list: a reordered, duplicated or unmatched list gives
 the same bound, and the list's structure is the decoders' to validate. (V2)
@@ -159,7 +159,7 @@ The current target IR implementation is deliberately narrow:
 - selected failure mode: stable structured target-lowering errors before any
   target artifact is emitted.
 
-The `amblicit_syntax` crate exposes `lower_to_target_ir`,
+The `ambyte_syntax` crate exposes `lower_to_target_ir`,
 `TargetIrLoweringFacts`, `TargetLoweringReport`, `TargetIrArtifact`,
 `TargetIrSemanticClosure`, `TargetEffectSignatureFact`, `TargetIrPureBinding`,
 `TargetIrExternalActionRequest`,

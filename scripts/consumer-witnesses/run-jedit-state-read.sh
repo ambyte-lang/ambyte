@@ -7,7 +7,7 @@ case "$CARGO_TARGET_DIR" in
 esac
 export CARGO_TARGET_DIR
 EDICT_SOURCE="$(pwd)"
-EDICT_BINARY="$CARGO_TARGET_DIR/debug/amblicit"
+EDICT_BINARY="$CARGO_TARGET_DIR/debug/ambyte"
 export EDICT_SOURCE EDICT_BINARY
-cargo build --locked -p amblicit-cli
+cargo build --locked -p ambyte-cli
 exec python3 scripts/consumer-witnesses/jedit-state-read.py

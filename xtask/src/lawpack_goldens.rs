@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use amblicit_syntax::{
+use ambyte_syntax::{
     compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle, digest_canonical_artifact,
     digest_core_module, digest_target_ir_artifact, encode_canonical_cbor, encode_core_module,
     encode_target_ir_artifact, lower_to_target_ir, parse_module, prepare_lawpack_compilation,
@@ -26,7 +26,7 @@ const TARGET_CONFIGURATION_CBOR: &str =
     "fixtures/lawpack/hello-echo/echo-operation-configuration.cbor";
 const TARGET_CONFIGURATION_DIGEST: &str =
     "fixtures/lawpack/hello-echo/echo-operation-configuration.sha256";
-const CREATE_GREETING_SOURCE: &str = "fixtures/lawpack/hello-echo/create-greeting.amblicit";
+const CREATE_GREETING_SOURCE: &str = "fixtures/lawpack/hello-echo/create-greeting.ambyte";
 const CREATE_GREETING_CORE_CBOR: &str = "fixtures/lawpack/hello-echo/create-greeting.core.cbor";
 const CREATE_GREETING_CORE_DIGEST: &str = "fixtures/lawpack/hello-echo/create-greeting.core.sha256";
 const CREATE_GREETING_TARGET_IR_CBOR: &str =
@@ -89,7 +89,7 @@ const WORKSPACE_SNAPSHOT_RECONCILIATION_LAW_CBOR: &str =
 const WORKSPACE_SNAPSHOT_RECONCILIATION_LAW_DIGEST: &str =
     "fixtures/lawpack/workspace-snapshot/reconciliation-law.sha256";
 const WORKSPACE_SNAPSHOT_SOURCE: &str =
-    "fixtures/lawpack/workspace-snapshot/observe-workspace.amblicit";
+    "fixtures/lawpack/workspace-snapshot/observe-workspace.ambyte";
 const WORKSPACE_SNAPSHOT_CORE_CBOR: &str =
     "fixtures/lawpack/workspace-snapshot/observe-workspace.core.cbor";
 const WORKSPACE_SNAPSHOT_CORE_DIGEST: &str =
@@ -125,7 +125,7 @@ const WORKSPACE_PATCH_RECONCILIATION_LAW_CBOR: &str =
 const WORKSPACE_PATCH_RECONCILIATION_LAW_DIGEST: &str =
     "fixtures/lawpack/workspace-patch/reconciliation-law.sha256";
 const WORKSPACE_PATCH_SOURCE: &str =
-    "fixtures/lawpack/workspace-patch/apply-validated-patch.amblicit";
+    "fixtures/lawpack/workspace-patch/apply-validated-patch.ambyte";
 const WORKSPACE_PATCH_CORE_CBOR: &str =
     "fixtures/lawpack/workspace-patch/apply-validated-patch.core.cbor";
 const WORKSPACE_PATCH_CORE_DIGEST: &str =

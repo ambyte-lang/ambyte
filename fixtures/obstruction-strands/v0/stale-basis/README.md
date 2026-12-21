@@ -21,7 +21,7 @@ form, so this directory still intentionally has no `core.review` or
 
 | Artifact | First Eligible Layer | Authority |
 | --- | --- | --- |
-| `source.amblicit` | PR 1 | Ambyte parser |
+| `source.ambyte` | PR 1 | Ambyte parser |
 | `source.parse.review` | PR 1 | Ambyte parser |
 | `core.review` | PR 2 | Ambyte Core |
 | `core.canonical.bytes` | PR 2, if canonical Core bytes change | Ambyte Core |

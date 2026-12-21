@@ -250,8 +250,7 @@ fn check_one(name: &str, plan: &Program, py: &Json) -> Result<(bool, u64), Strin
     }
     let py_failures: Vec<Occurrence> = py["failures"]
         .as_array()
-        .map(|a| a.iter().map(python_occurrence).collect())
-        .unwrap_or_default();
+        .map_or_default(|a| a.iter().map(python_occurrence).collect());
     let py_view = (
         py["kind"].as_str().unwrap_or_default(),
         py["charge"].as_u64().unwrap_or(u64::MAX),

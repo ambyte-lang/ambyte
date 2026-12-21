@@ -8,10 +8,10 @@ not a proposal document. Future syntax and semantic behavior live in
 
 ## Public Surface
 
-The parser crate is `amblicit-syntax`. Its public boundary is:
+The parser crate is `ambyte-syntax`. Its public boundary is:
 
 ```rust
-use amblicit_syntax::{parse_module, ParseErrorKind};
+use ambyte_syntax::{parse_module, ParseErrorKind};
 
 let module = parse_module(
     "package examples.hello@1;\n\
@@ -75,7 +75,7 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
 - Negative coverage asserts stable `ParseErrorKind` values rather than message
   prose or stdout/stderr. [SYNTAX-REQ-010]
 - Source nesting is bounded by the public `MAX_SOURCE_NESTING_DEPTH` (256,
-  also re-exported as `amblicit::diagnostic::MAX_SOURCE_NESTING_DEPTH`). Past
+  also re-exported as `ambyte::diagnostic::MAX_SOURCE_NESTING_DEPTH`). Past
   it, parsing stops with `NestingTooDeep`, including inside type-call
   arguments. The parser counts both its recursion depth and the height of the
   tree it builds, so loop-built chains are bounded too. The 256 includes the
@@ -114,14 +114,14 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
   surface validation, so it accepts such a function: a source can pass
   `check` and still be refused by `project`. (Implementation: the
   nesting-limit rule above the helpers in
-  `crates/amblicit-syntax/src/parser.rs`.) [SYNTAX-REQ-018]
+  `crates/ambyte-syntax/src/parser.rs`.) [SYNTAX-REQ-018]
 
 The limit bounds recursion, not the thread. #277 measured the parser before
 this limit at about 4.3 KiB of stack per level in a release build and several
 times that in debug. From that measurement, reaching the limit needs an
 estimated 1.1 MiB in release, so a 1 MiB thread is expected to overflow before
 the parser reaches the limit in either profile, and so is a 2 MiB spawned
-thread in a debug build. The `amblicit` binary runs each request on a 64 MiB thread, and
+thread in a debug build. The `ambyte` binary runs each request on a 64 MiB thread, and
 this crate's tests parse to the limit on a 64 MiB thread; a library caller
 parsing untrusted sources should give the parsing thread a comparable stack
 (tracked in issue #301).
