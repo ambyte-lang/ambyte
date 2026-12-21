@@ -23,6 +23,22 @@ class BookChecks(unittest.TestCase):
         return subprocess.run([sys.executable, script], cwd=self.root,
                               capture_output=True, text=True)
 
+    def test_indented_examples_match_pandoc(self):
+        from fences import examples
+        import json
+        for width in range(4):
+            for marker in ('```', '~~~~'):
+                with self.subTest(width=width, marker=marker):
+                    pad = ' ' * width
+                    source = (f'{pad}{marker}sh\n{pad}first\n one\n'
+                              f'{pad}  nested\n\ttab\n\nzero\n  {marker}\n')
+                    data = subprocess.check_output(
+                        ['pandoc', '-f', 'gfm', '-t', 'json'], input=source, text=True)
+                    block, = json.loads(data)['blocks']
+                    self.assertEqual(block['t'], 'CodeBlock')
+                    self.assertEqual(list(examples(source)), [block['c'][1]])
+        self.assertEqual(list(examples('    ```sh\n    echo hi\n    ```')), [])
+
     def test_fence_prefix_is_content(self):
         md = Path('AMBYTE.md').read_text()
         site = Path('build/index.html').read_text()

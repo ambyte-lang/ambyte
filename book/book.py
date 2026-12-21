@@ -194,7 +194,7 @@ def layout(a, b, scale):
             if draw:
                 box(x, y + 13 * scale, 2.7, y0 - y - 13 * scale, orange)
         elif opening := OPEN.fullmatch(l):
-            body, i = read_example(L, i, b, opening[1])
+            body, i = read_example(L, i, b, opening)
             y = code(body, opening[2], y)
         elif l.startswith('|'):
             k = i - 1
