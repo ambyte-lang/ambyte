@@ -26,14 +26,14 @@ behavior.
 
 Current parser-supported syntax:
 
-```amblicit
+```ambyte
 require jim.basisFresh(input.basis)
   else jim.EditObstruction.StaleBase;
 ```
 
 First-class parser-supported obstruction-strand syntax:
 
-```amblicit
+```ambyte
 require jim.basisFresh(input.basis)
   else continue obstructed {
     reason: jim.EditObstruction.StaleBase,

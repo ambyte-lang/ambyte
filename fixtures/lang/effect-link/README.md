@@ -8,4 +8,4 @@ rule 4 (`docs/design/ambyte-tariff-3-decision.md`). With them, the declaration
 the compiler builds for `link` is Echo's hand-written `link_declaration()` in
 `crates/warp-core/src/edict_effects/keys_tests.rs`, and its `effectBound` is
 2,674 units of `ambyte-tariff/3`
-(`crates/amblicit-syntax/tests/effect_bound_emission.rs`).
+(`crates/ambyte-syntax/tests/effect_bound_emission.rs`).

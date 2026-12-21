@@ -1,0 +1,88 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Ambyte",
+  "scopeName": "source.ambyte",
+  "fileTypes": [
+    "ambyte"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    },
+    {
+      "include": "#identifiers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.ambyte",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.ambyte",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.ambyte",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.ambyte",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.integer.ambyte",
+      "match": "\\b[0-9]+(?:_[0-9]+)*(?:i32|i64|u8|u32|u64)?\\b|\\b[0-9]+(?:_[0-9]+)*_"
+    },
+    "keywords": {
+      "name": "keyword.control.ambyte",
+      "match": "\\b(?:package|use|type|enum|variant|intent|returns|profile|implements|basis|footprint|budget|where|let|return|request|require|guarantee|assert|if|then|else|for|in|bounded|yield|match|shape|lawpack|target|core|capability|as|digest|fn|const|true|false)\\b"
+    },
+    "types": {
+      "name": "entity.name.type.ambyte",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    },
+    "operators": {
+      "name": "keyword.operator.ambyte",
+      "match": "->|=>|==|!=|<=|>=|&&|\\|\\||=|<|>|\\+|-|\\*|/|%|!"
+    },
+    "punctuation": {
+      "name": "punctuation.separator.ambyte",
+      "match": "::|\\.\\.\\.|[;:,.@(){}\\[\\]]"
+    },
+    "identifiers": {
+      "name": "variable.other.ambyte",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+    }
+  }
+}

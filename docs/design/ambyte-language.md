@@ -76,7 +76,7 @@ No row reaches the step ceiling. The best is 15 times over.
 
 The causes are rules in the cost model, not the amount of work the operation
 does. The rules below are in
-`crates/amblicit-syntax/src/target_ir/fold_work.rs` and
+`crates/ambyte-syntax/src/target_ir/fold_work.rs` and
 `fold_work/shared_reads.rs`.
 
 - **Byte operations kept their copying charge.** Under the shared-read
@@ -1385,7 +1385,7 @@ drivers, variants and traces outside it; slice 1 reproduces what matters here.
 | The model result | [`ambyte-cost-model`](./ambyte-cost-model/README.md) in this repository; `python3 report.py` prints every number |
 
 The compiler brief read `docs/SPEC_edict-language-v1.md`, the cost-schedule
-shelf and `crates/amblicit-syntax`. The Echo brief read `crates/warp-core` and
+shelf and `crates/ambyte-syntax`. The Echo brief read `crates/warp-core` and
 `crates/echo-wesley-gen` on the branch.
 
 ## Limits of this note

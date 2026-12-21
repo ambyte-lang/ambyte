@@ -1,7 +1,7 @@
 # Echo Provider Package Fixture
 
 `v1/` is Echo's provider package, copied unchanged. The public application
-build test `crates/amblicit-cli/tests/echo_package_build.rs` builds the
+build test `crates/ambyte-cli/tests/echo_package_build.rs` builds the
 retained `node-atom-read` program (`fixtures/lang/bounded-read/`) through it:
 the package's own lowerer and verifier components run in the compiler's
 provider host. `fixtures/providers/echo-generated/` stays the provider-envelope

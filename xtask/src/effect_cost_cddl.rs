@@ -11,7 +11,7 @@
 
 use std::fmt::Write as _;
 
-use amblicit_syntax::{TARGET_EFFECT_COST_MAX_DEPTH, TARGET_EFFECT_COST_MAX_SUM_TERMS};
+use ambyte_syntax::{TARGET_EFFECT_COST_MAX_DEPTH, TARGET_EFFECT_COST_MAX_SUM_TERMS};
 
 pub(crate) const BEGIN_MARKER: &str =
     "; BEGIN GENERATED effect-cost levels (cargo xtask provider-contract-pack --write)\n";

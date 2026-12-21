@@ -1,7 +1,7 @@
 {
-  "name": "amblicit-vscode",
-  "displayName": "Amblicit",
-  "description": "Syntax highlighting for Amblicit source files.",
+  "name": "ambyte-vscode",
+  "displayName": "Ambyte",
+  "description": "Syntax highlighting for Ambyte source files.",
   "version": "0.6.0-alpha.1",
   "publisher": "flyingrobots",
   "license": "Apache-2.0",
@@ -17,29 +17,29 @@
     "Programming Languages"
   ],
   "keywords": [
-    "amblicit",
+    "ambyte",
     "syntax",
     "highlighting"
   ],
   "contributes": {
     "languages": [
       {
-        "id": "amblicit",
+        "id": "ambyte",
         "aliases": [
-          "Amblicit",
-          "amblicit"
+          "Ambyte",
+          "ambyte"
         ],
         "extensions": [
-          ".amblicit"
+          ".ambyte"
         ],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
       {
-        "language": "amblicit",
-        "scopeName": "source.amblicit",
-        "path": "./syntaxes/amblicit.tmLanguage.json"
+        "language": "ambyte",
+        "scopeName": "source.ambyte",
+        "path": "./syntaxes/ambyte.tmLanguage.json"
       }
     ]
   }

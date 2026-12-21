@@ -75,11 +75,11 @@ DEFAULT_ALLOWLIST: Mapping[str, tuple[str, ...]] = {
     "docs/SPEC_continuum-contract-bundle-v1.md": (
         "/Users/<name>/",
     ),
-    "crates/amblicit-syntax/tests/contract_bundle.rs": (
+    "crates/ambyte-syntax/tests/contract_bundle.rs": (
         "/Users/example/git/edict/contracts/hello.edict",
         "C:/contracts/hello.edict",
     ),
-    "crates/amblicit-syntax/src/canonical.rs": (
+    "crates/ambyte-syntax/src/canonical.rs": (
         "C:/contracts/main.edict",
     ),
 }

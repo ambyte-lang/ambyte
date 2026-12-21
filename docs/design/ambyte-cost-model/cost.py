@@ -1,7 +1,7 @@
 """Cost vectors, ceilings and the cited cost constants this model charges.
 
 Every constant names its source. "v2" is the shared-read schedule of the current
-compiler (crates/amblicit-syntax/src/target_ir/fold_work.rs and
+compiler (crates/ambyte-syntax/src/target_ir/fold_work.rs and
 fold_work/shared_reads.rs at 08d758c2); "Echo" is
 crates/echo-wesley-gen/src/provider_effect_costs.rs and
 crates/warp-core/src/edict_pure/identity.rs on Echo branch feat/effect-programs-v2;

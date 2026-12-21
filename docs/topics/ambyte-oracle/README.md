@@ -113,7 +113,7 @@ This table lists the static rules of the specification that require a typed-atom
 **This table is not claimed complete.** To add a gap found later:
 
 1. Add a row here with the rule, the oracle's behaviour with file and line, and an example plan.
-2. Add an entry for it to flyingrobots/amblicit#390, with its owed witness.
+2. Add an entry for it to ambyte-lang/ambyte#390, with its owed witness.
 3. Cite it in the pull request or commit that finds it.
 
 Such a gap is covered by the owner's specification-first exception of 2026-11-30 in the same way as those listed here.
@@ -161,7 +161,7 @@ The table has 28 physical rows; counting S1 to S8 separately gives 35 expanded r
   checked. A context is not bound to the plan it was admitted for.
 - Under the first profile, a loop without a fold can collect values of
   different types, which Section 2.1's `List(τ)` does not allow; that
-  inherited gap is flyingrobots/amblicit#393.
+  inherited gap is ambyte-lang/ambyte#393.
 - The in-memory basis keeps one attachment per node, so rule P3's refusal of
   a node with two attachments cannot be exercised (ORACLE-TP-011).
 - The in-memory store holds no atoms. Through `default_evaluate` a typed read

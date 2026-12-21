@@ -1,6 +1,6 @@
 # Retained typed-read source
 
-`ReplaceRange.amblicit` and `edict.lawpack.json` are copied byte for byte from
+`ReplaceRange.ambyte` and `edict.lawpack.json` are copied byte for byte from
 Echo (GitHub `flyingrobots/echo`) commit
 `40a962a61cebcd312bc07884d5e76ab9aa11d2d5`,
 `crates/echo-edict-provider-lowerer/tests/fixtures/node-atom-read/source/`
@@ -17,6 +17,6 @@ application build and the `echo-bounded-read` golden producer classify that
 configuration (Echo ruling C012); it declares no `graphReads`, so the
 retained intent carries `semanticBound`.
 
-`crates/amblicit-syntax/tests/semantic_bound_emission.rs` and the
+`crates/ambyte-syntax/tests/semantic_bound_emission.rs` and the
 `echo-bounded-read` case of `cargo xtask target-ir-goldens` compile these files
 under `echo.dpo@1`. No Target IR is written by hand.

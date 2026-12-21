@@ -8,9 +8,9 @@ every output record is JSON Lines.
 
 ## Public Surface
 
-The `amblicit` binary reads compiler requests from stdin as JSONL records. It emits
+The `ambyte` binary reads compiler requests from stdin as JSONL records. It emits
 only JSONL records on stdout and stderr. Stdin is bounded before request parsing:
-the default cap is 8 MiB, and `AMBLICIT_CLI_MAX_STDIN_BYTES` may override that cap
+the default cap is 8 MiB, and `AMBYTE_CLI_MAX_STDIN_BYTES` may override that cap
 with a positive byte count. Over-limit input is rejected with an `InputTooLarge`
 CLI diagnostic and exit `2`. [CLI-REQ-001, CLI-REQ-010] Deeply nested source
 is refused with a `NestingTooDeep` parse diagnostic and exit `1`. The limit is
@@ -190,7 +190,7 @@ has this shape:
 {
   "schema": "edict.application/v1",
   "coordinate": "examples.hello_echo@1",
-  "sources": ["src/hello_echo.amblicit"],
+  "sources": ["src/hello_echo.ambyte"],
   "lawpacks": [{
     "manifest": "vendor/causal-cell/manifest.cbor",
     "exports": "vendor/causal-cell/exports.cbor",
@@ -221,7 +221,7 @@ selects the request-only route explicitly:
   "schema": "edict.application/v1",
   "buildKind": "externalAction",
   "coordinate": "examples.workspace_observer@1",
-  "sources": ["src/observe-workspace.amblicit"],
+  "sources": ["src/observe-workspace.ambyte"],
   "lawpacks": [{
     "manifest": "vendor/workspace-snapshot/manifest.cbor",
     "exports": "vendor/workspace-snapshot/exports.cbor",
@@ -333,14 +333,15 @@ within that root, or the CLI rejects the request with `InputPathOutsideRoot` and
 exit `2`. Inline source records are not filesystem reads. [CLI-REQ-003,
 CLI-REQ-011]
 
-Ambyte source files use the `.amblicit` extension. A directory input selects
+Ambyte source files use the `.ambyte` extension. A directory input selects
 the files whose extension is in `directoryExtensions`, and the default set is
-exactly `[".amblicit"]`. The CLI does not fall back to the legacy `.edict`
-extension: a directory input selects a `.edict` file only when the caller lists
-`.edict` in `directoryExtensions`. Path, path-list, and glob inputs read exactly
+exactly `[".ambyte"]`. The CLI does not fall back to the legacy `.edict` or
+`.amblicit` extensions: a directory input selects a `.edict` or `.amblicit`
+file only when the caller lists that extension in `directoryExtensions`. Path,
+path-list, and glob inputs read exactly
 the files that the caller names or that the glob pattern matches; they do not
 filter by extension. An inline `source` record without `name` reports the
-display name `inline.amblicit`. [CLI-REQ-002]
+display name `inline.ambyte`. [CLI-REQ-002]
 
 Successful `check` results are emitted to stdout. A successful `build` emits
 only its terminal status record to stdout after the accepted artifacts have
