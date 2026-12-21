@@ -1,0 +1,20 @@
+package examples.summary@1;
+
+use lawpack example.thread@1 digest "sha256:e0eb25a43d1568bd988a1b47ae81261145f9ef76fc302c29d962c06902ca7dd3" as thread;
+
+type Snapshot = {
+  opening: String<max=128>,
+  middle: String<max=128>,
+  latest: String<max=128>,
+};
+
+type Digest = { summary: String<max=259>, };
+
+intent summarizeThread(input: Snapshot)
+  returns Digest
+  profile thread.extract
+  basis none
+  budget <= thread.extractBudget
+{
+  return { summary: input.opening + "..." + input.latest };
+}
