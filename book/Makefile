@@ -1,0 +1,11 @@
+PYTHON ?= python3
+.PHONY: all check
+all: check
+check:
+	$(PYTHON) book.py
+	$(PYTHON) verify.py
+	$(PYTHON) html_build.py
+	$(PYTHON) check_html.py
+	node --check reader.js
+	mkdir -p build/site
+	cp build/index.html build/Ambyte.pdf build/site/
