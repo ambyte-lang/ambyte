@@ -1,15 +1,10 @@
 name: PR Changelog
 
 on:
-  pull_request:
-    types: [opened, edited, reopened, synchronize]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: pr-changelog-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
   pr-changelog:
