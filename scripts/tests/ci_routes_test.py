@@ -39,8 +39,11 @@ class Routes(unittest.TestCase):
     def test_gate(self):
         for rust, book in [(True, False), (False, True), (True, True)]:
             for pr in (False, True):
-                needs = {'changes': {'result': 'success', 'outputs': {
-                    'rust': str(rust).lower(), 'book': str(book).lower()}}}
+                needs = {
+                    'changes': {'result': 'success', 'outputs': {
+                        'rust': str(rust).lower(), 'book': str(book).lower()}},
+                    'local-paths': {'result': 'success'},
+                }
                 for job, active in [('book', book), ('pr-changelog', pr),
                                     *((job, rust) for job in ci.RUST)]:
                     needs[job] = {'result': 'success' if active else 'skipped'}

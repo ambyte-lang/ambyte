@@ -204,3 +204,13 @@ permits that EOF form for these `.txt` artifacts. Ordinary source retains its
 EOF whitespace check. Evidence indexes distinguish failed, partial, superseded,
 and passed runs; a retained file is not automatically a passing claim.
 [DOCS-REQ-008]
+
+## Machine-Local Path Hygiene
+
+Tracked repository files must not contain machine-local or personal absolute
+paths (tilde home paths, Unix or macOS user and machine roots, file URIs,
+Windows drive paths, or UNC paths) outside narrow, reviewed negative-test or
+spec-illustration allowlist entries in `scripts/check-local-paths.py`. The
+`local-paths` CI job in `.github/workflows/ci.yml` runs the checker unit tests
+and scans all tracked files on every push to `main` and every pull request.
+[DOCS-REQ-009]

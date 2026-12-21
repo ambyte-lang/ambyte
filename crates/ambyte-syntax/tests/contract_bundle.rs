@@ -275,7 +275,7 @@ fn optional_artifact_lists_may_be_empty() {
 fn source_artifact_paths_must_be_logical_package_relative_paths() {
     for logical_path in [
         "",
-        "/Users/james/git/edict/contracts/hello.edict",
+        "/Users/example/git/edict/contracts/hello.edict",
         "contracts/../hello.edict",
         "contracts/./hello.edict",
         "C:/contracts/hello.edict",

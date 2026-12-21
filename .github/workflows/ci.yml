@@ -136,10 +136,23 @@ jobs:
           cargo +1.100.1 deny --locked
           --manifest-path fixtures/providers/components/guests/Cargo.toml check
 
+  local-paths:
+    name: local-paths (no machine-local paths)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Test local-path checker
+        run: python3 scripts/tests/check_local_paths_test.py
+      - name: Check tracked files for machine-local paths
+        run: python3 scripts/check-local-paths.py
+
   gate:
     name: CI gate
     if: always()
-    needs: [changes, pr-changelog, book, rust, release-dates, windows-lawpack-containment, supply-chain]
+    needs: [changes, pr-changelog, book, rust, release-dates, windows-lawpack-containment, supply-chain, local-paths]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

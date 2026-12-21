@@ -38,7 +38,7 @@ def passes(needs, pr):
     if flags not in [('true', 'false'), ('false', 'true'), ('true', 'true')]:
         return False
     expected = {job: flags[0] == 'true' for job in RUST}
-    expected.update({'changes': True, 'book': flags[1] == 'true', 'pr-changelog': pr})
+    expected.update({'changes': True, 'local-paths': True, 'book': flags[1] == 'true', 'pr-changelog': pr})
     actual = {job: data['result'] for job, data in needs.items()}
     return actual == {job: 'success' if active else 'skipped' for job, active in expected.items()}
 

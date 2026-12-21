@@ -12,7 +12,7 @@ related: [../SPEC_ambyte-core-semantics-v0.md, ./ambyte-evaluation-contract.md]
 
 # W9 read pricing decision
 
-Adopted by the owner on 2026-11-29. The complete consultation record (frozen round, counsel, findings, ledger) is archived outside this repository at `~/git/.bundles/ambyte-lang/2026-11-29/w9-read-price-decision/`. The oracle baseline for this decision is commit `6af5de94`, in which a write returns `()`.
+Adopted by the owner on 2026-11-29. The complete consultation record (frozen round, counsel, findings, ledger) is archived outside this repository (owner's private archive for 2026-11-29, `w9-read-price-decision`). The oracle baseline for this decision is commit `6af5de94`, in which a write returns `()`.
 
 **Choose option 2, enhanced to mean a positive lookup fee plus a charge for logical payload bytes produced by each read. Approve Stage A within the scope below.** The declared maximum remains the basis for the admission bound. This selects the pricing policy; it does not publish a complete numerical tariff, establish W9 conformance or change a compiler/Echo repository.
 
