@@ -98,7 +98,7 @@ the repository today, given so that it can be found and replaced.
 | Wire identifiers | `edict.*/vN` | `ambyte.*/vN` | 4 |
 | WIT package | `edict:target-provider` | `ambyte:target-provider` | 4 |
 | Files named after a wire identifier | `docs/SPEC_edict-*.md`, `docs/abi/edict-*.cddl`, `docs/schemas/edict.*.schema.json` | the same names with `ambyte` | 4 |
-| Repository | `flyingrobots/amblicit` | `ambyte-lang/ambyte` | after 1 |
+| Repository | `ambyte-lang/ambyte` (previously `flyingrobots/amblicit`; locators updated in #456) | `ambyte-lang/ambyte` | completed |
 
 ## Stages
 
@@ -124,9 +124,7 @@ Rules for the stages:
   the rename, and it is data inside frozen bytes, not a name in use.
 - Every identifier added by new work uses `ambyte.` from the start and does
   not wait for Stage 4.
-- After Stage 1 merges, the repository moves to `ambyte-lang/ambyte`. A
-  maintainer performs the transfer and updates the references in Echo, Jedit
-  and the warpspace in the same pass.
+- The repository moved to `ambyte-lang/ambyte` before Stage 1 landed, and #456 updated the repository locators.
 
 ## Relationships
 

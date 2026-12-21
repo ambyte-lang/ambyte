@@ -94,7 +94,7 @@ with a planned name keeps its current name until the matching stage lands:
 | TextMate grammar | `grammars/textmate/amblicit.tmLanguage.json`, name `Amblicit` (previously `edict.tmLanguage.json`, name `Edict`) | none, renamed | 3 |
 | VS Code/Cursor extension | package `amblicit-vscode`, language id `amblicit` (previously `edict-vscode`, `edict`) | none, renamed | 3 |
 | Wire identifiers | `edict.*/vN` | `amblicit.*/vN`, new versions (superseded: `ambyte.*/vN`, see the [Ambyte name decision](./ambyte-name.md)) | 4 |
-| Repository | `flyingrobots/amblicit` (previously `flyingrobots/edict`; GitHub redirects) | none, renamed | after 1 |
+| Repository | `ambyte-lang/ambyte` (previously `flyingrobots/amblicit`, `flyingrobots/edict`; GitHub redirects) | none, renamed | after 1 |
 
 ## Relationships
 
