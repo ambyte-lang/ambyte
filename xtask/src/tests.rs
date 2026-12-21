@@ -2347,6 +2347,23 @@ fn provider_fixture_inventory_is_an_explicit_ci_gate() {
 }
 
 #[test]
+fn local_paths_ci_gate_runs_tests_and_repo_scan() {
+    let root = repo_root().expect("repo root");
+    let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("CI workflow");
+
+    for required in [
+        "name: local-paths (no machine-local paths)",
+        "python3 scripts/tests/check_local_paths_test.py",
+        "python3 scripts/check-local-paths.py",
+    ] {
+        assert!(
+            workflow.contains(required),
+            "local-paths CI workflow contract missing `{required}`"
+        );
+    }
+}
+
+#[test]
 fn cargo_deny_supply_chain_gate_covers_root_and_fixture_guest() {
     let root = repo_root().expect("repo root");
     let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("CI workflow");

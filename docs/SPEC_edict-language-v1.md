@@ -26,11 +26,10 @@ updated: "2026-09-03"
 This specification distills the Ambyte language plan from:
 
 - [Design Baseline](./DESIGN_runtime-neutral-edict-sha-lock-assurance.md)
-- `~/git/blog/continuum-yolo-edict-runtime-neutral-design.md`
-- `~/git/blog/continuum-yolo-edict-shalock-holmes-design.md`
-- `~/agy-readings/observer-geometry-overview.md`
-- `~/agy-readings/append-only-log-of-comprehension.md`
-- `~/agy-readings/aion-overview.md`
+- Unpublished blog drafts: `continuum-yolo-edict-runtime-neutral-design.md` and
+  `continuum-yolo-edict-shalock-holmes-design.md`
+- `agy-readings` orientation summaries: `observer-geometry-overview.md`,
+  `append-only-log-of-comprehension.md`, and `aion-overview.md`
 - [PR #610](https://github.com/flyingrobots/wesley/pull/610)
 - [Issue #611](https://github.com/flyingrobots/wesley/issues/611)
 
@@ -4054,10 +4053,10 @@ These are important but are not parser or language freeze prerequisites:
 
 ### Source Anchors
 
-The current jedit checkout inspected for this appendix is:
+The jedit repository inspected for this appendix is:
 
 ```text
-~/git/jim/jedit
+flyingrobots/jim-editor
 ```
 
 The installed app package surface is:

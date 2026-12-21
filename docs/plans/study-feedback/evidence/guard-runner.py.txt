@@ -2,8 +2,8 @@ import os,sys,json,time,subprocess,signal,tarfile,shutil
 from pathlib import Path
 WORKER='edict-validation'
 CACHE='edict-build-cache'
-ROOT=Path('/Users/j/git/edict-study-feedback')
-SCRATCH=Path('/Users/j/.codex/tmp/edict-feedback')
+ROOT=Path(os.environ.get('EDICT_STUDY_ROOT', '.'))
+SCRATCH=Path(os.environ.get('EDICT_STUDY_SCRATCH', '.scratch/edict-feedback'))
 GiB=1024**3
 JOURNAL_RESERVATION=128*1024**2
 
