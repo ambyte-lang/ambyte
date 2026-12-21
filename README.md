@@ -14,6 +14,8 @@ An Ambyte operation declares what it may observe, what it may change, how much w
 
 Ambyte is in alpha. Not every specified guarantee is implemented; see [Status](#status).
 
+[Read the book](https://ambyte-lang.github.io/ambyte/) · [Download the PDF](https://ambyte-lang.github.io/ambyte/Ambyte.pdf) · [Book source](book/README.md)
+
 ## Why Ambyte?
 
 A function's signature describes its interface, not its authority.
