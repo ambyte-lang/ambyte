@@ -122,7 +122,7 @@ pub(crate) fn effect_op_in_plan(plan: &Program) -> bool {
             | Op::ScanEdges { .. }
             | Op::Read(_, Ty::Record)
             | Op::Write { ty: Ty::Record, .. } => true,
-            Op::Const(v) => matches!(v, Value::Record(_)),
+            Op::Const(v) => record_in_value(v),
             Op::If(_, a, b) => region(a) || region(b),
             Op::Loop { body, .. } => region(body),
             Op::Call(f, _) => region(&f.body),
@@ -130,6 +130,15 @@ pub(crate) fn effect_op_in_plan(plan: &Program) -> bool {
         })
     }
     region(&plan.body)
+}
+
+/// Whether a value holds a record at any depth: records are effect-profile values.
+pub(crate) fn record_in_value(value: &Value) -> bool {
+    match value {
+        Value::Record(_) => true,
+        Value::List(items) => items.iter().any(record_in_value),
+        _ => false,
+    }
 }
 
 /// The first typed-atom construct in a plan, in source order, if it has one.

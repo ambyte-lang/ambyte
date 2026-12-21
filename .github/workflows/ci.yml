@@ -4,26 +4,56 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.route.outputs.rust }}
+      book: ${{ steps.route.outputs.book }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 scripts/tests/ci_routes_test.py
+      - id: route
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ci_routes.py detect | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+
+  pr-changelog:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/pr-changelog.yml
+
+  book:
+    needs: changes
+    if: needs.changes.outputs.book == 'true'
+    uses: ./.github/workflows/book.yml
+
   rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     name: rust ${{ matrix.rust-label }} (fmt · clippy · test)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - rust-version: "1.96.0"
-            rust-label: "msrv 1.96.0"
-          - rust-version: stable
-            rust-label: "stable"
+          - rust-version: "1.100.1"
+            rust-label: "msrv 1.100.1"
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
@@ -44,8 +74,13 @@ jobs:
         run: cargo +"${{ matrix.rust-version }}" xtask provider-component-fixtures --check
       - name: Typed-atom observation vectors of the specification
         run: python3 scripts/check-typed-atom-vectors.py
+      - name: Executable cost model of the language design
+        working-directory: docs/design/ambyte-cost-model
+        run: python3 -m unittest discover -p 'test_*.py'
 
   release-dates:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     name: release-dates (git tag reconciliation)
     runs-on: ubuntu-latest
     steps:
@@ -58,11 +93,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Reconcile release dates against git tags
-        run: cargo +stable xtask release-dates --check
+        run: cargo +1.100.1 xtask release-dates --check
 
   windows-lawpack-containment:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     name: windows lawpack containment
     runs-on: windows-latest
     steps:
@@ -70,16 +107,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Write publication fails closed before I/O
         run: >-
-          cargo +stable test -p amblicit-cli
+          cargo +1.100.1 test -p ambyte-cli
           windows_lawpack_build_fails_closed_before_document_io
           -- --nocapture
       - name: Deep source nesting is refused, not aborted (binary started with a 1 MiB main thread)
-        run: cargo +stable test -p amblicit-cli --test deep_nesting_cli
+        run: cargo +1.100.1 test -p ambyte-cli --test deep_nesting_cli
 
   supply-chain:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     name: supply-chain (cargo-deny)
     runs-on: ubuntu-latest
     steps:
@@ -87,12 +126,57 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Install cargo-deny
-        run: cargo +stable install cargo-deny --locked --version 0.18.9
+        run: cargo +1.100.1 install cargo-deny --locked --version 0.18.9
       - name: Check advisories, licenses, bans, and sources
-        run: cargo +stable deny --locked check
+        run: cargo +1.100.1 deny --locked check
       - name: Check provider fixture guest supply chain
         run: >-
-          cargo +stable deny --locked
+          cargo +1.100.1 deny --locked
           --manifest-path fixtures/providers/components/guests/Cargo.toml check
+
+  local-paths:
+    name: local-paths (no machine-local paths)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Test local-path checker
+        run: python3 scripts/tests/check_local_paths_test.py
+      - name: Check tracked files for machine-local paths
+        run: python3 scripts/check-local-paths.py
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [changes, pr-changelog, book, rust, release-dates, windows-lawpack-containment, supply-chain, local-paths]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Require every selected check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci_routes.py gate
+
+  deploy:
+    if: github.repository == 'ambyte-lang/ambyte' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: book
+    concurrency: github-pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish the verified artifact
+        id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

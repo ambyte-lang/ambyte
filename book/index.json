@@ -1,0 +1,145 @@
+{
+  "Admission": [
+    "edit",
+    "pins",
+    "history"
+  ],
+  "Allocation": [
+    "budget",
+    "tariff"
+  ],
+  "Alpha support": [
+    "mapping",
+    "alpha"
+  ],
+  "Ambit": [
+    "contract"
+  ],
+  "Basis": [
+    "contract",
+    "editors"
+  ],
+  "Binary search": [
+    "search"
+  ],
+  "Bounds": [
+    "intent",
+    "values",
+    "fizzbuzz"
+  ],
+  "Budget": [
+    "budget",
+    "tariff"
+  ],
+  "Capabilities": [
+    "requests",
+    "replay"
+  ],
+  "Checked arithmetic": [
+    "operations",
+    "interview"
+  ],
+  "CLI": [
+    "refusal",
+    "repair",
+    "diagnostics"
+  ],
+  "Compiler diagnostics": [
+    "repair",
+    "diagnostics"
+  ],
+  "Core IR": [
+    "history",
+    "reading"
+  ],
+  "Dependencies": [
+    "evaluation",
+    "optimizer",
+    "tariff"
+  ],
+  "Determinism": [
+    "optimizer",
+    "interview"
+  ],
+  "Effects": [
+    "authority",
+    "pins"
+  ],
+  "Failures": [
+    "failures",
+    "mapping",
+    "evaluation"
+  ],
+  "FizzBuzz": [
+    "fizzbuzz"
+  ],
+  "Footprints": [
+    "contract",
+    "editors"
+  ],
+  "Guards": [
+    "lookup",
+    "evaluation"
+  ],
+  "Intent": [
+    "edit",
+    "intent",
+    "clauses"
+  ],
+  "Lawpacks": [
+    "intent",
+    "authority",
+    "pins"
+  ],
+  "Lists": [
+    "operations",
+    "lookup",
+    "fold"
+  ],
+  "Observation": [
+    "optimizer",
+    "tariff"
+  ],
+  "Options": [
+    "operations",
+    "lookup"
+  ],
+  "Oracle": [
+    "optimizer",
+    "troubleshooting"
+  ],
+  "Prelude": [
+    "prelude",
+    "operations"
+  ],
+  "Profiles": [
+    "clauses",
+    "authority"
+  ],
+  "Replay": [
+    "replay"
+  ],
+  "Requests": [
+    "requests",
+    "replay"
+  ],
+  "Settlement": [
+    "history",
+    "retry"
+  ],
+  "Stale edits": [
+    "editors",
+    "retry"
+  ],
+  "Strings": [
+    "clauses",
+    "accents"
+  ],
+  "Two Sum": [
+    "interview"
+  ],
+  "Worklists": [
+    "lookup",
+    "fold"
+  ]
+}

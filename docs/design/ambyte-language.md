@@ -76,7 +76,7 @@ No row reaches the step ceiling. The best is 15 times over.
 
 The causes are rules in the cost model, not the amount of work the operation
 does. The rules below are in
-`crates/amblicit-syntax/src/target_ir/fold_work.rs` and
+`crates/ambyte-syntax/src/target_ir/fold_work.rs` and
 `fold_work/shared_reads.rs`.
 
 - **Byte operations kept their copying charge.** Under the shared-read
@@ -650,7 +650,7 @@ is the existing `Option` of a one-cell value.
 | `a[i]`, constant `i` | element `i` | the compiler checks `i < N` |
 | `a.get(i)`, runtime `i` | `Option` of element `i` | one comparison |
 | `v.bits(offset, width)`, constants | `Bits<width>` | the compiler checks the range |
-| `s.range(start, end)`, runtime bit offsets | `Option<Span>` | one comparison |
+| `s.range(start, end)`, runtime bit offsets that are whole bytes | `Option<Span>` | endpoint alignment, order and bounds |
 | `s.byteRange(start, end)`, runtime byte offsets | `Option<Span>` | one comparison |
 | `s.take(start, width)`, constant `width` | `Option<Span<max=width>>` | one comparison |
 | `s.wordAt(i)` | the `U64` at byte `8 * i`, zero-padded past the end | none |
@@ -1385,7 +1385,7 @@ drivers, variants and traces outside it; slice 1 reproduces what matters here.
 | The model result | [`ambyte-cost-model`](./ambyte-cost-model/README.md) in this repository; `python3 report.py` prints every number |
 
 The compiler brief read `docs/SPEC_edict-language-v1.md`, the cost-schedule
-shelf and `crates/amblicit-syntax`. The Echo brief read `crates/warp-core` and
+shelf and `crates/ambyte-syntax`. The Echo brief read `crates/warp-core` and
 `crates/echo-wesley-gen` on the branch.
 
 ## Limits of this note

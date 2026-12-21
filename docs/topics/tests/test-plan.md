@@ -87,3 +87,13 @@ Out of scope:
 The Python snapshot probe is executable and has observed RED/GREEN evidence.
 REQ-008 and TP-008 remain `gap` for automatic contract-graph evidence registration;
 this does not label the source correction unimplemented or claim Rust coverage.
+
+## CI routing
+
+| ID | Status | Requirement | Source |
+| --- | --- | --- | --- |
+| TESTS-REQ-009 | gap | Book edits skip all Rust jobs. The gate requires the exact selected job results. | scripts/ci_routes.py |
+
+| ID | Status | Category | Requirement | Oracle | Evidence | Fixtures | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| TESTS-TP-009 | gap | CI selection | TESTS-REQ-009 | Book and Rust paths select their own jobs, mixed or uncertain inputs select both, and unexpected results fail the gate. | scripts/tests/ci_routes_test.py | scripts/tests/ci_routes_test.py | Python tests run in CI outside the Rust evidence registry. |

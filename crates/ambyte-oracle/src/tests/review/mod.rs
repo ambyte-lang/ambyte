@@ -14,6 +14,7 @@ mod conformance;
 mod gaps;
 mod guards;
 mod law;
+mod profile_boundaries;
 mod profile_gating;
 mod rules;
 mod settlement;

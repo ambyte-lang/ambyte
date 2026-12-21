@@ -86,3 +86,13 @@ Out of scope:
 | ID | Status | Category | Requirement | Oracle | Evidence | Fixtures | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | DOCS-TP-009 | implemented | Literal evidence preservation | DOCS-REQ-008 | Git accepts the exact log terminal blank line and returns status 2 for the same EOF defect in ordinary source. | literal_execution_evidence_retains_source_whitespace_checks | xtask/tests/literal_evidence.rs, .gitattributes | Exercises Git behavior over the stable attribute artifact, not prose or file existence. Initial Python Docker witness observed RED before the scoped attribute. |
+
+## Machine-Local Path Hygiene
+
+| ID | Status | Requirement | Source |
+| --- | --- | --- | --- |
+| DOCS-REQ-009 | implemented | Tracked repository files do not contain machine-local or personal absolute paths (tilde home paths, Unix or macOS user/machine roots, file URIs, Windows drive paths, or UNC paths) outside explicitly reviewed negative-test or spec-illustration allowlist entries, and CI enforces this check on push and pull request. | scripts/check-local-paths.py, .github/workflows/ci.yml |
+
+| ID | Status | Category | Requirement | Oracle | Evidence | Fixtures | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DOCS-TP-010 | implemented | Machine-local path gate | DOCS-REQ-009 | CI defines a `local-paths` job that runs the checker unit tests and scans all tracked files; the checker rejects machine-local paths, avoids false positives on URLs, word-embedded path segments, or escape sequences, and honors only narrow reviewed allowlist entries. | local_paths_ci_gate_runs_tests_and_repo_scan | .github/workflows/ci.yml, scripts/check-local-paths.py, scripts/tests/check_local_paths_test.py | Rust contract test checks the CI workflow wiring; `scripts/tests/check_local_paths_test.py` verifies pattern matching, boundary rules, and allowlist scoping. |

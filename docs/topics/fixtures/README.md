@@ -36,7 +36,7 @@ Current checked-in fixture families are:
   [`pure-intrinsic-catalog-v1/`](../../../fixtures/provider-contracts/pure-intrinsic-catalog-v1/),
   retain their exact CDDL/manifest bytes for explicitly pinned consumers;
 - golden CLI cases under [`fixtures/cli/`](../../../fixtures/cli/) replayed
-  end-to-end through the `amblicit` binary for byte-exact stdout, stderr, and exit
+  end-to-end through the `ambyte` binary for byte-exact stdout, stderr, and exit
   code.
 
 `cargo xtask core-goldens --check` verifies the reviewed Core artifacts against

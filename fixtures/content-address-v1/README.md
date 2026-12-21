@@ -2,13 +2,13 @@
 
 Six frozen identities from Echo's `ContentAddressV1` law, vendored byte for
 byte. The source fixture
-[`content-address-v1.amblicit`](../lang/intrinsics/content-address-v1.amblicit)
+[`content-address-v1.ambyte`](../lang/intrinsics/content-address-v1.ambyte)
 computes one output per node or edge vector. A provider that runs the compiled
 fixture on the inputs below must return exactly these identities.
 
 Ambyte does not evaluate identity intrinsics. Its tests check that Echo's
 catalog is admitted and that each output reaches its intrinsic with exactly the
-inputs listed here (`crates/amblicit-provider-schema/tests/content_address_v1_vectors.rs`).
+inputs listed here (`crates/ambyte-provider-schema/tests/content_address_v1_vectors.rs`).
 Echo checks the vectors against an independent preimage of its identity law.
 
 Each file is one lowercase, 32-byte hexadecimal digest followed by a newline.

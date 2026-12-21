@@ -4,7 +4,7 @@
 //! mistags a slot. Since the ruling of 2026-12-05 (ambyte-lang/ambyte#474) that read is the violation
 //! `AdapterMistaggedSlot`, so the value never reaches the step that would use it: each witness now shows the
 //! adapter fault at site 1, whatever site 2 would have done with the value. The typed-atom rules of
-//! flyingrobots/amblicit#386 therefore cannot change a first-profile result along this path.
+//! ambyte-lang/ambyte#386 therefore cannot change a first-profile result along this path.
 
 use std::rc::Rc;
 

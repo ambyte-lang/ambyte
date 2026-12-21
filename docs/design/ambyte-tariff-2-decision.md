@@ -11,7 +11,7 @@ related: [../SPEC_ambyte-core-semantics-v0.md, ./ambyte-w9-read-pricing-decision
 
 # The prices and boundary rules of `ambyte-tariff/2`
 
-This record fixes every price and boundary rule of `ambyte-tariff/2` (issue flyingrobots/amblicit#357). It is Stage B of the [W9 read pricing decision](./ambyte-w9-read-pricing-decision.md), which chose the form of the read price and left the numbers open.
+This record fixes every price and boundary rule of `ambyte-tariff/2` (issue ambyte-lang/ambyte#357). It is Stage B of the [W9 read pricing decision](./ambyte-w9-read-pricing-decision.md), which chose the form of the read price and left the numbers open.
 
 **Implemented in the oracle only.** The oracle prices plans under this tariff (`Tariff::ambyte_v2`). No compiler bound and no runtime has been compared with it.
 
@@ -32,7 +32,7 @@ _Table 1. Decision relationships. The pricing decision stays authoritative for t
 
 Claude ruled on 2026-11-29 under the owner's delegation of the same day. The delegation requires that two independent reviewers, agy and codex, both agree. They answered a first round without seeing each other's answer, and both approved the text below in a second round with no dissent. The owner may overrule any ruling here.
 
-The full consultation (both frozen packets, every response verbatim, each finding and its disposition) is archived outside this repository. The second packet's SHA-256 is `ad681ca2a51bb696ea03db7c84ac2769b4b991dbfbeec9052412eb3383d0fae3`. No reviewer ran the oracle's tests for this decision; the facts were checked by reading source at `flyingrobots/amblicit` `a719599b` and `flyingrobots/echo` `d35b68a2`.
+The full consultation (both frozen packets, every response verbatim, each finding and its disposition) is archived outside this repository. The second packet's SHA-256 is `ad681ca2a51bb696ea03db7c84ac2769b4b991dbfbeec9052412eb3383d0fae3`. No reviewer ran the oracle's tests for this decision; the facts were checked by reading source at `ambyte-lang/ambyte` `a719599b` and `flyingrobots/echo` `d35b68a2`.
 
 ## The schedule
 
@@ -152,7 +152,7 @@ The L1 proof text is not edited. This decision does not claim that the L1 proof 
 
 | Work | Issue |
 | --- | --- |
-| The oracle prices plans under `ambyte-tariff/2`, with the split oversize paths, tag `06`, the C1 text and a test that every primitive has a price | flyingrobots/amblicit#358, done in the oracle |
+| The oracle prices plans under `ambyte-tariff/2`, with the split oversize paths, tag `06`, the C1 text and a test that every primitive has a price | ambyte-lang/ambyte#358, done in the oracle |
 | Echo reports this charge for a bounded read | flyingrobots/echo#1053 |
 | Echo encodes the observation, including `too_large` | flyingrobots/echo#1054 |
 | The contract for the bound `U` | flyingrobots/echo#1051 |

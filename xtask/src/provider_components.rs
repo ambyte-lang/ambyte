@@ -103,7 +103,7 @@ fn write_fixtures(root: &Path) -> Result<(), String> {
         "rustup",
         [
             "run",
-            "1.94.0",
+            "1.100.1",
             "cargo",
             "build",
             "--manifest-path",

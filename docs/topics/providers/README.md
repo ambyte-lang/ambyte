@@ -15,7 +15,7 @@ packages or interpret runtime-specific semantics.
 
 ## Current Contract
 
-The `amblicit_syntax` crate exposes:
+The `ambyte_syntax` crate exposes:
 
 - `TargetProviderManifest`;
 - `ProviderArtifactRef`;
@@ -52,7 +52,7 @@ exposes:
 - `ValidatedProviderOutcome` plus `ProviderOutputManifest` for results that have
   crossed the complete validation boundary.
 
-The private `amblicit-provider-schema` crate supplies the production
+The private `ambyte-provider-schema` crate supplies the production
 `ProviderArtifactSchemaValidator`. Its constructor accepts only an opaque
 validated manifest, explicit in-memory schema bytes keyed by manifest role, and
 the host-authored required-domain closure. It verifies raw schema digests,
@@ -66,7 +66,7 @@ evaluation has descended into a proper map key/value or array element; direct
 or mutual aliases and choice-only cycles therefore remain invalid. Structurally
 unusable roots reject during construction, and every repeated array or map
 member must still be provably input-consuming. Before component execution,
-`amblicit-provider-schema` audits recursive roots for structural progress and
+`ambyte-provider-schema` audits recursive roots for structural progress and
 validates canonical values under the exact nesting gate, preventing
 zero-progress validation independently of any external execution budget. When
 competing alternatives can re-enter recursive validation, every alternative
@@ -235,7 +235,7 @@ manifest-bound schema registry. The trusted Ambyte pack's productive recursive
 Core rules satisfy the same guarded structural-descent policy applied to every
 provider schema. [PROVIDERS-REQ-030, PROVIDERS-REQ-031]
 
-The private `amblicit-provider-host-wasmtime` crate supplies the component host.
+The private `ambyte-provider-host-wasmtime` crate supplies the component host.
 Its input is a selected component proof plus resolver-supplied bytes; it performs
 no discovery, fetching, mutable-name lookup, or cache lookup. Preparation
 recomputes the selected manifest digest before decoding, requires exactly one
@@ -290,6 +290,15 @@ The manifest validator checks that:
 - generation-provenance documents use the generic `generationProvenance`
   artifact kind and remain generated metadata rather than executable
   components;
+- a target's capability offer uses the generic `capabilityOffer` artifact kind:
+  exact-byte generated metadata, digest-locked, never an executable component.
+  Presence in a manifest is not trust: `select_capability_offer` judges an
+  offer against the consumer's own `TrustedCapabilityOffer` record, which the
+  consumer must source independently of the manifest
+  (target, compatibility contract, exact offer resource) and refuses a target
+  mismatch, no offer (the target then gets no optional capability), several
+  offers, an untrusted offer and an offer not bound to the contract. An offer is
+  never synthesized from a target name, a role or implementation behaviour;
 - lowerer and verifier artifacts carry digest-locked component provenance;
 - component provenance equals the artifact resource identity rather than
   naming an independently selectable component;
@@ -451,7 +460,7 @@ fixtures/core/canonical/bounded-hello.core.cbor
 fixtures/target-ir/canonical/echo-effectful.target-ir.cbor
 ```
 
-`crates/amblicit-syntax/tests/provider_invocation.rs` binds those bytes into typed
+`crates/ambyte-syntax/tests/provider_invocation.rs` binds those bytes into typed
 lowering and verification requests, then exercises accepted envelopes and
 structured negative mutations without loading a component.
 
@@ -468,7 +477,7 @@ fixtures/providers/components/inventory.json
 
 The Rust guests and hand-authored canonical-ABI WAT modules remain beside those
 artifacts as reviewed sources. `cargo xtask provider-component-fixtures --write`
-rebuilds them with Rust 1.94.0 and `--locked --offline`; check mode verifies the
+rebuilds them with Rust 1.100.1 and `--locked --offline`; check mode verifies the
 source digest and every component digest without requiring a Wasm toolchain.
 Host tests cover conforming lowerer/verifier execution, refusal, denied callable
 imports, infinite work, memory pressure, response and diagnostic flooding,

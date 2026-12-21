@@ -1,10 +1,11 @@
 [workspace]
 members = [
-  "crates/amblicit",
-  "crates/amblicit-cli",
-  "crates/amblicit-provider-host-wasmtime",
-  "crates/amblicit-provider-schema",
-  "crates/amblicit-syntax",
+  "crates/ambyte",
+  "crates/ambyte-cli",
+  "crates/ambyte-collections-model",
+  "crates/ambyte-provider-host-wasmtime",
+  "crates/ambyte-provider-schema",
+  "crates/ambyte-syntax",
   "crates/ambyte-oracle",
   "xtask",
 ]
@@ -14,7 +15,7 @@ resolver = "2"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/ambyte-lang/ambyte"
-rust-version = "1.96"
+rust-version = "1.100.1"
 
 # Maximize strictness (flyingrobots house rule): no unsafe, warnings are errors.
 [workspace.lints.rust]
