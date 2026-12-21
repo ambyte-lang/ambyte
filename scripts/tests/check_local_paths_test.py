@@ -2,6 +2,7 @@
 """Unit tests for scripts/check-local-paths.py."""
 
 import importlib.util
+import os
 import pathlib
 import subprocess
 import sys
@@ -65,9 +66,15 @@ class LocalPathCheckerTests(unittest.TestCase):
         cases = [
             r"C:\Users\alice\git\ambyte\README.md",
             r"D:\work\project\file.txt",
+            r"C:\x64\secret.md",
+            r"C:\u1234\secret.md",
             "C:/Users/alice/repo/file.md",
+            "C:/users/alice/file.md",
+            "E:/projects/private/file.md",
             "C:/contracts/hello.edict",
             r"\\fileserver\share\notes.md",
+            r"\\fileserver\share",
+            r"\\fileserver\C$",
         ]
         for line in cases:
             with self.subTest(line=line):
@@ -122,6 +129,27 @@ class LocalPathCheckerTests(unittest.TestCase):
             self.assertEqual(len(findings), 1)
             self.assertEqual(findings[0].path, "bad.md")
             self.assertEqual(findings[0].line, 1)
+
+    def test_scan_repo_checks_symlink_target_without_following_outside_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            outside = base / "outside.txt"
+            outside.write_text("Leaked ~/git/outside-secret.md\n", encoding="utf-8")
+
+            repo = base / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
+            # Symlink to a relative path outside the repo: target text is clean,
+            # and scanner must NOT follow it to read outside.txt.
+            os.symlink("../outside.txt", repo / "rel-link.txt")
+            # Symlink whose stored target itself contains a machine-local path.
+            os.symlink("/Users/alice/private/doc.md", repo / "abs-link.txt")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+
+            findings = self.checker.scan_repo(repo, allowlist={})
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].path, "abs-link.txt")
+            self.assertEqual(findings[0].rule, "unix-machine-path")
 
 
 if __name__ == "__main__":

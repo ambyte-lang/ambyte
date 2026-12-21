@@ -9,6 +9,7 @@ negative-test and spec-illustration allowlist entries.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 import pathlib
 import re
 import subprocess
@@ -48,23 +49,22 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"(?<![A-Za-z0-9_\\])[A-Za-z]:\\"
             r"(?!(?:[nrt0\\'\"](?![A-Za-z0-9._-]*\\)"
-            r"|x[0-9a-fA-F]{2}"
-            r"|u(?:\{[0-9a-fA-F]+\}|[0-9a-fA-F]{4})"
-            r"|U[0-9a-fA-F]{8}))"
+            r"|x[0-9a-fA-F]{2}(?![A-Za-z0-9._-]*\\)"
+            r"|u(?:\{[0-9a-fA-F]+\}|[0-9a-fA-F]{4})(?![A-Za-z0-9._-]*\\)"
+            r"|U[0-9a-fA-F]{8}(?![A-Za-z0-9._-]*\\)))"
             r"[A-Za-z0-9._-]"
         ),
     ),
     (
         "windows-drive-slash",
-        re.compile(
-            r"(?<![A-Za-z0-9_:])[A-Za-z]:/(?!/)"
-            r"(?:Users|Windows|Program Files|ProgramData|Documents and Settings"
-            r"|home|git|src|tmp|temp|work|dev|contracts)/"
-        ),
+        re.compile(r"(?<![A-Za-z0-9_:])[A-Za-z]:/(?!/)[A-Za-z0-9._-]+(?:/|$)"),
     ),
     (
         "windows-unc-path",
-        re.compile(r"(?<![A-Za-z0-9_\\])\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._$-]+\\"),
+        re.compile(
+            r"(?<![A-Za-z0-9_\\])\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._$-]+"
+            r"(?:\\|(?=$|[\s\"'`\)\],;>]))"
+        ),
     ),
 )
 
@@ -169,6 +169,12 @@ def scan_repo(
         if rel_path in skip_files:
             continue
         full_path = repo_root / rel_path
+        if full_path.is_symlink():
+            # Never follow symlinks outside the checkout; inspect the tracked
+            # link destination text itself.
+            target_text = os.readlink(full_path)
+            findings.extend(scan_text(rel_path, target_text, allowlist=allowlist))
+            continue
         if not full_path.is_file():
             continue
         raw = full_path.read_bytes()

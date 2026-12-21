@@ -2345,21 +2345,70 @@ fn provider_fixture_inventory_is_an_explicit_ci_gate() {
     );
 }
 
+fn active_local_paths_ci_gate_is_configured(workflow: &str) -> bool {
+    let mut in_local_paths = false;
+    let mut in_gate = false;
+    let mut has_name = false;
+    let mut has_unit_tests = false;
+    let mut has_repo_scan = false;
+    let mut gate_requires_local_paths = false;
+
+    for raw_line in workflow.lines() {
+        let trimmed = raw_line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = raw_line.len() - trimmed.len();
+        if indent == 2 {
+            in_local_paths = trimmed == "local-paths:";
+            in_gate = trimmed == "gate:";
+            continue;
+        }
+        if in_local_paths {
+            if trimmed == "name: local-paths (no machine-local paths)" {
+                has_name = true;
+            } else if trimmed == "run: python3 scripts/tests/check_local_paths_test.py" {
+                has_unit_tests = true;
+            } else if trimmed == "run: python3 scripts/check-local-paths.py" {
+                has_repo_scan = true;
+            }
+        } else if in_gate && trimmed.starts_with("needs:") && trimmed.contains("local-paths") {
+            gate_requires_local_paths = true;
+        }
+    }
+
+    has_name && has_unit_tests && has_repo_scan && gate_requires_local_paths
+}
+
 #[test]
 fn local_paths_ci_gate_runs_tests_and_repo_scan() {
     let root = repo_root().expect("repo root");
     let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("CI workflow");
 
-    for required in [
-        "name: local-paths (no machine-local paths)",
-        "python3 scripts/tests/check_local_paths_test.py",
-        "python3 scripts/check-local-paths.py",
-    ] {
-        assert!(
-            workflow.contains(required),
-            "local-paths CI workflow contract missing `{required}`"
-        );
-    }
+    assert!(
+        active_local_paths_ci_gate_is_configured(&workflow),
+        "CI must define an active `local-paths` job running unit tests and repo scan, wired into `gate`"
+    );
+
+    let commented_out = workflow
+        .lines()
+        .map(|line| {
+            if line.starts_with("  local-paths:")
+                || line.contains("local-paths (no machine-local paths)")
+                || line.contains("check_local_paths_test.py")
+                || line.contains("check-local-paths.py")
+            {
+                format!("# {line}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !active_local_paths_ci_gate_is_configured(&commented_out),
+        "workflow gate check must reject a commented-out `local-paths` job"
+    );
 }
 
 #[test]

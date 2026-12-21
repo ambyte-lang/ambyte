@@ -1,9 +1,9 @@
-import os,sys,json,time,subprocess,signal,tarfile,shutil
+import os,sys,json,time,subprocess,signal,tarfile,shutil,tempfile
 from pathlib import Path
 WORKER='edict-validation'
 CACHE='edict-build-cache'
-ROOT=Path(os.environ.get('EDICT_STUDY_ROOT', '.'))
-SCRATCH=Path(os.environ.get('EDICT_STUDY_SCRATCH', '.scratch/edict-feedback'))
+ROOT=Path(os.environ.get('EDICT_STUDY_ROOT', '.')).resolve()
+SCRATCH=Path(os.environ.get('EDICT_STUDY_SCRATCH', str(Path(tempfile.gettempdir()) / 'edict-feedback'))).resolve()
 GiB=1024**3
 JOURNAL_RESERVATION=128*1024**2
 
@@ -14,6 +14,7 @@ def read(args):
 def stop():
     subprocess.run(['docker','stop','--timeout','5',WORKER],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
 def metrics():
+    SCRATCH.mkdir(parents=True, exist_ok=True)
     stat=json.loads(read(['docker','inspect','--size',WORKER]))[0]
     host=shutil.disk_usage(SCRATCH).free
     # Cargo atomically removes this one short-lived journal. Reserve its full
