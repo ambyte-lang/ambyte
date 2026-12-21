@@ -105,7 +105,7 @@ validation. The evidence and plan preserve this correction explicitly.
 
 | ID | Status | Requirement | Source |
 | --- | --- | --- | --- |
-| LAUTH-REQ-010 | implemented | A bounded thread extract compiles with zero effects. Five attempted host operations fail at the call site. | fixtures/lang/summarize-thread |
+| LAUTH-REQ-010 | implemented | A bounded thread extract compiles with zero effects. Five attempted host operations fail at the call site. | fixtures/lang/summarize-thread/summary.ambyte |
 
 | Case ID | Status | Kind | Requirements | Scenario and oracle | Evidence | Fixtures | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
