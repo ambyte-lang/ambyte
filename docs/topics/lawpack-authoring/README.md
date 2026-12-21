@@ -370,3 +370,10 @@ is not a general parameter-consistency check. The explicit real-provider test
 checks that the emitted program retains that smaller cap and that restoring the
 original documents restores the exact package and report. See the
 [recipe](../../how-to/configurable-causal-cell.md) for the boundary and invocation.
+
+## An operation with no effects
+
+The [thread summary example](../../../fixtures/lang/summarize-thread/README.md)
+pairs a pinned lawpack with a bounded extract and five forbidden calls.
+Its tests compile the valid Intent and check the exact send diagnostic shown
+in the walkthrough. [LAUTH-REQ-010]

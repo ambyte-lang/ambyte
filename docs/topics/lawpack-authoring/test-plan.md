@@ -100,3 +100,18 @@ validation. The evidence and plan preserve this correction explicitly.
 | Case ID | Status | Kind | Requirements | Scenario and oracle | Evidence | Fixtures | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | LAUTH-TP-021 | implemented | Test workspace lifetime | LAUTH-REQ-009 | Owned public-build test directories are unique and removed on unwinding, without deleting another live workspace. | configurable_cell_test_directories_cleanup_on_unwind | crates/ambyte-cli/tests/configurable_causal_cell.rs | PR248 review finding; no runtime behavior change. |
+
+## Thread summary example
+
+| ID | Status | Requirement | Source |
+| --- | --- | --- | --- |
+| LAUTH-REQ-010 | implemented | A bounded thread extract compiles with zero effects. Five attempted host operations fail at the call site. | fixtures/lang/summarize-thread/summary.ambyte |
+
+| Case ID | Status | Kind | Requirements | Scenario and oracle | Evidence | Fixtures | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| LAUTH-TP-022 | implemented | Compiler | LAUTH-REQ-010 | Evaluate the compiled extract including its maximum-length output. | summarize_thread_contract | crates/ambyte-syntax/tests/summarize_thread.rs | No host execution claim. |
+| LAUTH-TP-023 | implemented | Compiler | LAUTH-REQ-010 | Reject scanDatabase with MissingContextFact at the inserted call. | cannot_scan_database | crates/ambyte-syntax/tests/summarize_thread.rs | TypeCheck |
+| LAUTH-TP-024 | implemented | Compiler | LAUTH-REQ-010 | Reject sendMessage with MissingContextFact at the inserted call. | cannot_send_messages | crates/ambyte-syntax/tests/summarize_thread.rs | TypeCheck |
+| LAUTH-TP-025 | implemented | Compiler | LAUTH-REQ-010 | Reject editThread with MissingContextFact at the inserted call. | cannot_edit_thread | crates/ambyte-syntax/tests/summarize_thread.rs | TypeCheck |
+| LAUTH-TP-026 | implemented | Compiler | LAUTH-REQ-010 | Reject buyInference with MissingContextFact at the inserted call. | cannot_buy_inference | crates/ambyte-syntax/tests/summarize_thread.rs | TypeCheck |
+| LAUTH-TP-027 | implemented | Compiler | LAUTH-REQ-010 | Reject deleteAccount with MissingContextFact at the inserted call. | cannot_delete_account | crates/ambyte-syntax/tests/summarize_thread.rs | TypeCheck |

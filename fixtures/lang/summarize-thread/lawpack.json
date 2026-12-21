@@ -1,0 +1,90 @@
+{
+  "schema": "edict.lawpack-authoring/v1",
+  "id": "example.thread",
+  "version": "1",
+  "acceptedCoreAbi": [
+    "edict.core/v1"
+  ],
+  "dependencies": [],
+  "exportsCoordinate": "example.thread.exports/v1",
+  "exports": {
+    "types": [],
+    "constants": [],
+    "pureFunctions": [],
+    "effects": [],
+    "obstructions": [],
+    "operationProfiles": {
+      "example.thread@1.extract": {
+        "opticTemplate": {
+          "opticKind": "affectReintegration",
+          "boundaryKind": "affect",
+          "supportPolicy": "example.thread@1.basisBoundSupport",
+          "lossDisposition": "example.thread@1.lossless",
+          "basisTemplate": "example.thread@1.exactHeadBasis",
+          "apertureRequirement": {
+            "kind": "abstractFootprintObligation",
+            "reference": "example.thread@1.extractFootprint"
+          }
+        },
+        "effectPredicate": "example.thread@1.extractEffects"
+      }
+    }
+  },
+  "targetAdapters": [
+    {
+      "coordinate": "example.thread.echo-adapter/v1",
+      "output": "adapter.cbor",
+      "acceptedTargetProfile": {
+        "id": "echo.dpo@1",
+        "digest": "sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04"
+      },
+      "acceptedTargetIr": {
+        "id": "echo.span-ir/v2",
+        "digest": "sha256:123e7f805dc5e831e88befec4cd49ec02c39858b6f3990da8a73b50c6086ae39"
+      },
+      "operationProfiles": {
+        "example.thread@1.extract": {
+          "core": "continuum.profile.read-only/v1",
+          "semanticEffects": [],
+          "budgetObligation": "example.thread@1.extractBudget",
+          "targetConfiguration": {
+            "local": "echo-config"
+          }
+        }
+      },
+      "effectImplementations": {},
+      "budgets": {
+        "example.thread@1.extractBudget": {
+          "maxSteps": 64,
+          "maxAllocatedBytes": 4096,
+          "maxOutputBytes": 4096
+        }
+      }
+    }
+  ],
+  "verifier": {
+    "class": "declarative",
+    "ruleset": {
+      "id": "example.thread.rules/v1",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  },
+  "compatibility": {
+    "id": "example.thread.compatibility/v1",
+    "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "conformanceFixtureCorpus": {
+    "id": "example.thread.fixtures/v1",
+    "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "localResources": [
+    {
+      "name": "echo-config",
+      "coordinate": "echo.operation-lowering-configuration/v1",
+      "output": "echo-operation-configuration.cbor",
+      "value": {
+        "example": "summary-only"
+      }
+    }
+  ]
+}
