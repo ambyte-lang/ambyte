@@ -9,5 +9,4 @@ check:
 	$(PYTHON) check_html.py
 	$(PYTHON) -m unittest -q test_checks
 	node --check reader.js
-	mkdir -p build/site
-	cp build/index.html build/Ambyte.pdf build/site/
+	$(PYTHON) stage.py

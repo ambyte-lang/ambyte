@@ -1,7 +1,7 @@
 # Ambyte
 *A Complete Programmer’s Guide for Agents and Humans*
 
-**Preview Alpha Release** · Editor’s Edition  
+**Preview Alpha Release** · Editor’s Edition
 *Use only as declared.*
 
 <!-- page: intro -->
@@ -139,15 +139,16 @@ target/debug/ambyte --version
 The binary is called `ambyte`. Its interface is JSON Lines. Each line is one JSON object. The first selects the operation. The second supplies a named buffer. The name can appear in a diagnostic even when the buffer has never lived on disk.
 
 ```sh
-target/debug/ambyte <<'JSON'
+status=0
+target/debug/ambyte <<'JSON' || status=$?
 {"schema":"edict.compiler.settings/v1","type":"compilerSettings","operation":"check"}
 {"schema":"edict.compiler.input/v1","type":"compilerInput","kind":"source","name":"unbounded.ambyte","source":"package examples.unbounded@1;\ntype Bad = { name: String };\n"}
 JSON
-echo "$?"
+echo "$status"
 ```
 
 <!-- page: repair -->
-Expect exit `1`. In a shell configured to exit on error, run this deliberate refusal in a conditional. The repository documents this diagnostic, followed by a status record.
+Expect exit `1`. The conditional captures the expected failure even in a shell running with `set -e`. The repository documents this diagnostic, followed by a status record.
 
 ```json
 {"command":"check","input":{"kind":"source","name":"unbounded.ambyte"},"kind":"UnboundedScalar","schema":"edict.cli.diagnostic/v1","severity":"error","span":{"end":55,"start":43},"stage":"semantic","type":"diagnostic"}
@@ -634,8 +635,6 @@ That is a useful tool even when it refuses. It can tell the user exactly which a
 
 **Topic shelf** · [core ir](https://github.com/ambyte-lang/ambyte/blob/d31a68263079f5492c8a511dce78db3b86e01c02/docs/topics/core-ir/README.md) · [target ir](https://github.com/ambyte-lang/ambyte/blob/d31a68263079f5492c8a511dce78db3b86e01c02/docs/topics/target-ir/README.md) · [admission](https://github.com/ambyte-lang/ambyte/blob/d31a68263079f5492c8a511dce78db3b86e01c02/docs/topics/admission/README.md)
 
-<a id="diagnostics"></a>
-
 <a id="chapter-12"></a>
 
 <!-- page: diagnostics -->
@@ -652,6 +651,8 @@ For a first pass, capture both output streams and the exit status. Keep the oper
 | `build` | Supply one application or lawpack document in settings. Build failure uses exit 2. Inspect failure records before blaming the transport. |
 
 <!-- page: troubleshooting -->
+<a id="diagnostics"></a>
+
 ### Diagnose the smallest disagreement
 
 | Symptom | First question | Useful next action |
@@ -820,4 +821,3 @@ If your task is an open-ended crawler, a long-lived connection, or a loop that r
 The next time someone asks you to replace Tuesday with Thursday, you know what to ask them first.
 
 *Which Tuesday?*
-

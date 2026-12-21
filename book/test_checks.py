@@ -54,3 +54,18 @@ class BookChecks(unittest.TestCase):
                 self.assertIn('Outside page 1: OVERFLOW', result.stderr)
             else:
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_stage_rejects_extra_files_before_copy(self):
+        from stage import stage
+        build = self.root / 'build'
+        for name in ('index.html', 'Ambyte.pdf'):
+            (build / name).write_text('first')
+        stage(build)
+        stage(build)
+        extra = build / 'site/.old'
+        extra.write_text('preserve')
+        (build / 'index.html').write_text('second')
+        with self.assertRaisesRegex(ValueError, r'[.]old'):
+            stage(build)
+        self.assertEqual(extra.read_text(), 'preserve')
+        self.assertEqual((build / 'site/index.html').read_text(), 'first')

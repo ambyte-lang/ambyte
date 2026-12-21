@@ -118,7 +118,7 @@ c.showPage()
 # Inline Markdown subset translated to ReportLab rich text.
 def inline(t, z):
     t = html.escape(t, quote=False)
-    t = t.replace('[short README](../README.md)', 'short README').replace('#diagnostics', '#' + str(anchors['diagnostics'])).replace('#evaluation', '#' + str(anchors['evaluation']))
+    t = t.replace('[short README](../README.md)', 'short README').replace('#diagnostics', '#' + str(anchors['troubleshooting'])).replace('#evaluation', '#' + str(anchors['evaluation']))
     t = re.sub('\\[([^\\]]+)\\]\\(([^)]+)\\)', '<a color="#006E69" href="\\2">\\1</a>', t)
     t = re.sub('\\*\\*(.*?)\\*\\*', '<b>\\1</b>', t)
     t = re.sub('\\*([^*]+)\\*', '<i>\\1</i>', t)
