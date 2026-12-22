@@ -154,7 +154,9 @@ any byte change needs a new identity. `cargo xtask provider-contract-pack
 --write` enforces it. The published record is git history: a pack directory
 that any commit reachable from `HEAD` touched is published, and the generated
 pair must equal its last committed bytes, whether or not the directory is in
-the checkout; without a git repository the command refuses to publish. It only
+the checkout; without a git repository, or in a shallow one (whose log can
+miss a pack published and deleted before the shallow boundary; run
+`git fetch --unshallow`), the command refuses to publish. It only
 reads an existing pack directory: success, with
 nothing written, when the directory holds the generated CDDL and manifest
 byte for byte and at most a `README.md` beside them; refusal on changed bytes,
