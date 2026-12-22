@@ -24,6 +24,10 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
                         Err(FailureCode::Missing)
                     }
                     SlotRead::Present(t, v) => {
+                        // The adapter's pair must agree before the tag is trusted (#474).
+                        if v.ty() != Some(t) {
+                            return Err(Violation::AdapterMistaggedSlot { site: step.site });
+                        }
                         self.reads.push(ReadDep::Slot(k));
                         if t == *ty {
                             Ok(v)

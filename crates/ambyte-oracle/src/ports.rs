@@ -14,7 +14,8 @@ pub struct BasisId(pub u64);
 /// The answer to one bounded slot read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SlotRead {
-    /// The slot holds a typed value.
+    /// The slot holds a typed value. The value must have the type of its tag: a read that receives a pair
+    /// that disagrees is the violation `AdapterMistaggedSlot`. A presence check does not inspect the value.
     Present(Ty, Value),
     /// The slot is absent. The core records this as an absence dependency.
     Absent,

@@ -316,6 +316,8 @@ mod tests {
             failures: Vec::new(),
             reads: Vec::new(),
             proposal: Vec::new(),
+            violations: Vec::new(),
+            overflowed: false,
         };
         let outcome = core.run(body, Env::new(), schedule, u64::MAX);
         inspect(&core.insts);

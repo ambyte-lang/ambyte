@@ -71,14 +71,12 @@ impl<B: Basis, I: Intrinsics> Core<'_, '_, B, I> {
         } else {
             delivered
         };
-        let cost = self.tariff.atom_read_charge(priced).map_err(|e| match e {
-            AtomPriceError::Unpriced => Violation::Unpriced(Primitive::ReadAtom),
-            AtomPriceError::Overflow => Violation::ChargeOverflow,
-        })?;
-        self.charge = self
-            .charge
-            .checked_add(cost)
-            .ok_or(Violation::ChargeOverflow)?;
+        let cost = match self.tariff.atom_read_charge(priced) {
+            Ok(cost) => Some(cost),
+            Err(AtomPriceError::Unpriced) => return Err(Violation::Unpriced(Primitive::ReadAtom)),
+            Err(AtomPriceError::Overflow) => None,
+        };
+        self.add_charge(cost);
         self.reads.push(dependency);
         Ok(result)
     }

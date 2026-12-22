@@ -325,10 +325,10 @@ pub fn default_evaluate(
 /// A tick the reference harness refuses before evaluating anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TickError {
-    /// Two candidates share this ingress sequence number and at least one candidate of the tick is a
-    /// typed-atom operation. The report is keyed by sequence number, and rule P7 binds a declaration to the
-    /// candidate that produced the observation, so the harness requires distinct sequences for such a tick.
-    /// A precondition of this harness, not a rule of the language.
+    /// Two candidates of the batch share this ingress sequence number (the first repeat in ingress order),
+    /// whatever their profiles and statuses. The report is keyed by sequence number, so a repeat would make
+    /// decisions depend on completion order. A host precondition (specification Section 6.2, rule Sequence;
+    /// ruling of 2026-12-05, ambyte-lang/ambyte#474), not a rule of the language.
     DuplicateSequence {
         /// The repeated sequence number.
         sequence: u64,
@@ -339,9 +339,10 @@ pub enum TickError {
 ///
 /// # Errors
 ///
-/// [`TickError::DuplicateSequence`] when two candidates share a sequence number and at least one candidate
-/// is a typed-atom operation; nothing is evaluated and `status` is not changed. An all-first-profile tick
-/// keeps the documented duplicate-sequence behaviour (specification Table 11).
+/// [`TickError::DuplicateSequence`] when two candidates share a sequence number, under every profile and
+/// including a sequence already terminal; nothing is evaluated and neither `store` nor `status` changes. In
+/// a valid batch, a candidate whose sequence is already terminal is skipped with no evaluation and no new
+/// decision (the replay rule).
 pub fn run_tick(
     store: &mut MemoryStore,
     ingress: &[Intent<'_>],
@@ -350,11 +351,9 @@ pub fn run_tick(
     order: CompletionOrder,
     evaluator: &mut EvaluateFn<'_>,
 ) -> Result<TickReport, TickError> {
-    if ingress.iter().any(|i| typed_atoms(i.op)) {
-        let mut seen = BTreeSet::new();
-        if let Some(dup) = ingress.iter().find(|i| !seen.insert(i.seq)) {
-            return Err(TickError::DuplicateSequence { sequence: dup.seq });
-        }
+    let mut seen = BTreeSet::new();
+    if let Some(dup) = ingress.iter().find(|i| !seen.insert(i.seq)) {
+        return Err(TickError::DuplicateSequence { sequence: dup.seq });
     }
     let basis = store.basis();
     let mut decisions = BTreeMap::new();
@@ -468,10 +467,8 @@ fn select<'i, 'o>(
 }
 
 /// What settlement uses about one candidate: its sequence number, slot keys, atom-read declarations (a
-/// typed-atom candidate only) and the observation recorded under its sequence number. A tick with a
-/// typed-atom candidate has distinct sequences (`TickError::DuplicateSequence`), so a typed-atom candidate's
-/// observation is its own. For an all-first-profile tick that repeats a sequence number, a candidate is
-/// settled against the surviving observation with its own keys (the documented gap, Table 11).
+/// typed-atom candidate only) and the observation recorded under its sequence number. Every tick has
+/// distinct sequences (`TickError::DuplicateSequence`), so each candidate's observation is its own.
 struct Candidate<'r> {
     seq: u64,
     keys: BTreeSet<String>,
@@ -491,8 +488,7 @@ impl<'r> Candidate<'r> {
     }
 }
 
-/// The report's observations and coverage evidence, by sequence number. In an all-first-profile tick a later
-/// evaluation under a repeated sequence number replaces an earlier one (Table 11).
+/// The report's observations and coverage evidence, by sequence number, which is unique in a tick.
 struct Reported {
     observations: BTreeMap<u64, Observation>,
     uncovered: BTreeMap<u64, Vec<ReadDep>>,
