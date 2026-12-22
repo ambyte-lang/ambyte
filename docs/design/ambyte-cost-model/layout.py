@@ -299,10 +299,10 @@ class View:
     ty: Layout
     bound: int
 
-    def scalar(self, field: str) -> int:
+    def scalar(self, field: str) -> "int | bool":
         assert isinstance(self.ty, Struct)
         at, fty = self.ty.offset(field)
-        return read_bits(self.base, self.bit + at, fty.bits)
+        return scalar_value(fty, read_bits(self.base, self.bit + at, fty.bits))
 
     def sub(self, field: str) -> "View | Span":
         assert isinstance(self.ty, Struct)
@@ -312,18 +312,36 @@ class View:
             return Span(self.base, (self.bit + at) // 8, len(self.base), self.ty.tail_max or 0)
         return View(self.base, self.bit + at, fty, (fty.bits + 7) // 8)
 
-    def elem(self, i: int) -> int:
+    def elem(self, i: int) -> "int | bool | View":
+        """Element `i`: a value for a scalar element, a view for an aggregate one ("Access")."""
         assert isinstance(self.ty, Array)
-        return read_bits(self.base, self.bit + i * self.ty.elem.bits, self.ty.elem.bits)
+        return self._element(self.ty.elem, i)
+
+    def _element(self, e: "Layout", i: int) -> "int | bool | View":
+        at = self.bit + i * e.bits
+        if is_scalar(e):
+            return scalar_value(e, read_bits(self.base, at, e.bits))
+        return View(self.base, at, e, (e.bits + 7) // 8)
+
+    def selected(self) -> bytes:
+        """The bytes of the value this view selects, canonically padded: a whole atom for a view
+        at bit 0 of a tailed struct, else its bits MSB-first with zero padding to a byte."""
+        if isinstance(self.ty, Struct) and self.ty.tail_max is not None:
+            if self.bit != 0:
+                raise TypeError("only a whole-atom view of a tailed struct has bytes in this model")
+            return self.base
+        w = self.ty.bits
+        pad = (-w) % 8
+        return (read_bits(self.base, self.bit, w) << pad).to_bytes((w + pad) // 8, "big")
 
     def vec_end(self) -> int:
         assert isinstance(self.ty, Vector)
         return read_bits(self.base, self.bit + self.ty.items_bits, self.ty.count.bits)
 
-    def vec_elem(self, i: int) -> "View":
+    def vec_elem(self, i: int) -> "int | bool | View":
+        """Element `i`: a value for a scalar element, a view for an aggregate one ("Access")."""
         assert isinstance(self.ty, Vector)
-        e = self.ty.elem
-        return View(self.base, self.bit + i * e.bits, e, (e.bits + 7) // 8)
+        return self._element(self.ty.elem, i)
 
 
 @dataclass(frozen=True)
@@ -340,6 +358,16 @@ class Span:
 
     def __len__(self) -> int:
         return self.end - self.start
+
+
+def is_scalar(ty: Layout) -> bool:
+    """A scalar or count: read as a value, never as a view."""
+    return isinstance(ty, (Scalar, Count))
+
+
+def scalar_value(ty: Layout, raw: int) -> "int | bool":
+    """A read scalar: `Bool` reads as a boolean, every other scalar as an integer."""
+    return bool(raw) if ty == BOOL else raw
 
 
 def struct_view(ty: Struct, atom: bytes) -> View:
