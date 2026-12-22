@@ -7,8 +7,10 @@ remain the current names, and this page lists them.
 
 The [Ambyte name decision](./ambyte-name.md) supersedes this decision. It
 replaces Stage 4: the wire identifiers move from `edict` directly to `ambyte`.
-No Ambyte stage has landed, so the names on this page are still the current
-names.
+Of the Ambyte stages, Stage 1 (product prose) has landed through #460, and
+the repository moved to `ambyte-lang/ambyte` (locators updated in #456).
+Ambyte Stages 2, 3 and 4 have not landed, so the package, library, binary,
+extension and wire names on this page are still the current names.
 
 ## Decision
 
@@ -92,7 +94,7 @@ with a planned name keeps its current name until the matching stage lands:
 | TextMate grammar | `grammars/textmate/amblicit.tmLanguage.json`, name `Amblicit` (previously `edict.tmLanguage.json`, name `Edict`) | none, renamed | 3 |
 | VS Code/Cursor extension | package `amblicit-vscode`, language id `amblicit` (previously `edict-vscode`, `edict`) | none, renamed | 3 |
 | Wire identifiers | `edict.*/vN` | `amblicit.*/vN`, new versions (superseded: `ambyte.*/vN`, see the [Ambyte name decision](./ambyte-name.md)) | 4 |
-| Repository | `flyingrobots/amblicit` (previously `flyingrobots/edict`; GitHub redirects) | none, renamed | after 1 |
+| Repository | `ambyte-lang/ambyte` (previously `flyingrobots/amblicit`, `flyingrobots/edict`; GitHub redirects) | none, renamed | after 1 |
 
 ## Relationships
 

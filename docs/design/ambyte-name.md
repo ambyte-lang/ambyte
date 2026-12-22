@@ -1,8 +1,9 @@
 # Ambyte Name Decision
 
-Status: accepted decision. The rename is planned in stages and no stage has
-landed, so the repository still carries the old spellings listed under
-[What gets renamed](#what-gets-renamed).
+Status: accepted decision. The rename is staged. Stage 1 (product prose) has
+landed on `main` through #460. The repository has moved to
+`ambyte-lang/ambyte`, and #456 updated the locators. Stages 2, 3 and 4 have
+not landed, so the repository still carries the old spellings listed under [What gets renamed](#what-gets-renamed).
 
 This note is agent-written and has not had a human editorial pass.
 
@@ -97,7 +98,7 @@ the repository today, given so that it can be found and replaced.
 | Wire identifiers | `edict.*/vN` | `ambyte.*/vN` | 4 |
 | WIT package | `edict:target-provider` | `ambyte:target-provider` | 4 |
 | Files named after a wire identifier | `docs/SPEC_edict-*.md`, `docs/abi/edict-*.cddl`, `docs/schemas/edict.*.schema.json` | the same names with `ambyte` | 4 |
-| Repository | `flyingrobots/amblicit` | `ambyte-lang/ambyte` | after 1 |
+| Repository | `ambyte-lang/ambyte` (previously `flyingrobots/amblicit`; locators updated in #456) | `ambyte-lang/ambyte` | completed |
 
 ## Stages
 
@@ -105,7 +106,7 @@ Each stage is one pull request and leaves `main` working.
 
 | Stage | Scope | Posture |
 | --- | --- | --- |
-| 1 | Product prose and the documentation router | Planned |
+| 1 | Product prose and the documentation router | Landed (#460) |
 | 2 | Crates, the library, the command and the environment variable | Planned |
 | 3 | The source extension, editor grammars and scopes | Planned |
 | 4 | Wire identifiers, the WIT package and the files named after them | Planned |
@@ -123,9 +124,7 @@ Rules for the stages:
   the rename, and it is data inside frozen bytes, not a name in use.
 - Every identifier added by new work uses `ambyte.` from the start and does
   not wait for Stage 4.
-- After Stage 1 merges, the repository moves to `ambyte-lang/ambyte`. A
-  maintainer performs the transfer and updates the references in Echo, Jedit
-  and the warpspace in the same pass.
+- The repository moved to `ambyte-lang/ambyte` before Stage 1 landed, and #456 updated the repository locators.
 
 ## Relationships
 
