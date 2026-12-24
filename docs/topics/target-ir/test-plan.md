@@ -614,7 +614,7 @@ without any intrinsic facts, retaining positive and structural-encoding controls
 
 | ID | Status | Requirement | Source |
 | --- | --- | --- | --- |
-| TIR-REQ-088 | implemented | An effect intent's `effectKeys` is built from the selected adapter's `keyTemplates` and the source's effect inputs: the adapter chooses each key's mode, class and components, and the source's effect input decides which invocation-input field each template path reaches. The compiler adds no key of its own. | issues #428, #544; `ambyte-tariff/3` decision, rule 4 |
+| TIR-REQ-088 | implemented | An effect intent's `effectKeys` is built from the selected adapter's `keyTemplates` and the source's effect inputs: the adapter chooses each key's mode, class and components, and the source's effect input decides which invocation-input field each template path reaches. The compiler adds no key of its own. | issue #428, issue #544, docs/design/ambyte-tariff-3-decision.md |
 
 | ID | Status | Category | Requirement | Oracle | Evidence | Fixtures | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
