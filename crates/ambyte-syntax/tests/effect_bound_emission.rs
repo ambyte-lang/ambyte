@@ -18,23 +18,26 @@ use ambyte_syntax::canonical::{encode_canonical_cbor, CanonicalValue as V};
 use ambyte_syntax::{
     author_lawpack, compile_to_core, decode_lawpack_adapter, decode_lawpack_bundle,
     encode_target_ir_artifact, lower_to_target_ir, parse_module, prepare_lawpack_compilation,
-    LawpackArtifactKind, LawpackAuthoringDefinition, TargetLoweringFailureKind,
-    TargetLoweringReport, TargetLoweringStatus,
+    LawpackAdapterFailure, LawpackAdapterFailureKind, LawpackArtifactKind,
+    LawpackAuthoringDefinition, TargetLoweringFailureKind, TargetLoweringReport,
+    TargetLoweringStatus, ValidatedLawpackAdapter, ValidatedLawpackBundle,
 };
 
 const LAWPACK: &str = include_str!("../../../fixtures/lang/effect-link/edict.lawpack.json");
 const SOURCE: &str = include_str!("../../../fixtures/lang/effect-link/FollowLink.edict");
 
-fn lower(edit: impl FnOnce(&mut serde_json::Value)) -> TargetLoweringReport {
+/// The fixture's lawpack, authored and decoded after `edit` changes its adapter's effects.
+fn author(
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> (ValidatedLawpackBundle, ValidatedLawpackAdapter) {
     let mut build: serde_json::Value = serde_json::from_str(LAWPACK).unwrap();
     edit(&mut build["lawpack"]["targetAdapters"][0]["effectImplementations"]);
     let definition: LawpackAuthoringDefinition =
         serde_json::from_value(build["lawpack"].clone()).unwrap();
     let authored = author_lawpack(&definition, &[]).unwrap();
     let artifact = |kind| authored.artifact(kind).unwrap();
-    let manifest = artifact(LawpackArtifactKind::Manifest);
     let bundle = decode_lawpack_bundle(
-        manifest.bytes(),
+        artifact(LawpackArtifactKind::Manifest).bytes(),
         artifact(LawpackArtifactKind::Exports).bytes(),
     )
     .unwrap();
@@ -44,19 +47,42 @@ fn lower(edit: impl FnOnce(&mut serde_json::Value)) -> TargetLoweringReport {
         artifact(LawpackArtifactKind::Adapter).bytes(),
     )
     .unwrap();
-    // The fixture pins the digest of Echo's lawpack; this one carries key templates, so re-pin it.
+    (bundle, adapter)
+}
+
+/// The fixture's source with its lawpack import pinned to `bundle`.
+fn pinned_to(bundle: &ValidatedLawpackBundle) -> String {
     let start = SOURCE.find("digest \"").unwrap() + "digest \"".len();
     let end = start + SOURCE[start..].find('"').unwrap();
-    let source = format!(
+    format!(
         "{}{}{}",
         &SOURCE[..start],
-        manifest.digest(),
+        bundle.manifest_digest_review_string(),
         &SOURCE[end..]
-    );
-    let module = parse_module(&source).unwrap();
-    let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter).unwrap();
+    )
+}
+
+/// Lower `source` against a lawpack, or report why the lawpack refuses the source.
+fn lower_source(
+    source: &str,
+    (bundle, adapter): &(ValidatedLawpackBundle, ValidatedLawpackAdapter),
+) -> Result<TargetLoweringReport, Vec<LawpackAdapterFailure>> {
+    let module = parse_module(source).unwrap();
+    let preparation = prepare_lawpack_compilation(&module, bundle, adapter)?;
     let core = compile_to_core(&module, preparation.compiler_context()).unwrap();
-    lower_to_target_ir(&core, preparation.target_ir_facts())
+    Ok(lower_to_target_ir(&core, preparation.target_ir_facts()))
+}
+
+fn lower(edit: impl FnOnce(&mut serde_json::Value)) -> TargetLoweringReport {
+    let lawpack = author(edit);
+    // The fixture pins the digest of Echo's lawpack; this one carries key templates, so re-pin it.
+    lower_source(&pinned_to(&lawpack.0), &lawpack).unwrap()
+}
+
+fn without_key_templates(effects: &mut serde_json::Value) {
+    for effect in effects.as_object_mut().unwrap().values_mut() {
+        effect.as_object_mut().unwrap().remove("keyTemplates");
+    }
 }
 
 fn text(s: &str) -> V {
@@ -91,6 +117,12 @@ fn key(mode: i128, class: i128, local: Option<V>, sub: Option<V>) -> V {
 
 /// Echo's `link_declaration()`.
 fn echo_link_declaration() -> Vec<u8> {
+    link_declaration("edgeId", "fromId")
+}
+
+/// Echo's `link_declaration()`, with the invocation-input fields that name the written edge and the
+/// node whose outgoing range it lands in.
+fn link_declaration(edge: &str, from: &str) -> Vec<u8> {
     encode_canonical_cbor(&map(vec![(
         "keys",
         V::Array(vec![
@@ -102,11 +134,11 @@ fn echo_link_declaration() -> Vec<u8> {
                 Some(input(&["read", "nodeId"])),
                 Some(input(&["read", "edgeType"])),
             ),
-            key(1, 1, Some(input(&["edgeId"])), None),
+            key(1, 1, Some(input(&[edge])), None),
             key(
                 1,
                 4,
-                Some(input(&["fromId"])),
+                Some(input(&[from])),
                 Some(input(&["read", "edgeType"])),
             ),
         ]),
@@ -153,11 +185,7 @@ fn link_carries_its_bound_and_echo_s_declaration() {
 
 #[test]
 fn an_intent_without_key_templates_carries_neither_field() {
-    let report = lower(|effects| {
-        for effect in effects.as_object_mut().unwrap().values_mut() {
-            effect.as_object_mut().unwrap().remove("keyTemplates");
-        }
-    });
+    let report = lower(without_key_templates);
     let artifact = report.artifact.expect("lowers as before");
     let intent = &artifact.intents["link"];
     assert_eq!((&intent.effect_bound, &intent.effect_keys), (&None, &None));
@@ -202,5 +230,71 @@ fn a_key_over_a_graph_derived_value_is_refused() {
         (failure.kind, failure.intent.as_deref()),
         (TargetLoweringFailureKind::InvalidBound, Some("link")),
         "{failure:?}"
+    );
+}
+
+/// `FollowLink.edict` is Echo's file unchanged, so its pin names Echo's lawpack, the fixture's without
+/// `keyTemplates` (ambyte-lang/ambyte#544). The fixture's own lawpack refuses it at the import, before
+/// any declaration exists, and a later lawpack edit refuses the previous pin the same way.
+#[test]
+fn the_committed_source_pins_echo_s_lawpack_and_not_the_one_with_key_templates() {
+    let echo = author(without_key_templates);
+    let report = lower_source(SOURCE, &echo).expect("the committed pin names Echo's lawpack");
+    assert_eq!(report.status, TargetLoweringStatus::Lowered);
+
+    let committed = author(|_| {});
+    let edited = author(|effects| {
+        effects["consumer.links@1.ensureEdge"]["keyTemplates"][0]["local"] =
+            serde_json::json!({"input": ["fromId"]});
+    });
+    for (stale, lawpack) in [
+        (SOURCE.to_owned(), &committed),
+        (pinned_to(&committed.0), &edited),
+    ] {
+        let failures = lower_source(&stale, lawpack).expect_err("a stale pin is refused");
+        assert_eq!(
+            failures
+                .iter()
+                .map(|f| (f.kind, f.path.as_str()))
+                .collect::<Vec<_>>(),
+            [(
+                LawpackAdapterFailureKind::SourceImportMismatch,
+                "module.imports.fx.digest"
+            )]
+        );
+    }
+}
+
+/// The declaration has two authored sources and no third (ambyte-lang/ambyte#544): the adapter's
+/// templates choose the keys, and the source's effect input says which invocation field each template
+/// path reaches. Changing either one, with a matching pin, moves exactly the keys it feeds.
+#[test]
+fn the_declaration_follows_the_adapter_s_templates_and_the_source_s_effect_input() {
+    let declared = |report: TargetLoweringReport| {
+        assert_eq!(
+            report.status,
+            TargetLoweringStatus::Lowered,
+            "{:?}",
+            report.failures
+        );
+        report.artifact.unwrap().intents["link"].effect_keys.clone()
+    };
+    let template_changed = lower(|effects| {
+        effects["consumer.links@1.ensureEdge"]["keyTemplates"][0]["local"] =
+            serde_json::json!({"input": ["fromId"]});
+    });
+    assert_eq!(
+        declared(template_changed),
+        Some(link_declaration("fromId", "fromId"))
+    );
+
+    let committed = author(|_| {});
+    let source = pinned_to(&committed.0);
+    assert_eq!(source.matches("fromId: input.fromId").count(), 1);
+    let source = source.replace("fromId: input.fromId", "fromId: input.edgeId");
+    let source_changed = lower_source(&source, &committed).unwrap();
+    assert_eq!(
+        declared(source_changed),
+        Some(link_declaration("edgeId", "edgeId"))
     );
 }
