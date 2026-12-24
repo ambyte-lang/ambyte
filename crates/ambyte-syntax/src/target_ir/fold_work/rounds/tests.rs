@@ -2,13 +2,11 @@
 //! for small bounds; an exact 128-bit closed form for bounds too large to
 //! expand. Both are written here, independently of `charge_rounds`.
 use super::{charge_rounds, Cost};
-use crate::target_ir::effect_costs::TypeShapes;
 use crate::target_ir::fold_work::{reachable::Reach, Meter};
 use crate::{
     compile_to_core, parse_module, CompilerContext, CoreBudget, CoreCostSchedule, CoreModule,
 };
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 type Charge = (u64, u64);
@@ -341,20 +339,10 @@ fn rotate() -> CoreModule {
 
 /// A fresh meter that is already inside `occupied` calls.
 fn meter(core: &CoreModule, occupied: usize) -> Meter<'_> {
-    Meter {
-        effect_costs: &[],
-        costliest: None,
-        costliest_known: false,
-        shared: true,
-        effect_body: false,
-        core,
-        facts: &[],
-        visiting: vec![""; occupied],
-        cached: BTreeMap::new(),
-        reach_env: BTreeMap::new(),
-        reach_cache: BTreeMap::new(),
-        type_shapes: TypeShapes::default(),
-    }
+    let mut meter = Meter::new(core, &[], &[]);
+    assert!(meter.shared);
+    meter.visiting = vec![""; occupied];
+    meter
 }
 
 fn start() -> Reach {

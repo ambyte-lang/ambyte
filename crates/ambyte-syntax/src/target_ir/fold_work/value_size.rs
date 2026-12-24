@@ -83,8 +83,12 @@ impl<'a> Meter<'a> {
         if depth > MAX_CORE_TYPE_DEPTH {
             return None;
         }
+        #[cfg(test)]
+        super::shared_types::computation();
         match resolved_core_type(self.core, name)? {
             CoreType::List { item, max } => {
+                #[cfg(test)]
+                super::shared_types::edge();
                 let bound = reach.get(&Vec::new()).copied().map_or(max, |n| n.min(max));
                 let item = self.value_type(&item, depth + 1)?;
                 Value::CELL.add(Value {
@@ -94,11 +98,15 @@ impl<'a> Meter<'a> {
             }
             CoreType::Record { fields } => {
                 fields.iter().try_fold(Value::CELL, |total, (key, ty)| {
+                    #[cfg(test)]
+                    super::shared_types::edge();
                     let child = self.sized_type(ty, &under_field(reach, key), depth + 1)?;
                     total.add(Self::field(key, child)?)
                 })
             }
             CoreType::Nominal { representation, .. } => {
+                #[cfg(test)]
+                super::shared_types::edge();
                 self.sized_type(&representation, reach, depth + 1)
             }
             _ => self.value_type(name, depth),

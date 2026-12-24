@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 mod reachable;
 mod rounds;
 mod shared_reads;
+#[cfg(test)]
+mod shared_types;
 mod value_size;
 pub(crate) use shared_reads::SHARED_READS_CAPABILITY;
 
@@ -108,23 +110,7 @@ pub(crate) fn intent_work(
     effect_costs: &[TargetEffectCostFact],
     intent: &CoreIntent,
 ) -> Option<(u64, u64)> {
-    let mut meter = Meter {
-        effect_costs,
-        costliest: None,
-        costliest_known: false,
-        shared: core
-            .required_core_capabilities
-            .iter()
-            .any(|c| c == SHARED_READS_CAPABILITY),
-        effect_body: false,
-        core,
-        facts,
-        visiting: Vec::new(),
-        cached: BTreeMap::new(),
-        reach_env: BTreeMap::new(),
-        reach_cache: BTreeMap::new(),
-        type_shapes: TypeShapes::default(),
-    };
+    let mut meter = Meter::new(core, facts, effect_costs);
     meter.intent(intent).map(|cost| (cost.steps, cost.bytes))
 }
 
@@ -154,11 +140,42 @@ struct Meter<'a> {
 }
 
 impl<'a> Meter<'a> {
+    /// A meter with nothing charged, under the schedule `core` selects.
+    fn new(
+        core: &'a CoreModule,
+        facts: &'a [TargetPureFunctionFact],
+        effect_costs: &'a [TargetEffectCostFact],
+    ) -> Self {
+        Self {
+            effect_costs,
+            costliest: None,
+            costliest_known: false,
+            shared: core
+                .required_core_capabilities
+                .iter()
+                .any(|c| c == SHARED_READS_CAPABILITY),
+            effect_body: false,
+            core,
+            facts,
+            visiting: Vec::new(),
+            cached: BTreeMap::new(),
+            reach_env: BTreeMap::new(),
+            reach_cache: BTreeMap::new(),
+            type_shapes: TypeShapes::default(),
+        }
+    }
+
     fn value_type(&self, name: &str, depth: usize) -> Option<Value> {
         if depth > MAX_CORE_TYPE_DEPTH {
             return None;
         }
-        let child = |ty: &str| self.value_type(ty, depth + 1);
+        #[cfg(test)]
+        shared_types::computation();
+        let child = |ty: &str| {
+            #[cfg(test)]
+            shared_types::edge();
+            self.value_type(ty, depth + 1)
+        };
         match resolved_core_type(self.core, name)? {
             CoreType::Bool | CoreType::Unit | CoreType::Int { .. } => Some(Value::CELL),
             CoreType::Bytes { max, .. } => Some(Value {
@@ -1026,23 +1043,7 @@ pub(crate) fn effect_template_work(
     effect_costs: &[TargetEffectCostFact],
     intent: &CoreIntent,
 ) -> Option<(u64, u64)> {
-    let mut meter = Meter {
-        effect_costs,
-        costliest: None,
-        costliest_known: false,
-        shared: core
-            .required_core_capabilities
-            .iter()
-            .any(|c| c == SHARED_READS_CAPABILITY),
-        effect_body: false,
-        core,
-        facts,
-        visiting: Vec::new(),
-        cached: BTreeMap::new(),
-        reach_env: BTreeMap::new(),
-        reach_cache: BTreeMap::new(),
-        type_shapes: TypeShapes::default(),
-    };
+    let mut meter = Meter::new(core, facts, effect_costs);
     let available = scope(intent.body.locals.iter());
     meter
         .template_block(&intent.body, &available, 0)
