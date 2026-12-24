@@ -276,7 +276,9 @@ helper in the module, is refused with `InvalidBound`. One analysis of an intent
 works out the provider value shape of each type definition once per spelling of
 its name (`Choice` and `pkg@1.Choice` are two), however many references reach
 it; each reference is still charged, and is checked against the type depth
-limit where it stands.
+limit where it stands. The declared value sizes behind the meter's other
+charges follow the same rule, with their own depth limit; a size under proven
+list bounds is worked out separately for each path that carries a bound.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module
