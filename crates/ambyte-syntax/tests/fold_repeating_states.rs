@@ -4,9 +4,8 @@
 //! length bounds have period two. Before the fix the compiler evaluated all
 //! 10^12 rounds, so this suite did not finish.
 use ambyte_syntax::{
-    compile_to_core, lower_to_target_ir, parse_module, CompilerContext, CompilerErrorKind,
-    CoreBudget, CoreCostSchedule, CoreModule, ResourceRef, TargetIrLoweringFacts,
-    TargetLoweringStatus,
+    compile_to_core, lower_to_target_ir, parse_module, CompilerContext, CompilerError, CoreBudget,
+    CoreCostSchedule, CoreModule, ResourceRef, TargetIrLoweringFacts, TargetLoweringStatus,
 };
 
 const CEILING: u64 = u64::MAX / 4;
@@ -37,7 +36,7 @@ intent run(input: In) returns Out profile p.read basis none budget <= p.b {{
     )
 }
 
-fn compile(rounds: u64, budget: CoreBudget) -> Result<CoreModule, Vec<CompilerErrorKind>> {
+fn compile(rounds: u64, budget: CoreBudget) -> Result<CoreModule, Vec<CompilerError>> {
     compile_to_core(
         &parse_module(&swapping(rounds)).expect("fixture parses"),
         &CompilerContext::new()
@@ -45,7 +44,6 @@ fn compile(rounds: u64, budget: CoreBudget) -> Result<CoreModule, Vec<CompilerEr
             .with_operation_profile("p.read", "continuum.profile.read-only/v1")
             .with_budget("p.b", budget),
     )
-    .map_err(|errors| errors.into_iter().map(|error| error.kind).collect())
 }
 
 fn minimum(accepts: impl Fn(u64) -> bool) -> u64 {
@@ -116,12 +114,4 @@ fn a_swapping_fold_with_a_large_bound_has_its_exact_minimum_budget() {
         }
         assert!(!lowers(&core), "native Target refuses one unit below");
     }
-}
-
-#[test]
-fn a_swapping_fold_whose_charge_overflows_is_refused() {
-    assert_eq!(
-        compile(u64::MAX, budget(u64::MAX, u64::MAX)).unwrap_err(),
-        [CompilerErrorKind::InvalidBound]
-    );
 }

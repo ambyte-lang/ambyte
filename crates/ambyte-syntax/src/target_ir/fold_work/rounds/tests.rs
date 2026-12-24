@@ -409,6 +409,8 @@ fn a_compiled_fold_over_rotating_lists_is_evaluated_independently_of_the_bound()
         meter.fold_round(STEP, state)
     });
     assert_eq!(outcome, Some(expected));
+    // Every round costs more than one step, so this many overflow.
+    assert_eq!(fold(&core, 0, u64::MAX), None);
 }
 
 /// The step calls one helper, so it needs two free levels of the 128.
