@@ -184,8 +184,15 @@ fn mirrors(fact: &CorePredicate, wanted: &CorePredicate) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{names_only, CoreExpr, CorePredicate, LocalRef};
-    use crate::core_ir::{CompareOp, CoreValue};
+    use super::super::{
+        validate_source_function_bodies, TargetLoweringFailure, TargetLoweringFailureKind,
+    };
+    use super::{names_only, CoreExpr, CoreModule, CorePredicate, LocalRef};
+    use crate::core_ir::{
+        validate_core_module_type_integrity, CompareOp, CoreTypeIntegrityFailure,
+        CoreTypeIntegrityFailureKind, CoreValue,
+    };
+    use crate::{compile_to_core, parse_module, CompilerContext, CoreBudget};
 
     fn local(id: &str, alpha: &str) -> LocalRef {
         LocalRef {
@@ -227,5 +234,146 @@ mod tests {
             else_value: Box::new(CoreExpr::Const(CoreValue::Bool(false))),
         };
         assert!(!names_only(&compare(hidden, param(1)), &params));
+    }
+
+    /// Core whose function `first` carries exactly `precondition`. Its one
+    /// parameter is the `U64` local `arg.0`, and nothing calls it, so only the
+    /// precondition itself is judged.
+    fn module_with(precondition: CorePredicate) -> CoreModule {
+        let source = "package preconditions.example@1;
+          fn first(start: U64) -> U64 where start == start { return start; }
+          type Input = { start: U64 }; type Output = { value: U64 };
+          intent evaluate(input: Input) returns Output profile p.read basis none budget <= p.small {
+            let value = input.start; return { value };
+          }";
+        let budget = CoreBudget {
+            max_steps: 4096,
+            max_allocated_bytes: 1 << 20,
+            max_output_bytes: 1 << 20,
+        };
+        let context = CompilerContext::new()
+            .with_operation_profile("p.read", "continuum.profile.read-only/v1")
+            .with_budget("p.small", budget);
+        let mut core = compile_to_core(&parse_module(source).unwrap(), &context).unwrap();
+        core.functions.get_mut("first").unwrap().preconditions = vec![precondition];
+        core
+    }
+
+    /// Both validators on the same Core. Target's judgment is called directly,
+    /// so a refusal by Core cannot stand in for one by Target.
+    fn judge(
+        precondition: CorePredicate,
+    ) -> (
+        Result<(), CoreTypeIntegrityFailure>,
+        Option<TargetLoweringFailure>,
+    ) {
+        let core = module_with(precondition);
+        (
+            validate_core_module_type_integrity(&core).map(|_| ()),
+            validate_source_function_bodies(&core, &[], &[]),
+        )
+    }
+
+    /// `operand == operand`, a well-typed comparison for every operand below.
+    fn itself(operand: &CoreExpr) -> CorePredicate {
+        CorePredicate::Compare {
+            op: CompareOp::Eq,
+            left: operand.clone(),
+            right: operand.clone(),
+        }
+    }
+
+    fn start() -> CoreExpr {
+        CoreExpr::Local {
+            reference: local("arg.0", "$arg0"),
+        }
+    }
+
+    fn record(value: CoreExpr) -> CoreExpr {
+        CoreExpr::Record {
+            fields: [("value".to_owned(), value)].into(),
+        }
+    }
+
+    fn ordered_record(value: CoreExpr) -> CoreExpr {
+        CoreExpr::OrderedRecord {
+            fields: vec![("value".to_owned(), value)],
+        }
+    }
+
+    fn field_of(base: CoreExpr) -> CoreExpr {
+        CoreExpr::Field {
+            base: Box::new(base),
+            field: "value".into(),
+        }
+    }
+
+    fn assert_target_refuses(name: &str, target: Option<&TargetLoweringFailure>) {
+        assert_eq!(
+            target.map(|failure| (failure.kind, failure.detail.as_str())),
+            Some((
+                TargetLoweringFailureKind::InvalidCoreIdentity,
+                "source function preconditions.example@1.first: \
+                 a precondition is not a total, typed predicate over the parameters",
+            )),
+            "{name}"
+        );
+    }
+
+    /// Oracle: the language specification. "Function Preconditions" admits
+    /// constructors and field access over parameters. "Typed Function
+    /// Failures" gives an ordinary `record` to fields that cannot fail, and
+    /// allows `fail` only in a function body.
+    #[test]
+    fn core_and_target_agree_on_scalar_record_and_failing_preconditions() {
+        for (name, operand) in [
+            ("scalar", start()),
+            ("record", record(start())),
+            ("field of a record", field_of(record(start()))),
+        ] {
+            assert_eq!(judge(itself(&operand)), (Ok(()), None), "{name}");
+        }
+
+        let failing = ordered_record(CoreExpr::Fail {
+            failure: "preconditions.example@1.Stop".into(),
+        });
+        let (core, target) = judge(itself(&failing));
+        let failure = core.expect_err("Core refuses `fail` in a precondition");
+        assert_eq!(
+            (failure.kind(), failure.path()),
+            (
+                CoreTypeIntegrityFailureKind::InvalidDefinition,
+                "functions.first.preconditions[0]"
+            )
+        );
+        assert_target_refuses("ordered record that fails", target.as_ref());
+    }
+
+    /// Gap test for a known Core defect; it does not state the contract.
+    ///
+    /// EDICT-CORE-FAIL-RECORD-001 has Core refuse an `orderedRecord` whose
+    /// fields cannot fail. A precondition holds no `fail` and no source call,
+    /// so every ordered record in one is such a record, and both validators
+    /// must refuse these inputs. Target does. Core accepts them (issue #543).
+    /// When the repair lands, the Core assertion fails: replace it with the
+    /// `InvalidDefinition` refusal at `functions.first.preconditions[0]`.
+    #[test]
+    fn known_gap_core_accepts_a_total_ordered_record_that_target_refuses() {
+        for (name, operand) in [
+            ("ordered record", ordered_record(start())),
+            (
+                "field of an ordered record",
+                field_of(ordered_record(start())),
+            ),
+        ] {
+            let (core, target) = judge(itself(&operand));
+            assert_target_refuses(name, target.as_ref());
+            assert_eq!(
+                core,
+                Ok(()),
+                "{name}: Core no longer accepts it. If it refuses with InvalidDefinition, \
+                 the defect is repaired: assert that refusal here and close COREIR-TP-063"
+            );
+        }
     }
 }
