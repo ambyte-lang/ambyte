@@ -8,9 +8,9 @@
 //! declared maximum, so every bound is at least the concrete length.
 //!
 //! A fold is charged round by round under the abstract state the previous round
-//! produced. Once a round's abstract result equals its input, every remaining
-//! round has that same cost. Every round of the declared bound is still
-//! charged, and branches still take their largest arm.
+//! produced. Once an abstract state recurs, the rounds between its occurrences
+//! repeat with the same costs, so `rounds` multiplies them. Every round of the
+//! declared bound is still charged, and branches still take their largest arm.
 use super::rounds::charge_rounds;
 use super::{
     expression_type_coordinate, resolved_core_type, scope, CoreExpr, CoreType, Cost, Meter, Scope,

@@ -74,10 +74,11 @@ folds. A list literal of `n` items has bound `n`; an append adds one and a
 concatenation adds the right operand's bound, both capped at the declared
 maximum. A list from intent input, an element read, a foreign call or any
 other source has no proven bound and is charged at its maximum. A fold is
-charged round by round under the bounds the previous round produced, and
-once a round's bounds stop changing every remaining round is charged at that
-round's cost. Every round of the bound and every arm's maximum are still
-charged.
+charged round by round under the bounds the previous round produced. Once the
+state's bounds stop changing, or return to earlier values as when a step swaps
+two lists, the rounds since then repeat, so the meter multiplies their cost
+instead of evaluating them again. Every round of the bound and every arm's
+maximum are still charged.
 
 The same bounds size the whole-value charges that scale with a value's size:
 the scan of a comparison and the copies a foreign call makes of each argument
