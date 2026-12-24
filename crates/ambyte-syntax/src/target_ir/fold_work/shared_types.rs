@@ -445,6 +445,26 @@ fn a_shallow_size_never_admits_an_over_deep_path_in_either_order() {
 }
 
 #[test]
+fn a_kept_definition_is_as_high_as_its_tallest_child() {
+    // `Shared` also holds a cell, sized after or before its tall child. The
+    // short path sizes it first, so only its height can refuse the long one.
+    for shared in [
+        record_root("Shared1", "U64"),
+        record_root("U64", "Shared1"),
+        variant_root("Shared1", "U64"),
+        variant_root("U64", "Shared1"),
+    ] {
+        let with_links = |links| {
+            let mut core = module(two_paths(links, false, record_root));
+            core.types.insert("Shared".to_owned(), shared.clone());
+            core
+        };
+        assert!(agreed(&with_links(DEEPEST_LINKS), "Root").is_some());
+        assert_eq!(agreed(&with_links(DEEPEST_LINKS + 1), "Root"), None);
+    }
+}
+
+#[test]
 fn an_input_size_never_admits_an_over_deep_output() {
     let deepest = module(two_paths(DEEPEST_LINKS, true, record_root));
     let too_deep = module(two_paths(DEEPEST_LINKS + 1, true, record_root));

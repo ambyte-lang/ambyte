@@ -79,7 +79,7 @@ impl<'a> Meter<'a> {
     }
 
     /// The size of a value of type `name` whose lists are bounded by `reach`.
-    fn sized_type(&self, name: &str, reach: &Reach, depth: usize) -> Option<Value> {
+    pub(super) fn sized_type(&self, name: &str, reach: &Reach, depth: usize) -> Option<Value> {
         if depth > MAX_CORE_TYPE_DEPTH {
             return None;
         }
