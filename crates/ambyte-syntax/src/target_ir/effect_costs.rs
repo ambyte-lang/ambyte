@@ -527,7 +527,11 @@ impl Charge<'_> {
         if depth > 4 * EVALUATION_DEPTH {
             return None;
         }
+        #[cfg(test)]
+        shared_types::computation();
         let child = |coordinate: &str| -> Option<Shape> {
+            #[cfg(test)]
+            shared_types::edge();
             let (name, core) = self.structural(coordinate)?;
             self.shape(&name, &core, depth + 1)
         };
@@ -612,6 +616,9 @@ fn record_field(shape: Shape, name: &str, child: Shape) -> Option<Shape> {
         validations: shape.validations.checked_add(child.validations)?,
     })
 }
+
+#[cfg(test)]
+mod shared_types;
 
 #[cfg(test)]
 mod tests {
