@@ -87,18 +87,19 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
   | parentheses, `!`, `-`, nested calls, lists, records, `match` scrutinees and arm bodies, variant payloads, types, `else if` | 254 | 255 |
   | operator chains, field chains, call chains, ternaries, nested `if`, `for` bodies | 255 | 256 |
   | type-call arguments | 253 | 254 |
-  | effect `if` with yield blocks | 127 | 128 |
+  | effect `if` with yield blocks, nested `expect` calls | 127 | 128 |
 
   The first row spends two levels outside its own nesting (the statement and
   the `let` expression; for a type, the leaf type; for `else if`, the
   condition). The second row spends one: chains are bounded by height, which
   only the statement adds above them, and ternaries, nested `if` and `for`
   nest without the `let` expression's level. Type-call arguments also spend
-  their leaf type, and each effect `if` spends two levels per nesting. The
+  their leaf type. Each effect `if` spends two levels per nesting, and so does
+  each nested `expect f(...)` (the `expect` and its call). The
   counts assume a simple innermost leaf: an identifier or a scalar literal
   such as `true` or `1`. A leaf that nests or builds a node of its own, such
   as `-1`, `f(x)`, `[]`, a field access or a comparison, spends its own levels.
-  Every row is a committed test (SYNTAX-TP-028).
+  Every row is a committed test (SYNTAX-TP-028, SYNTAX-TP-029).
 
   The parser reads `<` speculatively as the start of type-call arguments. If
   that reading is refused for nesting, the refusal is reported only when the
