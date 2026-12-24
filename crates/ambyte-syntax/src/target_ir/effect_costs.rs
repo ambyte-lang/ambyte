@@ -726,6 +726,12 @@ fn keep(value: Rows) -> Rows { return value; }";
 
     /// Evaluate `{ steps: measure(steps), bytes: measure(bytes) }`.
     fn charge(steps: C, bytes: C) -> (u64, u64) {
+        parsed_charge(steps, bytes).expect("established charge")
+    }
+
+    /// [`charge`] of a rule that must parse, or `None` when it evaluates to
+    /// no charge.
+    fn parsed_charge(steps: C, bytes: C) -> Option<(u64, u64)> {
         let core = compile_to_core(&parse_module(SOURCE).unwrap(), &CompilerContext::new())
             .expect("shape fixture compiles");
         let rule = parse_rule(&map(vec![
@@ -744,7 +750,6 @@ fn keep(value: Rows) -> Rows { return value; }";
             helpers: &helpers,
         }
         .evaluate(&rule)
-        .expect("established charge")
     }
 
     /// A path that names `then` fields inside the item `item` list steps reach.
@@ -766,6 +771,29 @@ fn keep(value: Rows) -> Rows { return value; }";
         let bytes_max = map(vec![("bytesMax", item_path(&["rows"], 1, &["a"]))]);
         let list_max = map(vec![("listMax", item_path(&["rows"], 1, &["b"]))]);
         assert_eq!(charge(bytes_max, list_max), (10, 3));
+    }
+
+    /// Parsing sees no types, so it reads a path to a field that no type has;
+    /// evaluation gives that path no charge. Admission, which runs between the
+    /// two, is judged in `tests/effect_cost_templates.rs` (issue #538).
+    #[test]
+    fn a_path_to_a_missing_field_parses_and_evaluates_to_no_charge() {
+        let bytes_max = |ty: C| map(vec![("bytesMax", ty)]);
+        // rows[*].a is Bytes<max=10>: the control that parses and evaluates.
+        let present = bytes_max(item_path(&["rows"], 1, &["a"]));
+        assert_eq!(
+            parsed_charge(present.clone(), present.clone()),
+            Some((10, 10))
+        );
+        for missing in [
+            path(&["missing"], 0),
+            item_path(&["rows"], 1, &["missing"]),
+            path(&["rows", "a"], 0),
+        ] {
+            let missing = bytes_max(missing);
+            assert_eq!(parsed_charge(missing.clone(), present.clone()), None);
+            assert_eq!(parsed_charge(present.clone(), missing), None);
+        }
     }
 
     #[test]

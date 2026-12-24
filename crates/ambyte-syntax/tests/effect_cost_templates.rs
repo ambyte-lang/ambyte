@@ -1541,9 +1541,12 @@ fn literal_definition() -> LawpackAuthoringDefinition {
     .expect("typed authoring definition")
 }
 
-/// The `put` lawpack's compiler context and Target facts with `rule` admitted.
-fn literal_prepared(rule: C, selector: Option<&str>) -> (Prepared, String) {
-    let authored = author_lawpack(&literal_definition(), &[]).expect("author the lawpack");
+/// The authored lawpack's compiler context and Target facts, without effect
+/// cost templates, and its manifest digest.
+fn authored_facts(
+    definition: &LawpackAuthoringDefinition,
+) -> (CompilerContext, TargetIrLoweringFacts, String) {
+    let authored = author_lawpack(definition, &[]).expect("author the lawpack");
     let manifest = authored.artifact(LawpackArtifactKind::Manifest).unwrap();
     let exports = authored.artifact(LawpackArtifactKind::Exports).unwrap();
     let adapter = authored.artifact(LawpackArtifactKind::Adapter).unwrap();
@@ -1554,16 +1557,21 @@ fn literal_prepared(rule: C, selector: Option<&str>) -> (Prepared, String) {
     let header = literal_source(&digest, "", "fx.put(bound)");
     let module = parse_module(&header).expect("source");
     let preparation = prepare_lawpack_compilation(&module, &bundle, &adapter).expect("facts");
-    let facts = preparation.target_ir_facts().clone();
+    let context = preparation
+        .compiler_context()
+        .clone()
+        // The payloads here (`{ at: n }`) exercise the meter, not `ExistingGreeting`.
+        .without_obstruction_payload_checks();
+    (context, preparation.target_ir_facts().clone(), digest)
+}
+
+/// The `put` lawpack's compiler context and Target facts with `rule` admitted.
+fn literal_prepared(rule: C, selector: Option<&str>) -> (Prepared, String) {
+    let (context, facts, digest) = authored_facts(&literal_definition());
     let costs = admit(V3, rule, &configuration(selector), &facts).expect("templates admitted");
     (
         Prepared {
-            context: preparation
-                .compiler_context()
-                .clone()
-                // The payloads here (`{ at: n }`) exercise the meter, not `ExistingGreeting`.
-                .without_obstruction_payload_checks()
-                .with_target_effect_costs(&costs),
+            context: context.with_target_effect_costs(&costs),
             facts: facts.with_target_effect_costs(&costs),
             costs,
         },
@@ -1638,9 +1646,13 @@ fn put_lowers_exactly_at_minimum(prepared: &Prepared, source: &str) -> (u64, u64
 }
 
 fn input_path(fields: &[&str], item: u64, then: &[&str]) -> C {
+    side_path("input", fields, item, then)
+}
+
+fn side_path(side: &str, fields: &[&str], item: u64, then: &[&str]) -> C {
     let names = |names: &[&str]| C::Array(names.iter().map(|name| text(name)).collect());
     let mut entries = vec![
-        ("side", text("input")),
+        ("side", text(side)),
         ("fields", names(fields)),
         ("item", int(item)),
     ];
@@ -1772,6 +1784,315 @@ fn other_effect_input_forms_are_costed_and_lowered_at_their_minimum() {
             put_lowers_exactly_at_minimum(&prepared, &literal_source(&digest, &lets, call));
         }
     }
+}
+
+// Selector conformance (#538): which stage refuses a rule whose path names
+// nothing in the effect's declared types.
+//
+// Oracle: `docs/topics/core-cost-schedules/rationale.md`, "Every path is
+// validated against the effect's declared input and output types when the
+// catalog is admitted", and its "Paths" paragraph for what a path names.
+
+/// The target intrinsic the `read` effect lowers to.
+const READ_INTRINSIC: &str = "echo.dpo@1.node-closure-read";
+/// `Node.atomBytes` is `Bytes<max=32>` and `Closure.nodes` holds at most 3.
+const ATOM_MAX: u64 = 32;
+const NODES_MAX: u64 = 3;
+/// `PutInput.tag` is `Bytes<max=16>`.
+const TAG_MAX: u64 = 16;
+
+/// The `put` lawpack with a second effect, `read`, from `PutInput` to
+/// `Closure = { nodes: List<Node, max=3> }`, where
+/// `Node = { atomBytes: Bytes<max=32>, depth: U64 }`.
+fn selector_definition() -> LawpackAuthoringDefinition {
+    let mut definition = literal_definition();
+    let types = &mut definition.exports.types;
+    for (coordinate, fields) in [
+        (
+            "graph.lit@1.Closure",
+            "Record<nodes:List<graph.lit@1.Node,max=3>>",
+        ),
+        (
+            "graph.lit@1.Node",
+            "Record<atomBytes:Bytes<max=32>,depth:U64>",
+        ),
+    ] {
+        let mut exported = types[0].clone();
+        coordinate.clone_into(&mut exported.coordinate);
+        fields.clone_into(&mut exported.definition);
+        types.push(exported);
+    }
+    types.sort_by(|left, right| left.coordinate.cmp(&right.coordinate));
+    let mut read = definition.exports.effects[0].clone();
+    "graph.lit@1.read".clone_into(&mut read.coordinate);
+    "graph.lit@1.Closure".clone_into(&mut read.output_type);
+    definition.exports.effects.push(read);
+    let adapter = &mut definition.target_adapters[0];
+    adapter
+        .operation_profiles
+        .get_mut("graph.lit@1.write")
+        .expect("operation profile")
+        .semantic_effects
+        .push("graph.lit@1.read".to_owned());
+    let mut implementation = adapter.effect_implementations["graph.lit@1.put"].clone();
+    READ_INTRINSIC.clone_into(&mut implementation.target_intrinsic);
+    adapter
+        .effect_implementations
+        .insert("graph.lit@1.read".to_owned(), implementation);
+    definition
+}
+
+/// The two-effect lawpack with a catalog that charges `put` nothing and `read`
+/// `rule`: the admission outcome, and the facts it applies to when it succeeds.
+fn read_rule_admission(
+    rule: C,
+) -> (
+    Result<Prepared, Vec<(TargetPureIntrinsicFailureKind, String)>>,
+    String,
+) {
+    let (context, facts, digest) = authored_facts(&selector_definition());
+    let effect = |rule: C| {
+        map(vec![
+            ("intrinsicClass", text("effect")),
+            ("effectCostRule", rule),
+        ])
+    };
+    let bytes = encode_canonical_cbor(&map(vec![
+        ("apiVersion", text(V3)),
+        (
+            "intrinsics",
+            map(vec![
+                (INTRINSIC, effect(zero_rule())),
+                (READ_INTRINSIC, effect(rule)),
+            ]),
+        ),
+        ("parameters", declarations()),
+        ("types", C::Map(Vec::new())),
+    ]))
+    .expect("canonical catalog");
+    let pin = ResourceRef {
+        coordinate: CATALOG.into(),
+        digest: Some(digest_target_intrinsics_catalog(CATALOG, &bytes).expect("digest")),
+    };
+    let admitted = admit_target_effect_costs(
+        &facts.target_profile,
+        &pin,
+        &bytes,
+        &facts.effect_lowerings,
+        &configuration(None),
+    );
+    let outcome = match admitted {
+        Ok(costs) => Ok(Prepared {
+            context: context.with_target_effect_costs(&costs),
+            facts: facts.with_target_effect_costs(&costs),
+            costs,
+        }),
+        Err(failures) => Err(failures
+            .into_iter()
+            .map(|failure| (failure.kind, failure.coordinate))
+            .collect()),
+    };
+    (outcome, digest)
+}
+
+fn bytes_max(path: C) -> C {
+    measure(map(vec![("bytesMax", path)]))
+}
+
+fn steps_rule(steps: C) -> C {
+    map(vec![("steps", steps), ("bytes", constant(0))])
+}
+
+/// `output.nodes[].atomBytes`.
+fn atom_path() -> C {
+    side_path("output", &["nodes"], 1, &["atomBytes"])
+}
+
+/// A program that invokes only `read`.
+fn read_source(digest: &str) -> String {
+    literal_source(digest, "", &format!("fx.read({PUT_LITERAL})"))
+        .replace("done: fx.Done", "done: fx.Closure")
+}
+
+/// A program that invokes only `put`.
+fn put_source(digest: &str) -> String {
+    literal_source(digest, "", &format!("fx.put({PUT_LITERAL})"))
+}
+
+/// Selectors that exist are admitted, and `read` is charged exactly the hand
+/// calculation: `input.tag` is `Bytes<max=16>`, so 16; `output.nodes[]` steps
+/// into the list's item, so its `atomBytes` is one node's 32, and the total
+/// over the list is `listMax(output.nodes)` times that, 3 x 32 = 96.
+#[test]
+fn a_selector_in_the_effect_signature_is_charged_its_declared_bound() {
+    let minimum_of = |rule: C| {
+        let (admitted, digest) = read_rule_admission(rule);
+        put_lowers_exactly_at_minimum(&admitted.expect("admitted"), &read_source(&digest))
+    };
+    let zero = minimum_of(zero_rule());
+    let tag = minimum_of(steps_rule(bytes_max(input_path(&["tag"], 0, &[]))));
+    assert_eq!((tag.0 - zero.0, tag.1 - zero.1), (TAG_MAX, 0));
+    let nodes = measure(map(vec![(
+        "listMax",
+        side_path("output", &["nodes"], 0, &[]),
+    )]));
+    let every_atom = map(vec![(
+        "product",
+        C::Array(vec![nodes, bytes_max(atom_path())]),
+    )]);
+    let atoms = minimum_of(map(vec![
+        ("steps", bytes_max(atom_path())),
+        ("bytes", every_atom),
+    ]));
+    assert_eq!(
+        (atoms.0 - zero.0, atoms.1 - zero.1),
+        (ATOM_MAX, NODES_MAX * ATOM_MAX)
+    );
+}
+
+/// A rule that does not parse is refused at admission with
+/// `InvalidCostRule`: the control that admission reports the `read` rule, and
+/// so that the gap below is about types.
+#[test]
+fn a_selector_that_does_not_parse_is_refused_at_admission() {
+    let (outcome, _) = read_rule_admission(steps_rule(bytes_max(side_path(
+        "result",
+        &["nodes"],
+        1,
+        &["atomBytes"],
+    ))));
+    assert_eq!(
+        outcome.map(|prepared| prepared.costs).unwrap_err(),
+        [(
+            TargetPureIntrinsicFailureKind::InvalidCostRule,
+            READ_INTRINSIC.to_owned()
+        )]
+    );
+}
+
+/// Asserts that admission publishes `read`'s fact for `selector` and that the
+/// first refusal is the charge of an effect node that uses it: by the source
+/// compiler under either schedule, and by native Target on a shared-read Core
+/// module that a sound rule compiled. Native Target meters a copying module
+/// only when it needs the fold or list capability, which this one does not.
+fn assert_first_refused_when_charged(name: &str, selector: C) {
+    let (outcome, digest) = read_rule_admission(steps_rule(bytes_max(selector)));
+    let admitted = outcome.unwrap_or_else(|refused| {
+        panic!(
+            "{name}: admission now refuses with {refused:?}. If that is a refusal of \
+             {READ_INTRINSIC} for this selector, the defect is repaired: assert the refusal \
+             here and close COST-TP-042"
+        )
+    });
+    let facts: Vec<_> = admitted
+        .costs
+        .iter()
+        .map(TargetEffectCostFact::intrinsic)
+        .collect();
+    assert_eq!(facts, [INTRINSIC, READ_INTRINSIC], "{name}");
+
+    let (control, _) = read_rule_admission(steps_rule(bytes_max(atom_path())));
+    let control = control.expect("control admitted");
+    let source = read_source(&digest);
+    let generous = budget(CEILING, CEILING);
+    for schedule in [SHARED, CoreCostSchedule::Copying] {
+        let compile = |context: &CompilerContext| {
+            compile_to_core(
+                &parse_module(&source).expect("source"),
+                &context
+                    .clone()
+                    .with_core_cost_schedule(schedule)
+                    .with_budget("fx.budget", generous.clone()),
+            )
+        };
+        let core = compile(&control.context).expect("the control rule compiles");
+        let refused = compile(&admitted.context).expect_err(name);
+        let refusals: Vec<_> = refused
+            .iter()
+            .map(|error| (error.stage, error.kind, error.budget_excess))
+            .collect();
+        assert_eq!(
+            refusals,
+            [(
+                ambyte_syntax::CompilerStage::TypeCheck,
+                CompilerErrorKind::InvalidBound,
+                None
+            )],
+            "{name}"
+        );
+        if schedule == SHARED {
+            assert_eq!(
+                lower_to_target_ir(&core, &control.facts).status,
+                TargetLoweringStatus::Lowered,
+                "{name}"
+            );
+            let report = lower_to_target_ir(&core, &admitted.facts);
+            let kinds: Vec<_> = report.failures.iter().map(|failure| failure.kind).collect();
+            assert_eq!(
+                kinds,
+                [ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity],
+                "{name}"
+            );
+        }
+    }
+}
+
+/// Gap test for a known admission defect; it does not state the contract.
+///
+/// The rationale has admission validate every path against the effect's
+/// declared types, so each of these must be refused before a fact exists.
+/// Admission is given no types, publishes the fact, and leaves the refusal to
+/// whoever charges an effect node (issue #538). When the repair lands, this
+/// fails: assert the admission refusal instead.
+#[test]
+fn known_gap_admission_publishes_a_fact_for_a_selector_outside_the_effect_signature() {
+    for (name, selector) in [
+        ("input.missing", input_path(&["missing"], 0, &[])),
+        (
+            "output.nodes[].missing",
+            side_path("output", &["nodes"], 1, &["missing"]),
+        ),
+        (
+            "output.nodes.atomBytes, without the item step",
+            side_path("output", &["nodes", "atomBytes"], 0, &[]),
+        ),
+        ("input.tag[], not a list", input_path(&["tag"], 1, &[])),
+    ] {
+        assert_first_refused_when_charged(name, selector);
+    }
+}
+
+/// Companion gap (issue #538): nothing refuses the bad rule while the program
+/// does not invoke its effect. The program compiles, and its Target IR is the
+/// one a sound rule gives. When the repair lands, admission refuses the
+/// catalog and this fails.
+#[test]
+fn known_gap_a_selector_outside_the_signature_of_an_uninvoked_effect_is_never_refused() {
+    let lowered = |selector: C| {
+        let (outcome, digest) = read_rule_admission(steps_rule(bytes_max(selector)));
+        let prepared = outcome.expect("admitted; if refused, the defect is repaired");
+        let core = put_compile(
+            &prepared.context,
+            &put_source(&digest),
+            budget(CEILING, CEILING),
+        )
+        .expect("compiles");
+        let report = lower_to_target_ir(&core, &prepared.facts);
+        ambyte_syntax::encode_target_ir_artifact(&report.artifact.expect("lowered"))
+            .expect("canonical Target IR")
+    };
+    assert_eq!(
+        lowered(input_path(&["missing"], 0, &[])),
+        lowered(atom_path())
+    );
+}
+
+/// `input.n` exists but is a `U64`, which has no byte maximum. The rationale's
+/// path rule does not say that admission checks what a measure needs, so this
+/// records where the rule is refused today, apart from the gap above.
+#[test]
+fn a_measure_its_selected_type_lacks_is_refused_when_an_effect_is_charged() {
+    assert_first_refused_when_charged("bytesMax(input.n)", input_path(&["n"], 0, &[]));
 }
 
 /// Catalog migration for an effect application (#374). At `75f78f51` a `/v2`
