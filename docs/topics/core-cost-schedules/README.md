@@ -109,6 +109,8 @@ non-literal bound, so a shared-read module containing one is refused with
 `InvalidBound`. A refused shared-read budget reports the static steps and
 allocated bytes it needs.
 
+When that work is computed and exceeds the budget, `CompilerError.budget_excess` holds a `BudgetExcess`: the required and declared steps and the required and declared allocated bytes, all exact. A refusal for unestablished work has the same stage, kind and span but no detail, so a consumer can tell the two causes apart without reading the message. A missing detail does not prove that a refusal had nothing to do with a budget. Copying-schedule refusals never carry it, because no copying check knows the whole required work, and neither do refusals of cumulative loop work or of output bytes under either schedule. Code that constructs `CompilerError` with a struct literal must initialize `budget_excess`, usually to `None`.
+
 ## Effect cost templates
 
 An effect node is charged its provider's cost template when the target's

@@ -182,6 +182,25 @@ pub struct CompilerError {
     pub span: Span,
     /// Optional typed detail for an exported effect signature mismatch.
     pub signature_mismatch: Option<EffectSignatureMismatch>,
+    /// Exact amounts of a shared-read budget refusal.
+    ///
+    /// Present only when the whole required work is known and exceeds the
+    /// declared steps or allocated bytes. Absence does not prove that the
+    /// refusal had nothing to do with a budget: work that is unestablished
+    /// has no amounts, and refusals under the copying schedule
+    /// ([`crate::CoreCostSchedule::Copying`]), of loop work, and of output
+    /// bytes never carry them.
+    pub budget_excess: Option<BudgetExcess>,
+}
+
+/// The work an operation needs and the budget it declares, where at least one
+/// required amount is above its declared one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BudgetExcess {
+    pub required_steps: u64,
+    pub declared_steps: u64,
+    pub required_allocated_bytes: u64,
+    pub declared_allocated_bytes: u64,
 }
 
 /// Deterministic facts supplied to the compiler spine by the caller.
@@ -543,6 +562,7 @@ pub fn compile_to_core(
                 message: err.message,
                 span: err.span,
                 signature_mismatch: None,
+                budget_excess: None,
             })
             .collect::<Vec<_>>()
     })?;
@@ -580,6 +600,7 @@ fn refuse_undeclared_effect_cost_catalog(
                         message: "the program invokes an effect but the build did not declare the effect cost catalog".to_owned(),
                         span: Span::new(0, 0),
                         signature_mismatch: None,
+                        budget_excess: None,
                     }]);
                 }
                 crate::CoreNode::For { body, .. } => blocks.push(body),
@@ -668,23 +689,34 @@ fn shared_read_budgets_fit(
                     lowered,
                 )
             });
-            let message = match work {
-                None => "shared-read Core work is unestablished".to_owned(),
+            let (message, budget_excess) = match work {
+                None => ("shared-read Core work is unestablished".to_owned(), None),
                 Some((steps, bytes))
                     if steps > budget.max_steps || bytes > budget.max_allocated_bytes =>
                 {
-                    format!(
-                        "shared-read Core work steps={steps}, allocatedBytes={bytes} exceeds operation budget"
+                    (
+                        format!(
+                            "shared-read Core work steps={steps}, allocatedBytes={bytes} exceeds operation budget"
+                        ),
+                        Some(BudgetExcess {
+                            required_steps: steps,
+                            declared_steps: budget.max_steps,
+                            required_allocated_bytes: bytes,
+                            declared_allocated_bytes: budget.max_allocated_bytes,
+                        }),
                     )
                 }
                 Some(_) => return None,
             };
-            Some(error(
-                CompilerStage::TypeCheck,
-                CompilerErrorKind::InvalidBound,
-                message,
-                intent.source.span,
-            ))
+            Some(CompilerError {
+                budget_excess,
+                ..error(
+                    CompilerStage::TypeCheck,
+                    CompilerErrorKind::InvalidBound,
+                    message,
+                    intent.source.span,
+                )
+            })
         })
         .collect();
     if errors.is_empty() {
@@ -880,6 +912,7 @@ pub fn lower_core(typed: &TypedModule) -> Result<CoreModule, Vec<CompilerError>>
             message: failure.to_string(),
             span: Span::new(0, 0),
             signature_mismatch: None,
+            budget_excess: None,
         }]),
     }
 }
@@ -6999,6 +7032,7 @@ fn error(
         message: message.into(),
         span,
         signature_mismatch: None,
+        budget_excess: None,
     }
 }
 
