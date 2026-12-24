@@ -64,6 +64,7 @@ The compiler returns this error vector (Rust debug output, unedited).
             end: 486,
         },
         signature_mismatch: None,
+        budget_excess: None,
     },
 ]
 ```

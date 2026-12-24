@@ -152,6 +152,7 @@ impl LinkedSourceClosure<'_> {
                                 message: "source type redeclares imported authority".into(),
                                 span,
                                 signature_mismatch: None,
+                                budget_excess: None,
                             },
                         });
                     }
@@ -169,6 +170,7 @@ impl LinkedSourceClosure<'_> {
                                 message: "source function collides with imported authority".into(),
                                 span: function.span,
                                 signature_mismatch: None,
+                                budget_excess: None,
                             },
                         });
                     }
