@@ -491,11 +491,15 @@ impl Body<'_> {
 
     /// The plan name an operand expression stands for: an earlier read's binding, or the parameter that
     /// stands for one projected field of the input.
+    ///
+    /// A local is looked up among the read bindings, never among the plan's step names: a guard step has the
+    /// empty name and yields no value, and `<id>/predicate` is this translator's name for a comparison, which
+    /// the target IR binds to no local (see the parent module).
     fn operand(&mut self, expression: &Cbor) -> Translated<String> {
         let Some(path) = input_path(expression)? else {
             let local = record(expression, "local", &["ref", "kind"])?;
             let id = text(entries(get(local, "ref")?, "ref")?, "id")?;
-            return if self.plan_steps.iter().any(|s| s.name == id) {
+            return if self.translation.reads.iter().any(|(b, _)| b == id) {
                 Ok(id.to_owned())
             } else {
                 Err(unsupported(format!("local {id} is not an earlier read")))

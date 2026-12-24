@@ -110,6 +110,8 @@ non-literal bound, so a shared-read module containing one is refused with
 `InvalidBound`. A refused shared-read budget reports the static steps and
 allocated bytes it needs.
 
+When that work is computed and exceeds the budget, `CompilerError.budget_excess` holds a `BudgetExcess`: the required and declared steps and the required and declared allocated bytes, all exact. A refusal for unestablished work has the same stage, kind and span but no detail, so a consumer can tell the two causes apart without reading the message. A missing detail does not prove that a refusal had nothing to do with a budget. Copying-schedule refusals never carry it, because no copying check knows the whole required work, and neither do refusals of cumulative loop work or of output bytes under either schedule. Code that constructs `CompilerError` with a struct literal must initialize `budget_excess`, usually to `None`.
+
 ## Effect cost templates
 
 An effect node is charged its provider's cost template when the target's
@@ -271,7 +273,10 @@ not its block result, as a loop body is: warp-core's shared executor runs only
 the chosen arm's instructions and never evaluates the arm's result
 (flyingrobots/echo#1326). A template
 whose path does not resolve, or whose `helper` parameter names no source
-helper in the module, is refused with `InvalidBound`.
+helper in the module, is refused with `InvalidBound`. One analysis of an intent
+works out the provider value shape of each type definition once, however many
+references reach it; each reference is still charged, and is checked against
+the type depth limit where it stands.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module

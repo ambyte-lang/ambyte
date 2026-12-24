@@ -66,6 +66,12 @@ tables. The [test plan](test-plan.md) maps each statement to its tests.
   function is called ([ORACLE-REQ-007]).
 - **Package prefixes.** Every proper prefix of the retained package fails
   translation as truncated CBOR ([ORACLE-REQ-008]).
+- **Package operands.** In the package translator a local operand names the
+  binding of an earlier read step and nothing else. An earlier requirement is
+  not a value: the target IR gives a requirement no binding, and the compiler's
+  execution-order check makes no local available after one, so an operand that
+  spells the translator's own `<id>/predicate` name is refused, as is the empty
+  name of a guard step ([ORACLE-REQ-024]).
 - **Value roles (rule P1).** For a typed-atom plan, `AdmittedContext::admit`
   applies the specification's static checks S1 to S8 (module `roles`): no
   `Bytes` slot type, and no `Bytes` value or typed address whose kind its

@@ -224,3 +224,90 @@ intent run(input: In) returns Out profile p.read basis none budget <= p.b {
 fn replaced_and_concatenated_lists_stay_within_budget() {
     assert_sound("unknown", UNKNOWN, input(32));
 }
+
+/// Both operand types keep capacities (8 and 16) above every length used below,
+/// so the result type is `List<U64, max=24>` whatever the operands hold.
+/// `measured` names the list whose length the intent returns.
+fn concatenation(left: &str, right: &str, joined: &str, measured: &str) -> String {
+    format!(
+        "package cost.reach@1;
+type In = {{ a: List<U64, max=8>, b: List<U64, max=16> }};
+type Out = {{ n: U64 }};
+intent run(input: In) returns Out profile p.read basis none budget <= p.b {{
+  let left: List<U64, max=8> = {left};
+  let right: List<U64, max=16> = {right};
+  {joined}
+  return {{ n: listLen({measured}) }};
+}}"
+    )
+}
+
+/// The (steps, bytes) that `let joined = listConcat(left, right);` adds to the
+/// minimum. The control reads the length of `left` instead of `joined`: both
+/// are one local read, so everything outside that `let` cancels.
+fn concatenation_charge(left: &str, right: &str) -> (u64, u64) {
+    let with = minimums(&concatenation(
+        left,
+        right,
+        "let joined = listConcat(left, right);",
+        "joined",
+    ));
+    let without = minimums(&concatenation(left, right, "", "left"));
+    (with.0 - without.0, with.1 - without.1)
+}
+
+/// The charge of that `let` when its result shell is sized at the declared
+/// maximum of 24 items. Derived by hand from "Shared-read schedule" in
+/// `docs/topics/core-cost-schedules/README.md`. For a shell of `n` items:
+///
+/// ```text
+/// let node                       1 step
+/// call                           1 step
+/// reads of `left` and `right`    2 steps
+/// shell of 1 + n cells           1 + n + 1 steps    64 * (1 + n) bytes
+/// total                          n + 6 steps        64 * (n + 1) bytes
+/// ```
+///
+/// With `n` = 24 that is 30 steps and 1600 bytes.
+const DECLARED_MAXIMUM_CHARGE: (u64, u64) = (30, 1600);
+
+/// Known operand lengths size the shell at their exact sum, by the derivation
+/// on `DECLARED_MAXIMUM_CHARGE`:
+///
+/// ```text
+/// 3 + 5 = 8 items     8 + 6 = 14 steps    64 * 9 =  576 bytes
+/// 3 + 0 = 3 items     3 + 6 =  9 steps    64 * 4 =  256 bytes
+/// 0 + 5 = 5 items     5 + 6 = 11 steps    64 * 6 =  384 bytes
+/// ```
+#[test]
+fn concatenation_of_known_lengths_is_charged_their_exact_sum() {
+    let three = "[1u64, 2u64, 3u64]";
+    let five = "[4u64, 5u64, 6u64, 7u64, 8u64]";
+    for (name, left, right, exact) in [
+        ("3 + 5", three, five, (14, 576)),
+        ("3 + 0", three, "[]", (9, 256)),
+        ("0 + 5", "[]", five, (11, 384)),
+    ] {
+        assert_eq!(
+            concatenation_charge(left, right),
+            exact,
+            "{name}: the declared maximum would charge {DECLARED_MAXIMUM_CHARGE:?}"
+        );
+    }
+}
+
+/// A list from intent input has no proven length, so one such operand on
+/// either side leaves the result charged at its declared maximum.
+#[test]
+fn concatenation_with_an_unknown_length_is_charged_the_declared_maximum() {
+    for (name, left, right) in [
+        ("3 + unknown", "[1u64, 2u64, 3u64]", "input.b"),
+        ("unknown + 5", "input.a", "[4u64, 5u64, 6u64, 7u64, 8u64]"),
+    ] {
+        assert_eq!(
+            concatenation_charge(left, right),
+            DECLARED_MAXIMUM_CHARGE,
+            "{name}"
+        );
+    }
+}

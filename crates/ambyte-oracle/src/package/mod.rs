@@ -6,6 +6,11 @@
 //! constructs of that program (typed node-atom read steps, `==` requirements over read results and fields
 //! of the input, a read result as the operation result) and returns an error for anything else.
 //!
+//! A local operand names the binding of an earlier read step and nothing else. In particular it may not name
+//! an earlier requirement's result: a target IR requirement has an `id`, a `predicate` and an `onFailure`
+//! but no `binding` (`docs/abi/edict-target-ir.cddl`), so it introduces no local. The plan name
+//! `<id>/predicate` is this translator's own, and an artifact operand that spells it is refused (#377).
+//!
 //! Nothing is normalised away. Every site of the plan records the artifact occurrence it came from, each
 //! read keeps its declared maximum and authored failure coordinates, and the declared budget ceiling and
 //! version identifiers are carried as found. What the oracle has no event for is listed, not dropped: the
