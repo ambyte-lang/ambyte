@@ -270,7 +270,10 @@ not its block result, as a loop body is: warp-core's shared executor runs only
 the chosen arm's instructions and never evaluates the arm's result
 (flyingrobots/echo#1326). A template
 whose path does not resolve, or whose `helper` parameter names no source
-helper in the module, is refused with `InvalidBound`.
+helper in the module, is refused with `InvalidBound`. One analysis of an intent
+works out the provider value shape of each type definition once, however many
+references reach it; each reference is still charged, and is checked against
+the type depth limit where it stands.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module

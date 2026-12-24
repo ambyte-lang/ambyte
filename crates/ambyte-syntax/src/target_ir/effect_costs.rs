@@ -33,6 +33,8 @@ const MAX_SUM_TERMS: usize = TARGET_EFFECT_COST_MAX_SUM_TERMS;
 /// evaluated against Core types. Independent of catalog nesting, and unchanged
 /// from before the catalog depth limit was lowered.
 const EVALUATION_DEPTH: usize = 16;
+/// Deepest level at which a value's provider shape may hold a type.
+const MAX_SHAPE_DEPTH: usize = 4 * EVALUATION_DEPTH;
 
 /// Which half of a copy cost a measure reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -380,9 +382,38 @@ struct Shape {
     validations: u64,
 }
 
+/// A type's shape and the number of type levels below it.
+#[derive(Clone, Copy)]
+struct TypeShape {
+    shape: Shape,
+    height: usize,
+}
+
+impl TypeShape {
+    /// This result for an occurrence at `depth`, or `None` when a type below
+    /// that occurrence would pass the depth limit.
+    fn at(self, depth: usize) -> Option<Self> {
+        (depth.checked_add(self.height)? <= MAX_SHAPE_DEPTH).then_some(self)
+    }
+}
+
+/// The type shapes one analysis of one [`CoreModule`] has established, so
+/// that a definition many references share is worked out once.
+///
+/// Keys are coordinates as spelled, because a variant's shape counts the
+/// length of the name it was reached by. A failure is not kept: it ends the
+/// analysis. Reuse saves work only; each occurrence is still charged, and is
+/// checked against the depth limit at its own depth ([`TypeShape::at`]).
+#[derive(Default)]
+pub(crate) struct TypeShapes(BTreeMap<String, TypeShape>);
+
 /// The provider shape's validation steps for a value of the Core type
 /// `coordinate`, or `None` when the shape has no such value.
-pub(crate) fn validations(core: &CoreModule, coordinate: &str) -> Option<u64> {
+pub(crate) fn validations(
+    core: &CoreModule,
+    coordinate: &str,
+    shapes: &mut TypeShapes,
+) -> Option<u64> {
     let none = BTreeMap::new();
     let charge = Charge {
         core,
@@ -392,29 +423,44 @@ pub(crate) fn validations(core: &CoreModule, coordinate: &str) -> Option<u64> {
         costliest_helper: None,
         helpers: &BTreeMap::new(),
     };
-    let (name, ty) = charge.structural(coordinate)?;
-    Some(charge.shape(&name, &ty, 0)?.validations)
+    Some(charge.shape(coordinate, 0, shapes)?.shape.validations)
 }
 
 impl Charge<'_> {
-    /// The rule's (steps, bytes) for this effect node, or `None` when any
-    /// measure cannot be established.
-    pub(crate) fn evaluate(&self, rule: &TargetEffectCostRule) -> Option<(u64, u64)> {
-        Some((self.expr(&rule.steps)?, self.expr(&rule.bytes)?))
+    /// [`Self::evaluate_with`] as an analysis of its own.
+    #[cfg(test)]
+    fn evaluate(&self, rule: &TargetEffectCostRule) -> Option<(u64, u64)> {
+        self.evaluate_with(rule, &mut TypeShapes::default())
     }
 
-    fn expr(&self, expr: &Expr) -> Option<u64> {
+    /// The rule's (steps, bytes) for this effect node, or `None` when any
+    /// measure cannot be established. `shapes` belongs to the analysis this
+    /// charge is part of, over the same `core`.
+    pub(crate) fn evaluate_with(
+        &self,
+        rule: &TargetEffectCostRule,
+        shapes: &mut TypeShapes,
+    ) -> Option<(u64, u64)> {
+        Some((
+            self.expr(&rule.steps, shapes)?,
+            self.expr(&rule.bytes, shapes)?,
+        ))
+    }
+
+    fn expr(&self, expr: &Expr, shapes: &mut TypeShapes) -> Option<u64> {
         match expr {
             Expr::Const(value) => Some(*value),
             Expr::Sum(terms) => terms
                 .iter()
-                .try_fold(0_u64, |sum, term| sum.checked_add(self.expr(term)?)),
-            Expr::Product(left, right) => self.expr(left)?.checked_mul(self.expr(right)?),
-            Expr::Measure(measure) => self.measure(measure),
+                .try_fold(0_u64, |sum, term| sum.checked_add(self.expr(term, shapes)?)),
+            Expr::Product(left, right) => self
+                .expr(left, shapes)?
+                .checked_mul(self.expr(right, shapes)?),
+            Expr::Measure(measure) => self.measure(measure, shapes),
         }
     }
 
-    fn measure(&self, measure: &Measure) -> Option<u64> {
+    fn measure(&self, measure: &Measure, shapes: &mut TypeShapes) -> Option<u64> {
         match measure {
             Measure::BytesMax(ty) => match self.resolve(ty)?.1 {
                 CoreType::Bytes { max, .. } => Some(max),
@@ -424,9 +470,9 @@ impl Charge<'_> {
                 CoreType::List { max, .. } => Some(max),
                 _ => None,
             },
-            Measure::Copy(ty, Half::Steps) => Some(self.shape_of(ty, 0)?.steps),
-            Measure::Copy(ty, Half::Bytes) => Some(self.shape_of(ty, 0)?.bytes),
-            Measure::Validations(ty) => Some(self.shape_of(ty, 0)?.validations),
+            Measure::Copy(ty, Half::Steps) => Some(self.shape_of(ty, 0, shapes)?.steps),
+            Measure::Copy(ty, Half::Bytes) => Some(self.shape_of(ty, 0, shapes)?.bytes),
+            Measure::Validations(ty) => Some(self.shape_of(ty, 0, shapes)?.validations),
             Measure::Parameter(name) => match self.parameters.get(name)? {
                 ParameterValue::Uint(value) => Some(*value),
                 ParameterValue::Helper(_) => None,
@@ -494,7 +540,7 @@ impl Charge<'_> {
         None
     }
 
-    fn shape_of(&self, ty: &TypeExpr, depth: usize) -> Option<Shape> {
+    fn shape_of(&self, ty: &TypeExpr, depth: usize, shapes: &mut TypeShapes) -> Option<Shape> {
         if depth > EVALUATION_DEPTH {
             return None;
         }
@@ -511,31 +557,55 @@ impl Charge<'_> {
                     validations: 1,
                 };
                 for (name, field) in fields {
-                    let child = self.shape_of(field, depth + 1)?;
+                    let child = self.shape_of(field, depth + 1, shapes)?;
                     shape = record_field(shape, name, child)?;
                 }
                 Some(shape)
             }
             TypeExpr::Path { .. } => {
-                let (name, core) = self.resolve(ty)?;
-                self.shape(&name, &core, depth + 1)
+                let (name, _) = self.resolve(ty)?;
+                Some(self.shape(&name, depth + 1, shapes)?.shape)
             }
         }
     }
 
-    fn shape(&self, name: &str, core: &CoreType, depth: usize) -> Option<Shape> {
-        if depth > 4 * EVALUATION_DEPTH {
+    /// The shape of the type `coordinate` names, for an occurrence at `depth`.
+    fn shape(&self, coordinate: &str, depth: usize, shapes: &mut TypeShapes) -> Option<TypeShape> {
+        if let Some(known) = shapes.0.get(coordinate) {
+            return known.at(depth);
+        }
+        let (name, core) = self.structural(coordinate)?;
+        let shape = if name == coordinate {
+            self.definition_shape(&name, &core, depth, shapes)?
+        } else {
+            self.shape(&name, depth, shapes)?
+        };
+        shapes.0.insert(coordinate.to_owned(), shape);
+        Some(shape)
+    }
+
+    /// The shape of the structural type `core`, reached as `name` at `depth`.
+    fn definition_shape(
+        &self,
+        name: &str,
+        core: &CoreType,
+        depth: usize,
+        shapes: &mut TypeShapes,
+    ) -> Option<TypeShape> {
+        if depth > MAX_SHAPE_DEPTH {
             return None;
         }
         #[cfg(test)]
         shared_types::computation();
-        let child = |coordinate: &str| -> Option<Shape> {
+        let mut height = 0;
+        let mut child = |coordinate: &str| -> Option<Shape> {
             #[cfg(test)]
             shared_types::edge();
-            let (name, core) = self.structural(coordinate)?;
-            self.shape(&name, &core, depth + 1)
+            let child = self.shape(coordinate, depth + 1, shapes)?;
+            height = height.max(child.height + 1);
+            Some(child.shape)
         };
-        match core {
+        let shape = match core {
             CoreType::Bool | CoreType::Int { .. } => Some(Shape {
                 steps: 1,
                 bytes: 64,
@@ -601,7 +671,8 @@ impl Charge<'_> {
             }
             // The provider shape has no text, unit, map or reference values.
             _ => None,
-        }
+        }?;
+        Some(TypeShape { shape, height })
     }
 }
 

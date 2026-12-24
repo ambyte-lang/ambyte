@@ -2,7 +2,7 @@
 //!
 //! No compiler cost table or artifact-supplied estimate is trusted. Values are
 //! charged in portable 64-byte cells; imported work comes only from sealed facts.
-use super::effect_costs::{validations, Charge, TargetEffectCostFact};
+use super::effect_costs::{validations, Charge, TargetEffectCostFact, TypeShapes};
 use super::{
     expression_type_coordinate, is_typed_prelude_operation, resolved_core_type, CoreBlock,
     CoreBound, CoreBudget, CoreExpr, CoreIntent, CoreModule, CoreNode, CoreObstructionArm,
@@ -122,6 +122,7 @@ pub(crate) fn intent_work(
         cached: BTreeMap::new(),
         reach_env: BTreeMap::new(),
         reach_cache: BTreeMap::new(),
+        type_shapes: TypeShapes::default(),
     };
     meter.intent(intent).map(|cost| (cost.steps, cost.bytes))
 }
@@ -147,6 +148,8 @@ struct Meter<'a> {
     reach_env: BTreeMap<String, reachable::Reach>,
     /// Shared-read schedule: call cost and result bounds by argument bounds.
     reach_cache: BTreeMap<(&'a str, Vec<reachable::Reach>), (Cost, reachable::Reach)>,
+    /// Provider value shapes of the types charged so far, over `core`.
+    type_shapes: TypeShapes,
 }
 
 impl<'a> Meter<'a> {
@@ -787,7 +790,7 @@ impl<'a> Meter<'a> {
             // loop body has no result to evaluate. Echo's effect-body judge
             // charges the item step plus the binder type's validations.
             self.block_nodes(body, &inner, depth + 1)?.add(Cost::steps(
-                validations(self.core, &binder.ty)?.checked_add(1)?,
+                validations(self.core, &binder.ty, &mut self.type_shapes)?.checked_add(1)?,
             ))?
         } else {
             self.block(body, &inner, depth + 1)?
@@ -815,7 +818,11 @@ impl<'a> Meter<'a> {
         }
         // Echo's effect-body judge validates the bound value against its
         // declared type: `validations(type)` of the provider shape.
-        cost.add(Cost::steps(validations(self.core, &binding.ty)?))
+        cost.add(Cost::steps(validations(
+            self.core,
+            &binding.ty,
+            &mut self.type_shapes,
+        )?))
     }
 
     /// Under the shared-read schedule, what an effect body's failure arm or
@@ -967,7 +974,7 @@ impl Meter<'_> {
             costliest_helper: costliest,
             helpers: &helpers,
         };
-        let (steps, bytes) = charge.evaluate(&fact.rule)?;
+        let (steps, bytes) = charge.evaluate_with(&fact.rule, &mut self.type_shapes)?;
         Some(Cost { steps, bytes })
     }
 
@@ -1033,6 +1040,7 @@ pub(crate) fn effect_template_work(
         cached: BTreeMap::new(),
         reach_env: BTreeMap::new(),
         reach_cache: BTreeMap::new(),
+        type_shapes: TypeShapes::default(),
     };
     let available = scope(intent.body.locals.iter());
     meter
