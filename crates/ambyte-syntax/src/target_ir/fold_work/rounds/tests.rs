@@ -2,6 +2,7 @@
 //! for small bounds; an exact 128-bit closed form for bounds too large to
 //! expand. Both are written here, independently of `charge_rounds`.
 use super::{charge_rounds, Cost};
+use crate::target_ir::effect_costs::TypeShapes;
 use crate::target_ir::fold_work::{reachable::Reach, Meter};
 use crate::{
     compile_to_core, parse_module, CompilerContext, CoreBudget, CoreCostSchedule, CoreModule,
@@ -250,41 +251,46 @@ fn an_unestablished_round_is_refused_only_when_reached() {
     }
 }
 
-/// A state that counts how many copies of itself exist.
+/// A state whose `Rc` counts the live copies and records the most seen while
+/// two of them are compared.
 #[derive(Clone)]
-struct Retained(u64, Rc<()>);
+struct Retained(u64, Rc<Cell<usize>>);
+
+impl Retained {
+    /// Live copies, less the count held by the test itself.
+    fn live(&self) -> usize {
+        Rc::strong_count(&self.1) - 1
+    }
+}
 
 impl PartialEq for Retained {
     fn eq(&self, other: &Self) -> bool {
+        self.1.set(self.1.get().max(self.live()));
         self.0 == other.0
     }
 }
 
 /// A sequence that never repeats is still expanded in full, one evaluation per
-/// round, and the detector keeps a constant number of its states.
+/// round, and the detector keeps a constant number of its states: the mark and
+/// the current state, and the round's result while it is compared.
 #[test]
 fn a_nonrepeating_state_is_expanded_with_constant_retention() {
     const ROUNDS: u64 = 100_000;
-    let live = Rc::new(());
-    let (evaluated, peak) = (Cell::new(0_u64), Cell::new(0_usize));
+    let comparing = Rc::new(Cell::new(0_usize));
+    let (evaluated, between) = (Cell::new(0_u64), Cell::new(0_usize));
     let round = |state: &Retained| {
         evaluated.set(evaluated.get() + 1);
-        // Less the count held by `live` itself.
-        peak.set(peak.get().max(Rc::strong_count(&state.1) - 1));
+        between.set(between.get().max(state.live()));
         let cost = Cost {
             steps: state.0 % 7,
             bytes: state.0,
         };
         Some((cost, Retained(state.0 + 1, Rc::clone(&state.1))))
     };
-    let (cost, last) = charge_rounds(Retained(0, Rc::clone(&live)), ROUNDS, round).unwrap();
-    println!(
-        "nonrepeating: {ROUNDS} rounds, peak retained states {}",
-        peak.get()
-    );
+    let (cost, last) = charge_rounds(Retained(0, Rc::clone(&comparing)), ROUNDS, round).unwrap();
     assert_eq!(evaluated.get(), ROUNDS);
-    assert!(peak.get() <= 2, "retained {} states", peak.get());
-    let (expected, state) = direct(Retained(0, Rc::clone(&live)), ROUNDS, round).unwrap();
+    assert_eq!((between.get(), comparing.get()), (2, 3));
+    let (expected, state) = direct(Retained(0, Rc::clone(&comparing)), ROUNDS, round).unwrap();
     assert_eq!((cost.steps, cost.bytes), expected);
     assert_eq!(last.0, state.0);
 }
@@ -347,6 +353,7 @@ fn meter(core: &CoreModule, occupied: usize) -> Meter<'_> {
         cached: BTreeMap::new(),
         reach_env: BTreeMap::new(),
         reach_cache: BTreeMap::new(),
+        type_shapes: TypeShapes::default(),
     }
 }
 
