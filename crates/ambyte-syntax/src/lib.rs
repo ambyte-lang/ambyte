@@ -130,9 +130,9 @@ pub use canonical::{
 };
 pub use compiler::collections_lowering;
 pub use compiler::{
-    compile_to_core, lower_core, resolve_module, type_check, BoundFact, CompilerContext,
-    CompilerError, CompilerErrorKind, CompilerStage, EffectSignatureMismatch, PureFunctionFact,
-    PureHelperCostFact, ResolvedIntent, ResolvedModule, ResolvedTypeDecl,
+    compile_to_core, lower_core, resolve_module, type_check, BoundFact, BudgetExcess,
+    CompilerContext, CompilerError, CompilerErrorKind, CompilerStage, EffectSignatureMismatch,
+    PureFunctionFact, PureHelperCostFact, ResolvedIntent, ResolvedModule, ResolvedTypeDecl,
     SignatureMismatchPosition, SignaturePathSegment, TypeShapeFact, TypedIntent, TypedModule,
 };
 pub use contract_bundle::{

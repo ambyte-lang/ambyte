@@ -266,6 +266,7 @@ impl SemanticBoundError {
             message,
             span,
             signature_mismatch: None,
+            budget_excess: None,
         }
     }
 }

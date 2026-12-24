@@ -242,6 +242,7 @@ fn validate_original_surfaces(
                                 message: error.message,
                                 span: error.span,
                                 signature_mismatch: None,
+                                budget_excess: None,
                             })
                         })
                         .collect(),
@@ -285,6 +286,7 @@ mod tests {
                         message: message.into(),
                         span: ambyte_syntax::Span { start: 0, end: 1 },
                         signature_mismatch: None,
+                        budget_excess: None,
                     },
                 },
             )
