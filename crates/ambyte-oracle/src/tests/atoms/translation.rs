@@ -860,3 +860,92 @@ fn a_read_binding_that_collides_with_a_generated_name_is_refused() {
         );
     }
 }
+
+/// The retained package with a second requirement, `replaceRange.require.1`, ordered last: a copy of the
+/// first whose left operand is the local `local`, so it compares that local with the field `expected`.
+fn with_second_requirement(local: &str) -> Vec<u8> {
+    rebuilt(|root| {
+        edit_intent(root, |intent| {
+            let Cbor::Array(requirements) = field_mut(intent, "requirements") else {
+                panic!("requirements is not an array");
+            };
+            assert_eq!(requirements.len(), 1, "one retained requirement");
+            let mut second = requirements[0].clone();
+            *field_mut(&mut second, "id") = Cbor::Text(n("replaceRange.require.1"));
+            *field_mut(field_mut(&mut second, "predicate"), "left") = Cbor::Map(vec![
+                (n("kind"), Cbor::Text(n("local"))),
+                (n("ref"), Cbor::Map(vec![(n("id"), Cbor::Text(n(local)))])),
+            ]);
+            requirements.push(second);
+            let Cbor::Array(order) = field_mut(intent, "executionOrder") else {
+                panic!("executionOrder is not an array");
+            };
+            order.push(Cbor::Text(n("replaceRange.require.1")));
+        });
+    })
+}
+
+/// #377: a guard step of the plan has the empty name and yields no value, so the local `""` names nothing.
+#[test]
+fn local_operand_naming_a_guard_step_is_refused() {
+    assert_eq!(
+        repinned(&with_second_requirement("")),
+        Err(TranslateError::Unsupported(n(
+            "local  is not an earlier read"
+        )))
+    );
+}
+
+/// #377: `<id>/predicate` is the translator's own name for a comparison. A target IR requirement binds no
+/// local, so an artifact operand that spells the name is refused.
+#[test]
+fn local_operand_naming_an_earlier_predicate_is_refused() {
+    assert_eq!(
+        repinned(&with_second_requirement("replaceRange.require.0/predicate")),
+        Err(TranslateError::Unsupported(n(
+            "local replaceRange.require.0/predicate is not an earlier read"
+        )))
+    );
+}
+
+#[test]
+fn local_operand_naming_nothing_is_refused() {
+    assert_eq!(
+        repinned(&with_second_requirement("local.9")),
+        Err(TranslateError::Unsupported(n(
+            "local local.9 is not an earlier read"
+        )))
+    );
+}
+
+/// #377, positive control: the same package with the second operand naming the read translates, so the
+/// refusals above are the operand's and not the second requirement's.
+#[test]
+fn local_operand_naming_a_read_binding_is_accepted() {
+    let translation = repinned(&with_second_requirement("local.0")).expect("translates");
+    let (first, second) = (
+        "replaceRange.require.0/predicate",
+        "replaceRange.require.1/predicate",
+    );
+    let compare = || Op::Cmp(CmpOp::Eq, n("local.0"), n("arg.0.expected"));
+    let read = Op::ReadAtom {
+        address: n("arg.0.address"),
+        max_bytes: DECLARED_MAX,
+    };
+    let expected = region(
+        vec![
+            step(1, "local.0", read),
+            step(2, first, compare()),
+            step(3, "", Op::Require(n(first))),
+            step(4, second, compare()),
+            step(5, "", Op::Require(n(second))),
+        ],
+        Some("local.0"),
+    );
+    assert_eq!(translation.plan.body, expected);
+    // bound: read 5 + 1,048,576 = 1,048,581, then two of cmp 2 + require 1: 1,048,587
+    assert_eq!(
+        admit(&translation.plan, published()).static_bound(),
+        1_048_587
+    );
+}
