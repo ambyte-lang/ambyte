@@ -271,7 +271,7 @@ impl<'a> Meter<'a> {
     }
 
     /// Cost of one fold round and the bounds of the state it produces.
-    fn fold_round(&mut self, step: &str, state: &Reach) -> Option<(Cost, Reach)> {
+    pub(super) fn fold_round(&mut self, step: &str, state: &Reach) -> Option<(Cost, Reach)> {
         let (cost, next) = self.function_reach(step, vec![state.clone()])?;
         Some((cost.add(Cost::steps(1))?, next))
     }

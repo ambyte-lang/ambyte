@@ -28,3 +28,6 @@ pub(super) fn charge_rounds<S: Clone + PartialEq>(
     }
     Some((total, state))
 }
+
+#[cfg(test)]
+mod tests;
