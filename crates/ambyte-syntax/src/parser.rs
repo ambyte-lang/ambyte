@@ -96,7 +96,7 @@ impl ParseErrorKind {
 /// | parentheses, `!`, `-`, nested calls, lists, records, `match` scrutinees and arm bodies, variant payloads, types, `else if` | 254 | 255 |
 /// | operator chains, field chains, call chains, ternaries, nested `if`, `for` bodies | 255 | 256 |
 /// | type-call arguments | 253 | 254 |
-/// | effect `if` with yield blocks | 127 | 128 |
+/// | effect `if` with yield blocks, nested `expect` calls | 127 | 128 |
 ///
 /// The first row spends two levels outside its own nesting: the statement
 /// and the `let` expression (for a type, the leaf type; for `else if`, the
@@ -106,7 +106,8 @@ impl ParseErrorKind {
 /// nested `if` and `for` statements nest without the `let` expression's
 /// extra level. Type-call arguments also spend their leaf type, and each
 /// effect `if` spends two levels per nesting (its `let` statement and the
-/// statement in its yield block). `else if` recurses into itself directly; an
+/// statement in its yield block), as does each nested `expect f(...)` (the
+/// `expect` and its call). `else if` recurses into itself directly; an
 /// `if` nested in a block is a statement.
 ///
 /// The counts assume a simple innermost leaf: an identifier or a scalar
@@ -127,9 +128,13 @@ impl ParseErrorKind {
 /// The limit sits above the compiler's source-function depth bound: the
 /// compiler walks each source-function body with a depth limit of 128 and
 /// refuses deeper bodies as `InvalidBound` during type checking (witnessed
-/// for 129 nested calls). A source function between the two depths is
-/// therefore refused by that more specific diagnostic under `project` and
-/// `build`; `check` stops after parsing and surface validation.
+/// for 129 nested calls). A source function between the two depths, such as
+/// one with 129 nested plain calls, is therefore refused by that more
+/// specific diagnostic under `project` and `build`; `check` stops after
+/// parsing and surface validation. Nested `expect` calls are the exception:
+/// the compiler counts an `expect` and its call as one level and would accept
+/// 128, but the parser counts two and refuses the 128th first, with
+/// [`ParseErrorKind::NestingTooDeep`], under `check`, `project` and `build`.
 pub const MAX_SOURCE_NESTING_DEPTH: usize = 256;
 
 /// A parse failure: a stable kind, message, plus the source span where it was
@@ -400,7 +405,8 @@ impl Parser {
     // whose `YieldBlock` is not a separate level; `type_ref`, `match_expr`,
     // `list_literal` and `record_literal` wrap their own bodies; and the
     // `unary` and `else if` self-calls wrap the recursive call together with
-    // its guard. The two loop-built chains (`binop_left`, `postfix`) measure
+    // its guard; `failure_expr` wraps the call under an `expect`.
+    // The two loop-built chains (`binop_left`, `postfix`) measure
     // each step by hand. Parentheses allocate nothing and add nothing. A new
     // node-building production MUST be counted once: do not add a `composite`
     // to a statement form (`stmt` already counts it); do add one to a new

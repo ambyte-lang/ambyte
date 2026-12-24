@@ -87,18 +87,19 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
   | parentheses, `!`, `-`, nested calls, lists, records, `match` scrutinees and arm bodies, variant payloads, types, `else if` | 254 | 255 |
   | operator chains, field chains, call chains, ternaries, nested `if`, `for` bodies | 255 | 256 |
   | type-call arguments | 253 | 254 |
-  | effect `if` with yield blocks | 127 | 128 |
+  | effect `if` with yield blocks, nested `expect` calls | 127 | 128 |
 
   The first row spends two levels outside its own nesting (the statement and
   the `let` expression; for a type, the leaf type; for `else if`, the
   condition). The second row spends one: chains are bounded by height, which
   only the statement adds above them, and ternaries, nested `if` and `for`
   nest without the `let` expression's level. Type-call arguments also spend
-  their leaf type, and each effect `if` spends two levels per nesting. The
+  their leaf type. Each effect `if` spends two levels per nesting, and so does
+  each nested `expect f(...)` (the `expect` and its call). The
   counts assume a simple innermost leaf: an identifier or a scalar literal
   such as `true` or `1`. A leaf that nests or builds a node of its own, such
   as `-1`, `f(x)`, `[]`, a field access or a comparison, spends its own levels.
-  Every row is a committed test (SYNTAX-TP-028).
+  Every row is a committed test (SYNTAX-TP-028, SYNTAX-TP-029).
 
   The parser reads `<` speculatively as the start of type-call arguments. If
   that reading is refused for nesting, the refusal is reported only when the
@@ -109,10 +110,14 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
   [SYNTAX-REQ-018]
 - The limit sits above the compiler's source-function depth bound (128 nested
   levels, refused as `InvalidBound` during type checking), so a source
-  function between the two depths is still refused by that more specific
-  diagnostic under `project` and `build`. `check` stops after parsing and
-  surface validation, so it accepts such a function: a source can pass
-  `check` and still be refused by `project`. (Implementation: the
+  function between the two depths, such as one with 129 nested plain calls, is
+  still refused by that more specific diagnostic under `project` and `build`.
+  `check` stops after parsing and surface validation, so it accepts such a
+  function: a source can pass `check` and still be refused by `project`.
+  Nested `expect` calls are the exception. The compiler counts an `expect` and
+  its call as one level and would accept 128, but the parser counts two and
+  refuses the 128th first, with `NestingTooDeep`, under `check`, `project` and
+  `build`. (Implementation: the
   nesting-limit rule above the helpers in
   `crates/ambyte-syntax/src/parser.rs`.) [SYNTAX-REQ-018]
 

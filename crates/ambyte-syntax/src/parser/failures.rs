@@ -61,7 +61,8 @@ impl Parser {
         }
         if self.at_contextual("expect") {
             self.idx += 1;
-            let call = self.postfix()?;
+            // The `expect` node is one level taller than the call it wraps.
+            let call = self.composite(Self::postfix)?;
             return Ok(Some(Expr::Expect {
                 call: Box::new(call),
                 span: Span::new(start, self.prev_end()),
