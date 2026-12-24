@@ -114,6 +114,7 @@ pub(super) fn validate_preconditions(
                 Err(invalid(&at))
             }
             // Exhaustive on purpose: a new expression form must decide here.
+            // `validate_failure_sets` judges which record form is allowed.
             CoreExpr::Call { .. }
             | CoreExpr::Local { .. }
             | CoreExpr::Const(_)
