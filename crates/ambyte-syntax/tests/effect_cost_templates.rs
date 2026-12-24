@@ -1972,8 +1972,9 @@ fn a_selector_that_does_not_parse_is_refused_at_admission() {
 
 /// Asserts that admission publishes `read`'s fact for `selector` and that the
 /// first refusal is the charge of an effect node that uses it: by the source
-/// compiler under either schedule, and by native Target on a Core module that
-/// a sound rule compiled.
+/// compiler under either schedule, and by native Target on a shared-read Core
+/// module that a sound rule compiled. Native Target meters a copying module
+/// only when it needs the fold or list capability, which this one does not.
 fn assert_first_refused_when_charged(name: &str, selector: C) {
     let (outcome, digest) = read_rule_admission(steps_rule(bytes_max(selector)));
     let admitted = outcome.unwrap_or_else(|refused| {
@@ -2001,11 +2002,6 @@ fn assert_first_refused_when_charged(name: &str, selector: C) {
             )
         };
         let core = compile(&control.context).expect("the control rule compiles");
-        assert_eq!(
-            lower_to_target_ir(&core, &control.facts).status,
-            TargetLoweringStatus::Lowered,
-            "{name}"
-        );
         let refused = compile(&admitted.context).expect_err(name);
         let refusals: Vec<_> = refused
             .iter()
@@ -2020,13 +2016,20 @@ fn assert_first_refused_when_charged(name: &str, selector: C) {
             )],
             "{name}"
         );
-        let report = lower_to_target_ir(&core, &admitted.facts);
-        let kinds: Vec<_> = report.failures.iter().map(|failure| failure.kind).collect();
-        assert_eq!(
-            kinds,
-            [ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity],
-            "{name}"
-        );
+        if schedule == SHARED {
+            assert_eq!(
+                lower_to_target_ir(&core, &control.facts).status,
+                TargetLoweringStatus::Lowered,
+                "{name}"
+            );
+            let report = lower_to_target_ir(&core, &admitted.facts);
+            let kinds: Vec<_> = report.failures.iter().map(|failure| failure.kind).collect();
+            assert_eq!(
+                kinds,
+                [ambyte_syntax::TargetLoweringFailureKind::InvalidCoreIdentity],
+                "{name}"
+            );
+        }
     }
 }
 
