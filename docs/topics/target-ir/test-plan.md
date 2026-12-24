@@ -609,3 +609,14 @@ without any intrinsic facts, retaining positive and structural-encoding controls
 | TIR-TP-217 | implemented | Repeated payload field | TIR-REQ-087 | A repeated field under a schema is one `DuplicateObstructionPayloadField`, at an arm and at a `require`. | a_repeated_payload_field_is_refused_under_a_schema | crates/ambyte-syntax/tests/obstruction_payloads.rs | Safety review F1. RED first: a `TypeMismatch`. |
 | TIR-TP-218 | implemented | Unexported obstruction | TIR-REQ-087 | A payload on a lawpack-alias coordinate with no exported obstruction is one `MissingContextFact`, at an arm and at a `require`. | a_payload_on_an_unexported_lawpack_obstruction_is_refused | crates/ambyte-syntax/tests/obstruction_payloads.rs | Baker Street F2. RED first: it compiled unchecked. |
 | TIR-TP-219 | implemented | Non-type causes kept | TIR-REQ-087 | A payload with an unbound name reports that cause alone, with no schema diagnostic. | a_payload_with_an_unbound_name_reports_only_that_cause | crates/ambyte-syntax/tests/obstruction_payloads.rs | Baker Street F4. RED against `861aa8be`'s compiler. |
+
+## Effect key declarations (#428, #544)
+
+| ID | Status | Requirement | Source |
+| --- | --- | --- | --- |
+| TIR-REQ-088 | implemented | An effect intent's `effectKeys` is built from the selected adapter's `keyTemplates` and the source's effect inputs: the adapter chooses each key's mode, class and components, and the source's effect input decides which invocation-input field each template path reaches. The compiler adds no key of its own. | issue #428, issue #544, docs/design/ambyte-tariff-3-decision.md |
+
+| ID | Status | Category | Requirement | Oracle | Evidence | Fixtures | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| TIR-TP-220 | implemented | Declaration of `link` | TIR-REQ-088 | Echo's hand-written `link_declaration()`, rebuilt as canonical CBOR from raw values. Without templates the intent carries neither field. | link_carries_its_bound_and_echo_s_declaration, an_intent_without_key_templates_carries_neither_field | crates/ambyte-syntax/tests/effect_bound_emission.rs, fixtures/lang/effect-link/FollowLink.edict, fixtures/lang/effect-link/edict.lawpack.json | |
+| TIR-TP-221 | implemented | Declaration provenance | TIR-REQ-088 | With a matching pin, changing one template path changes that key alone, and changing one field of the source's effect input changes the one key that reads it. | the_declaration_follows_the_adapter_s_templates_and_the_source_s_effect_input | crates/ambyte-syntax/tests/effect_bound_emission.rs, fixtures/lang/effect-link/FollowLink.edict, fixtures/lang/effect-link/edict.lawpack.json | Issue #544. |
