@@ -1818,14 +1818,14 @@ fn selector_definition() -> LawpackAuthoringDefinition {
         ),
     ] {
         let mut exported = types[0].clone();
-        exported.coordinate = coordinate.to_owned();
-        exported.definition = fields.to_owned();
+        coordinate.clone_into(&mut exported.coordinate);
+        fields.clone_into(&mut exported.definition);
         types.push(exported);
     }
     types.sort_by(|left, right| left.coordinate.cmp(&right.coordinate));
     let mut read = definition.exports.effects[0].clone();
-    read.coordinate = "graph.lit@1.read".to_owned();
-    read.output_type = "graph.lit@1.Closure".to_owned();
+    "graph.lit@1.read".clone_into(&mut read.coordinate);
+    "graph.lit@1.Closure".clone_into(&mut read.output_type);
     definition.exports.effects.push(read);
     let adapter = &mut definition.target_adapters[0];
     adapter
@@ -1835,7 +1835,7 @@ fn selector_definition() -> LawpackAuthoringDefinition {
         .semantic_effects
         .push("graph.lit@1.read".to_owned());
     let mut implementation = adapter.effect_implementations["graph.lit@1.put"].clone();
-    implementation.target_intrinsic = READ_INTRINSIC.to_owned();
+    READ_INTRINSIC.clone_into(&mut implementation.target_intrinsic);
     adapter
         .effect_implementations
         .insert("graph.lit@1.read".to_owned(), implementation);
@@ -1984,7 +1984,11 @@ fn assert_first_refused_when_charged(name: &str, selector: C) {
              here and close COST-TP-042"
         )
     });
-    let facts: Vec<_> = admitted.costs.iter().map(|fact| fact.intrinsic()).collect();
+    let facts: Vec<_> = admitted
+        .costs
+        .iter()
+        .map(TargetEffectCostFact::intrinsic)
+        .collect();
     assert_eq!(facts, [INTRINSIC, READ_INTRINSIC], "{name}");
 
     let (control, _) = read_rule_admission(steps_rule(bytes_max(atom_path())));
