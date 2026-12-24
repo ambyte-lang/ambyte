@@ -24,6 +24,19 @@ fn compile(
     schedule: CoreCostSchedule,
     (steps, bytes): (u64, u64),
 ) -> Result<CoreModule, Vec<CompilerError>> {
+    let budget = CoreBudget {
+        max_steps: steps,
+        max_allocated_bytes: bytes,
+        max_output_bytes: CEILING,
+    };
+    compile_declaring(source, schedule, budget)
+}
+
+fn compile_declaring(
+    source: &str,
+    schedule: CoreCostSchedule,
+    budget: CoreBudget,
+) -> Result<CoreModule, Vec<CompilerError>> {
     let bundle = decode_lawpack_bundle(MANIFEST, EXPORTS).expect("Hello Echo lawpack");
     let adapter = decode_lawpack_adapter(&bundle, "echo.dpo@1", ADAPTER).expect("adapter");
     let fixture = parse_module(SOURCE).expect("fixture");
@@ -34,21 +47,18 @@ fn compile(
             .compiler_context()
             .clone()
             .with_core_cost_schedule(schedule)
-            .with_budget(
-                "hello.smallCreateBudget",
-                CoreBudget {
-                    max_steps: steps,
-                    max_allocated_bytes: bytes,
-                    max_output_bytes: CEILING,
-                },
-            ),
+            .with_budget("hello.smallCreateBudget", budget),
     )
 }
 
 /// The typed detail of the one refusal, whose stage and kind are the same for
 /// every cause tested here.
 fn refusal(source: &str, schedule: CoreCostSchedule, declared: (u64, u64)) -> Option<BudgetExcess> {
-    let errors = compile(source, schedule, declared).expect_err("refused");
+    detail(compile(source, schedule, declared))
+}
+
+fn detail(result: Result<CoreModule, Vec<CompilerError>>) -> Option<BudgetExcess> {
+    let errors = result.expect_err("refused");
     let [error] = errors.as_slice() else {
         panic!("one refusal: {errors:#?}");
     };
@@ -111,4 +121,38 @@ fn a_copying_budget_refusal_has_no_budget_detail() {
     let copying = CoreCostSchedule::Copying;
     assert!(compile(&source, copying, (CEILING, CEILING)).is_ok());
     assert_eq!(refusal(&source, copying, (0, 0)), None);
+}
+
+#[test]
+fn a_shared_read_refusal_of_loop_steps_has_no_budget_detail() {
+    // The source checker refuses a step budget below the loop's three
+    // iterations before the shared meter runs, so the whole work is unknown.
+    let source = SOURCE.replace(
+        "  let receipt",
+        "  let items: List<U64, max=3> = [1u64, 2u64, 3u64];\n  for i in items bounded 3 {\n    require i <= 9u64 else hello.AlreadyExists;\n  }\n  let receipt",
+    );
+    let shared = CoreCostSchedule::SharedReads;
+    assert!(compile(&source, shared, (CEILING, CEILING)).is_ok());
+    assert_eq!(refusal(&source, shared, (2, CEILING)), None);
+    // At the loop's own step count the meter refuses, with the detail.
+    let metered = refusal(&source, shared, (3, CEILING)).expect("metered refusal");
+    assert_eq!(metered.declared_steps, 3);
+    assert!(metered.required_steps > 3, "{metered:?}");
+}
+
+#[test]
+fn a_shared_read_refusal_of_output_bytes_has_no_budget_detail() {
+    let declaring = |max_output_bytes| {
+        compile_declaring(
+            SOURCE,
+            CoreCostSchedule::SharedReads,
+            CoreBudget {
+                max_steps: MINIMUM.0,
+                max_allocated_bytes: MINIMUM.1,
+                max_output_bytes,
+            },
+        )
+    };
+    assert!(declaring(CEILING).is_ok());
+    assert_eq!(detail(declaring(0)), None);
 }

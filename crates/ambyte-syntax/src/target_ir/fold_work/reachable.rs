@@ -8,9 +8,10 @@
 //! declared maximum, so every bound is at least the concrete length.
 //!
 //! A fold is charged round by round under the abstract state the previous round
-//! produced. Once a round's abstract result equals its input, every remaining
-//! round has that same cost. Every round of the declared bound is still
-//! charged, and branches still take their largest arm.
+//! produced. Once an abstract state recurs, the rounds between its occurrences
+//! repeat with the same costs, so `rounds` multiplies them. Every round of the
+//! declared bound is still charged, and branches still take their largest arm.
+use super::rounds::charge_rounds;
 use super::{
     expression_type_coordinate, resolved_core_type, scope, CoreExpr, CoreType, Cost, Meter, Scope,
     MAX_CORE_GRAPH_DEPTH,
@@ -262,24 +263,16 @@ impl<'a> Meter<'a> {
     /// bounds of its final state.
     pub(super) fn fold_reach(
         &mut self,
-        mut state: Reach,
+        state: Reach,
         step: &'a str,
         bound: u64,
     ) -> Option<(Cost, Reach)> {
-        let mut total = Cost::default();
-        let mut round = 0_u64;
-        while round < bound {
-            let (cost, next) = self.function_reach(step, vec![state.clone()])?;
-            let per_round = cost.add(Cost::steps(1))?;
-            if next == state {
-                // A fixed point: every remaining round costs the same.
-                total = total.add(per_round.times(bound - round)?)?;
-                return Some((total, state));
-            }
-            total = total.add(per_round)?;
-            state = next;
-            round += 1;
-        }
-        Some((total, state))
+        charge_rounds(state, bound, |state| self.fold_round(step, state))
+    }
+
+    /// Cost of one fold round and the bounds of the state it produces.
+    pub(super) fn fold_round(&mut self, step: &str, state: &Reach) -> Option<(Cost, Reach)> {
+        let (cost, next) = self.function_reach(step, vec![state.clone()])?;
+        Some((cost.add(Cost::steps(1))?, next))
     }
 }

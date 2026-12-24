@@ -72,10 +72,11 @@ A new list shell (`listAppend`, `listConcat`) is sized by the largest length the
 A list from intent input, an element read (`listAt`), a foreign call, a variant payload or any other source has no proven bound. Neither has a local bound by a failure-mapped `let` (`let x = f(…) else …`), by an `if` with `yield` blocks, or by an effect, whatever its right side proves. Reading such a list still allocates nothing; the declared maximum is charged when `listAppend` or `listConcat` builds a new shell from it. The rationale has [worked examples](rationale.md#worked-examples).
 
 A fold is
-charged round by round under the bounds the previous round produced, and
-once a round's bounds stop changing every remaining round is charged at that
-round's cost. Every round of the bound and every arm's maximum are still
-charged.
+charged round by round under the bounds the previous round produced. Once the
+state's bounds stop changing, or return to earlier values as when a step swaps
+two lists, the rounds since then repeat, so the meter multiplies their cost
+instead of evaluating them again. Every round of the bound and every arm's
+maximum are still charged.
 
 The same bounds size the whole-value charges that scale with a value's size:
 the scan of a comparison and the copies a foreign call makes of each argument
@@ -271,7 +272,11 @@ not its block result, as a loop body is: warp-core's shared executor runs only
 the chosen arm's instructions and never evaluates the arm's result
 (flyingrobots/echo#1326). A template
 whose path does not resolve, or whose `helper` parameter names no source
-helper in the module, is refused with `InvalidBound`.
+helper in the module, is refused with `InvalidBound`. One analysis of an intent
+works out the provider value shape of each type definition once per spelling of
+its name (`Choice` and `pkg@1.Choice` are two), however many references reach
+it; each reference is still charged, and is checked against the type depth
+limit where it stands.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module

@@ -26,10 +26,10 @@ pub use ambyte_syntax::{check, CheckOutcome};
 /// facade.
 pub mod diagnostic {
     pub use ambyte_syntax::{
-        CanonicalError, CanonicalErrorKind, CompilerError, CompilerErrorKind, CompilerStage,
-        ParseError, ParseErrorKind, ResultProjectionFailure, ResultProjectionFailureKind,
-        SemanticError, SemanticErrorKind, Span, TargetLoweringFailure, TargetLoweringFailureKind,
-        MAX_SOURCE_NESTING_DEPTH,
+        BudgetExcess, CanonicalError, CanonicalErrorKind, CompilerError, CompilerErrorKind,
+        CompilerStage, ParseError, ParseErrorKind, ResultProjectionFailure,
+        ResultProjectionFailureKind, SemanticError, SemanticErrorKind, Span, TargetLoweringFailure,
+        TargetLoweringFailureKind, MAX_SOURCE_NESTING_DEPTH,
     };
 }
 

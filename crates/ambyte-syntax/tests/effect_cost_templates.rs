@@ -12,10 +12,10 @@ use ambyte_syntax::{
     admit_target_effect_costs, admit_target_pure_intrinsics, author_lawpack, compile_to_core,
     decode_lawpack_adapter, decode_lawpack_bundle, digest_target_intrinsics_catalog,
     encode_canonical_cbor, lower_to_target_ir, parse_module, prepare_lawpack_compilation,
-    CanonicalValue as C, CompilerContext, CompilerErrorKind, CoreBudget, CoreCostSchedule,
-    CoreModule, LawpackArtifactKind, LawpackAuthoringDefinition, ResourceRef, TargetEffectCostFact,
-    TargetIrLoweringFacts, TargetLoweringStatus, TargetPureIntrinsicFailureKind,
-    TARGET_EFFECT_COST_MAX_DEPTH, TARGET_INTRINSICS_API_VERSION,
+    BudgetExcess, CanonicalValue as C, CompilerContext, CompilerErrorKind, CoreBudget,
+    CoreCostSchedule, CoreModule, LawpackArtifactKind, LawpackAuthoringDefinition, ResourceRef,
+    TargetEffectCostFact, TargetIrLoweringFacts, TargetLoweringStatus,
+    TargetPureIntrinsicFailureKind, TARGET_EFFECT_COST_MAX_DEPTH, TARGET_INTRINSICS_API_VERSION,
 };
 
 const MANIFEST: &[u8] = include_bytes!("../../../fixtures/lawpack/hello-echo/manifest.cbor");
@@ -236,6 +236,76 @@ fn minimums(context: &CompilerContext, source: &str, schedule: CoreCostSchedule)
 }
 
 const SHARED: CoreCostSchedule = CoreCostSchedule::SharedReads;
+
+/// The amounts of a refusal whose one error is a budget refusal, or `None` for
+/// any other outcome. `InvalidBound` alone does not identify one: unestablished
+/// work is refused with the same stage, kind and span.
+fn budget_refusal(
+    result: &Result<CoreModule, Vec<ambyte_syntax::CompilerError>>,
+) -> Option<BudgetExcess> {
+    match result {
+        Err(errors) => match errors.as_slice() {
+            [error] if error.kind == CompilerErrorKind::InvalidBound => error.budget_excess,
+            _ => None,
+        },
+        Ok(_) => None,
+    }
+}
+
+/// Asserts that `source` compiles at `minimum` and that one step below it, and
+/// one byte below it, the compiler refuses because of that budget.
+fn assert_admits_exactly(context: &CompilerContext, source: &str, minimum: (u64, u64)) {
+    let (steps, bytes) = minimum;
+    let admitted = compile(context, source, SHARED, budget(steps, bytes));
+    assert!(admitted.is_ok(), "the minimum compiles: {admitted:#?}");
+    for (declared_steps, declared_allocated_bytes) in [(steps - 1, bytes), (steps, bytes - 1)] {
+        let refused = compile(
+            context,
+            source,
+            SHARED,
+            budget(declared_steps, declared_allocated_bytes),
+        );
+        assert_eq!(
+            budget_refusal(&refused),
+            Some(BudgetExcess {
+                required_steps: steps,
+                declared_steps,
+                required_allocated_bytes: bytes,
+                declared_allocated_bytes,
+            }),
+            "{refused:#?}"
+        );
+    }
+}
+
+/// Calibration (#531): programs refused for another reason, at the budget one
+/// step below Hello Echo's minimum, are errors but not budget refusals.
+#[test]
+fn a_refusal_for_another_reason_is_not_a_budget_refusal() {
+    let context = prepared(Some((V3, scan_rule())), None).context;
+    let (steps, bytes) = minimums(&context, SOURCE, SHARED);
+    let below = || budget(steps - 1, bytes);
+    let control = compile(&context, SOURCE, SHARED, below());
+    assert!(budget_refusal(&control).is_some(), "{control:#?}");
+    for (statement, kind) in [
+        ("let wrong: U64 = true;", CompilerErrorKind::TypeMismatch),
+        // Unestablished work: the kind of a budget refusal, without its detail.
+        (
+            "let note: String<max=256> = input.message;",
+            CompilerErrorKind::InvalidBound,
+        ),
+    ] {
+        let source = SOURCE.replace("  let receipt", &format!("  {statement}\n  let receipt"));
+        let refused = compile(&context, &source, SHARED, below());
+        assert_eq!(budget_refusal(&refused), None, "{refused:#?}");
+        let kinds: Vec<_> = refused
+            .expect_err("refused")
+            .iter()
+            .map(|error| error.kind)
+            .collect();
+        assert_eq!(kinds, [kind]);
+    }
+}
 
 #[test]
 fn a_template_replaces_the_generic_effect_charge() {
@@ -499,9 +569,7 @@ fn a_replaced_charge_keeps_the_effect_node_step_outside_the_template() {
     let charged = prepared(Some((V3, scan_rule())), None);
     let minimum = minimums(&charged.context, SOURCE, SHARED);
     assert_eq!(minimum, (37 + 1 + STEPS + 1, 4195 + 64 + BYTES));
-    let (steps, bytes) = minimum;
-    assert!(compile(&charged.context, SOURCE, SHARED, budget(steps, bytes)).is_ok());
-    assert!(compile(&charged.context, SOURCE, SHARED, budget(steps - 1, bytes)).is_err());
+    assert_admits_exactly(&charged.context, SOURCE, minimum);
 }
 
 /// Hello Echo with one `let` before its effect, bound to a record whose
@@ -533,9 +601,11 @@ fn a_let_in_an_effect_body_is_charged_its_type_validations_under_shared_reads() 
     for template in [None, Some((V3, zero_rule())), Some((V3, scan_rule()))] {
         let context = prepared(template, None).context;
         assert_eq!(let_delta(&context, SHARED), (11 + 3, 450));
-        let (steps, bytes) = minimums(&context, &with_let(), SHARED);
-        assert!(compile(&context, &with_let(), SHARED, budget(steps, bytes)).is_ok());
-        assert!(compile(&context, &with_let(), SHARED, budget(steps - 1, bytes)).is_err());
+        assert_admits_exactly(
+            &context,
+            &with_let(),
+            minimums(&context, &with_let(), SHARED),
+        );
     }
 }
 
@@ -572,9 +642,7 @@ fn a_loop_multiplies_the_effect_node_step_and_let_validations_by_its_bound() {
             LOOP_ON_MAIN.1 - 3 * LOOP_ITERATION_RELEASED.1,
         )
     );
-    let (steps, bytes) = minimum;
-    assert!(compile(&context, &with_loop(), SHARED, budget(steps, bytes)).is_ok());
-    assert!(compile(&context, &with_loop(), SHARED, budget(steps - 1, bytes)).is_err());
+    assert_admits_exactly(&context, &with_loop(), minimum);
 }
 
 /// A pure shared-read intent binding text, which the provider value shape
@@ -713,10 +781,7 @@ fn an_attempt_in_an_effect_body_is_charged_its_failure_arm_under_shared_reads() 
         let context = prepared(template, None).context;
         let minimum = minimums(&context, &with_attempt(), SHARED);
         assert_eq!(minimum, (on_main.0 + EMPTY_ARM.0, on_main.1 + EMPTY_ARM.1));
-        let (steps, bytes) = minimum;
-        assert!(compile(&context, &with_attempt(), SHARED, budget(steps, bytes)).is_ok());
-        assert!(compile(&context, &with_attempt(), SHARED, budget(steps - 1, bytes)).is_err());
-        assert!(compile(&context, &with_attempt(), SHARED, budget(steps, bytes - 1)).is_err());
+        assert_admits_exactly(&context, &with_attempt(), minimum);
     }
 }
 
@@ -739,15 +804,7 @@ fn a_loop_multiplies_the_attempt_arm_by_its_bound() {
             ATTEMPT_LOOP_ON_MAIN.1 + 3 * (EMPTY_ARM.1 - LOOP_ITERATION_RELEASED.1)
         )
     );
-    let (steps, bytes) = looped;
-    assert!(compile(&context, &with_attempt_loop(), SHARED, budget(steps, bytes)).is_ok());
-    assert!(compile(
-        &context,
-        &with_attempt_loop(),
-        SHARED,
-        budget(steps - 1, bytes)
-    )
-    .is_err());
+    assert_admits_exactly(&context, &with_attempt_loop(), looped);
 }
 
 /// Hello Echo with a `U64` local `n` and one `attempt` before its effect,
@@ -805,10 +862,7 @@ fn an_attempt_arm_payload_field_is_charged_its_shell_cell_and_encoding() {
             PAYLOAD_ATTEMPT_EMPTY.1 + AT_FIELD.1
         )
     );
-    let (steps, bytes) = minimum;
-    assert!(compile(&context, &source, SHARED, budget(steps, bytes)).is_ok());
-    assert!(compile(&context, &source, SHARED, budget(steps - 1, bytes)).is_err());
-    assert!(compile(&context, &source, SHARED, budget(steps, bytes - 1)).is_err());
+    assert_admits_exactly(&context, &source, minimum);
 }
 
 /// The require programs' shared-read minimums with the scan template on
@@ -835,10 +889,7 @@ fn a_failing_require_in_an_effect_body_is_charged_its_payload_under_shared_reads
     ] {
         let minimum = minimums(&context, &source, SHARED);
         assert_eq!(minimum, (before.0 + added.0, before.1 + added.1));
-        let (steps, bytes) = minimum;
-        assert!(compile(&context, &source, SHARED, budget(steps, bytes)).is_ok());
-        assert!(compile(&context, &source, SHARED, budget(steps - 1, bytes)).is_err());
-        assert!(compile(&context, &source, SHARED, budget(steps, bytes - 1)).is_err());
+        assert_admits_exactly(&context, &source, minimum);
     }
 }
 
@@ -853,14 +904,7 @@ fn a_loop_multiplies_the_require_payload_by_its_bound() {
             REQUIRE_BEFORE[2].1 + 3 * (EMPTY_ARM.1 - LOOP_ITERATION_RELEASED.1)
         )
     );
-    let (steps, bytes) = looped;
-    assert!(compile(
-        &context,
-        &with_require_loop(),
-        SHARED,
-        budget(steps - 1, bytes)
-    )
-    .is_err());
+    assert_admits_exactly(&context, &with_require_loop(), looped);
 }
 
 #[test]
@@ -1100,13 +1144,7 @@ fn with_payload_require_loop(payload: &str) -> String {
 fn assert_exact_minimum(context: &CompilerContext, source: &str, expected: (u64, u64)) {
     let minimum = minimums(context, source, SHARED);
     assert_eq!(minimum, expected);
-    let (steps, bytes) = minimum;
-    assert!(compile(context, source, SHARED, budget(steps, bytes)).is_ok());
-    for below in [budget(steps - 1, bytes), budget(steps, bytes - 1)] {
-        let errors = compile(context, source, SHARED, below).expect_err("refused one below");
-        let kinds: Vec<_> = errors.iter().map(|e| e.kind).collect();
-        assert_eq!(kinds, [CompilerErrorKind::InvalidBound]);
-    }
+    assert_admits_exactly(context, source, minimum);
 }
 
 #[test]

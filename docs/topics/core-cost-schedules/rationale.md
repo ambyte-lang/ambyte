@@ -95,7 +95,10 @@ A fold is charged round by round. Round `i` charges the step's cost under the
 abstract state that round `i - 1` produced, and the next state's bounds are
 the step's abstract result. Bounds never exceed the declared maximum. Once a
 round leaves the abstract state unchanged, every remaining round is charged at
-that fixed point. A call is charged under its arguments'
+that fixed point. A state can also return to an earlier value without settling,
+as when a step swaps two lists; the rounds since that value then repeat, so the
+meter multiplies the cost of whole cycles and adds the rounds of the last
+partial one. Both give the same charge as evaluating every round. A call is charged under its arguments'
 bounds, and results are cached per function and abstract argument tuple.
 
 Soundness: by induction over rounds, every concrete list's length is at most

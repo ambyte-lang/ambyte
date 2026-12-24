@@ -4,7 +4,10 @@ use std::process::{Command, Output};
 
 use ambyte::{
     check,
-    diagnostic::{ParseErrorKind, SemanticErrorKind},
+    diagnostic::{
+        BudgetExcess, CompilerError, CompilerErrorKind, CompilerStage, ParseErrorKind,
+        SemanticErrorKind, Span,
+    },
     CheckOutcome,
 };
 
@@ -26,6 +29,34 @@ fn curated_facade_checks_source_and_reports_stable_failures() {
     };
     let kinds: Vec<_> = errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, vec![SemanticErrorKind::UnboundedScalar]);
+}
+
+/// How far a refusal's budget falls short, in steps and allocated bytes.
+fn shortfall(excess: BudgetExcess) -> (u64, u64) {
+    (
+        excess.required_steps.saturating_sub(excess.declared_steps),
+        excess
+            .required_allocated_bytes
+            .saturating_sub(excess.declared_allocated_bytes),
+    )
+}
+
+#[test]
+fn facade_consumer_names_the_amounts_of_a_budget_refusal() {
+    let refusal = CompilerError {
+        stage: CompilerStage::TypeCheck,
+        kind: CompilerErrorKind::InvalidBound,
+        message: String::new(),
+        span: Span { start: 0, end: 0 },
+        signature_mismatch: None,
+        budget_excess: Some(BudgetExcess {
+            required_steps: 50,
+            declared_steps: 49,
+            required_allocated_bytes: 6339,
+            declared_allocated_bytes: 6339,
+        }),
+    };
+    assert_eq!(refusal.budget_excess.map(shortfall), Some((1, 0)));
 }
 
 fn check_consumer(root: &Path, source: &str) -> Output {
