@@ -79,7 +79,14 @@ impl<'a> Meter<'a> {
     }
 
     /// The size of a value of type `name` whose lists are bounded by `reach`.
+    ///
+    /// The result depends on `reach`, so it is never kept by type. Where no
+    /// bound applies it is the declared size, which is: the walk therefore
+    /// follows only the paths that carry a bound.
     pub(super) fn sized_type(&self, name: &str, reach: &Reach, depth: usize) -> Option<Value> {
+        if reach.is_empty() {
+            return self.value_type(name, depth);
+        }
         if depth > MAX_CORE_TYPE_DEPTH {
             return None;
         }

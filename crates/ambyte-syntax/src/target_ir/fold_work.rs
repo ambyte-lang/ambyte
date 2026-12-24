@@ -9,6 +9,7 @@ use super::{
     CorePredicate, CoreRequireFailureArm, CoreType, CoreValue, LocalRef, TargetPureFunctionFact,
     MAX_CORE_GRAPH_DEPTH, MAX_CORE_TYPE_DEPTH,
 };
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 mod reachable;
@@ -137,6 +138,25 @@ struct Meter<'a> {
     reach_cache: BTreeMap<(&'a str, Vec<reachable::Reach>), (Cost, reachable::Reach)>,
     /// Provider value shapes of the types charged so far, over `core`.
     type_shapes: TypeShapes,
+    /// Declared sizes of the types sized so far, over `core`, by name as
+    /// spelled: a variant's size counts the length of its name. A refusal is
+    /// not kept.
+    type_sizes: RefCell<BTreeMap<String, TypeSize>>,
+}
+
+/// A type's declared size and the number of type levels below it.
+#[derive(Clone, Copy)]
+struct TypeSize {
+    value: Value,
+    height: usize,
+}
+
+impl TypeSize {
+    /// This size for an occurrence at `depth`, or `None` when a type below
+    /// that occurrence would pass the depth limit.
+    fn at(self, depth: usize) -> Option<Self> {
+        (depth.checked_add(self.height)? <= MAX_CORE_TYPE_DEPTH).then_some(self)
+    }
 }
 
 impl<'a> Meter<'a> {
@@ -162,21 +182,44 @@ impl<'a> Meter<'a> {
             reach_env: BTreeMap::new(),
             reach_cache: BTreeMap::new(),
             type_shapes: TypeShapes::default(),
+            type_sizes: RefCell::default(),
         }
     }
 
+    /// The declared size of a value of type `name`, for an occurrence at
+    /// `depth`.
     fn value_type(&self, name: &str, depth: usize) -> Option<Value> {
+        Some(self.type_size(name, depth)?.value)
+    }
+
+    /// [`Self::value_type`] with the type's height. A definition is worked
+    /// out once; every occurrence is checked against the depth limit at its
+    /// own depth ([`TypeSize::at`]) and counted by its parent.
+    fn type_size(&self, name: &str, depth: usize) -> Option<TypeSize> {
+        let known = self.type_sizes.borrow().get(name).copied();
+        if let Some(known) = known {
+            return known.at(depth);
+        }
+        let size = self.definition_size(name, depth)?;
+        self.type_sizes.borrow_mut().insert(name.to_owned(), size);
+        Some(size)
+    }
+
+    fn definition_size(&self, name: &str, depth: usize) -> Option<TypeSize> {
         if depth > MAX_CORE_TYPE_DEPTH {
             return None;
         }
         #[cfg(test)]
         shared_types::computation();
-        let child = |ty: &str| {
+        let mut height = 0;
+        let mut child = |ty: &str| {
             #[cfg(test)]
             shared_types::edge();
-            self.value_type(ty, depth + 1)
+            let child = self.type_size(ty, depth + 1)?;
+            height = height.max(child.height + 1);
+            Some(child.value)
         };
-        match resolved_core_type(self.core, name)? {
+        let value = match resolved_core_type(self.core, name)? {
             CoreType::Bool | CoreType::Unit | CoreType::Int { .. } => Some(Value::CELL),
             CoreType::Bytes { max, .. } => Some(Value {
                 cells: 1,
@@ -204,7 +247,7 @@ impl<'a> Meter<'a> {
                 let mut label = 0;
                 for (case, ty) in cases {
                     label = label.max(u64::try_from(case.len()).ok()?);
-                    payload = payload.maximum(ty.as_deref().map_or(Some(Value::CELL), child)?);
+                    payload = payload.maximum(ty.as_deref().map_or(Some(Value::CELL), &mut child)?);
                 }
                 payload.add(Value {
                     cells: 6,
@@ -218,7 +261,8 @@ impl<'a> Meter<'a> {
             CoreType::Map { .. }
             | CoreType::CapabilityRef { .. }
             | CoreType::ExternalActionRequest { .. } => None,
-        }
+        }?;
+        Some(TypeSize { value, height })
     }
 
     fn field(key: &str, value: Value) -> Option<Value> {
