@@ -110,10 +110,14 @@ programs, prove bounds, or itself lower to Core IR. [SYNTAX-REQ-001]
   [SYNTAX-REQ-018]
 - The limit sits above the compiler's source-function depth bound (128 nested
   levels, refused as `InvalidBound` during type checking), so a source
-  function between the two depths is still refused by that more specific
-  diagnostic under `project` and `build`. `check` stops after parsing and
-  surface validation, so it accepts such a function: a source can pass
-  `check` and still be refused by `project`. (Implementation: the
+  function between the two depths, such as one with 129 nested plain calls, is
+  still refused by that more specific diagnostic under `project` and `build`.
+  `check` stops after parsing and surface validation, so it accepts such a
+  function: a source can pass `check` and still be refused by `project`.
+  Nested `expect` calls are the exception. The compiler counts an `expect` and
+  its call as one level and would accept 128, but the parser counts two and
+  refuses the 128th first, with `NestingTooDeep`, under `check`, `project` and
+  `build`. (Implementation: the
   nesting-limit rule above the helpers in
   `crates/ambyte-syntax/src/parser.rs`.) [SYNTAX-REQ-018]
 

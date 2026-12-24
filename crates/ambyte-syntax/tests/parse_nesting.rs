@@ -421,6 +421,13 @@ fn height_composes_through_every_node_building_production() {
         assert_parses(shape, source(open, close, deepest));
         assert_nesting_refused(shape, source(open, close, deepest + 1));
     }
+    // An `expect` must wrap a call, so each of its levels builds two nodes.
+    let deepest_in_expect = deepest - levels;
+    assert_parses("expect calls", source("expect f(", ")", deepest_in_expect));
+    assert_nesting_refused(
+        "expect calls",
+        source("expect f(", ")", deepest_in_expect + 1),
+    );
     let deepest_in_parentheses = MAX_SOURCE_NESTING_DEPTH - 1;
     assert_parses("parentheses", source("(", ")", deepest_in_parentheses));
     assert_nesting_refused("parentheses", source("(", ")", deepest_in_parentheses + 1));

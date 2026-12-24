@@ -128,9 +128,13 @@ impl ParseErrorKind {
 /// The limit sits above the compiler's source-function depth bound: the
 /// compiler walks each source-function body with a depth limit of 128 and
 /// refuses deeper bodies as `InvalidBound` during type checking (witnessed
-/// for 129 nested calls). A source function between the two depths is
-/// therefore refused by that more specific diagnostic under `project` and
-/// `build`; `check` stops after parsing and surface validation.
+/// for 129 nested calls). A source function between the two depths, such as
+/// one with 129 nested plain calls, is therefore refused by that more
+/// specific diagnostic under `project` and `build`; `check` stops after
+/// parsing and surface validation. Nested `expect` calls are the exception:
+/// the compiler counts an `expect` and its call as one level and would accept
+/// 128, but the parser counts two and refuses the 128th first, with
+/// [`ParseErrorKind::NestingTooDeep`], under `check`, `project` and `build`.
 pub const MAX_SOURCE_NESTING_DEPTH: usize = 256;
 
 /// A parse failure: a stable kind, message, plus the source span where it was
