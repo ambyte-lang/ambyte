@@ -12,6 +12,7 @@ use super::{
 use std::collections::BTreeMap;
 
 mod reachable;
+mod rounds;
 mod shared_reads;
 mod value_size;
 pub(crate) use shared_reads::SHARED_READS_CAPABILITY;

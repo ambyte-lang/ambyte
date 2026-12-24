@@ -472,6 +472,30 @@ fn a_shallow_visit_never_admits_an_over_deep_path_in_either_order() {
     }
 }
 
+/// A definition is as high as its tallest child, wherever that child stands
+/// among its siblings. `Shared` keeps its height of ten beside a `U64` that is
+/// visited after or before the tall child, and is worked out first through the
+/// short path, so only its recorded height can refuse the long one.
+#[test]
+fn a_reused_definition_is_as_high_as_its_tallest_child() {
+    let root = |first: &str, second: &str| record(&[("a", first), ("b", second)]);
+    let shared = [
+        record(&[("a", "Shared1"), ("b", "U64")]),
+        record(&[("a", "U64"), ("b", "Shared1")]),
+        variant(&[("a", Some("Shared1")), ("b", Some("U64"))]),
+        variant(&[("a", Some("U64")), ("b", Some("Shared1"))]),
+    ];
+    for definition in shared {
+        let with_links = |links| {
+            let mut core = module(two_paths(links, false, root));
+            core.types.insert("Shared".to_owned(), definition.clone());
+            core
+        };
+        assert!(agreed(&with_links(DEEPEST_LINKS), "Root").is_some());
+        assert_eq!(agreed(&with_links(DEEPEST_LINKS + 1), "Root"), None);
+    }
+}
+
 #[test]
 fn an_earlier_effect_never_admits_an_over_deep_path_of_a_later_one() {
     let wrap = |first: &str, second: &str| record(&[("a", first), ("b", second)]);

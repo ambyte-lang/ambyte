@@ -74,10 +74,11 @@ folds. A list literal of `n` items has bound `n`; an append adds one and a
 concatenation adds the right operand's bound, both capped at the declared
 maximum. A list from intent input, an element read, a foreign call or any
 other source has no proven bound and is charged at its maximum. A fold is
-charged round by round under the bounds the previous round produced, and
-once a round's bounds stop changing every remaining round is charged at that
-round's cost. Every round of the bound and every arm's maximum are still
-charged.
+charged round by round under the bounds the previous round produced. Once the
+state's bounds stop changing, or return to earlier values as when a step swaps
+two lists, the rounds since then repeat, so the meter multiplies their cost
+instead of evaluating them again. Every round of the bound and every arm's
+maximum are still charged.
 
 The same bounds size the whole-value charges that scale with a value's size:
 the scan of a comparison and the copies a foreign call makes of each argument
@@ -273,9 +274,10 @@ the chosen arm's instructions and never evaluates the arm's result
 (flyingrobots/echo#1326). A template
 whose path does not resolve, or whose `helper` parameter names no source
 helper in the module, is refused with `InvalidBound`. One analysis of an intent
-works out the provider value shape of each type definition once, however many
-references reach it; each reference is still charged, and is checked against
-the type depth limit where it stands.
+works out the provider value shape of each type definition once per spelling of
+its name (`Choice` and `pkg@1.Choice` are two), however many references reach
+it; each reference is still charged, and is checked against the type depth
+limit where it stands.
 
 A `helper` parameter is a bare function name of the root (application)
 module, the module Echo qualifies a `closureSelector` with. In a multi-module
