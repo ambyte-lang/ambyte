@@ -48,8 +48,10 @@ and trusts no compiler estimate.
 In a sharing evaluator, each evaluated Core node does constant work apart from
 building its result. The static estimate charges every node at least one step
 on every evaluation the bounds allow, and charges every building node the
-maximum size of its result type. That is at least the actual size, because
-the type's cell and byte formula dominates any value of the type. Branches
+maximum size of its result type, or a smaller proven bound where the meter has
+one ([Level 1](#level-1-size-bounded-abstract-evaluation-of-folds-implemented)).
+Either is at least the actual size: the type's cell and byte formula dominates
+any value of the type, and a proven bound dominates the value it names. Branches
 take the maximum, folds multiply by the full bound and loops by their declared
 bound, so the estimate dominates every path. Allocation is charged as the sum
 of everything built, which is the cumulative logical allocation that
@@ -72,43 +74,53 @@ exceeds the accepted budget.
 
 ## Reachable-size bounds for fold-grown values (#335, design)
 
-Under the shared-read schedule a fold is charged `N` times its step's cost,
-and the step's cost charges each `listAppend` or `listConcat` result shell at
-the list type's declared maximum. A fold that appends one node per round to a
-512-node arena is therefore charged 513 slots on every round, even though by
-round `i` the arena can hold at most `L0 + i` items. Nested folds multiply the
-error: the rope's `cut` (66 rounds) calls `join` (66 rounds) on the arena it
-is growing.
+This paragraph describes the shared-read rule before level 1, not the current one. A fold was charged `N` times its step's cost, and the step's cost charged every `listAppend` or `listConcat` result shell at the list type's declared maximum. A fold that appended one node per round to a 512-node arena was therefore charged 513 slots on every round, even though by round `i` the arena could hold at most `L0 + i` items. Nested folds multiplied the error: the rope's `cut` (66 rounds) calls `join` (66 rounds) on the arena it is growing.
+
+Since level 1, the declared maximum is only the fallback for a list whose length the meter cannot prove. A fold that starts from a literal, such as an empty list, is charged for the length it can have reached, as long as every arm of its step keeps the bound. A fold that starts from an arena of unknown length, such as one read from intent input, and appends to it is still charged 513 slots on every append.
 
 ### Level 1: size-bounded abstract evaluation of folds (implemented)
 
-The meter evaluates a pure function against an abstract environment that
-gives every list value an upper bound on its length, and every record its
-fields' bounds, instead of assuming each value's type maximum:
+The meter evaluates pure code against an abstract environment that maps each local to the length bounds it can prove, one per field path that holds a list. A path without a bound is *unproven*:
 
 - a list literal of `n` items has bound `n`;
-- `listAppend(xs, x)` has bound `min(max, bound(xs) + 1)`, and
-  `listConcat(a, b)` has bound `min(max, bound(a) + bound(b))`;
-- a local, field, `listAt` element or call result carries the bound of the
-  value it names; any other list expression falls back to its declared
-  maximum;
-- `if` and `match` take the larger bound of their arms, field by field.
+- `listAppend(xs, x)` has bound `min(max, bound(xs) + 1)`, and `listConcat(a, b)` has bound `min(max, bound(a) + bound(b))`. If an operand's length is unproven, so is the result's;
+- a local bound by a plain `let`, a function parameter, a record field, a fold's result and the result of a call to a function of the module carry the bounds of the value they name;
+- `if … then … else` and `match` expressions keep a bound for a field path only when every arm proves one, and then take the largest. One arm without a bound makes that path unproven, whatever the other arms prove. An arm that ends in `fail` proves nothing, so it has the same effect;
+- a local bound in any other way is unproven, whatever its right side proves: by a failure-mapped `let` (`let x = f(…) else …`), by an `if` with `yield` blocks, or by an effect. With `f` returning a three-item literal, or with blocks that yield one and three items, `x` has no bound;
+- everything else is unproven: for example a list from intent input, an element read with `listAt`, the result of a lawpack helper or target intrinsic, and a list in a variant payload. The meter does not track the lengths of lists inside list items, so an element of `[[1u64], [2u64]]` is unproven although the source shows its length.
+
+A missing bound adds no charge by itself. The declared maximum is charged where a new shell is built from the list: the result of `listAppend` or `listConcat` is then sized at its type's maximum. Reading the list, including with `listAt`, still costs only its steps and allocates nothing.
 
 A fold is charged round by round. Round `i` charges the step's cost under the
 abstract state that round `i - 1` produced, and the next state's bounds are
-the step's abstract result. Bounds never exceed the declared maximum, so the
-abstract state stops growing once it saturates; from then on every remaining
-round is charged at that fixed point. A call is charged under its arguments'
+the step's abstract result. Bounds never exceed the declared maximum. Once a
+round leaves the abstract state unchanged, every remaining round is charged at
+that fixed point. A state can also return to an earlier value without settling,
+as when a step swaps two lists; the rounds since that value then repeat, so the
+meter multiplies the cost of whole cycles and adds the rounds of the last
+partial one. Both give the same charge as evaluating every round. A call is charged under its arguments'
 bounds, and results are cached per function and abstract argument tuple.
 
-Soundness: by induction over rounds, every concrete value's length is at most
-its abstract bound, and every shell, comparison scan and copy is charged by
-an abstract bound that is at least the concrete size. Charging still covers
+Soundness: by induction over rounds, every concrete list's length is at most
+its abstract bound where it has one and its declared maximum otherwise, so
+every new shell is charged at least its concrete size. Charging still covers
 every round of every fold, and every arm's maximum, so no early exit or
 branch pruning is assumed.
 
 Native Target runs the same meter on Core alone. The source checker keeps
 admitting with that meter, so the two minimums stay equal.
+
+#### Worked examples
+
+Each example below adds `let joined = listConcat(xs, one);` to an intent. `xs` and `one` are locals of type `List<U64, max=8>` and `one` is `[9u64]`, so the result type is `List<U64, max=16>`. For a result shell of `n` items that `let` adds `n + 6` steps and `64 × (n + 1)` bytes: one step each for the `let`, the call and the two reads, then `n + 2` steps for the shell of `n + 1` cells. In the table, `input.a` is a `List<U64, max=8>` from intent input.
+
+| `xs` | Bound of `xs` | Items charged | Added steps | Added bytes |
+| --- | --- | ---: | ---: | ---: |
+| `if input.flag then [1u64] else [1u64, 2u64, 3u64]` | 3: both arms prove one, the larger is kept | 4 | 10 | 320 |
+| `if input.flag then [1u64] else input.a` | unproven: one arm is unknown | 16 | 22 | 1,088 |
+| `if input.i < listLen(rows) then listAt(rows, input.i) else one`, with `rows` = `[[1u64], [2u64]]` | unproven: one arm is an element read | 16 | 22 | 1,088 |
+
+The second row does not keep the bound 1 of its first arm: the list may have come from the other arm and hold 8 items. In the third row the element read itself builds no shell. `listAt(rows, input.i)` costs 4 steps (the call, `rows`, and the two reads of `input.i`) and 0 bytes; the 1,088 bytes belong to the new shell that `listConcat` builds afterwards. No committed test pins these three figures; the [test plan](test-plan.md#open-gaps) lists that gap.
 
 ### Level 2: sizing whole values by the same bounds (implemented in part)
 
@@ -116,7 +128,10 @@ Level 1 sized only new list shells. A comparison scan and the copies a foreign
 call makes were still charged at the operand's declared type maximum. Level 2
 sizes those values by the level-1 bounds: a list type is counted at
 `min(max, bound)` items and a record field by field, taking the componentwise
-minimum with the declared size. Both are upper bounds on the concrete value, so
+minimum with the declared size. This applies to an operand or argument written
+as a local, a field, a call or a record literal. One written directly as an
+`if`, `match` or `fold` keeps its declared size; binding it to a local first
+lets its bound count. The sized and the declared value are both upper bounds, so
 the minimum is too, and the reference evaluator, which charges actual sizes,
 checks that on runs that fill each list to its reachable length. It does not
 prove sizes for byte and text payloads or for lists inside list items; those
