@@ -67,9 +67,9 @@ Values are immutable and shared by reference.
   type. Equality against a 4-byte literal therefore costs 68 steps whatever
   the other operand's bound (issue #430).
 
-A new list shell (`listAppend`, `listConcat`) is sized by the largest length the list can provably have, when one is known, and by its declared maximum otherwise. The meter tracks length bounds through locals, record fields, `if` and `match` (the largest arm, and only when every arm proves a bound), calls to functions of the module, and folds. A list literal of `n` items has bound `n`; an append adds one and a concatenation adds the right operand's bound, both capped at the declared maximum.
+A new list shell (`listAppend`, `listConcat`) is sized by the largest length the list can provably have, when one is known, and by its declared maximum otherwise. The meter tracks length bounds through locals bound by a plain `let`, record fields, `if … then … else` and `match` expressions (the largest arm, and only when every arm proves a bound), calls to functions of the module, and folds. A list literal of `n` items has bound `n`; an append adds one and a concatenation adds the right operand's bound, both capped at the declared maximum.
 
-A list from intent input, an element read (`listAt`), a foreign call or a variant payload has no proven bound. Reading such a list still allocates nothing; the declared maximum is charged when `listAppend` or `listConcat` builds a new shell from it. The rationale has [worked examples](rationale.md#worked-examples).
+A list from intent input, an element read (`listAt`), a foreign call, a variant payload or any other source has no proven bound. Neither has a local bound by a failure-mapped `let` (`let x = f(…) else …`), by an `if` with `yield` blocks, or by an effect, whatever its right side proves. Reading such a list still allocates nothing; the declared maximum is charged when `listAppend` or `listConcat` builds a new shell from it. The rationale has [worked examples](rationale.md#worked-examples).
 
 A fold is
 charged round by round under the bounds the previous round produced, and

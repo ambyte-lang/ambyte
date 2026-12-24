@@ -58,7 +58,8 @@ each consumer.
 
 COST-REQ-008's cases check that proven bounds tighten the charge and that no charge is too small. These rules of the [README](README.md) and [rationale](rationale.md#worked-examples) hold in `fold_work/reachable.rs` and `fold_work/value_size.rs`, but no committed test pins their exact charge, so a change that made one of them less or more precise while staying sound could pass:
 
-- An `if` or `match` whose arms prove different bounds keeps the largest, and one arm without a bound leaves the result unproven. COST-TP-010 exercises both joins, but only for equality across capacities and for soundness.
+- A `match` whose arms prove different bounds keeps the largest, and one arm without a bound leaves the result unproven. COST-TP-010 has no `match`. Its `if` steps do fail when an `if` drops a bound that both arms prove, but no test pins the exact charge of an `if` with different or missing bounds.
+- A local bound by a failure-mapped `let`, by an `if` with `yield` blocks or by an effect is unproven, whatever its right side proves. The rule is in `fold_work.rs`, which records bounds only for plain `let` nodes.
 - An arm that ends in `fail` proves no bound.
 - A list read with `listAt`, returned by a foreign call or bound from a variant payload is unproven, so a shell built from it is charged at its declared maximum.
 - A comparison operand or foreign-call argument written in place as an `if`, `match` or `fold` keeps its declared size.

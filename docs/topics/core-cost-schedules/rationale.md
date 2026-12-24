@@ -76,7 +76,7 @@ exceeds the accepted budget.
 
 This paragraph describes the shared-read rule before level 1, not the current one. A fold was charged `N` times its step's cost, and the step's cost charged every `listAppend` or `listConcat` result shell at the list type's declared maximum. A fold that appended one node per round to a 512-node arena was therefore charged 513 slots on every round, even though by round `i` the arena could hold at most `L0 + i` items. Nested folds multiplied the error: the rope's `cut` (66 rounds) calls `join` (66 rounds) on the arena it is growing.
 
-Since level 1, the declared maximum is only the fallback for a list whose length the meter cannot prove. A fold that starts from a literal, such as an empty list, is charged for the length it can have reached. A fold that starts from an arena of unknown length, such as one read from intent input, and appends to it is still charged 513 slots on every append.
+Since level 1, the declared maximum is only the fallback for a list whose length the meter cannot prove. A fold that starts from a literal, such as an empty list, is charged for the length it can have reached, as long as every arm of its step keeps the bound. A fold that starts from an arena of unknown length, such as one read from intent input, and appends to it is still charged 513 slots on every append.
 
 ### Level 1: size-bounded abstract evaluation of folds (implemented)
 
@@ -84,9 +84,10 @@ The meter evaluates pure code against an abstract environment that maps each loc
 
 - a list literal of `n` items has bound `n`;
 - `listAppend(xs, x)` has bound `min(max, bound(xs) + 1)`, and `listConcat(a, b)` has bound `min(max, bound(a) + bound(b))`. If an operand's length is unproven, so is the result's;
-- a local, a record field, a fold's result and the result of a call to a function of the module carry the bounds of the value they name;
-- `if` and `match` keep a bound for a field path only when every arm proves one, and then take the largest. One arm without a bound makes that path unproven, whatever the other arms prove. An arm that ends in `fail` proves nothing, so it has the same effect;
-- everything else is unproven: a list from intent input, an element read with `listAt`, the result of a lawpack helper or target intrinsic, and a list in a variant payload. The meter does not track the lengths of lists inside list items, so an element of `[[1u64], [2u64]]` is unproven although the source shows its length.
+- a local bound by a plain `let`, a function parameter, a record field, a fold's result and the result of a call to a function of the module carry the bounds of the value they name;
+- `if … then … else` and `match` expressions keep a bound for a field path only when every arm proves one, and then take the largest. One arm without a bound makes that path unproven, whatever the other arms prove. An arm that ends in `fail` proves nothing, so it has the same effect;
+- a local bound in any other way is unproven, whatever its right side proves: by a failure-mapped `let` (`let x = f(…) else …`), by an `if` with `yield` blocks, or by an effect. With `f` returning a three-item literal, or with blocks that yield one and three items, `x` has no bound;
+- everything else is unproven: for example a list from intent input, an element read with `listAt`, the result of a lawpack helper or target intrinsic, and a list in a variant payload. The meter does not track the lengths of lists inside list items, so an element of `[[1u64], [2u64]]` is unproven although the source shows its length.
 
 A missing bound adds no charge by itself. The declared maximum is charged where a new shell is built from the list: the result of `listAppend` or `listConcat` is then sized at its type's maximum. Reading the list, including with `listAt`, still costs only its steps and allocates nothing.
 
