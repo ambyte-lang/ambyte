@@ -76,7 +76,7 @@ exceeds the accepted budget.
 
 This paragraph describes the shared-read rule before level 1, not the current one. A fold was charged `N` times its step's cost, and the step's cost charged every `listAppend` or `listConcat` result shell at the list type's declared maximum. A fold that appended one node per round to a 512-node arena was therefore charged 513 slots on every round, even though by round `i` the arena could hold at most `L0 + i` items. Nested folds multiplied the error: the rope's `cut` (66 rounds) calls `join` (66 rounds) on the arena it is growing.
 
-Since level 1, the declared maximum is only the fallback for a list whose length the meter cannot prove. A fold that starts from a literal, such as an empty list, is charged for the length it can have reached. A fold that starts from an arena of unknown length, such as one read from intent input, is still charged 513 slots on every append.
+Since level 1, the declared maximum is only the fallback for a list whose length the meter cannot prove. A fold that starts from a literal, such as an empty list, is charged for the length it can have reached. A fold that starts from an arena of unknown length, such as one read from intent input, and appends to it is still charged 513 slots on every append.
 
 ### Level 1: size-bounded abstract evaluation of folds (implemented)
 
@@ -116,7 +116,7 @@ Each example below adds `let joined = listConcat(xs, one);` to an intent. `xs` a
 | `if input.flag then [1u64] else input.a` | unproven: one arm is unknown | 16 | 22 | 1,088 |
 | `if input.i < listLen(rows) then listAt(rows, input.i) else one`, with `rows` = `[[1u64], [2u64]]` | unproven: one arm is an element read | 16 | 22 | 1,088 |
 
-The second row does not keep the bound 1 of its first arm: the list may have come from the other arm and hold 8 items. In the third row the element read itself builds no shell. `listAt(rows, input.i)` costs 4 steps (the call, `rows`, and the two reads of `input.i`) and 0 bytes; the 1,088 bytes belong to the new shell that `listConcat` builds afterwards. The [test plan](test-plan.md#open-gaps) says which of these figures a committed test pins.
+The second row does not keep the bound 1 of its first arm: the list may have come from the other arm and hold 8 items. In the third row the element read itself builds no shell. `listAt(rows, input.i)` costs 4 steps (the call, `rows`, and the two reads of `input.i`) and 0 bytes; the 1,088 bytes belong to the new shell that `listConcat` builds afterwards. No committed test pins these three figures; the [test plan](test-plan.md#open-gaps) lists that gap.
 
 ### Level 2: sizing whole values by the same bounds (implemented in part)
 
@@ -127,7 +127,7 @@ sizes those values by the level-1 bounds: a list type is counted at
 minimum with the declared size. This applies to an operand or argument written
 as a local, a field, a call or a record literal. One written directly as an
 `if`, `match` or `fold` keeps its declared size; binding it to a local first
-lets its bound count. Both are upper bounds on the concrete value, so
+lets its bound count. The sized and the declared value are both upper bounds, so
 the minimum is too, and the reference evaluator, which charges actual sizes,
 checks that on runs that fill each list to its reachable length. It does not
 prove sizes for byte and text payloads or for lists inside list items; those
