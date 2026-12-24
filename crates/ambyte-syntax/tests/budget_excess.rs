@@ -101,7 +101,14 @@ fn a_refusal_for_unestablished_work_has_no_budget_detail() {
 #[test]
 fn a_copying_budget_refusal_has_no_budget_detail() {
     // No copying check knows the whole required work, so none reports it.
+    // The helper call gives the copying source checker work to charge.
+    let source = SOURCE
+        .replace(
+            "intent createGreeting",
+            "fn same(value: U64) -> U64 {\n  return value;\n}\n\nintent createGreeting",
+        )
+        .replace("  let receipt", "  let one: U64 = same(1);\n  let receipt");
     let copying = CoreCostSchedule::Copying;
-    assert!(compile(SOURCE, copying, (CEILING, CEILING)).is_ok());
-    assert_eq!(refusal(SOURCE, copying, (0, 0)), None);
+    assert!(compile(&source, copying, (CEILING, CEILING)).is_ok());
+    assert_eq!(refusal(&source, copying, (0, 0)), None);
 }
