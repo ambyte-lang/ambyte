@@ -130,6 +130,9 @@ impl<'a> Sets<'a> {
         {
             return Err(invalid(&failures));
         }
+        for (index, precondition) in function.preconditions.iter().enumerate() {
+            self.failure_free_predicate(precondition, &format!("{path}.preconditions[{index}]"))?;
+        }
         let body = format!("{path}.body");
         let mut produced = BTreeSet::new();
         for binding in &function.body.bindings {
