@@ -40,8 +40,9 @@ Values are immutable and shared by reference.
   for every iteration of its bound.
 - Building a value charges its shell, `cells + 1` steps and `bytes`
   allocated: a record is one cell plus one per field (64 bytes plus 64 and the
-  key length per field); a list literal, `listAppend` or `listConcat` result is
-  one cell plus one per item slot up to the declared maximum, 64 bytes each; a
+  key length per field); a list literal is one cell plus one per item, and a
+  `listAppend` or `listConcat` result one cell plus one per item slot, counted
+  as described below, 64 bytes each; a
   variant is seven cells and `463 + type name + case` bytes; a scalar constant
   or `listLen` result is one cell. Shared children are not charged again.
 - A match payload binder costs one step; dispatch costs one step per arm plus
@@ -66,14 +67,11 @@ Values are immutable and shared by reference.
   type. Equality against a 4-byte literal therefore costs 68 steps whatever
   the other operand's bound (issue #430).
 
-A new list shell (`listAppend`, `listConcat`) is sized by the largest length
-the list can provably have, when one is known, instead of its declared
-maximum. The meter tracks length bounds through locals, record fields,
-branches (the larger arm, and only when both arms prove a bound), calls and
-folds. A list literal of `n` items has bound `n`; an append adds one and a
-concatenation adds the right operand's bound, both capped at the declared
-maximum. A list from intent input, an element read, a foreign call or any
-other source has no proven bound and is charged at its maximum. A fold is
+A new list shell (`listAppend`, `listConcat`) is sized by the largest length the list can provably have, when one is known, and by its declared maximum otherwise. The meter tracks length bounds through locals, record fields, `if` and `match` (the largest arm, and only when every arm proves a bound), calls to functions of the module, and folds. A list literal of `n` items has bound `n`; an append adds one and a concatenation adds the right operand's bound, both capped at the declared maximum.
+
+A list from intent input, an element read (`listAt`), a foreign call or a variant payload has no proven bound. Reading such a list still allocates nothing; the declared maximum is charged when `listAppend` or `listConcat` builds a new shell from it. The rationale has [worked examples](rationale.md#worked-examples).
+
+A fold is
 charged round by round under the bounds the previous round produced, and
 once a round's bounds stop changing every remaining round is charged at that
 round's cost. Every round of the bound and every arm's maximum are still
@@ -83,8 +81,9 @@ The same bounds size the whole-value charges that scale with a value's size:
 the scan of a comparison and the copies a foreign call makes of each argument
 and of its result. A list with a proven bound `n` counts `n` items, never more
 than its declared maximum; a record is sized field by field, and a record
-literal sums its sized fields. A value with no proven bound keeps its declared
-size, and the result is never above that size.
+literal sums its sized fields. A value with no proven bound, or one written in
+place as an `if`, `match` or `fold`, keeps its declared size, and the result is
+never above that size.
 
 The source checker admits a shared-read budget with native Target's meter in
 `target_ir/fold_work/shared_reads.rs`, so source and Target minimums are equal.
