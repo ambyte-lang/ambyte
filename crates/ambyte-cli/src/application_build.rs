@@ -2697,6 +2697,8 @@ fn source_failure(
 
 #[cfg(test)]
 mod tests {
+    mod provider_boundary;
+
     use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::path::PathBuf;

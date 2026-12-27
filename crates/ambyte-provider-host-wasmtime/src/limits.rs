@@ -29,7 +29,7 @@ pub struct ProviderHostLimits {
 }
 
 /// Maximum WIT logical request bytes the application build sends to one
-/// provider invocation.
+/// lowerer invocation.
 const APPLICATION_BUILD_MAX_INPUT_BYTES: u64 = 1024 * 1024;
 
 /// Wasm fuel the application build grants per byte of its input cap.
@@ -58,24 +58,17 @@ const WASM_MEMORY_PER_INPUT_BYTE: usize = 64;
 /// The input cap as a host-memory quantity. 1 MiB fits every `usize`.
 const APPLICATION_BUILD_MAX_INPUT_BYTES_USIZE: usize = 1024 * 1024;
 
-/// Bytes the application build allows for a lowered package: twice the
-/// lowering input cap (issue #419).
-///
-/// A package embeds every lowering input artifact byte for byte (Core, the
-/// source closure, Target IR, the lawpack artifacts and the target profile),
-/// which is at most the lowering input cap, and adds a few kilobytes of its
-/// own fields. The revised `ReplaceRange` package is 778,198 bytes for a
-/// 778,115-byte lowering request. The second lowering-input-cap's worth
-/// covers the package's own fields and content that grows with Core, such as
-/// the typing certificate of Echo ruling C020 (echo#1240), whose size is
-/// linear in Core. For a lowering request at the full cap, those together
-/// must fit in one cap; a larger package is refused at lowering.
+/// Aggregate response bound, twice the lowering input cap (issue #419).
+/// The application package's role and domain use 58 bytes of this budget.
+/// The encoded artifact, including package fields, typing certificate and
+/// CBOR framing, must share the rest with any logical path and diagnostics.
+/// Admission measures the final encoding, including all size prefixes.
 const APPLICATION_BUILD_MAX_PACKAGE_BYTES: u64 = 2 * APPLICATION_BUILD_MAX_INPUT_BYTES;
 
-/// Bytes the verifier input cap allows for the verification request's own
-/// envelope (roles, coordinates, domains and length prefixes), beyond the
-/// lowering inputs and the package. Measured at 100 bytes on the revised
-/// `ReplaceRange` (issue #419) and 80 to 100 bytes in issue #329.
+/// Allowance for changing the lowering request into a verifier request.
+/// The application's net increase beyond the package bytes is 141 logical
+/// bytes (roles, auxiliary kinds, coordinate, digest and domains). See
+/// the response accounting in `docs/topics/providers/architecture.md`.
 const VERIFICATION_ENVELOPE_ALLOWANCE_BYTES: u64 = 4096;
 
 /// The verifier's input cap: one full lowering request, one full package and
