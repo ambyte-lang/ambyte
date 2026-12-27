@@ -57,7 +57,7 @@ _Table 1. Normative logical sizes for `ambyte-tariff/3`. Framing, encodings and 
 | Arithmetic, comparison | both operands | the result |
 | Guard (including a failed `require`), branch selection | the condition or match scrutinee | none |
 | Explicit `fail` | none | none (one event, 5 units) |
-| Failed `attempt` | the call retains its own events | no additional guard or failure event |
+| Failed `attempt` | retain all events charged for the call | no additional guard or failure event |
 | Selected reason payload | each field expression in key order, at its ordinary price | no additional event for the envelope |
 | Loop round, call overhead | none | none |
 | Slot read, typed atom read, edge scan | none (the address) | what it delivers |
@@ -66,7 +66,7 @@ _Table 1. Normative logical sizes for `ambyte-tariff/3`. Framing, encodings and 
 | List index | the index | the element |
 | Graph write | the whole value written, key fields included | none |
 
-_Table 2. Normative event accounting for `ambyte-tariff/3`. The callee body of a call is charged as its own events._
+_Table 2. Normative event accounting for `ambyte-tariff/3`. Charge each event in the callee body separately._
 
 Charge the guard exactly once, including when it fails. A failure does not generate a second event for the terminal reason, its name or its encoded size. Only the chosen failure arm evaluates fields. A local reference adds nothing. A field built from a `u64` constant adds 13. For example, after evaluating the predicate, a false `require` with fields `{ at: n, k: 3u64 }` costs `6 + 0 + 13 = 19` when `n` is already bound. A passing guard costs 6 and evaluates neither field.
 
@@ -100,7 +100,8 @@ The following rules relate the actual charge to the static bound (flyingrobots/e
 
 - **Absent `checked*` result (R3-F5).** Arithmetic that delivers nothing touches its two operands only, as the oracle charges failed arithmetic (`touched_bytes`, `Op::Arith`). A `checked*` result is an option, so an absent one has size 0 (Table 1) and its event touches `2w`; a present one touches `3w`. `U` keeps `3w`.
 - **Fold rounds (R3-F6).** A fold round is one loop-round event plus the step's body. The oracle instantiates the body in each round without a call instance, so a round has no call-overhead event. `U` above still adds one per round; that over-approximates `C` by `a` per round and remains a valid bound.
-- **Reasons and failure arms.** For a `require`, include the predicate, guard and maximum cost of the payload fields. For an `attempt`, include the call and a conservative guard allowance of 6 even though Table 2 charges no such guard. After the call and allowance, or after an effect’s own event, add the maximum payload cost across that operation’s failure arms. At most one arm runs. A bare coordinate adds zero. Refuse lowering if a field cannot be sized or priced.
+- **Reasons and failure arms.** For a `require`, include the predicate, guard and maximum cost of the payload fields. For an `attempt`, include the call and a conservative guard allowance of 6 even though Table 2 charges no such guard. After the call and allowance, or after the effect event, add the maximum payload cost across that operation’s failure arms. At most one arm runs. A bare coordinate adds zero. Refuse lowering if a field cannot be sized or priced.
+- **Echo compatibility.** Before publishing a package with populated failure payloads, verify that the target Echo revision can lower and price them. [Echo #1309](https://github.com/flyingrobots/echo/pull/1309) covers `require` reasons and `attempt` failure arms. [Echo #1320](https://github.com/flyingrobots/echo/pull/1320) adds effect failure arms. [Revision `0c25cd73b`](https://github.com/flyingrobots/echo/blob/0c25cd73b08d7b48c52486bd456e90d2785f1e71/crates/echo-edict-pure/src/effect_bound_tests.rs#L387-L495) covers all three cases. If the target lacks the required support or you cannot verify it, publish only bare coordinates.
 - **List literals (ambyte-lang/ambyte#446).** A list literal's item maximum is the join of its elements' shapes, starting from the first element, so an item of records or lists keeps its fields and items for a later projection or index. Only bytes were kept before, which refused `core.list.at([{x: 1u8}], 0u64).x` as unsized; no bound changes.
 - **Terminal-failure arms (ambyte-lang/ambyte#472).** A `fail` expression never returns a value, so its shape is the identity of the join: `if flag then q else fail Stop` keeps `q`'s record shape for a later projection such as `.nodeId`. The `fail` arm is still charged its one event, and the selection still charges the costlier arm. Before, the arm's shape was zero bytes, which flattened the record and refused the projection as unsized; no bound that lowered before changes.
 - **Blocked steps.** A guard that is false, or depends on a failed event, blocks every later step of its region and the region's result; a blocked step costs 0 (rule 2). A branch whose condition or scrutinee depends on a failed event selects nothing; one whose taken arm depends on it charges its selection only.
