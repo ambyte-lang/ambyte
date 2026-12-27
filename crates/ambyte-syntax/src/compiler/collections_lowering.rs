@@ -23,6 +23,7 @@
 //! The compiler places evidence; it never verifies it. A candidate is data: the
 //! target reconstructs and verifies everything against its own state.
 
+pub mod membership;
 pub mod traversal;
 
 use std::fmt;
@@ -77,6 +78,8 @@ pub enum SlotLoweringErrorKind {
     AfterCommit,
     /// A slot-only caller cannot represent traversal obligations.
     TraversalRequired,
+    /// The membership profile must retain its candidate obligations.
+    MembershipRequired,
     /// A request, result, owner, scan or work limit would be exceeded.
     TraversalBound,
     /// The target did not supply a complete range reading.
@@ -288,22 +291,25 @@ pub fn collections_features_used(
     context: &CompilerContext,
     core: &CoreModule,
 ) -> Vec<CollectionsFeature> {
-    if core
-        .intents
-        .values()
-        .any(|i| block_uses(context, &i.body, |op| matches!(op, SlotOp::Traverse(_))))
-    {
-        return vec![CollectionsFeature::Slot, CollectionsFeature::Traversal];
-    }
+    let mut features = Vec::new();
     if core
         .intents
         .values()
         .any(|intent| block_uses_slot(context, &intent.body))
     {
-        vec![CollectionsFeature::Slot]
-    } else {
-        Vec::new()
+        if membership::uses_profile(core) {
+            features.push(CollectionsFeature::Membership);
+        }
+        features.push(CollectionsFeature::Slot);
+        if core
+            .intents
+            .values()
+            .any(|i| block_uses(context, &i.body, |op| matches!(op, SlotOp::Traverse(_))))
+        {
+            features.push(CollectionsFeature::Traversal);
+        }
     }
+    features
 }
 
 /// One authored slot effect with its let-resolved input.
@@ -510,6 +516,11 @@ fn owner_path(
     components
         .iter()
         .map(|component| {
+            // An owner component is exactly a field and key. Projecting these
+            // out of a larger record would silently discard structural data.
+            if !matches!(component, CanonicalValue::Map(fields) if fields.len()==2) {
+                return Err(mismatch(intent, "an owner component"));
+            }
             match (
                 input_field(component, "field"),
                 input_field(component, "key"),
@@ -587,6 +598,44 @@ fn payload(
     }
 }
 
+fn point_request(
+    intent: &str,
+    leaf: &Leaf,
+    binding: &SlotCandidateBinding<'_>,
+    contract: &Contract,
+) -> Result<Request, SlotLoweringError> {
+    use SlotLoweringErrorKind as K;
+    let input = &leaf.input;
+    let request = match leaf.op {
+        SlotOp::Traverse(_) => {
+            return Err(SlotLoweringError::new(
+                K::TraversalRequired,
+                "use traversal lowering for a scan",
+            ))
+        }
+        SlotOp::Commit => {
+            return Err(SlotLoweringError::new(
+                K::SourceLaw,
+                "commit is not a point request",
+            ))
+        }
+        SlotOp::Get => Request::Get(place(intent, input, binding, contract)?),
+        SlotOp::Remove => {
+            Request::Remove(place(intent, &field_of(input, "place"), binding, contract)?)
+        }
+        SlotOp::Add | SlotOp::Replace => {
+            let target = place(intent, &field_of(input, "place"), binding, contract)?;
+            let value = payload(intent, input, binding, contract)?;
+            if leaf.op == SlotOp::Add {
+                Request::Add(target, value)
+            } else {
+                Request::Replace(target, value)
+            }
+        }
+    };
+    Ok(request)
+}
+
 /// Reference preparation work of one leaf: the visit, each support observation
 /// (repeats included) and, for a mutation, its normalization.
 fn leaf_work(request: &Request) -> u64 {
@@ -610,6 +659,7 @@ fn requirement(digest: [u8; 32], features: &[CollectionsFeature]) -> Collections
             .iter()
             .map(|feature| match feature {
                 CollectionsFeature::Content => "content",
+                CollectionsFeature::Membership => "membership",
                 CollectionsFeature::Slot => "slot",
                 CollectionsFeature::Traversal => "traversal",
             })
@@ -696,36 +746,18 @@ pub fn lower_slot_candidate(
     check_boundaries(intent, &leaves, authored_basis, binding)?;
     let contract = contract(context)?;
 
-    let mut requests = Vec::new();
-    for leaf in &leaves {
-        let input = &leaf.input;
-        let request = match leaf.op {
-            SlotOp::Traverse(_) => {
-                return Err(SlotLoweringError::new(
-                    K::TraversalRequired,
-                    "use traversal lowering for a scan",
-                ))
-            }
-            SlotOp::Commit => continue,
-            SlotOp::Get => Request::Get(place(intent, input, binding, &contract)?),
-            SlotOp::Remove => Request::Remove(place(
-                intent,
-                &field_of(input, "place"),
-                binding,
-                &contract,
-            )?),
-            SlotOp::Add | SlotOp::Replace => {
-                let target = place(intent, &field_of(input, "place"), binding, &contract)?;
-                let value = payload(intent, input, binding, &contract)?;
-                if leaf.op == SlotOp::Add {
-                    Request::Add(target, value)
-                } else {
-                    Request::Replace(target, value)
-                }
-            }
-        };
-        requests.push(request);
+    if membership::uses_profile(core) || Some(contract.digest) == parse_sha256(membership::MANIFEST)
+    {
+        return Err(SlotLoweringError::new(
+            K::MembershipRequired,
+            "use membership lowering for this profile",
+        ));
     }
+    let requests = leaves
+        .iter()
+        .filter(|leaf| leaf.op != SlotOp::Commit)
+        .map(|leaf| point_request(intent, leaf, binding, &contract))
+        .collect::<Result<Vec<_>, _>>()?;
 
     let (mutations, keys) = CollectionsArtifact::candidate_closure(&requests)?;
     let support = keys

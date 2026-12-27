@@ -109,3 +109,41 @@ matching the basis profile, semantic digest and both required features lets
 `ProfileMismatch` before feature negotiation. The [wire contract](../../design/collections-wire-v1.md#bounded-traversal-profile)
 defines the reading and candidate. Consumers must verify both at the named
 basis. This compiler path does not publish an offer or run Echo.
+
+## Membership operations
+
+The [restock specimen](../../../fixtures/lang/collections-membership/Restock.ambyte)
+uses one basis to replace a shelf's location and exchange two members of
+its full items collection. Its first write adds the new item. The later
+removal makes room for it. Both subsequent point reads and the iteration
+still see the original contents. Replacing the shelf's location keeps the
+same owning place, even when the new payload equals the old payload.
+
+Compile the specimen with its adjacent `collections.lawpack.json`, then pass the resulting
+context, Core, intent name, binding and snapshot to
+[`lower_membership`](../../../crates/ambyte-syntax/src/compiler/collections_lowering/membership.rs).
+The observation adapter supplies all nonempty extents and an explicit
+empty extent for each empty collection accessed. Omitted observations
+cannot establish absence. A consumer must independently verify completeness,
+the basis, capacities and all evidence, including children of a removed
+member. The compiler trusts this input only for planning.
+
+The compiler checks up to 64 actions, 64 extents and 64 basis or final
+members. A collection has up to eight members and an owner path has up
+to four components. Components contain exactly a field and key. Payloads
+hold only bounded bytes. The [proposal checks](../../../crates/ambyte-syntax/src/compiler/collections_lowering/membership/proposal.rs)
+retain every exclusive mutation. They check domains against the original
+snapshot, including emptiness at removal, then check the final membership
+bound, surviving owners and capacity. A parent added by this operation
+cannot witness an existing owner. The enclosing intent receives candidate
+failures and the subject locates the offending place or collection.
+
+Preparation charges repeated support observations before coalescing them.
+Scan and result limits span all iterations. The work count covers preparation
+only. See [the reference schedule](../../design/collections-reference-v1.md#reference-work-units)
+for separate admission costs. The compiler retains the commit handlers,
+canonical support, writes and net counts in memory. Even a point-only
+operation using this manifest requires `membership` alongside `slot`.
+Iteration also requires `traversal`. The existing artifact codec and offer
+path refuse the new capability. No membership encoder, offer, admission or
+publication path is provided.

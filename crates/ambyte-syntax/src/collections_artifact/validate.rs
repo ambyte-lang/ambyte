@@ -35,7 +35,10 @@ pub(super) fn features(features: &[CollectionsFeature]) -> Result<()> {
     if has(CollectionsFeature::Traversal) && !has(CollectionsFeature::Slot) {
         return Err(fail(Kind::TraversalNeedsSlot, "traversal requires slot"));
     }
-    if has(CollectionsFeature::Traversal) || has(CollectionsFeature::Content) {
+    if has(CollectionsFeature::Membership)
+        || has(CollectionsFeature::Traversal)
+        || has(CollectionsFeature::Content)
+    {
         return Err(fail(
             Kind::UnsupportedFeature,
             "this codec carries the slot feature only",

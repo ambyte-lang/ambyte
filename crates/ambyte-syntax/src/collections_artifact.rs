@@ -17,7 +17,7 @@ mod encode;
 pub(crate) use encode::encode_traversal;
 mod error;
 mod model;
-mod order;
+pub(crate) mod order;
 mod validate;
 
 pub use error::{CollectionsArtifactError, CollectionsArtifactErrorKind};

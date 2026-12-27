@@ -22,11 +22,11 @@ use crate::core_ir::CoreImportKind;
 
 // These bounds are part of the pinned traversal lawpack's type definitions.
 const MANIFEST: &str = "sha256:c1323952a5bf8c45a19cf53e91d93bcc5503395e3e6186296919791587b8e1b4";
-const MAX_ENTRIES: usize = 8;
-const MAX_KEY: usize = 32;
-const MAX_PAYLOAD: usize = 256;
-const MAX_OWNER: usize = 4;
-const MAX_FIELD: usize = 64;
+pub(super) const MAX_ENTRIES: usize = 8;
+pub(super) const MAX_KEY: usize = 32;
+pub(super) const MAX_PAYLOAD: usize = 256;
+pub(super) const MAX_OWNER: usize = 4;
+pub(super) const MAX_FIELD: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -274,7 +274,7 @@ fn complete(snapshot: &Snapshot, limits: Limits) -> Result<&[Entry], Error> {
     Ok(inspected)
 }
 
-fn fact(
+pub(super) fn fact(
     binding: &SlotCandidateBinding<'_>,
     kind: SupportKind,
     subject: SupportSubject,
