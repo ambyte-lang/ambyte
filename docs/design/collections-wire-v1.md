@@ -352,6 +352,10 @@ refuses each emitted record with `UnsupportedFeature`. Both records require
 [Scan.ambyte](../../fixtures/lang/collections-traversal/Scan.ambyte).
 The adapter pins the traversal schema. As in W5, an offer is a separate
 trusted resource. A matching program requirement alone cannot enable emission.
+Admission compares the bound offer’s profile identifier and digest with the
+operation basis before checking features. A mismatch returns `ProfileMismatch`
+on the offer side with no offending feature. An absent offer or one lacking
+a required feature still returns `UnsupportedFeature`.
 
 The compiler accepts a single straight-line `iter` (all entries),
 `iterEqual` (payload equality), or `removeEqual` (payload equality followed
@@ -373,7 +377,7 @@ source Core digest, intent and basis. The target must reconstruct membership,
 inspect the original values, verify the supplied evidence and compare the
 selection and normalized mutations against the source before admission.
 The compiler can detect inconsistent evidence shapes but cannot establish
-that the target told the truth about its own storage.
+that the target reported its storage accurately.
 
 Reading work charges one request, a range observation, an optional owner
 observation, two units per inspected entry (inspection and slot), and one

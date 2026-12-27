@@ -96,3 +96,30 @@ fn refuses_untrusted_or_foreign_offers() {
     plan.admit(Some(&compatible(&p, &["slot", "traversal"])))
         .unwrap();
 }
+
+#[test]
+fn admission_distinguishes_foreign_profiles_from_missing_features() {
+    let p = scan();
+    let data = input();
+    let offer = compatible(&p, &["slot", "traversal"]);
+    let expected = bounded(&data).basis.root.target_profile;
+    let mut foreign_id = expected.clone();
+    foreign_id.id = "other@1".into();
+    let mut foreign_digest = expected;
+    foreign_digest.digest[0] ^= 1;
+    for profile in [foreign_id, foreign_digest] {
+        let mut binding = bounded(&data);
+        binding.basis.root.target_profile = profile;
+        let mut snapshot = observation(&p, &[]);
+        snapshot.basis = binding.basis.clone();
+        snapshot.collection.root = binding.basis.root.clone();
+        let plan = lower(&p, &binding, &snapshot).unwrap();
+        let refusal = plan.admit(Some(&offer)).unwrap_err();
+        assert_eq!(refusal.side(), Some(super::ContractSide::Offer));
+        assert_eq!(refusal.feature(), None);
+        assert_eq!(
+            refusal.kind(),
+            super::CollectionsCapabilityFailureKind::ProfileMismatch
+        );
+    }
+}

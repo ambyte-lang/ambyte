@@ -66,6 +66,8 @@ pub enum CollectionsCapabilityFailureKind {
     TraversalNeedsSlot,
     /// Wire code `semanticsMismatch`.
     SemanticsMismatch,
+    /// The bound offer targets a different profile than the operation basis.
+    ProfileMismatch,
     /// Wire code `unsupportedFeature`: the target does not offer a required feature.
     UnsupportedFeature,
     /// An artifact uses a feature the requirement does not declare.
@@ -93,6 +95,13 @@ impl CollectionsCapabilityFailure {
             kind,
             feature: None,
         }
+    }
+
+    pub(crate) const fn profile_mismatch() -> Self {
+        Self::new(
+            Some(ContractSide::Offer),
+            CollectionsCapabilityFailureKind::ProfileMismatch,
+        )
     }
 
     /// The header at fault, or `None` for a package-level failure.

@@ -105,6 +105,7 @@ observation for `a`. Changing either payload can invalidate the selection.
 `Offer::bind` checks a consumer's independently trusted provider record
 against the manifest, exact offer bytes and target profile. Only an offer
 matching the basis profile, semantic digest and both required features lets
-`Traversal::admit` return an encoder. The [wire contract](../../design/collections-wire-v1.md#bounded-traversal-profile)
+`Traversal::admit` return an encoder. A foreign target profile produces
+`ProfileMismatch` before feature negotiation. The [wire contract](../../design/collections-wire-v1.md#bounded-traversal-profile)
 defines the reading and candidate. Consumers must verify both at the named
 basis. This compiler path does not publish an offer or run Echo.

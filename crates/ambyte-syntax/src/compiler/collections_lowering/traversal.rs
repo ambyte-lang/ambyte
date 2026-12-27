@@ -162,15 +162,16 @@ impl Traversal {
     /// Check compatibility before emission. This grants no observation authority.
     ///
     /// # Errors
-    /// Refuses absent, malformed, semantically foreign or slot-only offers.
+    /// Refuses a foreign target profile before negotiating features. Absent,
+    /// malformed, semantically foreign and slot-only offers also fail.
     pub fn admit(
         &self,
         offer: Option<&Offer>,
     ) -> Result<AdmittedTraversal<'_>, CollectionsCapabilityFailure> {
-        let header = offer
-            .filter(|o| o.profile == self.basis.root.target_profile)
-            .map(|o| &o.header);
-        check_traversal_offer(&self.requirement, header)?;
+        if offer.is_some_and(|o| o.profile != self.basis.root.target_profile) {
+            return Err(CollectionsCapabilityFailure::profile_mismatch());
+        }
+        check_traversal_offer(&self.requirement, offer.map(|o| &o.header))?;
         Ok(AdmittedTraversal(self))
     }
 }
