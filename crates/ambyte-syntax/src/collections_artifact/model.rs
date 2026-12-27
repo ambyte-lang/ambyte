@@ -410,6 +410,8 @@ pub enum ArtifactBody {
 pub enum CollectionsFeature {
     /// Typed immutable content (not carried by this codec).
     Content,
+    /// Combined membership planning (compiler only).
+    Membership,
     /// Witnessed slot get/add/remove/replace.
     Slot,
     /// Bounded entry scans (not carried by this codec).

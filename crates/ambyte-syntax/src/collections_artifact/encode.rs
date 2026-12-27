@@ -285,6 +285,7 @@ fn outcome(value: &Outcome) -> CanonicalValue {
 pub(super) const fn feature_name(feature: CollectionsFeature) -> &'static str {
     match feature {
         CollectionsFeature::Content => "content",
+        CollectionsFeature::Membership => "membership",
         CollectionsFeature::Slot => "slot",
         CollectionsFeature::Traversal => "traversal",
     }

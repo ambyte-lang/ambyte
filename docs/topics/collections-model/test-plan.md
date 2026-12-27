@@ -23,6 +23,7 @@ does not establish production compiler or runtime conformance.
 | COLL-REQ-011 | implemented | Source names slot places in a typed namespace and compiles witnessed get/add/replace/remove through the `ambyte.collections@1` lawpack to existing Core effects, refusing aliased places, payloads as places or owners, unwitnessed or foreign readings, descriptions as authority, and operations without their operation-level failures | docs/design/collections-reference-v1.md |
 | COLL-REQ-013 | implemented | A payload focus description is inert, names its observation in its put/get laws, and explains the flat read without changing it | docs/design/collections-reference-v1.md |
 | COLL-REQ-014 | implemented | Compile complete bounded entry scans and filtered removal at one basis, retaining all selection dependencies and refusing unsupported consumers | docs/design/collections-wire-v1.md |
+| COLL-REQ-015 | implemented | Compile point operations and scans into one validated membership candidate with complete support, retained work and deterministic refusals | docs/design/collections-reference-v1.md |
 
 ## Cases
 
@@ -237,6 +238,9 @@ from operation work exhaustion; a refused candidate preserves all live state.
 | COLL-TP-048 | implemented | Emit reading and candidate for a filtered removal only on a compatible offer | COLL-REQ-014 | Canonical artifacts preserve keys, range, rejected rows, empty support and exact work. Slot-only consumer refuses both | emitted_obligations_refuse_slot_only_consumers | crates/ambyte-syntax/tests/collections_slot_lowering/traversal.rs | No provider execution |
 | COLL-TP-049 | implemented | The provider, resource, contract, and profile must match the trusted offer | COLL-REQ-014 | Reject swapped offer bytes and another target profile | refuses_untrusted_or_foreign_offers | crates/ambyte-syntax/tests/collections_slot_lowering/offer.rs | Fixture provider only |
 | COLL-TP-050 | implemented | A bound offer targets another operation profile | COLL-REQ-014 | Distinguish a profile mismatch from a missing feature | admission_distinguishes_foreign_profiles_from_missing_features | crates/ambyte-syntax/tests/collections_slot_lowering/offer.rs | Compiler only |
+| COLL-TP-051 | implemented | Full exchange, stable owner and fixed-basis observations | COLL-REQ-015 | Validate only the complete proposal. Keep exact readings, aggregate counts and work | full_exchange, identity_and_failure_maps_are_exact | crates/ambyte-syntax/tests/collections_slot_lowering/membership.rs | No production execution |
+| COLL-TP-052 | implemented | Exclusive mutations, bounded work, domain, survival and capacity failures | COLL-REQ-015 | Preserve subject and precedence | refusal_order, owner_rules, canonical_domains_precede_capacity | crates/ambyte-syntax/tests/collections_slot_lowering/membership.rs | Compiler only |
+| COLL-TP-053 | implemented | No capability downgrade or payload ownership transfer | COLL-REQ-015 | Old consumers and malformed payloads refuse | no_downgrade, point_only_still_requires_membership, reject_structural_payloads_and_inconsistent_basis | crates/ambyte-syntax/tests/collections_slot_lowering/membership.rs | No target support |
 
 RED/GREEN evidence must name the actual command, source revision, fixture, and
 failure. Setup failures do not establish behavioral RED. Mutation calibration

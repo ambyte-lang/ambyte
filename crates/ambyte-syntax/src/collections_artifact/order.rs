@@ -10,12 +10,12 @@ use super::model::{Collection, Place, SupportKind, SupportSubject};
 use crate::canonical::{encode_canonical_cbor, CanonicalValue};
 
 /// Sort key of a collection.
-pub(super) type CollectionKey = (Vec<u8>, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>, Vec<u8>);
+pub(crate) type CollectionKey = (Vec<u8>, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>, Vec<u8>);
 
 /// Sort key of a place.
-pub(super) type PlaceKey = (CollectionKey, Vec<u8>);
+pub(crate) type PlaceKey = (CollectionKey, Vec<u8>);
 
-pub(super) fn collection_key(
+pub(crate) fn collection_key(
     value: &Collection,
 ) -> Result<CollectionKey, CollectionsArtifactError> {
     let mut owner = Vec::with_capacity(value.owner.len());
@@ -33,7 +33,7 @@ pub(super) fn collection_key(
     ))
 }
 
-pub(super) fn place_key(value: &Place) -> Result<PlaceKey, CollectionsArtifactError> {
+pub(crate) fn place_key(value: &Place) -> Result<PlaceKey, CollectionsArtifactError> {
     Ok((
         collection_key(&value.collection)?,
         encode_canonical_cbor(&typed(&value.key))?,
@@ -42,12 +42,12 @@ pub(super) fn place_key(value: &Place) -> Result<PlaceKey, CollectionsArtifactEr
 
 /// Sort key of a support key: kind order, then the subject's logical order.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum SubjectKey {
+pub(crate) enum SubjectKey {
     Place(PlaceKey),
     Collection(CollectionKey),
 }
 
-pub(super) fn support_key(
+pub(crate) fn support_key(
     kind: SupportKind,
     subject: &SupportSubject,
 ) -> Result<(SupportKind, SubjectKey), CollectionsArtifactError> {

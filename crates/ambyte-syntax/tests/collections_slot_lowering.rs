@@ -942,3 +942,6 @@ fn a_collections_intent_that_breaks_source_law_is_refused_as_source_law() {
 
 #[path = "collections_slot_lowering/traversal.rs"]
 mod traversal;
+
+#[path = "collections_slot_lowering/membership.rs"]
+mod membership;
