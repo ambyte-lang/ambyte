@@ -66,6 +66,8 @@ pub enum CollectionsCapabilityFailureKind {
     TraversalNeedsSlot,
     /// Wire code `semanticsMismatch`.
     SemanticsMismatch,
+    /// The bound offer targets a different profile than the operation basis.
+    ProfileMismatch,
     /// Wire code `unsupportedFeature`: the target does not offer a required feature.
     UnsupportedFeature,
     /// An artifact uses a feature the requirement does not declare.
@@ -93,6 +95,13 @@ impl CollectionsCapabilityFailure {
             kind,
             feature: None,
         }
+    }
+
+    pub(crate) const fn profile_mismatch() -> Self {
+        Self::new(
+            Some(ContractSide::Offer),
+            CollectionsCapabilityFailureKind::ProfileMismatch,
+        )
     }
 
     /// The header at fault, or `None` for a package-level failure.
@@ -287,6 +296,28 @@ pub fn admit_collections_package(
         });
     }
 
+    check_offer(&required, offer)?;
+    Ok(AdmittedCollectionsPackage {
+        features: required.features,
+        artifacts: artifacts.to_vec(),
+    })
+}
+
+pub(crate) fn check_traversal_offer(
+    requirement: &CollectionsContractHeader,
+    offer: Option<&CollectionsContractHeader>,
+) -> Result<(), CollectionsCapabilityFailure> {
+    check_offer(
+        &check_header(requirement, ContractSide::Requirement)?,
+        offer,
+    )
+}
+
+fn check_offer(
+    required: &CheckedHeader,
+    offer: Option<&CollectionsContractHeader>,
+) -> Result<(), CollectionsCapabilityFailure> {
+    use CollectionsCapabilityFailureKind as K;
     if !required.features.is_empty() {
         let Some(offer) = offer else {
             return Err(CollectionsCapabilityFailure {
@@ -328,8 +359,5 @@ pub fn admit_collections_package(
         }
     }
 
-    Ok(AdmittedCollectionsPackage {
-        features: required.features,
-        artifacts: artifacts.to_vec(),
-    })
+    Ok(())
 }

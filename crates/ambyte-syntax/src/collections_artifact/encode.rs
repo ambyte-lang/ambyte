@@ -1,5 +1,8 @@
 //! This module owns the projection of typed collections artifacts to canonical values.
 
+mod traversal;
+pub(crate) use traversal::encode_traversal;
+
 use super::model::{
     ArtifactBody, Basis, Candidate, Collection, CollectionsArtifact, CollectionsFeature,
     Description, Limits, Operation, Outcome, OutcomeStatus, Permit, Place, Reading, ReadingStatus,

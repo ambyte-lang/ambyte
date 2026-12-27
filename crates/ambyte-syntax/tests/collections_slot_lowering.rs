@@ -52,7 +52,11 @@ fn definition() -> LawpackAuthoringDefinition {
 }
 
 fn compile(source: &str) -> Compiled {
-    let authored = author_lawpack(&definition(), &[]).unwrap();
+    compile_with(source, &definition())
+}
+
+fn compile_with(source: &str, definition: &LawpackAuthoringDefinition) -> Compiled {
+    let authored = author_lawpack(definition, &[]).unwrap();
     let artifact = |kind| authored.artifact(kind).unwrap();
     let manifest = artifact(LawpackArtifactKind::Manifest);
     assert!(
@@ -935,3 +939,6 @@ fn a_collections_intent_that_breaks_source_law_is_refused_as_source_law() {
     .expect_err("source law");
     assert_eq!(refused.kind(), SlotLoweringErrorKind::SourceLaw);
 }
+
+#[path = "collections_slot_lowering/traversal.rs"]
+mod traversal;

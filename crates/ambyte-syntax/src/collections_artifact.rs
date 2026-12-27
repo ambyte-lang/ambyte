@@ -14,6 +14,7 @@
 
 mod decode;
 mod encode;
+pub(crate) use encode::encode_traversal;
 mod error;
 mod model;
 mod order;
