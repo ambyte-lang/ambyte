@@ -9,8 +9,8 @@ This shelf owns the semantic value identity contract,
   storage IDs (`TargetContentRef`) are a separate type.
 - `resolve` reads one node from a `ContentBasis` and distinguishes
   unavailable, malformed, digest-mismatched and mistyped content.
-- `EnsureCandidate` charges every ensure (the `1 + links` schedule is
-  provisional), charges decode, verification and traversal by size, and
+- `EnsureCandidate` charges [candidate work](../../design/semantic-value-identity-v1.md#candidate-work)
+  cumulatively, including repeated processing and failed preparation.
   `normalize` refuses malformed,
   conflicting, missing, mistyped and cyclic content in a fixed order. Equal
   ensures coalesce into one obligation; every occurrence is kept. A target

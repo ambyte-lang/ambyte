@@ -30,8 +30,7 @@ pub const MAX_STORED_BYTES: usize = 1_048_576;
 /// Maximum ensure requests in one candidate.
 pub const MAX_REQUESTS: usize = 64;
 
-/// Stored bytes that one work unit pays to decode and digest. Provisional
-/// work schedule, not ratified (owner rulings 2026-12-07, V4).
+/// Bytes covered by one unit of a size-metered compiler pass.
 pub const BYTES_PER_WORK_UNIT: u64 = 1024;
 
 /// Which declared resource ceiling a refusal names.
@@ -490,8 +489,7 @@ fn units(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
-/// Work to decode and digest one stored form: one unit per
-/// [`BYTES_PER_WORK_UNIT`] bytes, at least one. Provisional schedule.
+/// Work for one size-metered pass, rounded up and at least one unit.
 fn byte_units(stored: &[u8]) -> u64 {
     units(stored.len()).div_ceil(BYTES_PER_WORK_UNIT).max(1)
 }
@@ -568,11 +566,44 @@ impl EnsureCandidate {
         Ok(())
     }
 
+    // Walk borrowed material before cloning it into a canonical tree. The
+    // payload starts one level below the four-element value wrapper.
+    fn charge_payload(
+        &mut self,
+        value: &CanonicalValue,
+        depth: usize,
+    ) -> Result<(), CandidateFailure> {
+        let amount = match value {
+            CanonicalValue::Bytes(bytes) => byte_units(bytes),
+            CanonicalValue::Text(text) => byte_units(text.as_bytes()),
+            _ => 1,
+        };
+        self.charge(amount)?;
+        if depth >= crate::canonical::MAX_CANONICAL_NESTING_DEPTH
+            && matches!(value, CanonicalValue::Array(_) | CanonicalValue::Map(_))
+        {
+            return Err(self.fail(CandidateFailureKind::Unencodable, None));
+        }
+        match value {
+            CanonicalValue::Array(items) => {
+                for item in items {
+                    self.charge_payload(item, depth + 1)?;
+                }
+            }
+            CanonicalValue::Map(entries) => {
+                for (key, item) in entries {
+                    self.charge_payload(key, depth + 1)?;
+                    self.charge_payload(item, depth + 1)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Ensure a value the compiler digests itself, at an occurrence path.
-    /// Charges `1 + links` units before recording the request. That schedule
-    /// is provisional and not ratified (owner rulings 2026-12-07, V4): it does
-    /// not yet meter the bytes this call encodes and digests, and a value
-    /// refused as unencodable or oversized is not charged.
+    /// Charge preparation before encoding, then the digest by stored size.
+    /// A refused attempt retains charges for the steps it reached.
     ///
     /// # Errors
     ///
@@ -583,6 +614,12 @@ impl EnsureCandidate {
         value: &SemanticValue,
     ) -> Result<SemanticDigest, CandidateFailure> {
         self.admit_request()?;
+        self.charge(byte_units(path.as_bytes()))?;
+        self.charge(byte_units(value.type_name.as_bytes()))?;
+        for link in &value.links {
+            self.charge(byte_units(link.expected_type.as_bytes()))?;
+        }
+        self.charge_payload(&value.payload, 1)?;
         let stored = value.stored_bytes().map_err(|error| {
             let kind = if error == ValueError::TooLarge {
                 CandidateFailureKind::BoundExceeded
@@ -591,10 +628,10 @@ impl EnsureCandidate {
             };
             self.fail(kind, None)
         })?;
+        self.charge(byte_units(&stored))?;
         let digest = value
             .digest()
             .map_err(|_| self.fail(CandidateFailureKind::Unencodable, None))?;
-        self.charge(1 + units(value.links.len()))?;
         self.requests.push(Request {
             path: path.to_owned(),
             digest,
@@ -603,9 +640,8 @@ impl EnsureCandidate {
         Ok(digest)
     }
 
-    /// Ensure imported content that arrives with a claimed digest. Charges one
-    /// unit now (provisional schedule); its decode, verification and links are
-    /// charged by `normalize`.
+    /// Ensure imported content with a claimed digest. Charge the path now.
+    /// Normalization pays for decoding, comparisons, verification and links.
     ///
     /// # Errors
     ///
@@ -620,7 +656,7 @@ impl EnsureCandidate {
         if stored.len() > MAX_STORED_BYTES {
             return Err(self.fail(CandidateFailureKind::BoundExceeded, None));
         }
-        self.charge(1)?;
+        self.charge(byte_units(path.as_bytes()))?;
         self.requests.push(Request {
             path: path.to_owned(),
             digest: claimed,
@@ -639,8 +675,7 @@ impl EnsureCandidate {
         mut self,
         basis: &ContentBasis,
     ) -> Result<NormalizedEnsures, CandidateFailure> {
-        // 1. Decode, in request order, one unit per request. Closure charges
-        // one more unit per edge it checks, for every request kind.
+        // 1. Decode in request order, charging each stored form by size.
         let requests = std::mem::take(&mut self.requests);
         let mut decoded = Vec::with_capacity(requests.len());
         for request in &requests {
@@ -655,16 +690,24 @@ impl EnsureCandidate {
         }
 
         // 2. Integrity: one stored form per claimed digest.
-        let mut obligations: BTreeMap<SemanticDigest, (&[u8], &SemanticValue)> = BTreeMap::new();
+        let mut obligations = BTreeMap::new();
+        let mut occurrences = Vec::with_capacity(requests.len());
         let mut conflicts = BTreeSet::new();
-        for (request, value) in requests.iter().zip(&decoded) {
-            match obligations.get(&request.digest) {
-                Some((stored, _)) if *stored != request.stored.as_slice() => {
-                    conflicts.insert(request.digest);
+        for (request, value) in requests.into_iter().zip(decoded) {
+            occurrences.push(Occurrence {
+                path: request.path,
+                digest: request.digest,
+            });
+            match obligations.entry(request.digest) {
+                std::collections::btree_map::Entry::Occupied(entry) => {
+                    self.charge(byte_units(&request.stored))?;
+                    let (stored, _) = entry.get();
+                    if stored != &request.stored {
+                        conflicts.insert(request.digest);
+                    }
                 }
-                Some(_) => {}
-                None => {
-                    obligations.insert(request.digest, (&request.stored, value));
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert((request.stored, Rc::new(value)));
                 }
             }
         }
@@ -674,10 +717,10 @@ impl EnsureCandidate {
 
         // 3. Closure over obligations and basis, in digest order. Each
         // distinct node is verified once and remembered; traversal charges
-        // one unit per edge.
+        // each edge by its expected type length.
         let mut known: BTreeMap<SemanticDigest, Rc<SemanticValue>> = obligations
             .iter()
-            .map(|(digest, (_, value))| (*digest, Rc::new((*value).clone())))
+            .map(|(digest, (_, value))| (*digest, Rc::clone(value)))
             .collect();
         let mut done = BTreeSet::new();
         for root in obligations.keys() {
@@ -685,9 +728,9 @@ impl EnsureCandidate {
         }
 
         // 4. Digest verification of every obligation, charged by size.
-        for (digest, (stored, _)) in &obligations {
+        for (digest, (stored, value)) in &obligations {
             self.charge(byte_units(stored))?;
-            if verify(*digest, stored).is_err() {
+            if value.digest().as_ref() != Ok(digest) {
                 return Err(self.fail(
                     CandidateFailureKind::Malformed(MalformedReason::DigestMismatch),
                     Some(*digest),
@@ -697,19 +740,10 @@ impl EnsureCandidate {
 
         Ok(NormalizedEnsures {
             obligations: obligations
-                .iter()
-                .map(|(digest, (stored, _))| Obligation {
-                    digest: *digest,
-                    stored: stored.to_vec(),
-                })
+                .into_iter()
+                .map(|(digest, (stored, _))| Obligation { digest, stored })
                 .collect(),
-            occurrences: requests
-                .iter()
-                .map(|request| Occurrence {
-                    path: request.path.clone(),
-                    digest: request.digest,
-                })
-                .collect(),
+            occurrences,
             work_spent: self.spent,
         })
     }
@@ -773,7 +807,7 @@ impl EnsureCandidate {
             let Some(frame) = stack.last_mut() else {
                 return Ok(());
             };
-            let Some(link) = frame.value.links.get(frame.next).cloned() else {
+            let Some(link) = frame.value.links.get(frame.next) else {
                 let finished = frame.node;
                 stack.pop();
                 active.remove(&finished);
@@ -781,7 +815,7 @@ impl EnsureCandidate {
                 continue;
             };
             frame.next += 1;
-            self.charge(1)?;
+            self.charge(byte_units(link.expected_type.as_bytes()))?;
             let child = self.lookup(link.target, known, basis)?;
             if child.type_name != link.expected_type {
                 return Err(self.fail(CandidateFailureKind::WrongType, Some(link.target)));
@@ -805,8 +839,19 @@ impl EnsureCandidate {
             .get(node)
             .ok_or_else(|| self.fail(CandidateFailureKind::Unavailable, Some(node)))?;
         self.charge(byte_units(stored))?;
-        let value = verify(node, stored)
-            .map_err(|reason| self.fail(CandidateFailureKind::Malformed(reason), Some(node)))?;
+        let value = SemanticValue::decode(stored).map_err(|_| {
+            self.fail(
+                CandidateFailureKind::Malformed(MalformedReason::Decode),
+                Some(node),
+            )
+        })?;
+        self.charge(byte_units(stored))?;
+        if value.digest().as_ref() != Ok(&node) {
+            return Err(self.fail(
+                CandidateFailureKind::Malformed(MalformedReason::DigestMismatch),
+                Some(node),
+            ));
+        }
         let value = Rc::new(value);
         known.insert(node, Rc::clone(&value));
         Ok(value)

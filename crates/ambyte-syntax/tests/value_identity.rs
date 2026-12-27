@@ -200,10 +200,10 @@ fn equal_ensures_emit_once_but_are_charged_twice() {
     let mut candidate = EnsureCandidate::new(100);
     candidate.ensure("a", &leaf()).unwrap();
     candidate.ensure("b", &leaf()).unwrap();
-    assert_eq!(candidate.work_spent(), 2);
+    assert_eq!(candidate.work_spent(), 8);
     let normalized = candidate.normalize(&ContentBasis::new()).unwrap();
-    // Two request units, two decodes, one verification; no edges.
-    assert_eq!(normalized.work_spent(), 5);
+    // Eight preparation units, two decodes, one comparison, one verification; no edges.
+    assert_eq!(normalized.work_spent(), 12);
     assert_eq!(normalized.obligations().len(), 1);
     let caps = TargetCapabilities::new([VALUE_IDENTITY_CAPABILITY]);
     let emitted = lower_ensures(&normalized, &caps).unwrap();
@@ -239,9 +239,9 @@ fn a_new_parent_may_link_a_new_child_in_either_order() {
         }
         let normalized = candidate.normalize(&ContentBasis::new()).unwrap();
         assert_eq!(normalized.obligations().len(), 2);
-        // Requests: 1 + 2 = 3; normalization: two decodes, one edge, two
+        // Requests: 4 + 5 = 9; normalization: two decodes, one edge, two
         // verifications.
-        assert_eq!(normalized.work_spent(), 8);
+        assert_eq!(normalized.work_spent(), 14);
     }
 }
 
@@ -367,17 +367,17 @@ fn a_mutable_name_in_a_payload_stays_inert() {
 
 #[test]
 fn work_is_refused_before_it_is_spent() {
-    let mut candidate = EnsureCandidate::new(3);
+    let mut candidate = EnsureCandidate::new(9);
     candidate.ensure("a", &leaf()).unwrap();
-    // A parent costs 2; only 2 remain, so it fits. The next leaf does not.
+    // A parent costs 5; only 5 remain, so it fits. The next leaf does not.
     candidate
         .ensure("p", &node_over("rope.Leaf", leaf().digest().unwrap()))
         .unwrap();
     let failure = candidate.ensure("b", &leaf()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
-    assert_eq!(failure.work_spent, 3);
+    assert_eq!(failure.work_spent, 9);
     assert_eq!(candidate.request_count(), 2);
-    assert_eq!(candidate.work_spent(), 3);
+    assert_eq!(candidate.work_spent(), 9);
     // Normalization needs more work than remains.
     let failure = candidate.normalize(&ContentBasis::new()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
@@ -478,13 +478,13 @@ fn integrity_precedes_closure_and_closure_precedes_digest_verification() {
 }
 
 #[test]
-fn an_unencodable_value_refuses_before_any_work() {
+fn an_unencodable_value_keeps_preparation_work() {
     // Canonical CBOR has no integer beyond 64 bits.
     let big = SemanticValue::new("t", V::Integer(i128::MAX), Vec::new()).unwrap();
     let mut candidate = EnsureCandidate::new(100);
     let failure = candidate.ensure("b", &big).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::Unencodable);
-    assert_eq!(failure.work_spent, 0);
+    assert_eq!(failure.work_spent, 3);
     assert_eq!(candidate.request_count(), 0);
 }
 
@@ -497,7 +497,7 @@ fn the_request_bound_refuses_the_next_request_unrecorded() {
     let failure = candidate.ensure("a", &leaf()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
     assert_eq!(failure.subject, None);
-    assert_eq!(failure.work_spent, 64);
+    assert_eq!(failure.work_spent, 256);
     let failure = candidate
         .ensure_stored("s", claimed(1), leaf().stored_bytes().unwrap())
         .unwrap_err();
@@ -506,18 +506,18 @@ fn the_request_bound_refuses_the_next_request_unrecorded() {
 }
 
 #[test]
-fn oversized_stored_forms_refuse_before_any_work() {
+fn oversized_forms_charge_only_attempted_preparation() {
     let big = SemanticValue::new("t", V::Bytes(vec![0; MAX_STORED_BYTES]), Vec::new()).unwrap();
-    let mut candidate = EnsureCandidate::new(100);
+    let mut candidate = EnsureCandidate::new(1026);
     let failure = candidate.ensure("b", &big).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
-    assert_eq!(failure.work_spent, 0);
+    assert_eq!(failure.work_spent, 1026);
     let failure = candidate
         .ensure_stored("s", claimed(1), vec![0; MAX_STORED_BYTES + 1])
         .unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::BoundExceeded);
     assert_eq!(failure.subject, None);
-    assert_eq!(failure.work_spent, 0);
+    assert_eq!(failure.work_spent, 1026);
     assert_eq!(candidate.request_count(), 0);
 }
 
@@ -626,25 +626,32 @@ fn shared_basis_content_is_charged_for_its_bytes_once() {
     candidate.ensure("p", &parent).unwrap();
     let ensure = candidate.work_spent();
     let spent = candidate.normalize(&basis).unwrap().work_spent();
-    // decode 1, one unit per edge, the shared node verified once by size, the
+    // decode 1, one unit per edge, the shared node decoded and verified once by size, the
     // obligation verified once.
     let links = u64::try_from(links).unwrap();
-    assert_eq!(spent - ensure, 1 + links + verify + 1);
+    assert_eq!(spent - ensure, 1 + links + 2 * verify + 1);
 }
 
 #[test]
 fn verification_work_is_charged_before_it_is_done() {
     let (basis, parent) = parent_of_shared_big(1);
-    let mut candidate = EnsureCandidate::new(100);
-    candidate.ensure("p", &parent).unwrap();
-    let failure = candidate.normalize(&basis).unwrap_err();
-    assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
-    assert!(failure.work_spent <= 100);
+    // Parent preparation 5, decode 1 and edge 1. Each child pass
+    // needs 586 units. A refused pass leaves the earlier charges intact.
+    for (limit, spent) in [(592, 7), (593, 593), (1178, 593), (1179, 1179)] {
+        let mut candidate = EnsureCandidate::new(limit);
+        candidate.ensure("p", &parent).unwrap();
+        let failure = candidate.normalize(&basis).unwrap_err();
+        assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
+        assert_eq!(failure.work_spent, spent);
+    }
+    let mut exact = EnsureCandidate::new(1180);
+    exact.ensure("p", &parent).unwrap();
+    assert_eq!(exact.normalize(&basis).unwrap().work_spent(), 1180);
 }
 
 #[test]
 fn verifying_an_obligation_is_charged() {
-    // Two equal leaves: ensure 2, decode 2, one verification of the single
+    // Two equal leaves: ensure 8, decode 2, one comparison and one verification of the single
     // obligation.
     let mut candidate = EnsureCandidate::new(100);
     candidate.ensure("a", &leaf()).unwrap();
@@ -654,29 +661,29 @@ fn verifying_an_obligation_is_charged() {
             .normalize(&ContentBasis::new())
             .unwrap()
             .work_spent(),
-        5
+        12
     );
 }
 
 #[test]
 fn closure_charges_each_edge_before_checking_it() {
-    // A missing child: request 2, decode 1, the edge charged before lookup.
+    // A missing child: request 5, decode 1, the edge charged before lookup.
     let mut missing = EnsureCandidate::new(100);
     missing
         .ensure("p", &node_over("rope.Leaf", claimed(6)))
         .unwrap();
     let failure = missing.normalize(&ContentBasis::new()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::Unavailable);
-    assert_eq!(failure.work_spent, 4);
+    assert_eq!(failure.work_spent, 7);
 
-    // With exactly three units the edge cannot be paid for.
-    let mut short = EnsureCandidate::new(3);
+    // With exactly six units the edge cannot be paid for.
+    let mut short = EnsureCandidate::new(6);
     short
         .ensure("p", &node_over("rope.Leaf", claimed(6)))
         .unwrap();
     let failure = short.normalize(&ContentBasis::new()).unwrap_err();
     assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
-    assert_eq!(failure.work_spent, 3);
+    assert_eq!(failure.work_spent, 6);
 }
 
 #[test]
@@ -703,4 +710,54 @@ fn imported_content_pays_its_edges_at_closure() {
             .work_spent(),
         7
     );
+}
+
+#[test]
+fn preparation_charges_payload_nodes_and_variable_width_fields() {
+    let value = SemanticValue::new(
+        &"t".repeat(1025),
+        V::Map(vec![(
+            V::Text("x".into()),
+            V::Array(vec![V::Bytes(vec![0; 2049]), V::Null]),
+        )]),
+        vec![TypedLink::new(&"e".repeat(1025), claimed(1)).unwrap()],
+    )
+    .unwrap();
+    let mut candidate = EnsureCandidate::new(100);
+    candidate.ensure(&"p".repeat(1025), &value).unwrap();
+    // Path 2, type 2, link 2, map 1, key 1, array 1, bytes 3, null 1, digest 5.
+    assert_eq!(candidate.work_spent(), 18);
+}
+
+#[test]
+fn failed_preparation_keeps_the_spent_prefix() {
+    // The first request reaches the digest step with only one unit left.
+    let value = SemanticValue::new("t", V::Bytes(vec![0; 1025]), vec![]).unwrap();
+    let mut candidate = EnsureCandidate::new(5);
+    let failure = candidate.ensure("p", &value).unwrap_err();
+    assert_eq!(failure.kind, CandidateFailureKind::WorkExhausted);
+    assert_eq!(failure.work_spent, 4);
+    assert_eq!(candidate.request_count(), 0);
+    let retry = candidate.ensure("p", &value).unwrap_err();
+    assert_eq!(retry.work_spent, 5);
+    assert_eq!(candidate.request_count(), 0);
+}
+
+#[test]
+fn coalescing_preserves_every_pass_over_imported_bytes() {
+    let value = SemanticValue::new("t", V::Bytes(vec![0; 1025]), vec![]).unwrap();
+    let digest = value.digest().unwrap();
+    for copies in 1..=8 {
+        let mut candidate = EnsureCandidate::new(u64::MAX);
+        for _ in 0..copies {
+            candidate
+                .ensure_stored("p", digest, value.stored_bytes().unwrap())
+                .unwrap();
+        }
+        let normalized = candidate.normalize(&ContentBasis::new()).unwrap();
+        // One path and two decode units per request, two per repeat
+        // comparison and one two-unit digest check for the shared value.
+        assert_eq!(normalized.work_spent(), copies * 3 + (copies - 1) * 2 + 2);
+        assert_eq!(normalized.obligations().len(), 1);
+    }
 }
