@@ -377,6 +377,7 @@ pub fn lower_traversal(
         .intents
         .get(intent)
         .ok_or_else(|| Error::new(K::UnknownIntent, intent))?;
+    super::validate_source(context, core)?;
     let actions = leaves(context, intent, &operation.body)?;
     encode_canonical_cbor(binding.input)
         .map_err(|_| Error::new(K::InputMismatch, "invalid canonical input"))?;

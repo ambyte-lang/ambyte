@@ -648,6 +648,17 @@ fn check_boundaries(
     Ok(())
 }
 
+fn validate_source(context: &CompilerContext, core: &CoreModule) -> Result<(), SlotLoweringError> {
+    use SlotLoweringErrorKind as K;
+    if let Err(errors) = check_collections_slots(context, core) {
+        let detail = errors
+            .first()
+            .map_or_else(String::new, |error| error.message.clone());
+        return Err(SlotLoweringError::new(K::SourceLaw, detail));
+    }
+    Ok(())
+}
+
 /// Lower one intent's slot operation to a candidate for a concrete binding.
 ///
 /// # Errors
@@ -674,12 +685,7 @@ pub fn lower_slot_candidate(
             format!("no intent `{intent}`"),
         ));
     };
-    if let Err(errors) = check_collections_slots(context, core) {
-        let detail = errors
-            .first()
-            .map_or_else(String::new, |error| error.message.clone());
-        return Err(SlotLoweringError::new(K::SourceLaw, detail));
-    }
+    validate_source(context, core)?;
     let leaves = leaves(context, intent, body)?;
     if leaves.iter().all(|leaf| leaf.op == SlotOp::Commit) {
         return Err(SlotLoweringError::new(

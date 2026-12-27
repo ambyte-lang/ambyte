@@ -83,7 +83,7 @@ fn lower(p: &Compiled, b: &SlotCandidateBinding<'_>, s: &Snapshot) -> Result<Tra
     lower_traversal(&p.context, &p.core, "scan", b, s).map_err(|e| e.kind())
 }
 
-fn filtered(kind: &str) -> Compiled {
+fn filtered_source(kind: &str) -> String {
     let mut source = SOURCE
         .replace("coll.iter(", &format!("coll.{kind}("))
         .replace("field: \"items\"", "field: \"items\", value: input.needle");
@@ -104,7 +104,14 @@ fn filtered(kind: &str) -> Compiled {
   let initial:",
             );
     }
-    compile_with(&source, &serde_json::from_str(MANIFEST).unwrap())
+    source
+}
+
+fn filtered(kind: &str) -> Compiled {
+    compile_with(
+        &filtered_source(kind),
+        &serde_json::from_str(MANIFEST).unwrap(),
+    )
 }
 
 #[test]
@@ -301,11 +308,66 @@ fn missing_commit_cannot_authorize_removal() {
             "incomplete(focus)",
             "notEmpty(focus) => coll.NotEmpty,\n      incomplete(focus)",
         );
-    let p = compile_with(&source, &serde_json::from_str(MANIFEST).unwrap());
+    rejects_failure_map(&source);
+    let mut p = filtered("removeEqual");
+    let body = &mut p.core.intents.get_mut("scan").unwrap().body;
+    let commit = body
+        .nodes
+        .iter()
+        .position(|node| {
+            matches!(
+                node, ambyte_syntax::CoreNode::Effect { obstruction_map, .. }
+                    if obstruction_map.contains_key("ownerSurvival")
+            )
+        })
+        .unwrap();
+    body.nodes.remove(commit);
     assert_eq!(
         lower(&p, &bounded(&input()), &observation(&p, &[])).unwrap_err(),
         K::SourceLaw
     );
+}
+
+fn rejects_failure_map(source: &str) {
+    let errors = compile_to_core(&parse_module(source).unwrap(), &scan().context)
+        .expect_err("missing operation failures");
+    assert_eq!(errors.len(), 1);
+    assert_eq!(
+        errors[0].kind,
+        ambyte_syntax::CompilerErrorKind::UndeclaredOperationFailures
+    );
+}
+
+const FAILURES: [&str; 3] = ["capacity", "ownerSurvival", "duplicateMutation"];
+
+#[test]
+fn removal_source_requires_every_failure_arm() {
+    for key in FAILURES {
+        let source = filtered_source("removeEqual");
+        let arm = source
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("{key}(done)")))
+            .unwrap();
+        rejects_failure_map(&source.replace(arm, ""));
+    }
+}
+
+#[test]
+fn removal_lowering_rechecks_each_commit_arm() {
+    for key in FAILURES {
+        let mut p = filtered("removeEqual");
+        let body = &mut p.core.intents.get_mut("scan").unwrap().body;
+        assert!(body.nodes.iter_mut().any(|node| match node {
+            ambyte_syntax::CoreNode::Effect {
+                obstruction_map, ..
+            } => obstruction_map.remove(key).is_some(),
+            _ => false,
+        }));
+        assert_eq!(
+            lower(&p, &bounded(&input()), &observation(&p, &[])).unwrap_err(),
+            K::SourceLaw
+        );
+    }
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! `remove` and `commit`; this pass recognizes them by their authenticated signature and
 //! checks, on the lowered Core, the laws the type system cannot state:
 //!
-//! - a mutation carries the reading of its own place taken by a `get` in the same
+//! - a point mutation carries the reading of its own place taken by a `get` in the same
 //!   operation (`ForeignSlotReading` otherwise), so a reading from another basis, or of
 //!   another place, never stands for current observation;
 //! - two mutations whose places resolve to one canonical place are refused
@@ -38,13 +38,13 @@ const MAX_RESOLUTION_DEPTH: usize = 64;
 enum Role {
     Get,
     Mutation,
+    FilteredRemoval,
     Commit,
 }
 
 struct Mutation<'a> {
     effect: &'a str,
     input: &'a CoreExpr,
-    top_level: usize,
 }
 
 #[derive(Default)]
@@ -52,6 +52,7 @@ struct Facts<'a> {
     lets: BTreeMap<&'a str, &'a CoreExpr>,
     gets: BTreeMap<&'a str, &'a CoreExpr>,
     mutations: Vec<Mutation<'a>>,
+    last_mutation: Option<usize>,
     /// Top-level index, whether at top level, and mapped failures of each `commit`.
     commits: Vec<(usize, bool, BTreeSet<&'a str>)>,
 }
@@ -68,6 +69,7 @@ fn role(context: &CompilerContext, effect: &str) -> Option<Role> {
     {
         "get" => Some(Role::Get),
         "add" | "replace" | "remove" => Some(Role::Mutation),
+        "removeEqual" => Some(Role::FilteredRemoval),
         "commit" => Some(Role::Commit),
         _ => None,
     }
@@ -94,11 +96,13 @@ fn collect<'a>(
                 Some(Role::Get) => {
                     facts.gets.insert(binding.id.as_str(), input);
                 }
-                Some(Role::Mutation) => facts.mutations.push(Mutation {
-                    effect,
-                    input,
-                    top_level: position,
-                }),
+                Some(Role::Mutation) => {
+                    facts.last_mutation = Some(position);
+                    facts.mutations.push(Mutation { effect, input });
+                }
+                // Selection supplies the places and their observations at lowering.
+                // The operation still owes the same failure map as a point mutation.
+                Some(Role::FilteredRemoval) => facts.last_mutation = Some(position),
                 Some(Role::Commit) => facts.commits.push((
                     position,
                     top_level.is_none(),
@@ -228,12 +232,7 @@ fn check_intent(
             places.push((place, mutation.effect));
         }
     }
-    let Some(last) = facts
-        .mutations
-        .iter()
-        .map(|mutation| mutation.top_level)
-        .max()
-    else {
+    let Some(last) = facts.last_mutation else {
         return;
     };
     let declared = match facts.commits.as_slice() {
