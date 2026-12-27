@@ -341,3 +341,43 @@ Echo does not publish it yet, so a consumer of today's Echo has no offer and
 refuses. Rejected: a fresh digest over this document (it changes with every
 edit and no consumer pins it); a placeholder profile (nothing downstream can
 judge it).
+
+## Bounded traversal profile
+
+The [traversal schema](../abi/ambyte-collections-traversal.cddl) adds a
+separate entry point for compiler emission. It imports the slot schema's
+common records and leaves W3's slot-only consumer unchanged. That consumer
+refuses each emitted record with `UnsupportedFeature`. Both records require
+`["slot", "traversal"]` and the SHA-256 manifest digest pinned in
+[Scan.ambyte](../../fixtures/lang/collections-traversal/Scan.ambyte).
+The adapter pins the traversal schema. As in W5, an offer is a separate
+trusted resource. A matching program requirement alone cannot enable emission.
+
+The compiler accepts a single straight-line `iter` (all entries),
+`iterEqual` (payload equality), or `removeEqual` (payload equality followed
+by removal of selected places and a mandatory top-level commit). Each uses
+one literal field, the bound owner path and the operation's original basis.
+Nested traversals and multiple scans refuse. An effect cannot reset a
+budget inside a branch or loop. The fixture profile limits a scan to eight
+members, with at most four owner components, 32-byte keys and 256-byte
+payloads. Canonical encoded byte strings sort by length, then by bytes.
+The target must also supply independent scan, result, request, owner-depth
+and work limits. Crossing any limit refuses the whole lowering.
+
+The reading reports selected entries. Its support names the range, each
+inspected slot including every exclusion, and the immediate owner when
+present. The candidate carries one iteration request with the predicate,
+then one removal per selected storage key for `removeEqual`. Its support
+also includes children observations for removals. Both records name the same
+source Core digest, intent and basis. The target must reconstruct membership,
+inspect the original values, verify the supplied evidence and compare the
+selection and normalized mutations against the source before admission.
+The compiler can detect inconsistent evidence shapes but cannot establish
+that the target told the truth about its own storage.
+
+Reading work charges one request, a range observation, an optional owner
+observation, two units per inspected entry (inspection and slot), and one
+per selected payload copy. Candidate work includes that reading plus W6
+preparation work for each removal. Thus filtering two owned members down
+to one costs eight units. Removing that member brings preparation to
+fourteen, even though the repeated observations share support facts.

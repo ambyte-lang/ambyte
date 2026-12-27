@@ -1,0 +1,43 @@
+; Compiler output of the traversal profile of ambyte.collections.artifact/v1.
+; Assemble with edict-common.cddl and ambyte-collections-artifact.cddl
+; (sha256:426c0a9d21a3d529e8c40c85faf224d2ee6d9f41b131523000d4fa18482aff90).
+; The original slot-only collections-artifact production remains unchanged.
+traversal-artifact = {
+  apiVersion: "ambyte.collections.artifact/v1",
+  semantics: { id: "ambyte.collections/v1", digest: sha256-digest },
+  features: ["slot", "traversal"],
+  traversal-body,
+}
+
+traversal-body //= (kind: "reading", body: traversal-reading)
+traversal-body //= (kind: "candidate", body: traversal-candidate)
+
+traversal-reading = {
+  operation: operation,
+  basis: basis,
+  description: {
+    focus: { kind: "entries", collection: collection },
+    permits: ["iter"],
+    limits: limits,
+  },
+  status: { kind: "entries", entries: [*8 { key: typed-value, value: typed-value }] },
+  support: [* support-fact],
+  workUsed: uint,
+}
+
+iter-request = {
+  kind: "iter",
+  collection: collection,
+  predicate: { kind: "all" } / { kind: "equal", value: typed-value },
+}
+selected-removal = { kind: "remove", place: place }
+traversal-candidate = {
+  operation: operation,
+  basis: basis,
+  limits: limits,
+  requests: [iter-request, *8 selected-removal],
+  support: [* support-fact],
+  mutations: [*8 selected-removal],
+  ensures: [],
+  workUsed: uint,
+}

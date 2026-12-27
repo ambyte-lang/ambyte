@@ -1,0 +1,24 @@
+package consumer.inventory@1;
+use lawpack ambyte.collections@1 digest "sha256:c1323952a5bf8c45a19cf53e91d93bcc5503395e3e6186296919791587b8e1b4" as coll;
+type Input = { anchor: Bytes<exact=32>, shelf: coll.Owner, needle: coll.Payload };
+type State = { entries: coll.Entries, used: U64 };
+fn countStep(s: State) -> State {
+  return if s.used < 8u64 && s.used < listLen(s.entries)
+    then { entries: s.entries, used: s.used + 1u64 }
+    else s;
+}
+intent scan(input: Input) returns U64
+  profile coll.slotOperation
+  basis input.anchor
+  budget <= coll.budget
+{
+  let entries: coll.Entries = coll.iter({ owner: input.shelf, field: "items" })
+    else {
+      ownerMissing(focus) => coll.OwnerUnavailable,
+      unavailable(focus) => coll.Unavailable,
+      incomplete(focus) => coll.Incomplete,
+    };
+  let initial: State = { entries: entries, used: 0u64 };
+  let counted = fold(initial, countStep, 8u64);
+  return counted.used;
+}

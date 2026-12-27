@@ -287,6 +287,28 @@ pub fn admit_collections_package(
         });
     }
 
+    check_offer(&required, offer)?;
+    Ok(AdmittedCollectionsPackage {
+        features: required.features,
+        artifacts: artifacts.to_vec(),
+    })
+}
+
+pub(crate) fn check_traversal_offer(
+    requirement: &CollectionsContractHeader,
+    offer: Option<&CollectionsContractHeader>,
+) -> Result<(), CollectionsCapabilityFailure> {
+    check_offer(
+        &check_header(requirement, ContractSide::Requirement)?,
+        offer,
+    )
+}
+
+fn check_offer(
+    required: &CheckedHeader,
+    offer: Option<&CollectionsContractHeader>,
+) -> Result<(), CollectionsCapabilityFailure> {
+    use CollectionsCapabilityFailureKind as K;
     if !required.features.is_empty() {
         let Some(offer) = offer else {
             return Err(CollectionsCapabilityFailure {
@@ -328,8 +350,5 @@ pub fn admit_collections_package(
         }
     }
 
-    Ok(AdmittedCollectionsPackage {
-        features: required.features,
-        artifacts: artifacts.to_vec(),
-    })
+    Ok(())
 }

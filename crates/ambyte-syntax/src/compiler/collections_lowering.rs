@@ -23,6 +23,8 @@
 //! The compiler places evidence; it never verifies it. A candidate is data: the
 //! target reconstructs and verifies everything against its own state.
 
+pub mod traversal;
+
 use std::fmt;
 
 use crate::canonical::{digest_core_module, CanonicalValue};
@@ -73,6 +75,16 @@ pub enum SlotLoweringErrorKind {
     UnloweredGuard,
     /// A slot effect follows the operation's `commit`, its candidate boundary.
     AfterCommit,
+    /// A slot-only caller cannot represent traversal obligations.
+    TraversalRequired,
+    /// A request, result, owner, scan or work limit would be exceeded.
+    TraversalBound,
+    /// The target did not supply a complete range reading.
+    IncompleteTraversal,
+    /// The target has no observation authority.
+    UnavailableTraversal,
+    /// The membership, payloads or their support are inconsistent.
+    InvalidTraversalEvidence,
     /// The candidate breaks the artifact contract.
     Artifact(CollectionsArtifactErrorKind),
 }
@@ -182,6 +194,7 @@ impl LoweredSlotCandidate {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SlotOp {
+    Traverse(traversal::Mode),
     Get,
     Add,
     Replace,
@@ -199,6 +212,9 @@ fn slot_op(context: &CompilerContext, effect: &str) -> Option<SlotOp> {
         .strip_prefix(COLLECTIONS_LAWPACK)?
         .strip_prefix('.')?
     {
+        "iter" => Some(SlotOp::Traverse(traversal::Mode::All)),
+        "iterEqual" => Some(SlotOp::Traverse(traversal::Mode::Equal)),
+        "removeEqual" => Some(SlotOp::Traverse(traversal::Mode::RemoveEqual)),
         "get" => Some(SlotOp::Get),
         "add" => Some(SlotOp::Add),
         "replace" => Some(SlotOp::Replace),
@@ -208,20 +224,31 @@ fn slot_op(context: &CompilerContext, effect: &str) -> Option<SlotOp> {
     }
 }
 
-fn block_uses_slot(context: &CompilerContext, block: &CoreBlock) -> bool {
+fn block_uses(
+    context: &CompilerContext,
+    block: &CoreBlock,
+    matches_op: fn(SlotOp) -> bool,
+) -> bool {
     block.nodes.iter().any(|node| match node {
-        CoreNode::Effect { effect, .. } => slot_op(context, effect).is_some(),
-        CoreNode::For { body, .. } => block_uses_slot(context, body),
+        CoreNode::Effect { effect, .. } => slot_op(context, effect).is_some_and(matches_op),
+        CoreNode::For { body, .. } => block_uses(context, body, matches_op),
         CoreNode::Branch {
             then_block,
             else_block,
             ..
-        } => block_uses_slot(context, then_block) || block_uses_slot(context, else_block),
+        } => {
+            block_uses(context, then_block, matches_op)
+                || block_uses(context, else_block, matches_op)
+        }
         CoreNode::Let { .. }
         | CoreNode::Require { .. }
         | CoreNode::Attempt { .. }
         | CoreNode::ExternalActionRequest { .. } => false,
     })
+}
+
+fn block_uses_slot(context: &CompilerContext, block: &CoreBlock) -> bool {
+    block_uses(context, block, |_| true)
 }
 
 fn block_has_guard(block: &CoreBlock) -> bool {
@@ -255,12 +282,19 @@ fn block_has_effect(block: &CoreBlock) -> bool {
 /// The collection features the whole lowered program uses, in canonical order.
 ///
 /// Every intent counts, including effects under loops and unexecuted branches.
-/// v1 lowering produces slot leaves only.
+/// Traversal always implies the slot prerequisite.
 #[must_use]
 pub fn collections_features_used(
     context: &CompilerContext,
     core: &CoreModule,
 ) -> Vec<CollectionsFeature> {
+    if core
+        .intents
+        .values()
+        .any(|i| block_uses(context, &i.body, |op| matches!(op, SlotOp::Traverse(_))))
+    {
+        return vec![CollectionsFeature::Slot, CollectionsFeature::Traversal];
+    }
     if core
         .intents
         .values()
@@ -660,6 +694,12 @@ pub fn lower_slot_candidate(
     for leaf in &leaves {
         let input = &leaf.input;
         let request = match leaf.op {
+            SlotOp::Traverse(_) => {
+                return Err(SlotLoweringError::new(
+                    K::TraversalRequired,
+                    "use traversal lowering for a scan",
+                ))
+            }
             SlotOp::Commit => continue,
             SlotOp::Get => Request::Get(place(intent, input, binding, &contract)?),
             SlotOp::Remove => Request::Remove(place(
