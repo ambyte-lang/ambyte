@@ -95,29 +95,56 @@ An `ensure` proposes the presence of exact immutable content. A candidate
 collects ensures, each at an authored occurrence path, then normalizes the
 whole candidate against a content basis.
 
-Work. Every chargeable step is charged before it is done, and a charge
-never shrinks: coalescing equal ensures does not refund work already done,
-and discarding or rolling back candidate state does not roll back its
-computational cost (owner rulings 2026-12-07, V4).
+### Candidate work
 
-- **Provisional, `ensure` only.** Each `ensure` of a compiler-digested value
-  is charged `1 + link count` units when it is made, including a repeated
-  identical ensure; an `ensure_stored` of imported content is charged one
-  unit. This schedule is provisional and is not ratified until it is validated
-  against the full cost model. It does not yet meter the bytes `ensure`
-  encodes and digests, and a value refused as unencodable or oversized is not
-  charged.
-- Normalization charges each request's decode by size: one unit per 1,024
-  stored bytes, at least one (`BYTES_PER_WORK_UNIT`, also provisional).
-- Closure charges one unit per edge it traverses, for every request kind.
-  A basis node it reaches is decoded and digested once, charged by size
-  before that work, and remembered; later edges to it pay only the edge.
-- Digest verification of each distinct obligation is charged by size.
+The compiler reports the sum of the following charges. A size charge
+`B(n)` is `max(1, ceil(n / 1024))` units for `n` bytes. Count UTF-8 bytes
+for text. Round each charge separately. Pay each step before performing
+it. When a charge would exceed the limit, return `WorkExhausted` with
+the total already paid. The failing step costs nothing. Coalescing,
+discarding a request or rolling back state never refunds earlier steps.
 
-A request or step that would exceed the declared work limit refuses with
-`WorkExhausted` before the work is done.
+| Step, in execution order | Charge |
+| --- | --- |
+| Start either request | B(path length). Check the request bound first. For an import, check the stored length first too. Transferring the owned buffer requires no scan. |
+| Prepare a compiler value for encoding | B(type name length), then B(expected type length) per link in order. The link charge covers its fixed target. |
+| Visit the payload before encoding | One per scalar or container, except that bytes and text cost B(length). Visit arrays in order and maps in supplied order, key then value, including repeated occurrences. These charges pay for construction and canonical encoding, including key ordering. |
+| Digest a compiler value | B(stored length) after successful encoding and the size check. This covers framing, canonical encoding for the digest and hashing. |
+| Decode requests | B(stored length) per request, including duplicates. |
+| Compare duplicate definitions | B(incoming stored length) per repeated digest, even if comparison stops early. |
+| Traverse closure | B(expected type length) per edge before lookup and type comparison, even for a remembered child. |
+| First visit to a basis node | B(stored length) to decode and, on success, B(stored length) to verify its digest. Remember the verified node. |
+| Verify obligations | B(stored length) per distinct obligation. Reuse the decoded value. |
 
-Normalization, in this order, on the whole candidate:
+These are logical compiler charges. Each step includes its bookkeeping.
+The [Core budget standard](../SPEC_edict-language-v1.md) requires
+exact scheduled charges and cumulative accounting. This meter applies those
+principles to candidate work. It supplies neither the Core step weights nor
+a bound on cumulative allocated bytes. A runtime implementing this schedule
+must report exactly these charges. The numerical weights remain provisional
+for runtime use.
+
+The [executable rope cost model](ambyte-cost-model/README.md) prices
+[identity operations](ambyte-cost-model/effects.py) using an input-size
+term, an edge term and argument copies. It tracks built bytes separately.
+The old compiler formula charged one unit for a leaf of any size. It
+therefore missed the size term under both the model's per-word rule and
+its per-byte sensitivity check. Here a 1,025-byte leaf payload takes two
+units to prepare and its stored form takes two more to digest. A repeated
+request pays both terms again. The target storage operation has different
+inputs and costs. Do not use candidate units as a provider budget.
+
+The shared child case reported on [#493](https://github.com/ambyte-lang/ambyte/pull/493)
+is exercised by `shared_basis_content_is_charged_for_its_bytes_once` in
+[the value identity tests](../../crates/ambyte-syntax/tests/value_identity.rs).
+With 16 links to the same 600,000-byte payload, normalization costs
+1,190 units. The parent costs one to decode and one to verify, the edges
+cost 16, and the basis node costs 586 to decode and 586 to verify. No
+later edge rehashes it.
+
+### Normalization
+
+Process the whole candidate in this order.
 
 1. **Decode** each request's stored form (`Malformed(Decode)`), in request
    order.
@@ -142,9 +169,9 @@ compiler digests itself (`ensure`).
 
 Bounds: at most 64 requests (so at most 64 obligations), 16 links per value
 (Echo's outgoing-edge ceiling) and 1,048,576 stored bytes per value (Echo's
-atom ceiling). Exceeding one refuses with `BoundExceeded` before the work it
-bounds. A compiler value that cannot be canonically encoded refuses with
-`Unencodable`, also before any charge; a refused request is not recorded.
+atom ceiling). Exceeding a bound returns `BoundExceeded`. A compiler value that cannot be
+canonically encoded returns `Unencodable`. Both retain preparation charges
+already paid. Neither records the refused request.
 Bound, work and encoding failures name no subject.
 
 Resource ceilings. No universal limit on closure size exists. A target may
@@ -222,14 +249,10 @@ inspectable resource ceilings; exceeding one refuses with a typed
 stack no longer needs a fixed bound. Rejected: a universal numeric cap in the
 language.
 
-**V4 (amended). Work schedule** (owner rulings 2026-12-07). Accounting covers
-all chargeable work: traversal, verification and repeated processing.
-Coalescing never refunds work already done, and rolling back state does not
-roll back computational cost. `1 + links` per compiler ensure (one for
-imported content) is provisional, for `ensure` only, and not ratified until
-validated against the full cost model and ambyte#493. Normalization charges
-decode and obligation verification by size, one unit per edge, and each basis
-node's verification once by size. Fixed in #506: closure once decoded and
-re-hashed a shared basis node per incoming link while charging one unit per
-link. Rejected: charging per emitted obligation (would make deduplication
-free, contradicting R4).
+**V4 (amended). Work schedule** (2026-12-07). [Candidate work](#candidate-work)
+replaces the provisional `1 + links` formula for compiler ensures.
+It covers preparation even on refusal, repeated processing, traversal and
+verification. Charging only emitted obligations would make coalescing refund
+work and contradict R4. The shared-node fix in
+[#507](https://github.com/ambyte-lang/ambyte/pull/507) keeps verification
+once per basis node. The compiler charges for each edge that reaches it.

@@ -265,12 +265,9 @@ templates reach the compiler with `CompilerContext::with_target_effect_costs`
 and native Target with `TargetIrLoweringFacts::with_target_effect_costs`.
 Under the copying schedule the source checker re-checks each intent with its
 budget reduced by its template work; under the shared-read schedule the shared
-meter charges each template where the effect node is charged. A branch is
-charged its larger arm and a literal-bound loop body per iteration. In an
-effect body under the shared-read schedule an arm is charged its nodes only,
-not its block result, as a loop body is: warp-core's shared executor runs only
-the chosen arm's instructions and never evaluates the arm's result
-(flyingrobots/echo#1326). A template
+meter charges each template where the effect node is charged. A literal-bound
+loop charges its body per iteration. The [shared-read branch rule](#branches-in-shared-read-effect-bodies)
+gives the bound for a branch in an effect body. A template
 whose path does not resolve, or whose `helper` parameter names no source
 helper in the module, is refused with `InvalidBound`. One analysis of an intent
 works out the provider value shape of each type definition once per spelling of
@@ -290,6 +287,44 @@ refuses admission with `InvalidParameter`
 (`TargetIntrinsicInvalidParameter`). The application build reports every effect
 cost refusal under the same specific `TargetIntrinsic*` category as
 pure-intrinsic admission.
+
+## Branches in shared-read effect bodies
+
+For a `branch` in an effect body under `edict.core-cost/v2`, count the branch
+node once and evaluate the predicate once. For each arm, bound the work of
+its instructions only. Exclude both arms’ block result expressions, even
+when the result is `null`.
+
+Compute the static admission bound separately for each resource.
+
+| Resource | Branch bound |
+| --- | --- |
+| Steps | `1 + predicate.steps + max(then.steps, else.steps)` |
+| Allocated bytes | `predicate.bytes + max(then.bytes, else.bytes)` |
+
+The branch node costs one step and allocates zero bytes. The two maxima
+can come from different arms. For example, if the then arm needs 9 steps
+and 64 bytes and the else arm needs 6 steps and 128 bytes, reserve 9 steps
+and 128 bytes for the arms, then add the node and predicate charges.
+
+At runtime the shared executor charges the predicate, the branch selection
+and the instructions of the selected arm. It never evaluates that arm’s
+block result. The [tariff/3 selection event](../../design/ambyte-tariff-3-decision.md#logical-bytes-touched)
+touches the Boolean condition. The static step and allocation bounds do
+not describe the tariff charge of an individual execution.
+
+Echo’s ReplaceRange cross-check uses prepared inputs. Each row gives a
+whole-program static bound for one revision of those inputs.
+
+| Prepared fixture | Jedit source | Steps | Allocated bytes |
+| --- | --- | ---: | ---: |
+| [Original](https://github.com/flyingrobots/echo/pull/1342) | `cb32456` | 62,392,116 | 139,937,630 |
+| [Refreshed](https://github.com/flyingrobots/echo/pull/1357) | `5c0214a` | 62,448,675 | 140,027,481 |
+
+The [Echo fixture record](https://github.com/flyingrobots/echo/blob/f402785b64bb0ea6c4f8df529fc5e11a1fb15617/crates/warp-core/tests/fixtures/replace-range-bound-crosscheck/README.md)
+identifies the source preparation for both revisions. See the rulings on
+[Echo #1326](https://github.com/flyingrobots/echo/issues/1326) and
+[Ambyte #454](https://github.com/ambyte-lang/ambyte/issues/454).
 
 ## Effect on the bounded-descent fixture
 

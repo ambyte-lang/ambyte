@@ -7,7 +7,7 @@ visibility: private
 status: accepted
 authors: [James Ross]
 created: 2026-12-03T00:00:00-08:00
-updated: 2026-12-03T22:00:00-08:00
+updated: 2026-12-27T03:30:00-08:00
 related: [./ambyte-w9-read-pricing-decision.md, ./ambyte-tariff-2-decision.md, ../SPEC_ambyte-core-semantics-v0.md]
 ---
 
@@ -31,6 +31,8 @@ Ruled on 2026-12-03 (this record is authoritative; Echo's C022 text cites the sa
 
 ## Logical bytes touched
 
+Tables 1 and 2 are normative for `ambyte-tariff/3`. They define the actual charge `C` even where an evaluator supports only a subset of the events. A static bound `U` may exceed that charge.
+
 `t` is the sum of the logical sizes of the event's value operands and of its value result. Addresses and keys that only locate a slot are not values, so a read's `t` is the size of what it delivers. That is why a missing read costs exactly `a`, and why a delivered atom read costs `5 + n` under both tariffs. The coordinator confirmed this reading on 2026-12-03 as part of the ruling: an address or key that only locates a slot is not counted, consistent with `ambyte-tariff/2`.
 
 A graph write is the other side of that rule. It stores the value it is given, so its whole payload counts, including fields that also name the slot it writes: `ensureEdge` stores all five identifiers of `fx.EdgeWrite` in the edge record and its range. A read stores nothing; the address it is given only locates what it delivers.
@@ -46,15 +48,17 @@ A graph write is the other side of that rule. It stores the value it is given, s
 | List | the sum of its elements |
 | Option and variants | the payload of the active case, 0 for a case without payload |
 
-_Table 1. Logical sizes. Framing, encodings and physical storage never count._
+_Table 1. Normative logical sizes for `ambyte-tariff/3`. Framing, encodings and physical storage never count._
 
 | Event | Operands counted | Result counted |
 | --- | --- | --- |
 | Constant, record literal | none | the value built |
 | Projection | the record | the field |
 | Arithmetic, comparison | both operands | the result |
-| Guard, branch selection | the condition | none |
-| Failure | its payload | none |
+| Guard (including a failed `require`), branch selection | the condition or match scrutinee | none |
+| Explicit `fail` | none | none (one event, 5 units) |
+| Failed `attempt` | retain all events charged for the call | no additional guard or failure event |
+| Selected reason payload | each field expression in key order, at its ordinary price | no additional event for the envelope |
 | Loop round, call overhead | none | none |
 | Slot read, typed atom read, edge scan | none (the address) | what it delivers |
 | Absence check | none | the Bool |
@@ -62,7 +66,27 @@ _Table 1. Logical sizes. Framing, encodings and physical storage never count._
 | List index | the index | the element |
 | Graph write | the whole value written, key fields included | none |
 
-_Table 2. What each event touches. The callee body of a call is charged as its own events._
+_Table 2. Normative event accounting for `ambyte-tariff/3`. Charge each event in the callee body separately._
+
+Charge the guard exactly once, including when it fails. A failure does not generate a second event for the terminal reason, its name or its encoded size. Only the chosen failure arm evaluates fields. A local reference adds nothing. A field built from a `u64` constant adds 13. For example, after evaluating the predicate, a false `require` with fields `{ at: n, k: 3u64 }` costs `6 + 0 + 13 = 19` when `n` is already bound. A passing guard costs 6 and evaluates neither field.
+
+## Charge-only continuation
+
+After a failed read, charge the remaining independent events even if the host stops producing effects at the first obstruction. An event that needs an unavailable value costs zero, but its independent operands still count. A dependent condition or scrutinee selects no arm. An independent branch charges its condition, selection and selected arm. Charge each entered loop round and its active body, including independent later rounds. A false or unavailable guard blocks the rest of its region and its result. Independent work in the enclosing region can continue.
+
+An evaluator that stops at the obstruction must use the same read rules for pricing. A delivered value costs `5 + t`. An ordinary failed read costs 5, selects its failure arm if present and leaves its dependents inactive. If the recording read would end the frame, stop the instruction walk without a delivery. This includes a refused read under the footprint law, an unreachable warp or a schema violation. Independent events in the block result still count unless a guard blocks the result.
+
+Echo uses a private copy of the read session for this walk. It records no new visible access, footprint, output or mutation. The read budget and scan allowance carry forward between continuations of the same failure. A continuation starts with the accumulated tariff and zero local steps and allocated bytes. Stop the walk when a counter exceeds its frame ceiling. The frame adopts the resulting tariff including overflow status and discards the local resource counters.
+
+| Echo continuation usage | Frame outcome |
+| --- | --- |
+| Both counters at or below their ceilings | Preserve the original obstruction. |
+| Steps above `maxSteps`, regardless of allocation | Refuse with `StepBudgetExceeded`. |
+| Steps within budget and allocation above `maxAllocatedBytes` | Refuse with `AllocationBudgetExceeded`. |
+
+_Table 3. Resource outcomes for the Echo charge-only walk under `ambyte-tariff/3`. A refusal takes precedence over the obstruction. The walk emits no output and grants no extra output budget._
+
+The Ambyte oracle evaluates independent work directly. It can report multiple failures and read dependencies. Compare the charge across engines, keeping their observation contracts separate. The [oracle vectors](../topics/ambyte-oracle/test-plan.md) cover empty reasons, reads, guards, branches and loops. The oracle cannot execute populated reasons or Echo frame limits. The [compiler vectors](../../crates/ambyte-syntax/tests/effect_bound_helpers.rs) check payload bounds, and [Echo #1263](https://github.com/flyingrobots/echo/issues/1263) covers the host continuation.
 
 ## Static bound
 
@@ -72,13 +96,12 @@ For `link` (Echo's `FollowLink.edict`), the scan's bound is `a + b*(L*E)` for th
 
 Applied to source helpers (ambyte-lang/ambyte#439, ruled 2026-12-03 without counsel; codex re-review queued): a call to a source helper is a call-overhead event plus the helper's body, priced at its parameter types' maxima; a fold is its initial value plus, per round, a loop-round event, a call-overhead event and the step's body; a match is a selection event touching the scrutinee plus its costliest arm; a variant is a value built; any other call is one event over its operands and result. A key template's path is followed through a helper's result to the call's arguments; a key whose value the program computes (a fresh content address) is declared by a prefix template instead, as rule 4 says for graph data.
 
-Charged events where the tables above are silent (flyingrobots/echo#1268, review round 3, ruled 2026-12-03 without counsel; codex re-review queued). The Ambyte oracle on `design/ambyte-language` is the reference for the specified charge `C`; where this decision is silent, the oracle's behaviour is the rule:
+The following rules relate the actual charge to the static bound (flyingrobots/echo#1268 and ambyte-lang/ambyte#446, #448 and #472).
 
 - **Absent `checked*` result (R3-F5).** Arithmetic that delivers nothing touches its two operands only, as the oracle charges failed arithmetic (`touched_bytes`, `Op::Arith`). A `checked*` result is an option, so an absent one has size 0 (Table 1) and its event touches `2w`; a present one touches `3w`. `U` keeps `3w`.
 - **Fold rounds (R3-F6).** A fold round is one loop-round event plus the step's body. The oracle instantiates the body in each round without a call instance, so a round has no call-overhead event. `U` above still adds one per round; that over-approximates `C` by `a` per round and remains a valid bound.
-- **Reason payloads and `attempt` (R3-F7).** A failed `require` is its guard event, touching its Bool (`a + b`). A failed `attempt` is the events of its call, which keeps its call overhead when the body fails; it has no guard event of its own. The terminal reason a run ends with, and its payload, is no event: the oracle admits only an empty payload and charges nothing for it. `U` above still adds a guard event per `attempt`; that over-approximates `C` by `a + b` and remains a valid bound.
-- **Payload fields (ambyte-lang/ambyte#446, ruled 2026-12-03 without counsel; codex re-review queued).** The reason envelope stays no event, but each payload field is an expression the failing run evaluates, in key order, and its events are charged as anywhere else; a fold inside a field charges its rounds. `U` adds, after a `require`'s predicate and guard, its reason's payload fields at their maxima, and, after an `attempt`'s call and guard, the costliest of its failure arms' payloads (at most one arm runs). The passing path evaluates no payload, so the failing path is the larger. No published package's bound changes: `link` stays 2,674 and Jim's `ReplaceRange` stays 50,516,401,070, its package byte-identical (neither has a payload field). The tariff stays `ambyte-tariff/3`. A payload field the meter cannot size or price refuses the bound (the intent fails lowering), as any other unpriced expression does. Until flyingrobots/echo#1307 lands, Echo's mirror refuses or underprices payloads, so no package with a payload field should be published. The oracle still admits only empty payloads, so it is not the reference for this rule; its case `a_failing_require_charges_its_reason_payload_at_the_compiler_bound` is an arithmetic cross-check of an equivalent program.
-- **Effect arm payloads (ambyte-lang/ambyte#448, ruled 2026-12-03 without counsel; codex re-review queued).** An effect's failure arm can now build a payload. `U` adds, after the effect's own event, the costliest of its arms' payload fields, exactly as for an `attempt`'s arms: at most one arm runs, and the envelope is no event. A package whose arms are bare coordinates encodes no `payload` key and adds 0, so its bytes and bound are unchanged (`link` stays 2,674). Echo's mirror (flyingrobots/echo#1307) must price the same; until it does, Echo refuses an arm with a `payload` key.
+- **Reasons and failure arms.** For a `require`, include the predicate, guard and maximum cost of the payload fields. For an `attempt`, include the call and a conservative guard allowance of 6 even though Table 2 charges no such guard. After the call and allowance, or after the effect event, add the maximum payload cost across that operation’s failure arms. At most one arm runs. A bare coordinate adds zero. Refuse lowering if a field cannot be sized or priced.
+- **Echo compatibility.** Before publishing a package with populated failure payloads, verify that the target Echo revision can lower and price them. [Echo #1309](https://github.com/flyingrobots/echo/pull/1309) covers `require` reasons and `attempt` failure arms. [Echo #1320](https://github.com/flyingrobots/echo/pull/1320) adds effect failure arms. [Revision `0c25cd73b`](https://github.com/flyingrobots/echo/blob/0c25cd73b08d7b48c52486bd456e90d2785f1e71/crates/echo-edict-pure/src/effect_bound_tests.rs#L387-L495) covers all three cases. If the target lacks the required support or you cannot verify it, publish only bare coordinates.
 - **List literals (ambyte-lang/ambyte#446).** A list literal's item maximum is the join of its elements' shapes, starting from the first element, so an item of records or lists keeps its fields and items for a later projection or index. Only bytes were kept before, which refused `core.list.at([{x: 1u8}], 0u64).x` as unsized; no bound changes.
 - **Terminal-failure arms (ambyte-lang/ambyte#472).** A `fail` expression never returns a value, so its shape is the identity of the join: `if flag then q else fail Stop` keeps `q`'s record shape for a later projection such as `.nodeId`. The `fail` arm is still charged its one event, and the selection still charges the costlier arm. Before, the arm's shape was zero bytes, which flattened the record and refused the projection as unsized; no bound that lowered before changes.
 - **Blocked steps.** A guard that is false, or depends on a failed event, blocks every later step of its region and the region's result; a blocked step costs 0 (rule 2). A branch whose condition or scrutinee depends on a failed event selects nothing; one whose taken arm depends on it charges its selection only.
