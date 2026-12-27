@@ -188,24 +188,69 @@ lowering input cap `L` (issue #419):
 
 ```text
 L                       = 1,048,576   lowering input cap
-max_total_response_bytes = 2 × L       = 2,097,152   package bound
+max_total_response_bytes = 2 × L       = 2,097,152   response bound
 verifier max_input_bytes = L + 2 × L + 4,096 = 3,149,824
 max_total_response_bytes ≤ max_output_bytes = 3,145,728
 verifier max_input_bytes ≤ max_hostcall_bytes = 4,194,304
 ```
 
-A package embeds every lowering input artifact byte for byte: Core, the
-source closure, Target IR, the lawpack artifacts and the target profile. That
-part is at most `L`. The second `L` covers the package's own fields (a few
-kilobytes) and content that grows with Core, such as the typing certificate
-of Echo ruling C020 (echo#1240), which is linear in Core. For a request at the
-full `L`, those together must fit in one more `L`; a larger package is
-refused at lowering with `ResponseLimitExceeded`, never admitted. If the
-certificate format is ruled larger than Core, this bound must be derived
-again. The verification request carries the lowering inputs
-again plus the package plus an envelope; the envelope measured 80 to 100
-bytes (issues #329 and #419), and 4,096 are allowed. So every package that
-fits the response cap, from a request that fits `L`, fits verifier input.
+### Response accounting
+
+Let `P` be the encoded package length in bytes. Count every embedded artifact
+at its encoded size, including any copies. Add the package's own fields
+(graph schema, footprint law, closure, identifiers and version), the encoded
+typing certificate and all CBOR framing. Count map keys, container headers,
+and byte-string length headers exactly once. For example,
+a certificate carried as a byte string of 65,536 to 2,097,152 bytes takes
+five more bytes for the CBOR header. The bytes inside that string already
+include the certificate's own encoding.
+
+The response validator counts the complete artifact bytes. It also counts
+the UTF-8 bytes of the returned role (33), domain (25), any logical path
+and each diagnostic's code, message and optional repair. The application
+requires a single package and no diagnostics. Even with no path, the largest
+admitted package is therefore `P = 2,097,152 − 58 = 2,097,094`. One more
+byte fails response validation with `ResponseByteLimitExceeded`, reported
+by the host as `ResponseLimitExceeded`.
+
+This is an admission bound. A particular encoding of the certificate need
+not fit for every Core input. The remaining certificate budget is the package
+limit less all other encoded bytes, including the certificate field name and
+its enclosing framing. Measure the final encoding even when the certificate
+size is linear in Core.
+
+### Verifier input accounting
+
+Let `R` be the actual lowering request size, at most `L`. The host counts
+WIT string and byte-list contents, including the 32-byte digests. It adds
+no wire length prefixes, list descriptors, enum discriminants or fixed
+numeric limits. CBOR headers inside an artifact still count as artifact bytes.
+
+| Change from the lowering request | Logical bytes |
+| --- | ---: |
+| Keep Core, target profile, adapter, exports, lawpack, source, configuration and projection, including all bindings. Renumbered roles retain their widths. | 0 |
+| Move Target IR to a top-level binding. Drop `06-target-ir` and `target-ir`. | −12 − 9 |
+| Drop the requested package role and domain. | −33 − 25 |
+| Add `02-executable-operation-package`, its auxiliary kind, coordinate, digest, domain and encoded bytes. | 31 + 28 + 33 + 32 + 25 + P |
+| Request the verifier report by role and domain. | 30 + 41 |
+
+The application build therefore sends `R + P + 141` logical bytes. At both
+limits that is `1,048,576 + 2,097,094 + 141 = 3,145,811`, leaving 4,013
+bytes below the verifier cap. The 4,096-byte envelope allowance covers the
+141-byte change even using the entire response bound for `P`. This proof
+depends on the application routing above. It does not cover arbitrary
+provider requests, or guarantee guest fuel, memory or successful verification.
+
+The [boundary tests](../../../crates/ambyte-cli/src/application_build/tests/provider_boundary.rs)
+use a test-only schema and a canonical package containing Core, a format
+field and a synthetic certificate. They exercise the host’s real response
+validator, both logical byte counters and application verifier admission.
+They make no claim about whether Echo would accept that package.
+
+### Historical measurements
+
+A historical build used 100 envelope bytes. The current application roles
+and domains determine the 141-byte increase derived above.
 
 The revised ReplaceRange (jedit `67a85dc4`, Echo `fc3fae38`, issue #419) is
 the first request that needed this. Its verification request is 1,556,413
