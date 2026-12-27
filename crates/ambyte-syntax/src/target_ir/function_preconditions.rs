@@ -349,31 +349,39 @@ mod tests {
         assert_target_refuses("ordered record that fails", target.as_ref());
     }
 
-    /// Gap test for a known Core defect; it does not state the contract.
-    ///
-    /// EDICT-CORE-FAIL-RECORD-001 has Core refuse an `orderedRecord` whose
-    /// fields cannot fail. A precondition holds no `fail` and no source call,
-    /// so every ordered record in one is such a record, and both validators
-    /// must refuse these inputs. Target does. Core accepts them (issue #543).
-    /// When the repair lands, the Core assertion fails: replace it with the
-    /// `InvalidDefinition` refusal at `functions.first.preconditions[0]`.
+    /// Oracle: EDICT-CORE-FAIL-RECORD-001 has Core refuse an `orderedRecord`
+    /// whose fields cannot fail. A precondition holds no `fail` and no source
+    /// call, so every ordered record in one is such a record, wherever it
+    /// stands and even with no fields.
     #[test]
-    fn known_gap_core_accepts_a_total_ordered_record_that_target_refuses() {
+    fn core_and_target_refuse_a_total_ordered_record_in_a_precondition() {
+        let mut core_results = Vec::new();
         for (name, operand) in [
-            ("ordered record", ordered_record(start())),
-            (
-                "field of an ordered record",
-                field_of(ordered_record(start())),
-            ),
+            ("operand", ordered_record(start())),
+            ("under a field access", field_of(ordered_record(start()))),
+            ("inside a record", record(ordered_record(start()))),
+            ("empty", CoreExpr::OrderedRecord { fields: Vec::new() }),
         ] {
             let (core, target) = judge(itself(&operand));
             assert_target_refuses(name, target.as_ref());
-            assert_eq!(
-                core,
-                Ok(()),
-                "{name}: Core no longer accepts it. If it refuses with InvalidDefinition, \
-                 the defect is repaired: assert that refusal here and close COREIR-TP-063"
-            );
+            core_results.push((
+                name,
+                core.map_err(|failure| (failure.kind(), failure.path().to_owned())),
+            ));
         }
+        // Compared together, so one accepted input does not hide the others.
+        let refused = Err((
+            CoreTypeIntegrityFailureKind::InvalidDefinition,
+            "functions.first.preconditions[0]".to_owned(),
+        ));
+        assert_eq!(
+            core_results,
+            [
+                ("operand", refused.clone()),
+                ("under a field access", refused.clone()),
+                ("inside a record", refused.clone()),
+                ("empty", refused),
+            ]
+        );
     }
 }

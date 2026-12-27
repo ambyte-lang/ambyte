@@ -151,8 +151,10 @@ outside the schema under `fixtures/core/canonical/`. [COREIR-REQ-007]
   order. The list is hash-significant and omitted when empty, so a
   precondition-free function keeps its earlier canonical bytes. Integrity
   refuses a precondition that reads a non-parameter local, calls a function in
-  the same table, folds or matches, with `InvalidDefinition` at
-  `functions.<name>.preconditions[<index>]`. [COREIR-REQ-035]
+  the same table, folds, matches or contains an `orderedRecord`, with
+  `InvalidDefinition` at `functions.<name>.preconditions[<index>]`. The ordered
+  form is only for records whose fields can fail, and nothing in a precondition
+  can. [COREIR-REQ-035]
 - Edict-authored lawpack pure helper bodies use `core-fn-body`, a pure function
   body shape. They do not reuse the effect-capable `core-block` node algebra.
   [COREIR-REQ-011]
