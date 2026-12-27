@@ -37,10 +37,14 @@ impl Builder<'_> {
         }
     }
 
-    fn check_collection(&self, col: &Collection, c: &Contract) -> Result<()> {
+    fn check_depth(&self, col: &Collection) -> Result<()> {
         if col.owner.len() > MAX_OWNER || col.owner.len() as u64 > self.binding.limits.owner_depth {
             return Err(self.bound());
         }
+        Ok(())
+    }
+
+    fn check_identity(&self, col: &Collection, c: &Contract) -> Result<()> {
         let field = |s: &str| !s.is_empty() && s.len() <= MAX_FIELD;
         if col.namespace != c.namespace
             || col.root != self.binding.basis.root
@@ -61,8 +65,10 @@ impl Builder<'_> {
             return Err(self.bound());
         }
         let mut total = 0;
-        for (i, e) in w.extents.iter().enumerate() {
-            self.check_collection(&e.collection, c)?;
+        // Extents have no authored order. Finish each class of refusal
+        // across the snapshot before testing the next one.
+        for e in &w.extents {
+            self.check_depth(&e.collection)?;
             if e.entries.len() > MAX_ENTRIES || e.capacity > MAX_ENTRIES as u64 {
                 return Err(self.bound());
             }
@@ -70,6 +76,11 @@ impl Builder<'_> {
             if total > MAX_MEMBERS {
                 return Err(self.bound());
             }
+        }
+        for e in &w.extents {
+            self.check_identity(&e.collection, c)?;
+        }
+        for (i, e) in w.extents.iter().enumerate() {
             if e.entries.len() as u64 > e.capacity
                 || w.extents[..i]
                     .iter()
@@ -125,7 +136,8 @@ impl Builder<'_> {
                     &p.collection
                 }
             };
-            self.check_collection(collection, c)?;
+            self.check_depth(collection)?;
+            self.check_identity(collection, c)?;
         }
         Ok(())
     }

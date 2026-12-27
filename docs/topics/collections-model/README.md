@@ -119,7 +119,7 @@ removal makes room for it. Both subsequent point reads and the iteration
 still see the original contents. Replacing the shelf's location keeps the
 same owning place, even when the new payload equals the old payload.
 
-Compile the specimen with its adjacent lawpack, then pass the resulting
+Compile the specimen with its adjacent `collections.lawpack.json`, then pass the resulting
 context, Core, intent name, binding and snapshot to
 [`lower_membership`](../../../crates/ambyte-syntax/src/compiler/collections_lowering/membership.rs).
 The observation adapter supplies all nonempty extents and an explicit

@@ -290,10 +290,6 @@ fn reject_structural_payloads_and_inconsistent_basis() {
         lower(&p, &normal(), &w, bounds()).unwrap_err().code,
         F::BasisMismatch
     );
-    let mut w = snapshot(&p);
-    let duplicate = w.extents[1].entries[0].clone();
-    w.extents[1].entries.push(duplicate);
-    assert!(lower(&p, &normal(), &w, bounds()).is_err());
 }
 
 #[test]
@@ -374,4 +370,54 @@ fn canonical_domains_precede_capacity() {
         lower(&p, &normal(), &world, bounds()).unwrap_err().code,
         F::Unavailable
     );
+}
+
+#[test]
+fn duplicate_key_within_capacity() {
+    let p = build(SOURCE);
+    let mut w = snapshot(&p);
+    let items = &mut w.extents[1];
+    items.capacity = 2;
+    items.entries.push(items.entries[0].clone());
+    let f = lower(&p, &normal(), &w, bounds()).unwrap_err();
+    assert_eq!(f.code, F::Unavailable);
+    assert_eq!(
+        f.source,
+        Some(SlotLoweringErrorKind::InvalidTraversalEvidence)
+    );
+}
+
+#[test]
+fn snapshot_refusal_precedence() {
+    let p = build(SOURCE);
+    let mut w = snapshot(&p);
+    let mut duplicate = w.extents[1].clone();
+    duplicate.capacity = 2;
+    duplicate.entries.push(duplicate.entries[0].clone());
+    let mut over_capacity = w.extents[1].clone();
+    over_capacity.capacity = u64::MAX;
+    let mut malformed = w.extents[0].clone();
+    malformed.collection.field.clear();
+    let mut too_deep = w.extents[1].clone();
+    too_deep.collection.owner = vec![too_deep.collection.owner[0].clone(); 5];
+    for (first, second, code, source) in [
+        (duplicate.clone(), over_capacity, F::ModelBound, None),
+        (malformed.clone(), too_deep, F::ModelBound, None),
+        (
+            duplicate,
+            malformed,
+            F::Unavailable,
+            Some(SlotLoweringErrorKind::InputMismatch),
+        ),
+    ] {
+        w.extents = vec![first, second];
+        for _ in 0..2 {
+            let f = lower(&p, &normal(), &w, bounds()).unwrap_err();
+            assert_eq!(
+                (f.code, f.source, f.subject),
+                (code, source, Subject::Operation)
+            );
+            w.extents.reverse();
+        }
+    }
 }
